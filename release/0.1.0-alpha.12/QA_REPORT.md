@@ -73,27 +73,27 @@ Implemented:
 
 | Check | Result | Classification |
 |---|---:|---|
-| `npm run check` | 115/115 | Normal unit/local integration + two namespace tests |
-| `npm run check:strict` | 115/115 | Same suite with `--disable-proto=throw` |
+| `npm run check` | 118/118 | Normal unit/local integration + two namespace tests |
+| `npm run check:strict` | 118/118 | Same suite with `--disable-proto=throw` |
 | `npm run check:durable` | 32/32 | SQLite WAL, SIGKILL/process restart, RPC, TLS, encrypted vault and recovery |
 | `npm run check:desktop` | 4/4 | Live Xvfb/Openbox/Tk/XTest integration |
 | `npm run check:desktop:durable` | 1/1 | Live X11 action and SQLite checkpoint/reopen; first combined run timed out, standalone retry passed |
 | `npm run check:integration` | 5/5 | Four Core API/security cases plus one live X11/Core case, each in a separate serial Node process. |
-| `npm run pack:check` | Passed | 49 files; 547.8 kB unpacked |
+| `npm run pack:check` | Passed | 50 files; 549.9 kB unpacked |
 
 Configured syntax checks also passed. Node 22.16.0 emits the expected experimental warning for built-in `node:sqlite`.
 
 ## 6. Weighted completion register
 
-The original weights/criteria remain unchanged. Current earned score: **54/100**.
+The user explicitly selected a public canonical repository. M1's private-hosting condition was amended to public canonical hosting, with its 14-point weight unchanged. Current earned score: **68/100**.
 
 - M2 Core–Skydive integration: 14/14, accepted by 645/645 Core regressions and 5/5 live/local integration tests.
 - M5 OS/container egress enforcement: 8/8, accepted by the real network-namespace wrapper and 2/2 adversarial process-level network tests.
 - Existing verified milestones remain M3 12/12, M4 6/6, M8 6/6 and M9 8/8.
-- M1 remains 0/14: the exact archive, extraction and 642-test baseline are now recovered, but a canonical public GitHub repository/history has not been established. The public archive-holder repository was not used to publish Core/Skydive source.
-- M6 remains 0/10: declared Playwright 1.66.0 is not installed and managed Chromium `URLBlocklist: ["*"]` prevents URL navigation. No policy was bypassed. M7 Android, M10 multimodal and M11 private repo/CI/independent security review/production release remain incomplete.
+- M1 is accepted at 14/14 under the user-approved public-hosting scope: the exact Core source and 642/642 pristine baseline are verified; integrated Core and Skydive source/provenance are on public `main`; a 13,577,700-byte canonical GitHub history bundle was verified and committed under `release/0.1.0-alpha.12/history/` with SHA-256 `8ee20fdbb0b7a84dfc9f4ed4c1bdcdb698969abc2a9e2e4b0c6a649fd70201b3`. The original upstream Project Singularity graph is not claimed as restored.
+- M6 remains 0/10: declared Playwright 1.66.0 is not installed and managed Chromium `URLBlocklist: ["*"]` prevents URL navigation. No policy was bypassed. M7 Android, M10 multimodal and M11 independent security review/production release remains incomplete.
 
-The 54/100 score is an engineering acceptance score for the milestones in the unchanged register; it does not imply production readiness. Hard release gates remain open.
+The 68/100 score is an engineering acceptance score for the milestones in the unchanged register; it does not imply production readiness. Hard release gates remain open.
 
 ## 7. Repository and artifact status
 
@@ -101,8 +101,9 @@ The 54/100 score is an engineering acceptance score for the milestones in the un
 - The complete Skydive runtime, package manifest, drivers, integration bridge, scripts and tests are committed under `skydive/`. Core 0.33.2 and its Phase 10 integration are committed under `core/`.
 - The alpha.12 standalone Skydive source ZIP is committed under `release/0.1.0-alpha.12/` and its SHA-256 matches `2bdcb8213d175f41ef39e6adbf4e8e015c14d5d9cb4b01b9bfa1d1acafb68d50`.
 - The one-time importer downloaded the existing Dropbox ZIP, passed hash/layout checks, committed the source, and was then removed. Its temporary transfer branch was reset to the pre-transfer checkpoint; the short-lived download URL is no longer on a branch.
-- GitHub Actions Node CI run [#49724018924](https://github.com/Bochishido/nexus-skydive-project/actions/runs/49724018924) passed on commit `59e7438583c7df4a21e080693084079fa45e2e49`, including Skydive normal/strict, durable, Core root, Agent Workflow and Core–Skydive API integration steps.
-- Dropbox independently confirms the standalone ZIP at `/NEXUS Project Transfers/NEXUS_SKYDIVE_ALPHA12_SOURCE_TRANSFER.zip` (179,205 bytes). The 7.7 MB full monorepo ZIP, 7.1 MB reconstructed Git bundle and 142.6 KB npm tarball are verified local backup artifacts but have not been copied into Dropbox. The history bundle is not yet committed into GitHub.
+- A reusable manual GitHub Actions workflow creates, verifies and stores a current canonical Git-history bundle. The committed snapshot is 13,577,700 bytes with SHA-256 `8ee20fdbb0b7a84dfc9f4ed4c1bdcdb698969abc2a9e2e4b0c6a649fd70201b3`.
+- GitHub Actions Node CI run [#49724903931](https://github.com/Bochishido/nexus-skydive-project/actions/runs/49724903931) passed on commit `b71fbf6f9a8842b86354e93fce5e08ed8fd399c0`, including Skydive normal/strict, durable, Core root, Agent Workflow and Core–Skydive API integration steps.
+- Dropbox independently confirms the standalone ZIP at `/NEXUS Project Transfers/NEXUS_SKYDIVE_ALPHA12_SOURCE_TRANSFER.zip` (179,205 bytes). The 7.9 MB refreshed full monorepo ZIP, 7.1 MB reconstructed local Git bundle, 143 KB npm tarball and 15.3 MB combined transfer ZIP are verified local backup artifacts but have not been copied into Dropbox. The local reconstructed Git bundle is retained in the downloadable backup; the canonical GitHub history snapshot is committed in the release history directory.
 - The original Project Singularity repository remains a legacy archive/provenance source; it was not rewritten as the canonical development repository.
 
 ## 8. Remaining limitations
@@ -110,6 +111,6 @@ The 54/100 score is an engineering acceptance score for the milestones in the un
 - No real Playwright 1.66.0 + Chromium functional E2E, managed Chromium policy not bypassed.
 - No Android AccessibilityService/APK, emulator or physical HONOR ALI-AN00 Android 15 acceptance; no Android SDK/Gradle/adb/android.jar in the build environment.
 - No multimodal screen/audio/video/voice adapter.
-- The canonical public repository and Node CI are in place; no independent penetration test, release signer, deployment or rollback rehearsal has passed.
+- The canonical public repository, current-history snapshot and Node CI are in place; no independent penetration test, release signer, deployment or rollback rehearsal has passed.
 - Network namespace capability is kernel/runtime-dependent; the launcher probes it and fails closed when unavailable. M5 evidence is for the current Linux runtime only.
 - This alpha must not be connected to real accounts or consequential live workflows.
