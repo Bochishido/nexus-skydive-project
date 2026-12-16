@@ -6,7 +6,7 @@
 
 **Architecture:** Kotlin Android app, CameraX frame capture, bounded AudioRecord chunks, LiteRT-LM Kotlin API, and one serial inference lane that combines the newest timestamped camera frame with a recent audio segment. A user-imported model file is stored in app-private storage. The app has no model API key or paid/cloud inference path.
 
-**Tech stack:** Android Gradle Plugin 9.5.3, Gradle 9.6.0, Kotlin 2.5.0, compile/target SDK 36, min SDK 31, CameraX 1.6.2, LiteRT-LM 0.20.1, JUnit 4.
+**Tech stack:** Android Gradle Plugin 9.5.3, Gradle 9.6.0, AGP 9.5.3 built-in Kotlin (KGP 2.2.10 default), compile/target SDK 36, min SDK 31, CameraX 1.6.2, LiteRT-LM 0.20.1, JUnit 4.
 
 **Spec:** `docs/ANDROID_FIRST_FREE_SCOPE.md`; architecture: `docs/ADR-0001-ANDROID-LOCAL-RUNTIME.md`.
 
