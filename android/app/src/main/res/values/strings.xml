@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">NEXUS Skydive</string>
     <string name="accessibility_service_label">NEXUS Skydive device access</string>
-    <string name="accessibility_service_description">Allows NEXUS Skydive to read the active app's accessibility structure and perform user-approved device actions. The service must be enabled manually in Android Settings. It does not capture or send screen data in this initial build.</string>
+    <string name="accessibility_service_description">This first build only reports whether the NEXUS Skydive service is connected. It does not read on-screen text, capture screenshots, or perform gestures or device actions. Enable it manually in Android Settings only when you choose to test the service connection.</string>
 </resources>
