@@ -1,0 +1,22 @@
+{
+  "name": "nexus-core-prototype",
+  "version": "0.33.2",
+  "private": true,
+  "description": "NEXUS Core 0.33.2 Phase 6.2 audit qualification candidate: frozen Phase 1–5 platform with atomic tool/checkpoint commits and reserved Tool Gateway operation keys.",
+  "type": "module",
+  "scripts": {
+    "build:dashboard": "node scripts/build-dashboard-worker.mjs",
+    "test": "node scripts/build-dashboard-worker.mjs && node scripts/build-index.mjs && node scripts/build-pwa-site.mjs && node --test tests/*.test.mjs tests/project-vault.test.cjs",
+    "check": "node --check worker/index.js && node scripts/build-dashboard-worker.mjs && node --check worker/dashboard-worker.js && node scripts/build-index.mjs && node scripts/build-pwa-site.mjs && node --test tests/*.test.mjs tests/project-vault.test.cjs",
+    "build:index": "node scripts/build-index.mjs",
+    "check:pwa": "node --test tests/pwa-ux.test.mjs",
+    "build:pwa": "node scripts/build-index.mjs && node scripts/build-pwa-site.mjs",
+    "test:native-model": "python -m unittest discover -s native_model/tests -v",
+    "check:full": "node --check worker/index.js && node scripts/build-dashboard-worker.mjs && node --check worker/dashboard-worker.js && node scripts/build-index.mjs && node scripts/build-pwa-site.mjs && node --test tests/*.test.mjs tests/project-vault.test.cjs && npm run test:native-model && npm run test:native-v019",
+    "test:native-v019": "python -m unittest discover -s native_model/tests_v019 -v",
+    "test:phase6": "node --test integrations/agent-workflow-0.16.1/tests/phase6-production-acceptance.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

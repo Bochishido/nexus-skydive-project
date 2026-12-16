@@ -1,0 +1,20 @@
+{
+  "name": "nexus-core-prototype",
+  "version": "0.16.1",
+  "private": true,
+  "description": "NEXUS adaptive-intelligence workspace with a from-scratch model foundation and durable, human-supervised agent workflows",
+  "type": "module",
+  "scripts": {
+    "build:dashboard": "node scripts/build-dashboard-worker.mjs",
+    "test": "node scripts/build-dashboard-worker.mjs && node scripts/build-index.mjs && node scripts/build-pwa-site.mjs && node --test tests/*.test.mjs",
+    "check": "node --check worker/index.js && node --check worker/agent-workflow.js && node scripts/build-dashboard-worker.mjs && node --check worker/dashboard-worker.js && node scripts/build-index.mjs && node scripts/build-pwa-site.mjs && node --test tests/*.test.mjs",
+    "build:index": "node scripts/build-index.mjs",
+    "check:pwa": "node --test tests/pwa-ux.test.mjs",
+    "build:pwa": "node scripts/build-index.mjs && node scripts/build-pwa-site.mjs",
+    "test:native-model": "python -m unittest discover -s native_model/tests -v",
+    "check:full": "npm run check && npm run test:native-model"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

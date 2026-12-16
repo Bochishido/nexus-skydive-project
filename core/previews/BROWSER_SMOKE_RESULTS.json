@@ -1,0 +1,59 @@
+{
+  "release": "0.27.0",
+  "browser": "Chromium",
+  "context": "page.set_content opaque-origin preview; temporary localStorage shim; IndexedDB/OPFS not available in this context",
+  "viewports": [
+    {
+      "width": 360,
+      "height": 800,
+      "scrollWidth": 360,
+      "horizontalOverflow": false
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390,
+      "horizontalOverflow": false
+    },
+    {
+      "width": 412,
+      "height": 915,
+      "scrollWidth": 412,
+      "horizontalOverflow": false
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "scrollWidth": 768,
+      "horizontalOverflow": false
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "scrollWidth": 1440,
+      "horizontalOverflow": false
+    }
+  ],
+  "agentWorkspaceControls": {
+    "#panel-agent-workspace": 1,
+    "#agentProjectSelect": 1,
+    "#agentSearchRunBtn": 1,
+    "#agentReadOutput": 1,
+    "#agentPrepareDraftBtn": 1,
+    "#agentApproveWriteBtn": 1,
+    "#agentRunHistory": 1
+  },
+  "agentActionsDisabledUntilHTTPSStorage": {
+    "#agentSearchRunBtn": true,
+    "#agentRefreshProjectsBtn": true,
+    "#agentPrepareDraftBtn": true
+  },
+  "agentStorageFallbackMessages": {
+    "#agentRuntimeStatus": "HTTPS STORAGE REQUIRED",
+    "#agentSearchStatus": "Project Vault requires a secure HTTPS NEXUS address. Open your deployed NEXUS URL in Chrome; file-manager previews and restricted/opaque browser previews cannot access durable local storage. No agent operation was run.",
+    "#agentPersistenceStatus": "Agent checkpoint storage requires a secure HTTPS NEXUS address. Open your deployed NEXUS URL in Chrome; file-manager previews and restricted/opaque browser previews cannot access durable local storage. No agent operation was run."
+  },
+  "pageErrors": [],
+  "consoleErrors": [],
+  "interpretation": "UI and responsive smoke only. Restricted preview correctly disables local agent actions when durable IndexedDB cannot be opened. Not a real HTTPS-origin persistence or OPFS test."
+}

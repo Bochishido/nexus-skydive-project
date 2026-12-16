@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "nexus-core-04-api",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-12",
+  "ai": {
+    "binding": "AI"
+  },
+  "workflows": [
+    {
+      "name": "nexus-agent-tasks",
+      "binding": "NEXUS_AGENT_WORKFLOW",
+      "class_name": "NexusAgentWorkflow",
+      "script_name": "nexus-agent-workflows"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "NEXUS_CONTROL_PLANE",
+        "class_name": "NexusControlPlane",
+        "script_name": "nexus-agent-workflows"
+      }
+    ]
+  }
+}

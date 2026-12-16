@@ -1,0 +1,15 @@
+{
+  "schema": "nexus-native-evaluation-0.9",
+  "model_id": "nexus-tiny-0.9-demo",
+  "initialized_from": "random",
+  "training_dataset_sha256": "293492b13f03fb898d968089386c018f4193e998774f24d03a61ec7279b0d0d7",
+  "evaluation_dataset_id": "nexus-demo-corpus-0.9",
+  "evaluation_dataset_sha256": "293492b13f03fb898d968089386c018f4193e998774f24d03a61ec7279b0d0d7",
+  "same_dataset_as_training": true,
+  "evaluation_mode": "training_dataset_internal_split",
+  "metrics": {
+    "train": 2.785168,
+    "validation": 2.836646
+  },
+  "warning": "This evaluation measures next-character prediction on the declared text corpus; it is not an assistant capability score. Independent evaluation requires characters already present in the training tokenizer."
+}

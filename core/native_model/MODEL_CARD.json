@@ -1,0 +1,57 @@
+{
+  "model_id": "nexus-tiny-0.9-demo",
+  "display_name": "NEXUS Tiny 0.9 Demo",
+  "lineage": "native_from_scratch",
+  "status": "trained_pipeline_smoke_test_only",
+  "initialized_from": "random",
+  "base_model": null,
+  "architecture": "conventional educational decoder-only Transformer baseline with causal self-attention",
+  "tokenizer": "Unicode character-level vocabulary built from the training corpus",
+  "config": {
+    "vocab_size": 48,
+    "block_size": 96,
+    "d_model": 64,
+    "n_heads": 4,
+    "n_layers": 2,
+    "dropout": 0.0
+  },
+  "trainable_parameters": 111872,
+  "training": {
+    "framework": "PyTorch",
+    "framework_version": "2.10.0+cpu",
+    "steps": 80,
+    "batch_size": 8,
+    "learning_rate": 0.0003,
+    "seed": 42,
+    "device": "cpu",
+    "trained_at": "2026-12-11T11:06:26.377012+00:00"
+  },
+  "dataset": {
+    "dataset_id": "nexus-demo-corpus-0.9",
+    "sha256": "293492b13f03fb898d968089386c018f4193e998774f24d03a61ec7279b0d0d7",
+    "rights_status": "original-demo-text",
+    "declared_license": "NEXUS-DEMO-ONLY",
+    "allowed_uses": [
+      "pipeline-smoke-test"
+    ],
+    "restriction": "Pipeline smoke test only; not approved as a general training corpus."
+  },
+  "evaluation": {
+    "initial_sampled_train_loss": 3.861347,
+    "initial_sampled_validation_loss": 3.868308,
+    "final_sampled_train_loss": 2.785168,
+    "final_sampled_validation_loss": 2.836646,
+    "evaluation_mode": "training_dataset_internal_split",
+    "evaluation_note": "Deterministic next-character loss on an internal split of a tiny smoke-test corpus. Not an assistant capability, reasoning, factuality or generalization score."
+  },
+  "known_limitations": [
+    "very small character-level language model",
+    "tiny smoke-test-only corpus",
+    "poor text generation",
+    "no instruction tuning or conversation training",
+    "not integrated into the NEXUS app",
+    "not suitable for deployment or end-user tasks",
+    "conventional baseline, not a novel architecture"
+  ],
+  "architecture_novelty": "No novelty claim; uses an established Transformer design as a small training-pipeline baseline."
+}

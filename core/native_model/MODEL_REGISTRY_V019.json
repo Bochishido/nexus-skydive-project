@@ -1,0 +1,38 @@
+{
+  "schema": "nexus-model-registry-0.19",
+  "models": [
+    {
+      "model_id": "nexus-tiny-0.9-demo",
+      "display_name": "NEXUS Tiny 0.9 Demo",
+      "role": "historical_native_pipeline_smoke_test",
+      "lineage": "native_from_scratch",
+      "status": "trained_pipeline_smoke_test_only",
+      "model_card": "native_model/MODEL_CARD.json",
+      "checkpoint": "native_model/runs/nexus-tiny-demo/best.pt",
+      "quality_boundary": "Incoherent text; do not use as assistant."
+    },
+    {
+      "model_id": "nexus-native-lm-v0.19-research-template",
+      "display_name": "NEXUS Native LM 0.19 Research Scaffold",
+      "role": "native_base_language_model_research",
+      "lineage": "native_from_random_initialization",
+      "status": "research_scaffold_not_trained_on_user_corpus",
+      "model_card": "native_model/MODEL_CARD_V019_TEMPLATE.json",
+      "training_module": "native_model/nexus_lm_v019/train_cli.py",
+      "quality_boundary": "Not an assistant; no user-corpus training or assistant quality demonstrated."
+    },
+    {
+      "model_id": "cloudflare-workers-ai-planner",
+      "display_name": "Cloudflare Workers AI planner provider",
+      "role": "external_provider_baseline",
+      "lineage": "external_provider",
+      "status": "deployment_required; not a NEXUS-owned model",
+      "adapter": "src/adapters/cloudflare-workers-ai.mjs"
+    }
+  ],
+  "lineage_rules": [
+    "Native models must begin from random initialization or disclose any non-random initialization.",
+    "External provider APIs are not NEXUS-owned weights.",
+    "Do not promote a base LM to assistant status without instruction evaluation, safety evaluation and integration gates."
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "schema": "nexus-source-registry-v014",
+  "sources": [
+    {
+      "source_id": "replace-with-source-id",
+      "title": "REPLACE WITH THE REAL SOURCE TITLE",
+      "source_type": "original",
+      "rights_status": "owned",
+      "license": "REPLACE WITH THE ACTUAL LICENSE OR OWNERSHIP TERMS",
+      "attribution": "REPLACE WITH THE ACTUAL CREATOR / REQUIRED ATTRIBUTION",
+      "allowed_uses": [
+        "model-training"
+      ]
+    }
+  ]
+}

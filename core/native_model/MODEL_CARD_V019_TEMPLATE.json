@@ -1,0 +1,24 @@
+{
+  "model_id": "nexus-native-lm-v0.19-research-template",
+  "display_name": "NEXUS Native LM 0.19 Research Scaffold",
+  "lineage": "native_from_random_initialization",
+  "status": "research_scaffold_not_trained_on_user_corpus",
+  "base_model": null,
+  "architecture": "Pre-LayerNorm decoder-only Transformer with causal self-attention and tied token embeddings",
+  "tokenizer": "Training-split-fitted Unicode character vocabulary with UTF-8 byte fallback for unseen code points",
+  "training_objective": "next-token prediction",
+  "supported_scripts_tested": "English and Burmese Unicode string round-trip tests; this is not evidence of language fluency",
+  "data_policy": "Core 0.14 source registry, document-group split, SHA-256 manifest/report/split checks, explicit hash-bound human attestation",
+  "training_status": "No production or user-provided corpus has been trained in this release packaging session",
+  "evaluation": "Held-out next-token loss/perplexity only; not assistant quality, reasoning, factuality or safety",
+  "known_limitations": [
+    "not instruction tuned",
+    "not integrated into NEXUS Ask",
+    "no demonstrated Burmese conversational competence",
+    "no retrieval or tool training",
+    "no multimodal support",
+    "no frontier-model comparison",
+    "training results depend on user-supplied data and compute"
+  ],
+  "architecture_novelty": "No novelty claim; conventional Transformer design."
+}

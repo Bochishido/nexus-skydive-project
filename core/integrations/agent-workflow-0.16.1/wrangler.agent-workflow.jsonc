@@ -1,0 +1,32 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "nexus-agent-workflows",
+  "main": "worker/agent-workflow.js",
+  "compatibility_date": "2026-12-11",
+  "ai": {
+    "binding": "AI"
+  },
+  "workflows": [
+    {
+      "name": "nexus-agent-tasks",
+      "binding": "NEXUS_AGENT_WORKFLOW_SELF",
+      "class_name": "NexusAgentWorkflow"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "NEXUS_CONTROL_PLANE",
+        "class_name": "NexusControlPlane"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "nexus-control-plane-v1",
+      "new_sqlite_classes": [
+        "NexusControlPlane"
+      ]
+    }
+  ]
+}

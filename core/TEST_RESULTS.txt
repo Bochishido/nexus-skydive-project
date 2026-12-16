@@ -1,0 +1,27 @@
+NEXUS Core 0.27.0 — Final automated and release verification
+
+JavaScript (run from clean extracted SOURCE_AND_TESTS.zip):
+- npm test: 331 passed, 0 failed (build dashboard Worker, single-file application and PWA; execute all JavaScript test files).
+- Project Vault focused tests and Agent Runtime/tool/store/UI/integration tests are included in this 331 total.
+
+Python (run separately from clean extracted source, with CPU thread caps):
+- OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m unittest discover -s native_model/tests -v: 79 passed, 0 failed.
+- OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m unittest discover -s native_model/tests_v019 -v: 46 passed, 0 failed.
+- Distinct automated tests: 456 passed, 0 failed.
+
+Static/build checks:
+- python -m compileall -q native_model: passed.
+- node --check worker/index.js and node --check worker/dashboard-worker.js: passed.
+- Clean-source npm test rebuilt index.html, worker/dashboard-worker.js and pwa-site. Rebuilt app/Worker byte-identical to release build.
+- APP_UPLOAD.zip tree matched pwa-site; all outer/nested ZIPs passed integrity checks; SHA-256 manifest verified.
+
+Chromium UI smoke:
+- Viewports: 360x800, 390x844, 412x915, 768x1024, 1440x900.
+- No horizontal overflow, page errors or console errors.
+- Studio and Agent Workspace controls present.
+- page.set_content uses an opaque preview origin; IndexedDB is denied and NEXUS correctly disables Agent actions with an HTTPS requirement. This is not real-origin storage acceptance.
+
+Test boundary:
+- 480 MB Project Vault runs use synthetic fake storage; not a physical 480 MB HONOR device write.
+- Agent integration tests use a controlled test Vault API and in-memory repository. Real HTTPS IndexedDB/OPFS test remains a phone acceptance item.
+- No live Cloudflare inference, production queue or frontier AI capability is claimed.

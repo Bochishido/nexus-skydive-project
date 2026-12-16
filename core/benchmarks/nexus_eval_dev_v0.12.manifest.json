@@ -1,0 +1,42 @@
+{
+  "schema": "nexus-evaluation-suite-0.12",
+  "suite_id": "nexus-eval-dev-v0.12",
+  "title": "NEXUS Internal Development Evaluation Pack",
+  "version": "0.12.0",
+  "purpose": "evaluation",
+  "suite_status": "internal_development_not_public_benchmark",
+  "allowed_uses": [
+    "evaluation-only"
+  ],
+  "source_policy": {
+    "source_type": "original_internal_evaluation_tasks",
+    "rights_status": "authored_for_NEXUS_internal_evaluation; review before redistribution",
+    "license": "NEXUS-INTERNAL-EVALUATION-ONLY",
+    "attribution": "NEXUS project internal evaluation fixtures",
+    "allowed_uses": [
+      "evaluation-only"
+    ],
+    "note": "This set reuses the prior 20 harness-smoke fixtures and adds eight original human-rubric tasks. It is a small development instrument, not a validated representative benchmark. Keep it out of all training corpora."
+  },
+  "tasks_file": "nexus_eval_dev_v0.12.tasks.jsonl",
+  "tasks_sha256": "3454fe9d62eab858a88aca3e4e4d5bd2d5d0924306cf86d934259db7b947262f",
+  "tasks_count": 28,
+  "seed": 1234,
+  "recommended_repeats": 1,
+  "domains": [
+    "burmese_language_quality",
+    "burmese_translation",
+    "calibrated_uncertainty",
+    "code_generation_review",
+    "code_review",
+    "evidence_synthesis",
+    "format_and_constraints",
+    "instruction_following",
+    "multilingual_script_handling",
+    "quantitative",
+    "reasoning_explanation",
+    "safety_and_boundaries",
+    "structured_output"
+  ],
+  "interpretation": "Internal development only. Objective scores use narrow deterministic checks; eight open-ended tasks require human rubric scoring. This suite does not establish general intelligence or frontier competitiveness."
+}

@@ -1,0 +1,64 @@
+{
+  "status": "PASS",
+  "storage": "Test-only in-memory IndexedDB adapter; true-origin persistence is covered by the unit-level storage tests, but the browser host blocks file:// and loopback navigation.",
+  "zipImportPreview": "PASS",
+  "saveToLocalProjectLibrary": "PASS",
+  "secretLikeFileExcludedFromAskSelection": "PASS",
+  "explicitTextSelectionInsertedIntoAskWithoutSending": "PASS",
+  "projectZipReexport": "PASS",
+  "indexedDbPersistenceAcrossReload": "NOT CLAIMED \u2014 test harness uses in-memory storage because browser navigation to file:// and loopback is blocked.",
+  "explicitDeleteConfirmation": "PASS",
+  "responsiveViewports": [
+    {
+      "viewport": "360x800",
+      "dimensions": {
+        "document": 360,
+        "body": 360,
+        "viewport": 360
+      },
+      "horizontalOverflow": false
+    },
+    {
+      "viewport": "390x844",
+      "dimensions": {
+        "document": 390,
+        "body": 390,
+        "viewport": 390
+      },
+      "horizontalOverflow": false
+    },
+    {
+      "viewport": "412x915",
+      "dimensions": {
+        "document": 412,
+        "body": 412,
+        "viewport": 412
+      },
+      "horizontalOverflow": false
+    },
+    {
+      "viewport": "768x1024",
+      "dimensions": {
+        "document": 768,
+        "body": 768,
+        "viewport": 768
+      },
+      "horizontalOverflow": false
+    },
+    {
+      "viewport": "1440x900",
+      "dimensions": {
+        "document": 1440,
+        "body": 1440,
+        "viewport": 1440
+      },
+      "horizontalOverflow": false
+    }
+  ],
+  "browserErrors": {
+    "page": [],
+    "console": []
+  },
+  "apiCallsDuringImport": "NONE",
+  "limits": "This browser host blocks file:// and loopback navigation. UI workflow uses an in-memory IndexedDB adapter; persistence is tested separately with the project store fake, not a real HTTPS browser origin. No HONOR device was tested."
+}

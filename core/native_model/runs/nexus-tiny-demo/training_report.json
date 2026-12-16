@@ -1,0 +1,67 @@
+{
+  "seed": 42,
+  "steps_requested": 80,
+  "steps_completed": 80,
+  "batch_size": 8,
+  "learning_rate": 0.0003,
+  "device": "cpu",
+  "trained_at": "2026-12-11T11:06:26.377012+00:00",
+  "dataset_id": "nexus-demo-corpus-0.9",
+  "dataset_sha256": "293492b13f03fb898d968089386c018f4193e998774f24d03a61ec7279b0d0d7",
+  "initial_metrics": {
+    "train": 3.861347,
+    "validation": 3.868308
+  },
+  "best_validation_loss": 2.836646,
+  "final_metrics": {
+    "train": 2.785168,
+    "validation": 2.836646
+  },
+  "history": [
+    {
+      "step": 0,
+      "train": 3.861347,
+      "validation": 3.868308
+    },
+    {
+      "step": 20,
+      "train": 3.323958,
+      "validation": 3.333553
+    },
+    {
+      "step": 40,
+      "train": 3.072388,
+      "validation": 3.099795
+    },
+    {
+      "step": 60,
+      "train": 2.898526,
+      "validation": 2.940192
+    },
+    {
+      "step": 80,
+      "train": 2.785168,
+      "validation": 2.836646
+    }
+  ],
+  "parameter_count": 111872,
+  "training_scope": "educational pipeline smoke test; not a capable assistant model",
+  "model_id": "nexus-tiny-0.9-demo",
+  "initialized_from": "random",
+  "dataset_manifest": {
+    "schema": "nexus-dataset-manifest-0.9",
+    "dataset_id": "nexus-demo-corpus-0.9",
+    "title": "NEXUS original synthetic training smoke-test corpus",
+    "source_type": "synthetic",
+    "rights_status": "original-demo-text",
+    "license": "NEXUS-DEMO-ONLY",
+    "allowed_uses": [
+      "pipeline-smoke-test"
+    ],
+    "attribution": "Original illustrative text written for NEXUS Core 0.9 software validation. It is not a general-purpose training dataset.",
+    "source_uri": "",
+    "sha256": "293492b13f03fb898d968089386c018f4193e998774f24d03a61ec7279b0d0d7",
+    "warning": "User-declared provenance and rights. NEXUS does not independently verify legal ownership or license compliance.",
+    "verified_sha256": "293492b13f03fb898d968089386c018f4193e998774f24d03a61ec7279b0d0d7"
+  }
+}

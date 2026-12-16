@@ -1,0 +1,30 @@
+{
+  "schema": "nexus-model-registry-0.9",
+  "models": [
+    {
+      "model_id": "nexus-tiny-0.9-demo",
+      "display_name": "NEXUS Tiny 0.9 Demo",
+      "role": "native_model_experiment",
+      "lineage": "native_from_scratch",
+      "base_model": null,
+      "status": "trained_pipeline_smoke_test_only",
+      "model_card": "native_model/MODEL_CARD.json",
+      "checkpoint": "native_model/runs/nexus-tiny-demo/best.pt"
+    },
+    {
+      "model_id": "cloudflare-workers-ai-planner",
+      "display_name": "Cloudflare Workers AI planner provider",
+      "role": "external_provider_baseline",
+      "lineage": "external_provider",
+      "base_model": "Provider-hosted model specified by the existing Worker configuration",
+      "status": "deployment_required; not a NEXUS-owned model",
+      "adapter": "src/adapters/cloudflare-workers-ai.mjs"
+    }
+  ],
+  "lineage_rules": [
+    "native_from_scratch models must begin from random initialization or another fully disclosed non-pretrained source",
+    "adapted_external models must identify the third-party base model and its license",
+    "external_provider models are accessed by API and are not NEXUS-owned weights"
+  ],
+  "policy": "Each model record must identify its source, license, tokenizer, architecture, data provenance, training run, checkpoint, evaluation and limitations before it can be promoted."
+}

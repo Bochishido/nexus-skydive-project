@@ -1,0 +1,1 @@
+NEXUS Core 0.33.2 app site. These are the exact contents packaged into APP_UPLOAD.zip at the One Pack root. Upload that ZIP through Cloudflare Pages Direct Upload. The optional AI Worker is separate in SERVER/nexus-worker.js. See START_HERE.md at the One Pack root.

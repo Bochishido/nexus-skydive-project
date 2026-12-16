@@ -1,0 +1,63 @@
+{
+  "project": "NEXUS Core",
+  "version": "0.33.2",
+  "phase": "6.2",
+  "releaseType": "independent-audit-corrected-qualification-candidate",
+  "decision": "NOT VERIFIED",
+  "sourceCandidate": "NEXUS_Core_0.33.1_Audit_Patched_Candidate.zip",
+  "sourceCandidateSha256": "5ca4479e70d1f8294fbb29c345a6514e54baf948bacbef244847894c506d51da",
+  "agentWorkflowPackageVersion": "0.16.1",
+  "deploymentPerformed": false,
+  "stagingVerified": false,
+  "productionVerified": false,
+  "browserSecurityVerified": false,
+  "liveSmokeTestPerformed": false,
+  "durableObjectMigrationAdded": false,
+  "durableObjectSchemaVersion": "0.32.0",
+  "notes": "This separately versioned 0.33.2 candidate closes the 0.33.1 confirmed-reconciliation precondition bypass, makes the Tool Gateway journal and durable operation/checkpoint commit atomic, and reserves tool:* operation keys from generic durable-operation API routes. Local tests pass. Browser qualification is blocked because installed Chromium cannot launch in this environment; Wrangler is not installed or pinned; no isolated staging configuration or Cloudflare staging deployment exists. Production acceptance remains NOT VERIFIED.",
+  "archiveFileName": "NEXUS_Core_0.33.2_Phase6.2_Qualification_Candidate.zip",
+  "archiveChecksumFile": "NEXUS_Core_0.33.2_Phase6.2_Qualification_Candidate.sha256",
+  "localAcceptance": {
+    "rootJavaScriptTests": 359,
+    "nativeModelTests": 79,
+    "nativeV019Tests": 46,
+    "agentWorkflowTests": 158,
+    "phase62FocusedTests": 18,
+    "uniquePassingTests": 642,
+    "rootCheckFull": "EXIT 0; 359 JavaScript + 79 native-model + 46 native v0.19 Python tests passed",
+    "agentWorkflowCheck": "EXIT 0; 158/158 passed; final standalone rerun 21.322 s",
+    "browser": "BLOCKED: Chromium headless 144 hangs before rendering even about:blank; exit 124 and empty DOM output",
+    "liveSmokeTest": "local Worker-compatible HTTP fixture only",
+    "cloudflareDeployment": "not performed",
+    "nodeSyntaxFiles": 78,
+    "nodeSyntaxResult": "EXIT 0; 78/78 passed",
+    "rootReproducibility": {
+      "indexHtmlAndPwaIndexSha256": "c40b53c6ce7c47ed82e67573f07036a6d9f581ca525f1578f5bb4ef3d6cea41b",
+      "pwaServiceWorkerSha256": "7998ed2175526c6128205620dc004439739874e42901986b4401fd170739ef00"
+    },
+    "agentDashboardReproducibilitySha256": "19bd8fe0c40670bc4b1c50ed7b252b55cc414269f125f315d237044f0479ebb4",
+    "dependencyAudit": "NOT VERIFIED: npm audit exits ENOLOCK without lockfile; pip-audit not installed; Python requirements are broad ranges",
+    "browserRuntime": "BLOCKED: Chromium 144 headless times out even on about:blank; DOM output empty",
+    "phase62FocusedCheck": "EXIT 0; 18/18 passed; 0.587 s; included in Agent Workflow 158"
+  },
+  "phase62Audit": {
+    "findingOne": "HIGH: confirmed reconciliation was accepted from RUNNING without RECOVERY_REQUIRED transition.",
+    "findingTwo": "HIGH: tool durable checkpoint could commit while tool journal transitioned to RECOVERY_REQUIRED during the awaited commit window.",
+    "findingThree": "HIGH: public generic durable-operation routes accepted reserved tool:* operation keys and could bypass Tool Gateway journal atomicity.",
+    "corrections": [
+      "confirmed reconciliation requires RECOVERY_REQUIRED",
+      "tool journal and durable operation/checkpoint/history commit share one transactionSync boundary",
+      "tool:* operation-key namespace is gated to the internal Tool Gateway path"
+    ],
+    "newFocusedTests": 4,
+    "schemaMigration": "none",
+    "focusedSuiteCount": 18,
+    "agentWorkflowSuiteCount": 158,
+    "uniquePassingTests": 642,
+    "sourceDelta": {
+      "modifiedFiles": 25,
+      "addedFiles": 2,
+      "removedFiles": 0
+    }
+  }
+}

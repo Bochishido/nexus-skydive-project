@@ -1,0 +1,55 @@
+NEXUS is an experimental artificial intelligence project. It studies how a small language model can learn patterns from text and how a larger software system can use that model safely. A model begins with numerical parameters. Training changes those parameters using examples and measured error.
+
+A language model predicts the next token from the tokens that came before it. A character model predicts the next character. Character models are simple to inspect, but they use longer sequences and learn less efficiently than modern subword tokenizers. A tiny character model is useful for a first training exercise, not for a general assistant.
+
+A neural network is a collection of mathematical operations with trainable parameters. During training, the model makes a prediction, compares it with the expected answer, calculates a loss, and uses gradients to update its parameters. The loss is a measurement of prediction error on the examples that were shown.
+
+A training dataset should have a known origin. Every dataset needs a title, creator or source, license, permitted use, and a cryptographic hash. A hash helps detect accidental changes to the file. A hash does not prove that the dataset owner gave permission to use it.
+
+Training data should be separated into training and validation sets. The model learns from the training portion. The validation portion estimates how well the model predicts examples that were not used for parameter updates. A low training loss alone does not prove general understanding.
+
+An experiment should state its question before it begins. It should record the model configuration, random seed, data version, optimizer, learning rate, number of steps, hardware and evaluation results. If the experiment cannot be repeated, its conclusion should be treated carefully.
+
+A checkpoint is a saved copy of model parameters and the information needed to interpret them. A useful checkpoint records the architecture, tokenizer, dataset fingerprint and training settings. A checkpoint should never be described as a trained model without evidence that a training process actually ran.
+
+A tokenizer converts text into identifiers that a neural network can process. The first NEXUS Tiny experiment uses Unicode characters as tokens. This avoids downloading a pretrained vocabulary, but it is not a good final design for multilingual language understanding or efficient text generation.
+
+A decoder-only Transformer uses attention to estimate which earlier positions matter when predicting the next token. A causal mask prevents a position from looking at future tokens. This is an important property for autoregressive language modeling.
+
+An optimizer changes model parameters based on gradients. AdamW is a commonly used optimizer for neural network training. The learning rate controls the size of parameter updates. A learning rate that is too high can make training unstable. A learning rate that is too low can make learning very slow.
+
+The number of parameters is not the same as intelligence. A model with one hundred thousand parameters can demonstrate a training pipeline, but it cannot compete with a modern foundation model. Capability depends on architecture, data, training, compute, evaluation and many other factors.
+
+A simulation is a controlled environment with a state, a set of actions and rules that determine what happens after an action. A good simulation records the initial conditions and random seed so another researcher can reproduce the same result.
+
+An agent observes the environment and selects an action. A policy is the rule that maps observations to actions. A shortest path policy can use a known map to find an efficient route. A greedy policy can choose a locally attractive move that leads to a bad result. A random policy provides a simple baseline.
+
+A benchmark compares methods on the same tasks and conditions. It should report the number of runs, success rate, average steps, resource use and failure modes. A benchmark with one easy example is not enough to establish general ability.
+
+Independent verification is different from asking the same system whether it succeeded. A verifier should inspect the result using a separate test, a known expected outcome, or reliable evidence. Agreement between two language models is not proof by itself.
+
+Memory can preserve useful information between tasks. Episodic memory records what happened in a previous run. Semantic memory stores reviewed facts and sources. Procedural memory stores tested ways to perform a task. Each kind of memory can contain errors and needs review.
+
+External AI services can help a new project with research and comparisons. They should be replaceable components. A project that intends to train its own model should record when an output came from an external provider and should not present that output as a result produced by its own model.
+
+An original model begins with random parameters or a fully documented initialization that is not a hidden pretrained checkpoint. If a project starts from another model's weights, it is an adapted model. Both paths can be useful, but they must be named accurately.
+
+A small model can be trained on a small, carefully documented text file to check that the training code works. The demonstration corpus in this folder exists only for that software test. It is not a useful knowledge base, a complete dataset or a claim of advanced language ability.
+
+A model card describes what a model is, where its data came from, how it was trained, what it can do, what it cannot do and how it was evaluated. The model card should describe limitations clearly and should be updated when the model changes.
+
+Reproducibility requires more than saving a final score. A good experiment records code versions, configuration, data fingerprints, random seeds, checkpoints, logs and evaluation procedures. Repeating the experiment should produce comparable results within known sources of randomness.
+
+A safe autonomous system separates suggestions from actions. A model may propose an action, but a policy controller checks whether the action is allowed. Sensitive actions require explicit approval. A useful system can explain what it plans to do before it does anything.
+
+A task checkpoint records progress so work can resume after an interruption. A checkpoint must not silently repeat an action that may have happened before a crash. The system should inspect the state, identify uncertainty and ask for a decision when necessary.
+
+A useful invention begins with a testable question. It should identify the expected result, the measurement and the conditions that would disprove the idea. If every possible result is interpreted as success, the experiment cannot teach us much.
+
+NEXUS aims to develop an original artificial intelligence model and an application that can operate it. The application and the model are separate components. The application manages memory, research, permissions, tools and user experience. The model learns patterns from data and produces predictions.
+
+The first native NEXUS model is a small engineering baseline. Its purpose is to prove that the project can create a tokenizer, initialize model weights from scratch, train on a documented corpus, save a checkpoint and measure held-out loss. Later experiments must improve on this baseline with evidence.
+
+A good research result includes negative results. If a strategy fails, the project should record the environment, settings, observed outcome and likely cause. A failed experiment can still improve the next design if the evidence is preserved.
+
+The goal of NEXUS is not to claim intelligence before it is demonstrated. The goal is to build measurable capabilities one at a time, test them under controlled conditions and clearly state what has and has not been achieved.

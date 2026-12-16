@@ -1,0 +1,3 @@
+# Install on a computer or hosted Python notebook, not inside the Android PWA.
+# Choose a PyTorch wheel appropriate for the machine from https://pytorch.org/get-started/locally/
+torch>=2.2,<3.0

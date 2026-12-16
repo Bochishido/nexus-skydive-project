@@ -1,0 +1,15 @@
+{
+  "schema": "nexus-dataset-manifest-0.9",
+  "dataset_id": "nexus-demo-corpus-0.9",
+  "title": "NEXUS original synthetic training smoke-test corpus",
+  "source_type": "synthetic",
+  "rights_status": "original-demo-text",
+  "license": "NEXUS-DEMO-ONLY",
+  "allowed_uses": [
+    "pipeline-smoke-test"
+  ],
+  "attribution": "Original illustrative text written for NEXUS Core 0.9 software validation. It is not a general-purpose training dataset.",
+  "source_uri": "",
+  "sha256": "293492b13f03fb898d968089386c018f4193e998774f24d03a61ec7279b0d0d7",
+  "warning": "User-declared provenance and rights. NEXUS does not independently verify legal ownership or license compliance."
+}
