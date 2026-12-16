@@ -1,9 +1,10 @@
 package com.bochishido.nexus.skydive
 
-import android.content.ComponentName
 import android.content.Intent
-import android.provider.Settings
 import android.os.Bundle
+import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
+import android.accessibilityservice.AccessibilityServiceInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
@@ -44,16 +45,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshAccessibilityState() {
-        val expected = ComponentName(this, SkydiveAccessibilityService::class.java)
-        val expectedId = expected.flattenToString()
-        val enabledIds = Settings.Secure.getString(
-            contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-        ).orEmpty()
-
-        val isEnabled = enabledIds
-            .split(':')
-            .any { it.equals(expectedId, ignoreCase = true) }
+        val manager = getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager
+        val isEnabled = manager
+            .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            .any { service ->
+                val info = service.resolveInfo?.serviceInfo
+                info?.packageName == packageName &&
+                    info.name == SkydiveAccessibilityService::class.java.name
+            }
 
         ExecutionGate.updateAccessibilityEnabled(isEnabled)
         gateState = ExecutionGate.snapshot()
