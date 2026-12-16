@@ -33,3 +33,12 @@ Actions run 49733502357, source commit \`a40778def7e707174a5473edfaed77901a7d7cf
 The workflow's final optional publication step failed because \`peaceiris/actions-gh-pages\` could not authenticate its Git push. The build and verification steps passed. Publication is being changed to the GitHub Git Data API using the workflow token.
 
 The debug APK is a test artifact only. No emulator or physical-device runtime acceptance is implied.
+
+
+## Run #14 and CI publishing limitation
+
+Run 49734999234 on commit \`1baee49f89a193ad13e0b731cbaa7560e12e697c\` completed the Gradle unit tests, lint, APK build, identity/permission/signature checks, and both artifact uploads successfully. The nine \`ExecutionGateTest\` cases passed with zero failures, errors, or skips. The test/lint report artifact was uploaded.
+
+The optional Git Data API publisher then failed with HTTP 401 \`Bad credentials\` on the Actions-provided workflow token. No PAT is configured or assumed. The publisher is removed and workflow permissions are reduced to \`contents: read\`; the APK and reports remain available through the Actions artifact. A public raw APK URL is not claimed.
+
+Two lint findings are addressed in the following commit by adding an explicit vector application icon and Android 12+ data-extraction rules while retaining \`allowBackup=false\`. The remaining target-SDK / compile-SDK / newer dependency notices are deliberate compatibility constraints: the target remains API 35 for Android 15 and compile SDK remains API 36 because the API 37 SDK package was not available from the runner package index at the time of the failed attempt.
