@@ -11,6 +11,8 @@ on:
 permissions:
   contents: write
 
+# Refresh the canonical backup after the alpha.12 public hosting and QA register update.
+
 jobs:
   snapshot-history:
     runs-on: ubuntu-latest
