@@ -4,7 +4,7 @@
 
 **Current integration target:** NEXUS Core 0.33.2 + NEXUS Skydive 0.1.0-alpha.12.
 
-> **Release status:** alpha prototype. Phase 10 weighted completion: **54/100**. This is not production-ready.
+> **Release status:** alpha prototype. Phase 10 weighted completion: **68/100**. This is not production-ready.
 
 ## Project composition
 
@@ -48,13 +48,13 @@ The Core/Skydive integration tests instantiate the actual Core Worker/control-pl
 - Post-integration Core tests: **645/645** (root 360, Agent Workflow 160, native model 79, native v0.19 46).
 - Skydive: normal 115/115; strict 115/115; durable 32/32; X11 4/4; durable X11 1/1; Core integration 5/5.
 - OS network-isolation acceptance: 2/2.
-- Weighted completion register: **54/100**.
+- Weighted completion register: **68/100**.
 
 Some fresh-extraction combined test invocations stalled because of runner/process lifecycle behavior without assertion failures. Those are explicitly recorded as inconclusive in QA evidence and must not be reported as passes.
 
 ## Repository verification
 
-The complete Core and Skydive source trees, tests, documentation, QA evidence and alpha.12 Skydive source archive are committed to the public `main` branch. GitHub Actions Node CI run [#49724018924](https://github.com/Bochishido/nexus-skydive-project/actions/runs/49724018924) passed on commit `59e7438583c7df4a21e080693084079fa45e2e49`, including normal and strict Skydive suites, durable tests, Core root tests, Agent Workflow tests and Core–Skydive API integration. A further project-layout regression test verifies the alpha.12 manifest, critical source paths and release ZIP checksum.
+The complete Core and Skydive source trees, tests, documentation, QA evidence and alpha.12 Skydive source archive are committed to the public `main` branch. GitHub Actions Node CI run [#49724903931](https://github.com/Bochishido/nexus-skydive-project/actions/runs/49724903931) passed on commit `b71fbf6f9a8842b86354e93fce5e08ed8fd399c0`, including normal and strict Skydive suites, durable tests, Core root tests, Agent Workflow tests and Core–Skydive API integration. A further project-layout regression test verifies the alpha.12 manifest, critical source paths and release ZIP checksum. The full canonical GitHub history is archived at `release/0.1.0-alpha.12/history/` (13,577,700 bytes; SHA-256 `8ee20fdbb0b7a84dfc9f4ed4c1bdcdb698969abc2a9e2e4b0c6a649fd70201b3`). The `Snapshot canonical NEXUS Skydive GitHub history` workflow can be run manually from GitHub Actions to refresh this archive.
 
 ## Security and release boundaries
 
