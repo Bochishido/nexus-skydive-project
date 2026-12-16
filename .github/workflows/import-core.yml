@@ -1,0 +1,51 @@
+name: Import and verify NEXUS Core 0.33.2
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/import-core.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Download and verify upstream archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="NEXUS_Core_0.33.2_Phase6.2_Qualification_Candidate.zip"
+          url="https://raw.githubusercontent.com/Bochishido/NEXUS-project-singularity-/main/${name}"
+          mkdir -p provenance/upstream core
+          curl --fail --location --retry 3 --retry-all-errors --connect-timeout 20 --max-time 180 "${url}" -o "provenance/upstream/${name}"
+          test "$(stat -c '%s' "provenance/upstream/${name}")" = "3493622"
+          printf '%s  %s\n' "65d50f981c4f56ce7a888178efbd48362827a5e8a6e6a1f6b3838394a4fa026d" "provenance/upstream/${name}" | sha256sum --check --strict
+          unzip -t "provenance/upstream/${name}"
+          printf '%s  %s\n' "65d50f981c4f56ce7a888178efbd48362827a5e8a6e6a1f6b3838394a4fa026d" "${name}" > "provenance/upstream/${name}.sha256"
+      - name: Extract Core into the canonical monorepo path
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf core
+          mkdir -p core
+          unzip -q "provenance/upstream/NEXUS_Core_0.33.2_Phase6.2_Qualification_Candidate.zip" -d core
+          test -f core/package.json
+          node -e "const p=require('./core/package.json'); if (!p.version || !p.version.startsWith('0.33.2')) process.exit(1); console.log('Recovered Core package:', p.name, p.version)"
+      - name: Commit verified Core source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add core provenance/upstream
+          if git diff --cached --quiet; then echo "Core source is already current"; exit 0; fi
+          git commit -m "Import checksum-verified NEXUS Core 0.33.2 source"
+          git push origin HEAD:main
