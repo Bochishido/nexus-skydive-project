@@ -1,0 +1,6 @@
+
+<resources>
+    <string name="app_name">NEXUS Skydive</string>
+    <string name="accessibility_service_label">NEXUS Skydive — Read-only screen capture</string>
+    <string name="accessibility_service_description">Allows NEXUS Skydive to request a user-initiated screenshot while the service is enabled. This build does not read window text, perform taps, type, or execute gestures. Screenshots remain in memory on this device.</string>
+</resources>

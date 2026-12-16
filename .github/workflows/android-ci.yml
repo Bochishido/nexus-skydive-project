@@ -1,0 +1,105 @@
+
+name: NEXUS Skydive Android CI
+
+on:
+  push:
+    branches: [main, phase11/android-foundation]
+    paths:
+      - "android/**"
+      - ".github/workflows/android-ci.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/android-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nexus-skydive-android-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android unit tests, lint and debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 9.6.0
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK platform and build tools
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Run Android unit tests, lint and build
+        run: |
+          gradle --no-daemon --stacktrace -p android testDebugUnitTest lintDebug assembleDebug
+
+      - name: Verify APK identity, permissions and signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          BADGING="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK")"
+          echo "$BADGING" | grep -F "package: name='com.bochishido.nexusskydive' versionCode='13' versionName='0.1.0-alpha.13'"
+          PERMISSIONS="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions "$APK")"
+          if echo "$PERMISSIONS" | grep -q "android.permission.INTERNET"; then
+            echo "Unexpected network permission in local-only alpha.13 APK."
+            exit 1
+          fi
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+          mkdir -p android/app/build/outputs/apk/debug/distribution
+          cp "$APK" android/app/build/outputs/apk/debug/distribution/NEXUS_Skydive_Android_Alpha13_debug.apk
+          cd android/app/build/outputs/apk/debug/distribution
+          sha256sum NEXUS_Skydive_Android_Alpha13_debug.apk > SHA256SUMS.txt
+          {
+            echo "Project: NEXUS Skydive"
+            echo "Version: 0.1.0-alpha.13"
+            echo "Package: com.bochishido.nexusskydive"
+            echo "Variant: debug (test-only)"
+            echo "Commit: $GITHUB_SHA"
+            echo "Min SDK: 30"
+            echo "Target SDK: 35"
+            echo "Compile SDK: 36"
+            echo "Signing: Gradle-generated debug certificate"
+          } > BUILD_INFO.txt
+          cat SHA256SUMS.txt
+          cat BUILD_INFO.txt
+
+      - name: Upload installable debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-skydive-android-alpha-13-debug
+          path: android/app/build/outputs/apk/debug/distribution/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish public test APK for Android runtime QA
+        if: github.event_name == 'push'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: \${{ secrets.GITHUB_TOKEN }}
+          publish_branch: android-apk-artifacts
+          publish_dir: android/app/build/outputs/apk/debug/distribution
+          destination_dir: alpha.13
+          keep_files: true
+          commit_message: "Publish NEXUS Skydive Android alpha.13 test APK"
