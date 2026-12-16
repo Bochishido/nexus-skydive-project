@@ -1,22 +1,27 @@
 # NEXUS Skydive Project
 
-**NEXUS Skydive Project** is the private monorepo for NEXUS Core 0.33.2 and its integrated computer-use system, NEXUS Skydive 0.1.0-alpha.12.
+**NEXUS Skydive Project** is the primary NEXUS project and canonical public monorepo. Skydive is the primary product and top-level project identity; NEXUS Core is its execution, policy, approval, audit and persistence foundation.
+
+**Current integration target:** NEXUS Core 0.33.2 + NEXUS Skydive 0.1.0-alpha.12.
 
 > **Release status:** alpha prototype. Phase 10 weighted completion: **54/100**. This is not production-ready.
 
-## Repository layout
+## Project composition
 
-- `core/` — recovered NEXUS Core 0.33.2 source, plus documented Phase 10 integration changes.
-- `skydive/` — computer-use gateway, browser and desktop drivers, durable state/RPC, Core bridge, tests.
-- `docs/` — project architecture, repository layout and operator guidance.
-- `qa/evidence/` — raw logs for baseline, regression, integration, desktop and packaging runs.
-- `provenance/upstream/` — original source archives and SHA-256 sidecars.
-- `release/0.1.0-alpha.12/` — release manifest, QA report, completion register and npm package.
-- `.github/workflows/` — source-import and CI workflows.
+- **`skydive/` — Primary project.** Computer-use gateway, browser and desktop drivers, durable execution/RPC, authenticated device transport, Core bridge, tests and package manifests.
+- **`core/` — NEXUS Core.** Recovered Core 0.33.2 source, Core's controlled-tool gateway, Worker/control-plane integration and Agent Workflow 0.16.1.
+- **`docs/` —** Architecture, repository layout and operator guidance.
+- **`qa/evidence/` —** Raw baseline, regression, integration, desktop and packaging logs.
+- **`provenance/upstream/` —** Original Core/Skydive source archives and checksum sidecars.
+- **`provenance/project-singularity/` —** Migration record and preserved design material from the legacy NEXUS Project Singularity archive repository.
+- **`release/0.1.0-alpha.12/` —** Release manifest, QA report, completion register and npm package.
+- **`.github/workflows/` —** Source-import and CI workflows.
+
+The former [NEXUS Project Singularity archive repository](https://github.com/Bochishido/NEXUS-project-singularity-) is retained as a legacy source archive and provenance location. Its Core 0.33.2 source has been integrated under `core/` here. Its history and remaining upstream archive references are recorded in `provenance/project-singularity/`. This repository—**NEXUS Skydive Project**—is the primary repository going forward.
 
 ## Quick start
 
-Requirements: Node.js 22.13 or later. Python and platform-specific dependencies are required for the native-model and Linux/X11 suites.
+Requirements: Node.js 22.13 or later. Python and platform-specific dependencies are required for native-model and Linux/X11 suites.
 
 From the repository root:
 
@@ -45,7 +50,7 @@ The Core/Skydive integration tests instantiate the actual Core Worker/control-pl
 - OS network-isolation acceptance: 2/2.
 - Weighted completion register: **54/100**.
 
-Some fresh-extraction combined test invocations stalled because of runner/process lifecycle behavior without an assertion failure. Those are explicitly recorded as inconclusive in the QA evidence and must not be reported as passes.
+Some fresh-extraction combined test invocations stalled because of runner/process lifecycle behavior without assertion failures. Those are explicitly recorded as inconclusive in QA evidence and must not be reported as passes.
 
 ## Security and release boundaries
 
@@ -55,4 +60,4 @@ The project is not production-ready. Browser navigation E2E, Android APK/accessi
 
 ## Provenance and history
 
-The Core ZIP's byte length and SHA-256 are checked by the source-import workflow before extraction. The local source history was reconstructed from pristine source snapshots and Phase 10 commits; it is not the original upstream Core commit graph. See `provenance/`, `docs/`, and the release QA records for details.
+The Core ZIP's byte length and SHA-256 are checked by the source-import workflow before extraction. The local source history was reconstructed from pristine source snapshots and Phase 10 commits; it is not the original upstream Core commit graph. See `provenance/`, `docs/` and the release QA records for details.
