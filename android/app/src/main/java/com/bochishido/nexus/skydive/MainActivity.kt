@@ -32,6 +32,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -43,12 +44,16 @@ class MainActivity : ComponentActivity() {
     private var modelStatus by mutableStateOf("No local model imported. Download a compatible .litertlm file, then select it here.")
     private var availableModelStorage by mutableStateOf("Checking...")
     private var isInitializingModel by mutableStateOf(false)
+    private var inferenceStatus by mutableStateOf("No local inference test has run.")
+    private var inferenceOutput by mutableStateOf("")
+    private var isRunningInference by mutableStateOf(false)
     private var gateSubscription: AutoCloseable? = null
 
     private lateinit var modelStore: LocalModelStore
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var importJob: Job? = null
     private var initializationJob: Job? = null
+    private var inferenceJob: Job? = null
     private var modelRuntime: LiteRtMultimodalRuntime? = null
 
 
@@ -77,6 +82,9 @@ class MainActivity : ComponentActivity() {
                 modelStatus = modelStatus,
                 availableModelStorage = availableModelStorage,
                 isInitializingModel = isInitializingModel,
+                inferenceStatus = inferenceStatus,
+                inferenceOutput = inferenceOutput,
+                isRunningInference = isRunningInference,
                 onOpenAccessibilitySettings = {
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 },
@@ -94,6 +102,8 @@ class MainActivity : ComponentActivity() {
                     modelStatus = "Cancelling model import..."
                 },
                 onInitializeModel = ::initializeLocalModel,
+                onRunInferenceSmokeTest = ::runLocalInferenceSmokeTest,
+                onCancelInference = ::cancelLocalInference,
                 onOpenGemmaModel = {
                     openExternalUrl(GEMMA_MODEL_URL)
                 },
@@ -113,6 +123,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         importJob?.cancel()
         initializationJob?.cancel()
+        inferenceJob?.cancel()
         gateSubscription?.close()
         gateSubscription = null
 
@@ -144,7 +155,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun importModel(uri: Uri) {
-        if (importJob?.isActive == true || isInitializingModel) return
+        if (importJob?.isActive == true || isInitializingModel || isRunningInference) return
 
         val metadata = try {
             readDocumentMetadata(uri)
@@ -252,7 +263,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun initializeLocalModel() {
-        if (localModelState.isImporting || isInitializingModel) return
+        if (localModelState.isImporting || isInitializingModel || isRunningInference) return
         if (localModelState.displayName.isNullOrBlank()) {
             modelStatus = "Choose and import a .litertlm model first."
             return
@@ -297,7 +308,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 localModelState = localModelState.copy(engineReady = true)
-                modelStatus = "LiteRT-LM Engine and Conversation initialized. Actual text/image/audio inference still needs a separate smoke test."
+                modelStatus = "LiteRT-LM Engine and Conversation initialized. Run the local text smoke test below to verify actual streamed model output."
             } catch (cancelled: CancellationException) {
                 candidate?.let { failedCandidate ->
                     withContext(NonCancellable + Dispatchers.IO) { failedCandidate.close() }
@@ -321,6 +332,55 @@ class MainActivity : ComponentActivity() {
                 isInitializingModel = false
                 initializationJob = null
             }
+        }
+    }
+
+    private fun runLocalInferenceSmokeTest() {
+        if (isRunningInference || inferenceJob?.isActive == true) return
+
+        val runtime = modelRuntime
+        if (!localModelState.canStartLiveSession || runtime?.isReady != true) {
+            inferenceStatus = "Import the model, verify its SHA-256, and initialize LiteRT-LM before running inference."
+            return
+        }
+
+        isRunningInference = true
+        inferenceOutput = ""
+        inferenceStatus = "Sending a text-only diagnostic prompt to the on-device model..."
+        val streamedText = StringBuilder()
+
+        inferenceJob = activityScope.launch {
+            try {
+                runtime.streamText(SMOKE_TEST_PROMPT).collect { message ->
+                    val chunk = message.toString()
+                    if (chunk.isNotEmpty()) {
+                        streamedText.append(chunk)
+                        inferenceOutput = streamedText.toString()
+                    }
+                }
+
+                inferenceStatus = if (streamedText.isNotBlank()) {
+                    "Completed: the local model returned streamed text. This verifies text inference only."
+                } else {
+                    "The stream completed without visible text. Check the app Logcat before treating inference as successful."
+                }
+            } catch (cancelled: CancellationException) {
+                inferenceStatus = "Local inference was cancelled."
+                throw cancelled
+            } catch (failure: Exception) {
+                inferenceStatus = "Local inference failed: " +
+                    (failure.message ?: failure.javaClass.simpleName)
+            } finally {
+                isRunningInference = false
+                inferenceJob = null
+            }
+        }
+    }
+
+    private fun cancelLocalInference() {
+        if (inferenceJob?.isActive == true) {
+            inferenceStatus = "Cancelling local inference..."
+            inferenceJob?.cancel()
         }
     }
 
@@ -366,6 +426,7 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val PROGRESS_UPDATE_BYTES = 8L * 1024L * 1024L
         const val PROGRESS_UPDATE_INTERVAL_MS = 250L
+        const val SMOKE_TEST_PROMPT = "Reply with exactly this text and nothing else: NEXUS local inference OK"
         const val GEMMA_MODEL_URL = "https://huggingface.co/google/gemma-3n-E2B-it-litert-lm"
         const val GEMMA_TERMS_URL = "https://ai.google.dev/gemma/terms"
     }

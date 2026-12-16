@@ -72,18 +72,38 @@ class LiteRtMultimodalRuntime(
     }
 
     /**
-     * Streams a single request containing any available local image/audio
-     * evidence. At least one media input is required. The prompt is always
-     * included so the model receives the task context.
+     * Streams a text-only diagnostic request through the same local
+     * Engine/Conversation used by multimodal requests.
+     */
+    fun streamText(prompt: String): Flow<Message> =
+        streamRequest(prompt, imageFile = null, audioFile = null, requireMediaInput = false)
+
+    /**
+     * Streams a request containing at least one local image or audio input.
+     * The prompt is always included as task context.
      */
     fun streamMultimodal(
         prompt: String,
         imageFile: File? = null,
         audioFile: File? = null,
+    ): Flow<Message> = streamRequest(
+        prompt = prompt,
+        imageFile = imageFile,
+        audioFile = audioFile,
+        requireMediaInput = true,
+    )
+
+    private fun streamRequest(
+        prompt: String,
+        imageFile: File?,
+        audioFile: File?,
+        requireMediaInput: Boolean,
     ): Flow<Message> = flow {
         require(prompt.isNotBlank()) { "Prompt must not be blank." }
-        require(imageFile != null || audioFile != null) {
-            "At least one image or audio input is required."
+        if (requireMediaInput) {
+            require(imageFile != null || audioFile != null) {
+                "At least one image or audio input is required."
+            }
         }
         imageFile?.let { require(it.isFile) { "Image input is unavailable." } }
         audioFile?.let { require(it.isFile) { "Audio input is unavailable." } }

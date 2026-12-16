@@ -37,12 +37,17 @@ fun SkydiveDashboard(
     modelStatus: String,
     availableModelStorage: String,
     isInitializingModel: Boolean,
+    inferenceStatus: String,
+    inferenceOutput: String,
+    isRunningInference: Boolean,
     onOpenAccessibilitySettings: () -> Unit,
     onArmGate: () -> Unit,
     onEmergencyStop: () -> Unit,
     onModelSelected: (Uri) -> Unit,
     onCancelModelImport: () -> Unit,
     onInitializeModel: () -> Unit,
+    onRunInferenceSmokeTest: () -> Unit,
+    onCancelInference: () -> Unit,
     onOpenGemmaModel: () -> Unit,
     onOpenGemmaTerms: () -> Unit,
 ) {
@@ -140,7 +145,7 @@ fun SkydiveDashboard(
                         Button(
                             onClick = { modelPickerLauncher.launch(arrayOf("*/*")) },
                             modifier = Modifier.fillMaxWidth(),
-                            enabled = !localModel.isImporting && !isInitializingModel,
+                            enabled = !localModel.isImporting && !isInitializingModel && !isRunningInference,
                         ) {
                             Text(if (localModel.displayName == null) "Choose local .litertlm model" else "Import / replace model")
                         }
@@ -150,6 +155,7 @@ fun SkydiveDashboard(
                             enabled = localModel.displayName != null &&
                                 !localModel.isImporting &&
                                 !isInitializingModel &&
+                                !isRunningInference &&
                                 !localModel.engineReady,
                         ) {
                             Text("Verify and initialize local engine")
@@ -173,6 +179,43 @@ fun SkydiveDashboard(
                             }
                             OutlinedButton(onClick = onOpenGemmaTerms, modifier = Modifier.weight(1f)) {
                                 Text("License terms")
+                            }
+                        }
+                    }
+                }
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text("Local inference test", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "This sends a short text prompt to the initialized model on this phone and displays streamed response chunks. It does not use a cloud API. A successful text test does not yet verify image or audio understanding.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(inferenceStatus, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            text = inferenceOutput.ifBlank { "No streamed response yet." },
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Button(
+                            onClick = onRunInferenceSmokeTest,
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = localModel.canStartLiveSession && !isInitializingModel && !isRunningInference,
+                        ) {
+                            Text(if (isRunningInference) "Running local inference..." else "Run local text inference test")
+                        }
+                        if (isRunningInference) {
+                            OutlinedButton(
+                                onClick = onCancelInference,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Cancel inference")
                             }
                         }
                     }
@@ -244,7 +287,7 @@ fun SkydiveDashboard(
                         Text("Current build", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                         Text("0.1.0-alpha.14", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            text = "Local model import and engine initialization are now wired to the Android UI. Text/image/audio inference smoke tests, live camera, live microphone, video decoding, speech recognition, and synchronized A/V reasoning are not yet accepted capabilities.",
+                            text = "A manual text-only local inference smoke test is available after engine initialization. Image/audio inference, live camera, live microphone, video decoding, speech recognition, and synchronized A/V reasoning are not yet accepted capabilities.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
