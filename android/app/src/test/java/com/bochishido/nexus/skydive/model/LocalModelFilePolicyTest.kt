@@ -73,7 +73,7 @@ class LocalModelFilePolicyTest {
     @Test
     fun rejectsLongOverflowInsteadOfAcceptingInsufficientStorage() {
         assertEquals(
-            LocalModelFilePolicy.INSUFFICIENT_STORAGE,
+            LocalModelFilePolicy.INVALID_FILE_SIZE,
             LocalModelFilePolicy.validate(
                 "model.litertlm",
                 Long.MAX_VALUE - 10L,
