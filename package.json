@@ -1,0 +1,22 @@
+{
+  "name": "nexus-skydive-project",
+  "version": "0.1.0-alpha.12",
+  "private": true,
+  "description": "NEXUS Core and integrated Skydive computer-use system.",
+  "type": "module",
+  "engines": { "node": ">=22.13.0" },
+  "scripts": {
+    "check:skydive": "npm --prefix skydive run check",
+    "check:strict": "npm --prefix skydive run check:strict",
+    "check:durable": "npm --prefix skydive run check:durable",
+    "check:desktop": "npm --prefix skydive run check:desktop",
+    "check:desktop:durable": "npm --prefix skydive run check:desktop:durable",
+    "check:integration": "npm --prefix skydive run check:integration",
+    "check:integration:api": "node skydive/scripts/run-test-files.mjs skydive/test/integration/core-api.integration.test.mjs",
+    "check:core": "npm --prefix core run check",
+    "check:agent-workflow": "npm --prefix core/integrations/agent-workflow-0.16.1 run check",
+    "check:native-model": "python -m unittest discover -s core/native_model/tests -v",
+    "check:native-v019": "python -m unittest discover -s core/native_model/tests_v019 -v",
+    "check:all-node": "npm run check:skydive && npm run check:strict && npm run check:durable && npm run check:desktop && npm run check:desktop:durable && npm run check:integration && npm run check:core && npm run check:agent-workflow"
+  }
+}
