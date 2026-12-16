@@ -154,9 +154,9 @@ class LiteRtMultimodalRuntime(
                 // Flow cancellation only detaches its callbackFlow collector in
                 // LiteRT-LM 0.20.1. Stop native generation explicitly and never
                 // reuse the now-poisoned Conversation.
-                if (conversation === activeConversation && !closeStarted.get()) {
+                if (conversation === activeConversation) {
                     try {
-                        replaceConversationAfterInterruptedTurn(activeConversation)
+                        retireInterruptedConversation(activeConversation)
                     } catch (resetFailure: Throwable) {
                         failure.addSuppressed(resetFailure)
                     }
@@ -167,11 +167,15 @@ class LiteRtMultimodalRuntime(
     }.flowOn(nativeDispatcher)
 
     /**
-     * Stops native generation and creates a clean Conversation for the next
-     * request. If cancellation or disposal fails, the Engine is discarded
-     * rather than exposing a possibly poisoned native session.
+     * Stops native generation and disposes the cancelled Conversation.
+     *
+     * This path must also run when shutdown has already been requested:
+     * close() waits on requestMutex, so the request's cancellation handler
+     * still owns the native lane and must stop generation before closeResources
+     * is allowed to close the Engine. A fresh Conversation is created only
+     * when the runtime is not closing.
      */
-    private fun replaceConversationAfterInterruptedTurn(activeConversation: Conversation) {
+    private fun retireInterruptedConversation(activeConversation: Conversation) {
         conversation = null
 
         var cancellationFailure: Throwable? = null
@@ -193,12 +197,17 @@ class LiteRtMultimodalRuntime(
             conversationCloseFailure?.let {
                 if (it !== cleanupFailure) cleanupFailure.addSuppressed(it)
             }
-            val activeEngine = engine
-            engine = null
-            try {
-                activeEngine?.close()
-            } catch (engineCloseFailure: Throwable) {
-                cleanupFailure.addSuppressed(engineCloseFailure)
+
+            // During shutdown, close() still owns and will dispose the Engine.
+            // Outside shutdown, discard a potentially unsafe Engine now.
+            if (!closeStarted.get()) {
+                val activeEngine = engine
+                engine = null
+                try {
+                    activeEngine?.close()
+                } catch (engineCloseFailure: Throwable) {
+                    cleanupFailure.addSuppressed(engineCloseFailure)
+                }
             }
             throw cleanupFailure
         }
