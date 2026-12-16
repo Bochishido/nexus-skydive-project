@@ -11,7 +11,7 @@
 - Git blob SHA-1: `d4469c1a2f592cfbd56f6c5c66b9f29e2b2945f9`.
 - Local SHA-256: `65d50f981c4f56ce7a888178efbd48362827a5e8a6e6a1f6b3838394a4fa026d` — exact match to the recorded digest.
 - Transfer path: a temporary checksum-gated GitHub Actions workflow on a dedicated recovery branch downloaded the original ZIP, checked exact size/SHA-256 and uploaded a short-lived Actions artifact; the artifact was materialized into the active container, inner original ZIP extracted, and source tree inspected.
-- `package.json` in the extracted source reports `0.33.2`. The original public repository is only an archive holder (five tracked files, two commits, no release history); it is not treated as the canonical private source repository.
+- `package.json` in the extracted source reports `0.33.2`. The original public repository is retained as an archive/provenance holder (five tracked files, two commits, no release history). The canonical public development repository is `Bochishido/nexus-skydive-project`, with Core under `core/` and Skydive under `skydive/`.
 
 ## 2. Core baseline and post-integration regression
 
@@ -90,7 +90,7 @@ The original weights/criteria remain unchanged. Current earned score: **54/100**
 - M2 Core–Skydive integration: 14/14, accepted by 645/645 Core regressions and 5/5 live/local integration tests.
 - M5 OS/container egress enforcement: 8/8, accepted by the real network-namespace wrapper and 2/2 adversarial process-level network tests.
 - Existing verified milestones remain M3 12/12, M4 6/6, M8 6/6 and M9 8/8.
-- M1 remains 0/14: the exact archive, extraction and 642-test baseline are now recovered, but a private canonical GitHub repository/history has not been established. The public archive-holder repository was not used to publish Core/Skydive source.
+- M1 remains 0/14: the exact archive, extraction and 642-test baseline are now recovered, but a canonical public GitHub repository/history has not been established. The public archive-holder repository was not used to publish Core/Skydive source.
 - M6 remains 0/10: declared Playwright 1.66.0 is not installed and managed Chromium `URLBlocklist: ["*"]` prevents URL navigation. No policy was bypassed. M7 Android, M10 multimodal and M11 private repo/CI/independent security review/production release remain incomplete.
 
 The 54/100 score is an engineering acceptance score for the milestones in the unchanged register; it does not imply production readiness. Hard release gates remain open.
@@ -100,7 +100,7 @@ The 54/100 score is an engineering acceptance score for the milestones in the un
 - Source was recovered from the public archive holder, but no source modifications were pushed there.
 - The connected GitHub actions do not expose repository creation; the existing private `karen-source` repository is unrelated and was not touched.
 - A temporary branch/workflow was used for checksum-gated archive transfer. It published no source files; the workflow artifact is an internal transfer artifact with a short expiration.
-- Core and Skydive working trees are local only in this execution environment. A private canonical repository/history is still required before M1 or M11 can pass.
+- Core and Skydive working trees are local only in this execution environment. A canonical public repository/history is still required before M1 or M11 can pass.
 
 ## 8. Remaining limitations
 
