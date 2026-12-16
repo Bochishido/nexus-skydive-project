@@ -20,6 +20,7 @@ The following files were generated and SHA-256 verified in the active workspace.
 | Reconstructed project Git history bundle | 7,058,175 | `7d72be14c69817df6ee3955e792f8eab8339a6f5e1c3259332a58fbe81b26b77` |
 | npm package tarball | 142,562 | `25480c9a4fd42efcdbf86e8e54cfcc38fee799e76027e1b962e7cf1bb4efc7e4` |
 | Standalone Skydive alpha.12 source ZIP | 179,205 | `2bdcb8213d175f41ef39e6adbf4e8e015c14d5d9cb4b01b9bfa1d1acafb68d50` |
+| Standalone Skydive alpha.12 source tar.xz | 114,336 | `5ead1be29336b9a5cecc21ff8fe38a16b4e850e9b39691621230e1df9fcf2161` |
 
 The complete backup ZIP passed `unzip -t`. It contains 614 entries: 351 current source/project files; delivery artifacts and history; 139 distinct materialized Library records; and 34 separately preserved records whose Library paths had colliding filenames.
 
@@ -37,14 +38,15 @@ The complete backup ZIP passed `unzip -t`. It contains 614 entries: 351 current 
 
 This is an alpha checkpoint, not production approval. Browser navigation E2E, Android APK/AccessibilityService and physical-device acceptance, multimodal pipeline, independent security review, deployment and production release are incomplete. Some repeated clean-extraction test runs stalled without assertion failures and remain inconclusive.
 
-## Verified remote state at register creation
+## Verified remote state after final check (2026-12-16)
 
-- Repository visibility: public.
-- Default branch: `main`.
-- `core/` is present in the canonical repository.
-- `skydive/` currently contains documentation only; the runtime package, source, scripts and tests were not present when this register was written.
-- The existing CI workflow was previously observed failing because `skydive/package.json` was missing. No passing remote CI result is claimed.
-- A checksum-gated source-import workflow was added on branch `transfer/skydive-alpha12-complete-source`. It is awaiting the standalone source ZIP chunks, reconstructs the ZIP, checks the exact SHA-256 above, validates key runtime files, then imports source into `main`. It must not be considered complete until the remote tree and Actions result are verified.
+- Repository visibility: public; default branch: `main`.
+- Latest verified `main` commit: `18868c6aebcc0535a076a66fab17cc1e12480b04`.
+- `core/` is present (279 tracked paths under the Core tree).
+- `skydive/` contains 12 documentation paths only. The runtime package, source, scripts and tests are still absent from remote `main`.
+- Latest CI run: [NEXUS Skydive Project — Node CI #49720098143](https://github.com/Bochishido/nexus-skydive-project/actions/runs/49720098143) — failed because npm could not open `skydive/package.json`; the remaining suite steps were skipped. No remote CI pass is claimed.
+- The incomplete staging data was discarded and the temporary transfer branch was reset to the `main` checkpoint. No source-import workflow is currently active.
+- The local alpha.12 tar.xz and ZIP archives have verified checksums, but neither has been imported to GitHub or uploaded to Dropbox. Complete synchronization remains open.
 
 ## Dropbox state at register creation
 
