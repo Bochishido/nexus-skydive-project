@@ -1,3 +1,5 @@
+> **Scope status (16 December 2026):** This is the historical Phase 10 desktop-inclusive register. Its 68/100 release score applies only to that earlier scope and is not the active product completion score. The current Android-phone-only, free-first acceptance register is [`docs/ANDROID_FIRST_FREE_SCOPE.md`](../../docs/ANDROID_FIRST_FREE_SCOPE.md); current scope baseline: 5/100. Do not award Android credit for Node/Linux/X11 or desktop tests.
+
 # NEXUS Core + Skydive — Evidence-Based Completion Register
 
 **Register version:** 0.1 (provisional scope baseline)  
