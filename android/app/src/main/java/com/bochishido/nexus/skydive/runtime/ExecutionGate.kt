@@ -1,4 +1,7 @@
+
 package com.bochishido.nexus.skydive.runtime
+
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Process-local safety gate for the Android device-control session.
@@ -13,8 +16,6 @@ data class ExecutionGateSnapshot(
     val sessionArmed: Boolean = false,
     val emergencyStopped: Boolean = true,
 ) {
-    // Re-arming is possible only through an explicit user action after both
-    // system permission and the live service connection have been confirmed.
     val canArm: Boolean
         get() = accessibilityEnabled && serviceConnected
 
@@ -29,16 +30,51 @@ object ExecutionGate {
     @Volatile
     private var current = ExecutionGateSnapshot()
 
-    @Synchronized
+    private val stateLock = Any()
+    private val observers = CopyOnWriteArrayList<(ExecutionGateSnapshot) -> Unit>()
+
     fun snapshot(): ExecutionGateSnapshot = current
 
-    @Synchronized
+    /**
+     * Delivers the current state immediately, then every later state transition.
+     * The returned subscription must be closed when its owner is destroyed.
+     */
+    fun observe(observer: (ExecutionGateSnapshot) -> Unit): AutoCloseable {
+        observers.add(observer)
+        notifyOne(observer, snapshot())
+        return AutoCloseable {
+            observers.remove(observer)
+        }
+    }
+
     fun updateAccessibilityEnabled(enabled: Boolean) {
-        current = if (enabled) {
-            current.copy(accessibilityEnabled = true)
-        } else {
-            current.copy(
-                accessibilityEnabled = false,
+        mutate { state ->
+            if (enabled) {
+                state.copy(accessibilityEnabled = true)
+            } else {
+                state.copy(
+                    accessibilityEnabled = false,
+                    serviceConnected = false,
+                    sessionArmed = false,
+                    emergencyStopped = true,
+                )
+            }
+        }
+    }
+
+    fun onServiceConnected() {
+        mutate { state ->
+            state.copy(
+                serviceConnected = true,
+                sessionArmed = false,
+                emergencyStopped = true,
+            )
+        }
+    }
+
+    fun onServiceDisconnected() {
+        mutate { state ->
+            state.copy(
                 serviceConnected = false,
                 sessionArmed = false,
                 emergencyStopped = true,
@@ -46,38 +82,51 @@ object ExecutionGate {
         }
     }
 
-    @Synchronized
-    fun onServiceConnected() {
-        current = current.copy(
-            serviceConnected = true,
-            sessionArmed = false,
-            emergencyStopped = true,
-        )
-    }
-
-    @Synchronized
-    fun onServiceDisconnected() {
-        current = current.copy(
-            serviceConnected = false,
-            sessionArmed = false,
-            emergencyStopped = true,
-        )
-    }
-
-    @Synchronized
     fun armSession(): Boolean {
-        if (!current.canArm) return false
-        current = current.copy(sessionArmed = true, emergencyStopped = false)
-        return true
+        val updated = synchronized(stateLock) {
+            if (!current.canArm) {
+                null
+            } else {
+                current.copy(sessionArmed = true, emergencyStopped = false).also {
+                    current = it
+                }
+            }
+        }
+        updated?.let(::publish)
+        return updated != null
     }
 
-    @Synchronized
     fun emergencyStop() {
-        current = current.copy(sessionArmed = false, emergencyStopped = true)
+        mutate { state ->
+            state.copy(sessionArmed = false, emergencyStopped = true)
+        }
     }
 
-    @Synchronized
     internal fun resetForTests() {
-        current = ExecutionGateSnapshot()
+        mutate { ExecutionGateSnapshot() }
+    }
+
+    private fun mutate(
+        transform: (ExecutionGateSnapshot) -> ExecutionGateSnapshot,
+    ) {
+        val updated = synchronized(stateLock) {
+            transform(current).also { current = it }
+        }
+        publish(updated)
+    }
+
+    private fun publish(snapshot: ExecutionGateSnapshot) {
+        observers.forEach { observer -> notifyOne(observer, snapshot) }
+    }
+
+    private fun notifyOne(
+        observer: (ExecutionGateSnapshot) -> Unit,
+        snapshot: ExecutionGateSnapshot,
+    ) {
+        try {
+            observer(snapshot)
+        } catch (_: RuntimeException) {
+            // A UI observer must never interrupt or weaken the safety gate.
+        }
     }
 }

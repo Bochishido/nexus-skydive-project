@@ -1,28 +1,27 @@
+
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
     namespace = "com.bochishido.nexus.skydive"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.bochishido.nexus.skydive"
         minSdk = 30
-        targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0-android-dev.1"
+        targetSdk = 35
+        versionCode = 13
+        versionName = "0.1.0-alpha.13"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
+            isDebuggable = true
         }
         release {
             isMinifyEnabled = false

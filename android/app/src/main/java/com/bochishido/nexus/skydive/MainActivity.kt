@@ -1,3 +1,4 @@
+
 package com.bochishido.nexus.skydive
 
 import android.content.Intent
@@ -12,14 +13,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.bochishido.nexus.skydive.accessibility.SkydiveAccessibilityService
 import com.bochishido.nexus.skydive.runtime.ExecutionGate
+import com.bochishido.nexus.skydive.runtime.ExecutionGateSnapshot
 import com.bochishido.nexus.skydive.ui.SkydiveDashboard
 
 class MainActivity : ComponentActivity() {
     private var gateState by mutableStateOf(ExecutionGate.snapshot())
+    private var gateSubscription: AutoCloseable? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         refreshAccessibilityState()
+
+        gateSubscription = ExecutionGate.observe { snapshot ->
+            runOnUiThread {
+                gateState = snapshot
+            }
+        }
 
         setContent {
             SkydiveDashboard(
@@ -42,6 +51,12 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshAccessibilityState()
+    }
+
+    override fun onDestroy() {
+        gateSubscription?.close()
+        gateSubscription = null
+        super.onDestroy()
     }
 
     private fun refreshAccessibilityState() {

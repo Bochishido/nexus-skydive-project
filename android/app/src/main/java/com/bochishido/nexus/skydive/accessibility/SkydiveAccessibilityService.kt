@@ -1,16 +1,16 @@
+
 package com.bochishido.nexus.skydive.accessibility
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.view.accessibility.AccessibilityEvent
 import com.bochishido.nexus.skydive.runtime.ExecutionGate
 
 /**
  * Minimal lifecycle-only service bootstrap.
  *
- * This first Android slice intentionally does not inspect AccessibilityNodeInfo,
- * capture screenshots, or dispatch gestures. Those capabilities are not declared
- * in the service metadata yet. The service only reports its connection lifecycle
- * to the local safety gate.
+ * This vertical slice intentionally does not inspect AccessibilityNodeInfo,
+ * capture screenshots, or dispatch gestures. It reports only connection state.
  */
 class SkydiveAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
@@ -19,11 +19,16 @@ class SkydiveAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // No screen content is read or retained in this bootstrap build.
+        // No screen content, node tree, package name, or input value is read.
     }
 
     override fun onInterrupt() {
         ExecutionGate.onServiceDisconnected()
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        ExecutionGate.onServiceDisconnected()
+        return super.onUnbind(intent)
     }
 
     override fun onDestroy() {

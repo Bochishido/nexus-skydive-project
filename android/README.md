@@ -1,34 +1,35 @@
+
 # NEXUS Skydive — Android application
 
-This folder contains the native Android application track. It is the primary user-facing product target from the Android-only scope amendment.
+This folder contains the native Android application track and is the primary user-facing product target.
 
 ## Product constraints
 
 - Target device: HONOR ALI-AN00, Android 15.
-- Minimum Android API: 30 (Android 11) for the first API 30+ screenshot-capable service path.
+- Minimum Android API: 30.
 - No PC connection, desktop agent, ADB, root, or Shizuku is required for normal phone use.
 - Free-first: no paid AI service or cloud endpoint is required for app startup or the initial local control shell.
 - AccessibilityService is explicitly user-enabled. It does not silently enable itself.
-- The first vertical slice is a status/dashboard and fail-closed session gate. It does not yet observe screens or dispatch device actions.
+- The current vertical slice reports accessibility permission and service lifecycle state and provides a process-local fail-closed session gate.
+- The current service does not inspect on-screen text, collect screenshots, dispatch gestures, tap, type, or launch other apps.
+- The session gate is not a complete authorization policy; no action dispatcher is exposed in this build.
 
 ## Build
 
-The CI workflow uses a pinned Gradle distribution with open-source/basic caching and an Android SDK installed on the GitHub-hosted runner. From a machine with Android SDK 36 and Gradle 8.13 installed:
+The CI toolchain uses Android Gradle Plugin 9.4.1, Gradle 9.6.0, JDK 17, compile SDK 37 and target SDK 35.
 
-```sh
-gradle -p android testDebugUnitTest lintDebug assembleDebug
-```
+From an environment with Android SDK 37 and Gradle 9.6.0 installed, run:
+
+    gradle -p android testDebugUnitTest lintDebug assembleDebug
 
 The debug APK is produced at:
 
-```
-android/app/build/outputs/apk/debug/app-debug.apk
-```
+    android/app/build/outputs/apk/debug/app-debug.apk
 
-The local editing container currently lacks the Android SDK and Gradle, so a local APK build cannot be claimed. GitHub Actions is the build authority for this track until a local/Android Studio build environment is available.
+The workflow checks unit tests and lint, builds the APK, verifies package identity and APK signature, checks the manifest permission boundary, computes SHA-256, and uploads a GitHub Actions artifact. On push, it also publishes a test-only APK to the public android-apk-artifacts branch for emulator QA. This is a debug build, not a Play Store release.
 
-## Current scope
+## Acceptance status
 
-See [Android-only product scope](../docs/ANDROID_ONLY_SCOPE.md) and [Android-only acceptance register](../docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md).
+See the Android-only acceptance register and the workflow evidence. A successful build does not establish emulator installation, physical HONOR compatibility, working screenshot capture, task execution, Core pairing, AI inference, or production security.
 
-Do not treat the presence of a service declaration or dashboard control as proof of screen observation, action dispatch, AI inference, or device compatibility.
+The next Android milestone is bounded, explicitly requested screen observation. It must be implemented only after the current build gate passes and must retain fail-closed execution behavior.

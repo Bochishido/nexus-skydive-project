@@ -1,3 +1,4 @@
+
 name: NEXUS Skydive Android — build and verify
 
 on:
@@ -7,22 +8,28 @@ on:
       - "android/**"
       - ".github/workflows/android-build.yml"
       - "docs/ANDROID_ONLY_SCOPE.md"
+      - "docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md"
   pull_request:
     branches: [main]
     paths:
       - "android/**"
       - ".github/workflows/android-build.yml"
       - "docs/ANDROID_ONLY_SCOPE.md"
+      - "docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: nexus-skydive-android-\${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   android:
     name: Android unit tests, lint, and debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -36,50 +43,74 @@ jobs:
       - name: Set up Android SDK command-line tools
         uses: android-actions/setup-android@v4
         with:
-          # The action installs command-line tools itself. Skip extra package
-          # installation here; the obsolete standalone "tools" SDK package
-          # is no longer published.
           packages: ""
 
-      - name: Install the Android SDK required by compileSdk 36
+      - name: Install Android SDK 37 and supported build tools
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --install "platforms;android-36" "build-tools;35.0.0"
+          sdkmanager --install "platforms;android-37" "build-tools;36.0.0"
           sdkmanager --list_installed
 
       - name: Set up pinned Gradle with open-source caching
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.13"
+          gradle-version: "9.6.0"
           cache-provider: basic
 
       - name: Run unit tests, lint, and assemble debug APK
         run: |
           gradle -p android testDebugUnitTest lintDebug assembleDebug --no-daemon
 
-      - name: Verify APK exists and report checksum
+      - name: Verify APK identity, permissions, signature and checksum
         shell: bash
         run: |
           set -euo pipefail
           apk="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$apk"
-          sha256sum "$apk"
-          ls -lh "$apk"
+          badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk")"
+          echo "$badging" | grep -F "package: name='com.bochishido.nexus.skydive' versionCode='13' versionName='0.1.0-alpha.13'"
+          permissions="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions "$apk")"
+          if echo "$permissions" | grep -q "android.permission.INTERNET"; then
+            echo "Unexpected INTERNET permission in local-first alpha.13 APK."
+            exit 1
+          fi
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
+          mkdir -p android/app/build/outputs/apk/debug/distribution
+          cp "$apk" android/app/build/outputs/apk/debug/distribution/NEXUS_Skydive_Android_Alpha13_debug.apk
+          cd android/app/build/outputs/apk/debug/distribution
+          sha256sum NEXUS_Skydive_Android_Alpha13_debug.apk > SHA256SUMS.txt
+          {
+            echo "Project: NEXUS Skydive"
+            echo "Version: 0.1.0-alpha.13"
+            echo "Package: com.bochishido.nexus.skydive"
+            echo "Variant: debug (test-only)"
+            echo "Commit: $GITHUB_SHA"
+            echo "Min SDK: 30"
+            echo "Target SDK: 35"
+            echo "Compile SDK: 37"
+            echo "AGP: 9.4.1"
+            echo "Gradle: 9.6.0"
+            echo "Signing: Gradle-generated debug certificate"
+          } > BUILD_INFO.txt
+          cat SHA256SUMS.txt
+          cat BUILD_INFO.txt
 
-      - name: Upload debug APK
+      - name: Upload installable debug APK
         uses: actions/upload-artifact@v5
         with:
-          name: nexus-skydive-android-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: nexus-skydive-android-alpha-13-debug
+          path: android/app/build/outputs/apk/debug/distribution/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
 
-      - name: Upload Android lint report
-        if: always()
-        uses: actions/upload-artifact@v5
+      - name: Publish public test APK for Android runtime QA
+        if: github.event_name == 'push'
+        uses: peaceiris/actions-gh-pages@v4
         with:
-          name: nexus-skydive-android-lint
-          path: android/app/build/reports/lint-results-debug.html
-          if-no-files-found: ignore
-          retention-days: 14
+          github_token: \${{ secrets.GITHUB_TOKEN }}
+          publish_branch: android-apk-artifacts
+          publish_dir: android/app/build/outputs/apk/debug/distribution
+          destination_dir: alpha.13
+          keep_files: true
+          commit_message: "Publish NEXUS Skydive Android alpha.13 test APK"
