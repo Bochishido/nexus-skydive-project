@@ -97,16 +97,19 @@ The 54/100 score is an engineering acceptance score for the milestones in the un
 
 ## 7. Repository and artifact status
 
-- Source was recovered from the public archive holder, but no source modifications were pushed there.
-- The connected GitHub actions do not expose repository creation; the existing private `karen-source` repository is unrelated and was not touched.
-- A temporary branch/workflow was used for checksum-gated archive transfer. It published no source files; the workflow artifact is an internal transfer artifact with a short expiration.
-- Core and Skydive working trees are local only in this execution environment. A canonical public repository/history is still required before M1 or M11 can pass.
+- The canonical public repository is `https://github.com/Bochishido/nexus-skydive-project`; Skydive is the primary project and Core is integrated under `core/`.
+- The complete Skydive runtime, package manifest, drivers, integration bridge, scripts and tests are committed under `skydive/`. Core 0.33.2 and its Phase 10 integration are committed under `core/`.
+- The alpha.12 standalone Skydive source ZIP is committed under `release/0.1.0-alpha.12/` and its SHA-256 matches `2bdcb8213d175f41ef39e6adbf4e8e015c14d5d9cb4b01b9bfa1d1acafb68d50`.
+- The one-time importer downloaded the existing Dropbox ZIP, passed hash/layout checks, committed the source, and was then removed. Its temporary transfer branch was reset to the pre-transfer checkpoint; the short-lived download URL is no longer on a branch.
+- GitHub Actions Node CI run [#49724018924](https://github.com/Bochishido/nexus-skydive-project/actions/runs/49724018924) passed on commit `59e7438583c7df4a21e080693084079fa45e2e49`, including Skydive normal/strict, durable, Core root, Agent Workflow and Core–Skydive API integration steps.
+- Dropbox independently confirms the standalone ZIP at `/NEXUS Project Transfers/NEXUS_SKYDIVE_ALPHA12_SOURCE_TRANSFER.zip` (179,205 bytes). The 7.7 MB full monorepo ZIP, 7.1 MB reconstructed Git bundle and 142.6 KB npm tarball are verified local backup artifacts but have not been copied into Dropbox. The history bundle is not yet committed into GitHub.
+- The original Project Singularity repository remains a legacy archive/provenance source; it was not rewritten as the canonical development repository.
 
 ## 8. Remaining limitations
 
 - No real Playwright 1.66.0 + Chromium functional E2E, managed Chromium policy not bypassed.
 - No Android AccessibilityService/APK, emulator or physical HONOR ALI-AN00 Android 15 acceptance; no Android SDK/Gradle/adb/android.jar in the build environment.
 - No multimodal screen/audio/video/voice adapter.
-- No independent penetration test, canonical private repo/CI, release signer, deployment or rollback rehearsal.
+- The canonical public repository and Node CI are in place; no independent penetration test, release signer, deployment or rollback rehearsal has passed.
 - Network namespace capability is kernel/runtime-dependent; the launcher probes it and fails closed when unavailable. M5 evidence is for the current Linux runtime only.
 - This alpha must not be connected to real accounts or consequential live workflows.
