@@ -1,15 +1,18 @@
 package com.bochishido.nexus.skydive
 
+import android.app.ActivityManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.os.storage.StorageManager
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import android.accessibilityservice.AccessibilityServiceInfo
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.ViewModelProvider
 import androidx.activity.compose.setContent
 import androidx.core.net.toUri
 import androidx.compose.runtime.getValue
@@ -18,10 +21,13 @@ import androidx.compose.runtime.setValue
 import com.bochishido.nexus.skydive.accessibility.SkydiveAccessibilityService
 import com.bochishido.nexus.skydive.live.LiveSessionPolicy
 import com.bochishido.nexus.skydive.model.LiteRtMultimodalRuntime
+import com.bochishido.nexus.skydive.model.LocalInferenceResponseAccumulator
+import com.bochishido.nexus.skydive.model.LocalInferenceResponseOutcome
 import com.bochishido.nexus.skydive.model.LocalModelStore
 import com.bochishido.nexus.skydive.model.LocalModelUiState
 import com.bochishido.nexus.skydive.model.ModelInputProvider
 import com.bochishido.nexus.skydive.runtime.ExecutionGate
+import com.bochishido.nexus.skydive.runtime.SkydiveRuntimeViewModel
 import com.bochishido.nexus.skydive.runtime.ExecutionGateSnapshot
 import com.bochishido.nexus.skydive.ui.SkydiveDashboard
 import kotlinx.coroutines.CancellationException
@@ -43,6 +49,8 @@ class MainActivity : ComponentActivity() {
     private var localModelState by mutableStateOf(LocalModelUiState())
     private var modelStatus by mutableStateOf("No local model imported. Download a compatible .litertlm file, then select it here.")
     private var availableModelStorage by mutableStateOf("Checking...")
+    private var availableModelMemory by mutableStateOf("Checking...")
+    private var systemLowMemory = false
     private var isInitializingModel by mutableStateOf(false)
     private var inferenceStatus by mutableStateOf("No local inference test has run.")
     private var inferenceOutput by mutableStateOf("")
@@ -50,6 +58,7 @@ class MainActivity : ComponentActivity() {
     private var gateSubscription: AutoCloseable? = null
 
     private lateinit var modelStore: LocalModelStore
+    private lateinit var runtimeViewModel: SkydiveRuntimeViewModel
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var importJob: Job? = null
     private var initializationJob: Job? = null
@@ -59,14 +68,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        runtimeViewModel = ViewModelProvider(this)[SkydiveRuntimeViewModel::class.java]
+        modelRuntime = runtimeViewModel.runtime
         modelStore = LocalModelStore(
             modelDirectory = File(filesDir, "models"),
             inputProvider = ModelInputProvider { sourceUri ->
                 contentResolver.openInputStream(sourceUri.toUri())
             },
+            usableBytesProvider = ::getAllocatableModelBytes,
         )
         refreshModelStorage()
+        refreshDeviceMemory()
         restoreModelMetadata()
+        restoreRetainedRuntimeState()
         refreshAccessibilityState()
 
         gateSubscription = ExecutionGate.observe { snapshot ->
@@ -81,6 +95,7 @@ class MainActivity : ComponentActivity() {
                 localModel = localModelState,
                 modelStatus = modelStatus,
                 availableModelStorage = availableModelStorage,
+                availableModelMemory = availableModelMemory,
                 isInitializingModel = isInitializingModel,
                 inferenceStatus = inferenceStatus,
                 inferenceOutput = inferenceOutput,
@@ -117,6 +132,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshModelStorage()
+        refreshDeviceMemory()
         refreshAccessibilityState()
     }
 
@@ -127,11 +143,8 @@ class MainActivity : ComponentActivity() {
         gateSubscription?.close()
         gateSubscription = null
 
-        val runtimeToClose = modelRuntime
-        modelRuntime = null
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            runtimeToClose?.close()
-        }
+        // The ViewModel retains native resources across configuration changes.
+        // Its onCleared callback disposes them after permanent Activity removal.
         activityScope.cancel()
         super.onDestroy()
     }
@@ -152,6 +165,30 @@ class MainActivity : ComponentActivity() {
             engineReady = false,
         )
         modelStatus = "Existing model found. Verify its SHA-256 and initialize the local engine."
+    }
+
+    private fun restoreRetainedRuntimeState() {
+        val retainedRuntime = runtimeViewModel.runtime ?: return
+        modelRuntime = retainedRuntime
+        activityScope.launch {
+            val ready = try {
+                retainedRuntime.awaitReady()
+            } catch (_: Exception) {
+                false
+            }
+            val stored = withContext(Dispatchers.IO) { modelStore.currentModel() }
+            if (!ready || stored == null) {
+                if (modelRuntime === retainedRuntime) closeModelRuntime()
+                return@launch
+            }
+            localModelState = LocalModelUiState(
+                displayName = stored.displayName,
+                sizeBytes = stored.sizeBytes,
+                integrityVerified = true,
+                engineReady = true,
+            )
+            modelStatus = "The local LiteRT-LM runtime was retained across Activity recreation. Run the text smoke test to verify a fresh response."
+        }
     }
 
     private fun importModel(uri: Uri) {
@@ -264,6 +301,10 @@ class MainActivity : ComponentActivity() {
 
     private fun initializeLocalModel() {
         if (localModelState.isImporting || isInitializingModel || isRunningInference) return
+        if (systemLowMemory) {
+            modelStatus = "Android reports low available memory. Close other apps and retry model initialization."
+            return
+        }
         if (localModelState.displayName.isNullOrBlank()) {
             modelStatus = "Choose and import a .litertlm model first."
             return
@@ -302,6 +343,7 @@ class MainActivity : ComponentActivity() {
 
                 val previousRuntime = modelRuntime
                 modelRuntime = candidate
+                runtimeViewModel.runtime = candidate
                 candidate = null
                 withContext(Dispatchers.IO) {
                     previousRuntime?.close()
@@ -316,6 +358,15 @@ class MainActivity : ComponentActivity() {
                 localModelState = previousState
                 modelStatus = "Model initialization cancelled."
                 throw cancelled
+            } catch (failure: OutOfMemoryError) {
+                candidate?.let { failedCandidate ->
+                    withContext(NonCancellable + Dispatchers.IO) { failedCandidate.close() }
+                }
+                localModelState = previousState.copy(
+                    integrityVerified = integrityVerified,
+                    engineReady = integrityVerified && modelRuntime?.isReady == true,
+                )
+                modelStatus = "Android ran out of memory while loading this model. The local engine was not marked ready. Close other apps or try a smaller compatible model."
             } catch (failure: Exception) {
                 candidate?.let { failedCandidate ->
                     withContext(NonCancellable + Dispatchers.IO) { failedCandidate.close() }
@@ -347,26 +398,30 @@ class MainActivity : ComponentActivity() {
         isRunningInference = true
         inferenceOutput = ""
         inferenceStatus = "Sending a text-only diagnostic prompt to the on-device model..."
-        val streamedText = StringBuilder()
+        val accumulator = LocalInferenceResponseAccumulator()
 
         inferenceJob = activityScope.launch {
             try {
                 runtime.streamText(SMOKE_TEST_PROMPT).collect { message ->
-                    val chunk = message.toString()
-                    if (chunk.isNotEmpty()) {
-                        streamedText.append(chunk)
-                        inferenceOutput = streamedText.toString()
-                    }
+                    accumulator.accept(message)
+                    inferenceOutput = accumulator.text
                 }
 
-                inferenceStatus = if (streamedText.isNotBlank()) {
-                    "Completed: the local model returned streamed text. This verifies text inference only."
-                } else {
-                    "The stream completed without visible text. Check the app Logcat before treating inference as successful."
+                inferenceStatus = when (accumulator.outcomeAfterNormalCompletion()) {
+                    LocalInferenceResponseOutcome.COMPLETE ->
+                        "Completed: LiteRT-LM returned model-authored text through the local streaming API."
+                    LocalInferenceResponseOutcome.DISPLAY_TRUNCATED ->
+                        "Completed: the local model returned text; the display was capped at ${LocalInferenceResponseAccumulator.DEFAULT_MAX_DISPLAY_CHARACTERS} characters."
+                    LocalInferenceResponseOutcome.EMPTY_RESPONSE ->
+                        "The stream ended normally but contained no model-authored text. This is not counted as a successful inference."
+                    LocalInferenceResponseOutcome.INTERRUPTED ->
+                        "The local inference stream was interrupted."
                 }
             } catch (cancelled: CancellationException) {
                 inferenceStatus = "Local inference was cancelled."
                 throw cancelled
+            } catch (failure: OutOfMemoryError) {
+                inferenceStatus = "Android ran out of memory during local inference. The request was stopped; retry only after freeing memory."
             } catch (failure: Exception) {
                 inferenceStatus = "Local inference failed: " +
                     (failure.message ?: failure.javaClass.simpleName)
@@ -387,6 +442,9 @@ class MainActivity : ComponentActivity() {
     private suspend fun closeModelRuntime() {
         val previousRuntime = modelRuntime
         modelRuntime = null
+        if (runtimeViewModel.runtime === previousRuntime) {
+            runtimeViewModel.runtime = null
+        }
         withContext(NonCancellable + Dispatchers.IO) {
             previousRuntime?.close()
         }
@@ -400,12 +458,41 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun getAllocatableModelBytes(): Long {
+        val storageManager = getSystemService(StorageManager::class.java) ?: return 0L
+        return runCatching {
+            storageManager.getAllocatableBytes(storageManager.getUuidForPath(filesDir))
+                .coerceAtLeast(0L)
+        }.getOrDefault(0L)
+    }
+
     private fun refreshModelStorage() {
-        val availableBytes = File(filesDir, "models").usableSpace.coerceAtLeast(0L)
-        availableModelStorage = String.format(
+        val availableBytes = getAllocatableModelBytes()
+        availableModelStorage = if (availableBytes > 0L) {
+            String.format(Locale.US, "%.2f GB", availableBytes.toDouble() / 1_000_000_000.0)
+        } else {
+            "Unavailable"
+        }
+    }
+
+    private fun refreshDeviceMemory() {
+        val manager = getSystemService(ActivityManager::class.java)
+        if (manager == null) {
+            availableModelMemory = "Unavailable"
+            systemLowMemory = false
+            return
+        }
+        val memoryInfo = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memoryInfo)
+        systemLowMemory = memoryInfo.lowMemory
+        val availableGb = memoryInfo.availMem.toDouble() / 1_000_000_000.0
+        val totalGb = memoryInfo.totalMem.toDouble() / 1_000_000_000.0
+        availableModelMemory = String.format(
             Locale.US,
-            "%.2f GB",
-            availableBytes.toDouble() / 1_000_000_000.0,
+            "%.2f GB available / %.2f GB total%s",
+            availableGb,
+            totalGb,
+            if (memoryInfo.lowMemory) " (system low-memory)" else "",
         )
     }
 

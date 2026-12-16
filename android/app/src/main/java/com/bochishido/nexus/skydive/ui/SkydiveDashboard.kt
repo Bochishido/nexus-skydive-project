@@ -36,6 +36,7 @@ fun SkydiveDashboard(
     localModel: LocalModelUiState,
     modelStatus: String,
     availableModelStorage: String,
+    availableModelMemory: String,
     isInitializingModel: Boolean,
     inferenceStatus: String,
     inferenceOutput: String,
@@ -119,7 +120,8 @@ fun SkydiveDashboard(
                                 "—"
                             },
                         )
-                        StatusRow("Free app storage", availableModelStorage)
+                        StatusRow("Allocatable app storage", availableModelStorage)
+                        StatusRow("Device memory", availableModelMemory)
                         StatusRow("SHA-256 integrity", if (localModel.integrityVerified) "Verified" else "Not verified")
                         StatusRow(
                             "LiteRT-LM engine",
@@ -161,7 +163,7 @@ fun SkydiveDashboard(
                             Text("Verify and initialize local engine")
                         }
                         Text(
-                            text = "Gemma 3n E2B int4 is the current model candidate. Its published LiteRT-LM file is about 3.66 GB. The app copies it into private storage, so keep roughly another 3.66 GB free after the download, plus 256 MB headroom. A model catalog lists an 8 GB device-memory tier; that is not a guarantee of compatibility on this HONOR variant.",
+                            text = "Gemma 3n E2B int4 remains a candidate, not a verified device match. The model is a separate multi-gigabyte download and is not bundled in this APK. Available RAM and storage are diagnostics only; they do not guarantee that a model will fit or run on this device.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -285,9 +287,9 @@ fun SkydiveDashboard(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text("Current build", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        Text("0.1.0-alpha.14", style = MaterialTheme.typography.bodyMedium)
+                        Text("0.1.0-alpha.15", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            text = "A manual text-only local inference smoke test is available after engine initialization. Image/audio inference, live camera, live microphone, video decoding, speech recognition, and synchronized A/V reasoning are not yet accepted capabilities.",
+                            text = "Alpha.15 hardens native cancellation, response classification and Activity lifecycle retention. A real local model response still requires model import and Android runtime validation. Image/audio inference, camera and microphone capture, video decoding and synchronized A/V reasoning are not yet accepted capabilities.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

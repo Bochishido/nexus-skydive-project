@@ -55,4 +55,25 @@ class LocalInferenceResponseAccumulatorTest {
             accumulator.outcomeAfterNormalCompletion(),
         )
     }
+
+    @Test
+    fun interruptedStreamIsNotClassifiedAsCompleted() {
+        val accumulator = LocalInferenceResponseAccumulator()
+        accumulator.accept(Message.model("partial output"))
+        assertEquals(
+            LocalInferenceResponseOutcome.INTERRUPTED,
+            accumulator.outcomeAfterStream(completedNormally = false),
+        )
+    }
+
+    @Test
+    fun truncationNeverSplitsASurrogatePair() {
+        val accumulator = LocalInferenceResponseAccumulator(maxDisplayCharacters = 2)
+        accumulator.accept(Message.model("😀x"))
+        assertEquals("😀", accumulator.text)
+        assertEquals(
+            LocalInferenceResponseOutcome.DISPLAY_TRUNCATED,
+            accumulator.outcomeAfterNormalCompletion(),
+        )
+    }
 }
