@@ -63,7 +63,7 @@ data class ModelImportResult(
 class LocalModelStore(
     private val modelDirectory: File,
     private val inputProvider: ModelInputProvider,
-    private val usableBytesProvider: () -> Long = { modelDirectory.usableSpace },
+    private val usableBytesProvider: () -> Long,
 ) {
     private val activeMetadataFile: File
         get() = File(modelDirectory, ACTIVE_METADATA_FILE)
