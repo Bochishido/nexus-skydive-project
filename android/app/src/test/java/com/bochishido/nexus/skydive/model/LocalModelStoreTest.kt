@@ -171,4 +171,108 @@ class LocalModelStoreTest {
 
         assertNull(store.currentModel())
     }
+
+
+    @Test
+    fun verifiesStoredModelHashAndDetectsSameLengthTampering() {
+        val data = payload()
+        val root = temporaryFolder.newFolder("models")
+        val store = LocalModelStore(
+            modelDirectory = root,
+            inputProvider = ModelInputProvider { ByteArrayInputStream(data) },
+            usableBytesProvider = { data.size.toLong() + LocalModelFilePolicy.MIN_FREE_HEADROOM_BYTES },
+        )
+        val imported = store.importModel(
+            sourceUri = "content://picker/model/integrity",
+            displayName = "model.litertlm",
+            declaredSizeBytes = data.size.toLong(),
+        )
+        val model = requireNotNull(imported.model)
+
+        assertTrue(store.verifyModelIntegrity())
+
+        val tampered = data.copyOf().apply { this[0] = (this[0].toInt() xor 0x7f).toByte() }
+        model.file.writeBytes(tampered)
+
+        assertFalse(store.verifyModelIntegrity())
+    }
+
+    @Test
+    fun cancellationDoesNotActivatePartialModelOrLeaveTemporaryFiles() {
+        val data = payload()
+        val root = temporaryFolder.newFolder("models")
+        val store = LocalModelStore(
+            modelDirectory = root,
+            inputProvider = ModelInputProvider {
+                Thread.currentThread().interrupt()
+                ByteArrayInputStream(data)
+            },
+            usableBytesProvider = { data.size.toLong() + LocalModelFilePolicy.MIN_FREE_HEADROOM_BYTES },
+        )
+
+        try {
+            val result = store.importModel(
+                sourceUri = "content://picker/model/cancel",
+                displayName = "model.litertlm",
+                declaredSizeBytes = data.size.toLong(),
+            )
+
+            assertEquals(ModelImportError.CANCELLED, result.error)
+            assertNull(store.currentModel())
+            assertFalse(root.listFiles().orEmpty().any { it.name.endsWith(".part") })
+        } finally {
+            // Clear the interrupt flag so JUnit can safely execute later tests.
+            Thread.interrupted()
+        }
+    }
+
+    @Test
+    fun emitsMonotonicBoundedProgressDuringStreamingCopy() {
+        val data = payload()
+        val root = temporaryFolder.newFolder("models")
+        val updates = mutableListOf<Pair<Long, Long>>()
+        val store = LocalModelStore(
+            modelDirectory = root,
+            inputProvider = ModelInputProvider { ByteArrayInputStream(data) },
+            usableBytesProvider = { data.size.toLong() + LocalModelFilePolicy.MIN_FREE_HEADROOM_BYTES },
+        )
+
+        val result = store.importModel(
+            sourceUri = "content://picker/model/progress",
+            displayName = "model.litertlm",
+            declaredSizeBytes = data.size.toLong(),
+            onProgress = { copied, total -> updates.add(copied to total) },
+        )
+
+        assertTrue(result.isSuccess)
+        assertTrue(updates.isNotEmpty())
+        assertEquals(data.size.toLong(), updates.last().first)
+        assertEquals(data.size.toLong(), updates.last().second)
+        assertTrue(updates.all { (copied, total) -> copied in 0..total })
+        assertTrue(updates.zipWithNext().all { (left, right) -> right.first >= left.first })
+    }
+
+    @Test
+    fun removesAbandonedPartialFilesBeforeStartingANewImport() {
+        val data = payload()
+        val root = temporaryFolder.newFolder("models")
+        val abandoned = File(root, ".nexus-model-abandoned.part").apply {
+            writeBytes(byteArrayOf(1, 2, 3))
+        }
+        val store = LocalModelStore(
+            modelDirectory = root,
+            inputProvider = ModelInputProvider { ByteArrayInputStream(data) },
+            usableBytesProvider = { data.size.toLong() + LocalModelFilePolicy.MIN_FREE_HEADROOM_BYTES },
+        )
+
+        val result = store.importModel(
+            sourceUri = "content://picker/model/cleanup",
+            displayName = "model.litertlm",
+            declaredSizeBytes = data.size.toLong(),
+        )
+
+        assertTrue(result.isSuccess)
+        assertFalse(abandoned.exists())
+    }
+
 }
