@@ -3,9 +3,9 @@ name: Import NEXUS Skydive alpha.12 source
 on:
   push:
     branches:
-      - transfer/skydive-alpha12-complete-source
+      - main
     paths:
-      - 'transfer/source-url.txt'
+      - '.github/workflows/import-skydive-alpha12.yml'
 
 permissions:
   contents: write
