@@ -3,7 +3,7 @@ name: NEXUS Skydive Android — build and verify
 
 on:
   push:
-    branches: [main, "android/**"]
+    branches: [main, "android/**", "feature/**"]
     paths:
       - "android/**"
       - ".github/workflows/android-build.yml"
