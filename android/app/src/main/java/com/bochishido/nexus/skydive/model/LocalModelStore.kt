@@ -335,7 +335,7 @@ class LocalModelStore(
         private const val MODEL_TEMP_SUFFIX = ".part"
         private const val COPY_BUFFER_BYTES = 128 * 1024
         private const val SHA_256 = "SHA-256"
-        private const val SHA_256_PATTERN = "[a-f0-9]{64}"
+        private val SHA_256_PATTERN = Regex("[a-f0-9]{64}")
 
         private const val METADATA_FORMAT_KEY = "formatVersion"
         private const val METADATA_FORMAT_VERSION = "1"
