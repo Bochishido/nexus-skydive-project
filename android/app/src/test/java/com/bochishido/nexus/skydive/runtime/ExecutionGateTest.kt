@@ -1,6 +1,7 @@
 package com.bochishido.nexus.skydive.runtime
 
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -86,6 +87,30 @@ class ExecutionGateTest {
         assertTrue(ExecutionGate.snapshot().canArm)
         assertTrue(ExecutionGate.armSession())
         assertTrue(ExecutionGate.snapshot().canDispatch)
+    }
+
+    @Test
+    fun observersReceiveGateUpdatesAndCanUnsubscribe() {
+        val observed = mutableListOf<ExecutionGateSnapshot>()
+        val subscription = ExecutionGate.observe { observed.add(it) }
+
+        try {
+            assertEquals(1, observed.size)
+            assertFalse(observed.first().canDispatch)
+
+            ExecutionGate.updateAccessibilityEnabled(true)
+            ExecutionGate.onServiceConnected()
+
+            assertTrue(observed.last().canArm)
+            val countAfterUpdates = observed.size
+
+            subscription.close()
+            ExecutionGate.emergencyStop()
+
+            assertEquals(countAfterUpdates, observed.size)
+        } finally {
+            subscription.close()
+        }
     }
 
     @Test
