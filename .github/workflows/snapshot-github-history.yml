@@ -1,6 +1,7 @@
 name: Snapshot canonical NEXUS Skydive GitHub history
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
