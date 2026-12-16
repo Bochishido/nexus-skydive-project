@@ -1,3 +1,5 @@
+> **Current product-scope update (16 December 2026):** Required product target is Android phone only and free-first. The existing Node/Linux/X11/browser drivers are preserved alpha.12 source/history and are not required product components. The next native product module is expected under a dedicated Android source path (for example `skydive/android/`); it does not exist yet. See [Android-only free-first scope](ANDROID_FIRST_FREE_SCOPE.md) before adding modules or changing acceptance criteria.
+
 # Repository Layout and Maintenance
 
 ## Project naming

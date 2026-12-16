@@ -1,29 +1,61 @@
 # NEXUS Skydive Project
 
-**NEXUS Skydive Project** is the primary NEXUS project and canonical public monorepo. Skydive is the primary product and top-level project identity; NEXUS Core is its execution, policy, approval, audit and persistence foundation.
+**Primary product:** NEXUS Skydive for Android phones  
+**Integrated component:** NEXUS Core  
+**Current source checkpoint:** Core 0.33.2 + Skydive 0.1.0-alpha.12  
+**Current product scope:** Android-only, free-first, local-first
 
-**Current integration target:** NEXUS Core 0.33.2 + NEXUS Skydive 0.1.0-alpha.12.
+> **Product direction (16 December 2026):** The required runtime is the Android phone itself. The user does not need a PC, desktop agent, USB/ADB host, remote desktop, Linux/X11 machine, paid API, paid subscription, or TinyFish. PC/Desktop/X11 functionality in the alpha.12 history is retained as optional legacy work and is not part of the new product acceptance target.
 
-> **Release status:** alpha prototype. Phase 10 weighted completion: **68/100**. This is not production-ready.
+## Current Android-first scope
 
-## Project composition
+The approved product is a native Android AI assistant with safe phone computer-use and built-in image, screenshot, audio, and video understanding. It must provide incremental, user-visible updates and use on-device/free inference by default. Paid endpoints must never be an automatic fallback.
 
-- **`skydive/` — Primary project.** Computer-use gateway, browser and desktop drivers, durable execution/RPC, authenticated device transport, Core bridge, tests and package manifests.
-- **`core/` — NEXUS Core.** Recovered Core 0.33.2 source, Core's controlled-tool gateway, Worker/control-plane integration and Agent Workflow 0.16.1.
-- **`docs/` —** Architecture, repository layout and operator guidance.
-- **`qa/evidence/` —** Raw baseline, regression, integration, desktop and packaging logs.
-- **`provenance/upstream/` —** Original Core/Skydive source archives and checksum sidecars.
-- **`provenance/project-singularity/` —** Migration record and preserved design material from the legacy NEXUS Project Singularity archive repository.
-- **`release/0.1.0-alpha.12/` —** Release manifest, QA report, completion register and npm package.
-- **`.github/workflows/` —** Source-import and CI workflows.
+The new scope and acceptance register are in [docs/ANDROID_FIRST_FREE_SCOPE.md](docs/ANDROID_FIRST_FREE_SCOPE.md). It defines the phone-local architecture decision, free-first model policy, Android permissions and safety invariants, multimodal requirements, and a new 100-point Android-only acceptance register.
 
-The former [NEXUS Project Singularity archive repository](https://github.com/Bochishido/NEXUS-project-singularity-) is retained as a legacy source archive and provenance location. Its Core 0.33.2 source has been integrated under `core/` here. Its history and remaining upstream archive references are recorded in `provenance/project-singularity/`. This repository—**NEXUS Skydive Project**—is the primary repository going forward.
+**Android-only scope baseline: 5/100.** Only canonical source/provenance/history and the current Node CI baseline are credited. No native Android app, APK, AccessibilityService implementation, Android multimodal pipeline, or HONOR physical-device test is present yet.
 
-## Quick start
+The prior **68/100** score belongs to the earlier desktop-inclusive alpha.12 scope. It is retained as historical evidence and is not comparable to the new Android-only register.
 
-Requirements: Node.js 22.13 or later. Python and platform-specific dependencies are required for native-model and Linux/X11 suites.
+## Repository composition
 
-From the repository root:
+- **`skydive/` —** Existing computer-use gateway, browser/desktop drivers, durable Node RPC, Core bridge, tests, and Android reference audit. This is not yet the native Android application.
+- **`core/` —** Recovered NEXUS Core 0.33.2 source, Core's controlled-tool gateway, Worker/control-plane integration, and Agent Workflow 0.16.1.
+- **`docs/ANDROID_FIRST_FREE_SCOPE.md` —** Current product scope and acceptance register.
+- **`docs/` —** Architecture, repository layout, recovery, and operator guidance.
+- **`qa/evidence/` —** Raw baseline, regression, integration, desktop, and packaging logs.
+- **`provenance/` —** Upstream source archives, checksums, migration record, and Project Singularity provenance.
+- **`release/0.1.0-alpha.12/` —** Historical alpha.12 source archive, manifest, QA report, and canonical Git history snapshot.
+- **`.github/workflows/` —** Source-import, Node CI, and history snapshot workflows.
+
+The former [NEXUS Project Singularity archive repository](https://github.com/Bochishido/NEXUS-project-singularity-) remains a legacy provenance source. This repository—**NEXUS Skydive Project**—is the canonical development repository.
+
+## Existing verified source baseline
+
+- NEXUS Core 0.33.2 original archive: **3,493,622 bytes**.
+- Original Core SHA-256: `65d50f981c4f56ce7a888178efbd48362827a5e8a6e6a1f6b3838394a4fa026d`.
+- Pristine Core baseline: **642/642**.
+- Post-integration Core suites: **645/645**.
+- Skydive alpha.12 normal/strict: **118/118** each.
+- Skydive durable: **32/32**.
+- Linux/X11: **4/4**, durable X11: **1/1** (historical/optional; not Android acceptance).
+- Core–Skydive integration: **5/5**.
+- Linux namespace/proxy bridge: **2/2**.
+- GitHub Actions Node CI run [#49725646211](https://github.com/Bochishido/nexus-skydive-project/actions/runs/49725646211) passed every substantive CI step.
+
+These tests validate the existing Node/Core/Linux alpha scope only. They do not prove Android app behavior, Android permissions, on-device multimodal inference, APK installation, or HONOR device compatibility.
+
+## Android implementation blockers
+
+The repository currently has no Kotlin Android application module, Gradle project/wrapper, Android manifest for Skydive, APK artifact, Android emulator evidence, or physical HONOR test. The existing Core and Skydive source is primarily Node.js/Python. A phone-local Core runtime design must be settled before claiming Android Core integration; a PC-hosted Node service is not allowed as a required dependency.
+
+## Free-first policy
+
+The product's default operation must not require payment. On-device inference is preferred. Any optional network provider must be user-selected, have its current free allowance and data handling documented, and be disabled unless explicitly enabled. A free tier is not unlimited and may change. No paid request may be triggered automatically.
+
+## Historical Node verification commands
+
+The following commands validate the current Node/Core alpha source, not the future Android app:
 
 ```bash
 npm run check:skydive
@@ -38,30 +70,6 @@ npm run check:native-model
 npm run check:native-v019
 ```
 
-The Core/Skydive integration tests instantiate the actual Core Worker/control-plane harness. X11 tests are local virtual-display tests. They are not Android physical-device or production-cloud acceptance.
+## Release boundary
 
-## Phase 10 verified checkpoint
-
-- Original Core 0.33.2 ZIP: **3,493,622 bytes**.
-- Original Core SHA-256: `65d50f981c4f56ce7a888178efbd48362827a5e8a6e6a1f6b3838394a4fa026d`.
-- Pristine Core baseline: **642/642**.
-- Post-integration Core tests: **645/645** (root 360, Agent Workflow 160, native model 79, native v0.19 46).
-- Skydive: normal 118/118; strict 118/118; durable 32/32; X11 4/4; durable X11 1/1; Core integration 5/5.
-- OS network-isolation acceptance: 2/2.
-- Weighted completion register: **68/100**.
-
-Some fresh-extraction combined test invocations stalled because of runner/process lifecycle behavior without assertion failures. Those are explicitly recorded as inconclusive in QA evidence and must not be reported as passes.
-
-## Repository verification
-
-The complete Core and Skydive source trees, tests, documentation, QA evidence and alpha.12 Skydive source archive are committed to the public `main` branch. GitHub Actions Node CI run [#49725646211](https://github.com/Bochishido/nexus-skydive-project/actions/runs/49725646211) passed every step: Skydive normal/strict, durable, Core root, Agent Workflow and Core–Skydive API integration. A further project-layout regression test verifies the alpha.12 manifest, critical source paths and release ZIP checksum. The complete canonical GitHub history is archived at `release/0.1.0-alpha.12/history/`; its `SHA256SUMS.txt` records the current bundle checksum. The manual `Snapshot canonical NEXUS Skydive GitHub history` workflow can refresh it. 
-
-## Security and release boundaries
-
-Core remains the authoritative policy, approval, task, audit, idempotency and checkpoint system. Skydive must not create a parallel authorization authority. Uncertain computer-use actions must not be automatically replayed after recovery.
-
-The project is not production-ready. Browser navigation E2E, Android APK/accessibility service, multimodal model-backed execution, independent production security review, production key custody and deployment/rollback acceptance remain open.
-
-## Provenance and history
-
-The Core ZIP's byte length and SHA-256 are checked by the source-import workflow before extraction. The local source history was reconstructed from pristine source snapshots and Phase 10 commits; it is not the original upstream Core commit graph. See `provenance/`, `docs/` and the release QA records for details.
+The project is not production-ready and has no installable NEXUS Skydive APK. The next release must be an Android application with reproducible APK generation, emulator tests, screenshots/log evidence, and physical HONOR ALI-AN00 / Android 15 validation. See the Android-only register for the complete acceptance criteria.
