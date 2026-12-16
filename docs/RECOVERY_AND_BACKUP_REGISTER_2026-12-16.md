@@ -41,10 +41,10 @@ This is an alpha checkpoint, not production approval. Browser navigation E2E, An
 ## Verified remote state after final check (2026-12-16)
 
 - Repository visibility: public; default branch: `main`.
-- Latest verified `main` commit after this register update: `2af4dd7a30f0a532195a7105504aac56fb6c88e1`.
+- This register is maintained on the canonical `main` branch; inspect the live branch ref for the latest commit.
 - `core/` is present (279 tracked paths under the Core tree).
 - `skydive/` contains 12 documentation paths only. The runtime package, source, scripts and tests are still absent from remote `main`.
-- Latest CI run: [NEXUS Skydive Project — Node CI #49720098143](https://github.com/Bochishido/nexus-skydive-project/actions/runs/49720098143) — failed because npm could not open `skydive/package.json`; the remaining suite steps were skipped. No remote CI pass is claimed.
+- Latest completed CI run observed before the workflow-trigger filter update: [Node CI #49723066555](https://github.com/Bochishido/nexus-skydive-project/actions/runs/49723066555) — failed because npm could not open `skydive/package.json`; later test steps were skipped. A new run was queued for the CI trigger-filter change. No remote CI pass is claimed.
 - The incomplete staging data was discarded and the temporary transfer branch was reset to the `main` checkpoint. No source-import workflow is currently active.
 - The alpha.12 runtime source remains absent from GitHub `main`; its complete binary archive is stored in Dropbox. Complete source synchronization remains open.
 
