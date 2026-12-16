@@ -23,14 +23,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.bochishido.nexus.skydive.model.LocalModelUiState
 import com.bochishido.nexus.skydive.runtime.ExecutionGateSnapshot
+import java.util.Locale
 
 @Composable
 fun SkydiveDashboard(
     gate: ExecutionGateSnapshot,
+    localModel: LocalModelUiState,
+    modelStatus: String,
+    isInitializingModel: Boolean,
     onOpenAccessibilitySettings: () -> Unit,
     onArmGate: () -> Unit,
     onEmergencyStop: () -> Unit,
+    onPickModel: () -> Unit,
+    onCancelModelImport: () -> Unit,
+    onInitializeModel: () -> Unit,
+    onOpenGemmaModel: () -> Unit,
+    onOpenGemmaTerms: () -> Unit,
 ) {
     MaterialTheme(
         colorScheme = lightColorScheme(
@@ -78,6 +88,92 @@ fun SkydiveDashboard(
                         modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        Text("Local AI model", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Model files are stored privately on this phone. Import, integrity verification, and engine initialization are separate steps.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        StatusRow("Model file", localModel.displayName ?: "Not imported")
+                        StatusRow(
+                            "File size",
+                            if (localModel.sizeBytes > 0L) {
+                                String.format(Locale.US, "%.2f GB", localModel.sizeBytes.toDouble() / 1_000_000_000.0)
+                            } else {
+                                "—"
+                            },
+                        )
+                        StatusRow("SHA-256 integrity", if (localModel.integrityVerified) "Verified" else "Not verified")
+                        StatusRow(
+                            "LiteRT-LM engine",
+                            when {
+                                isInitializingModel -> "Initializing"
+                                localModel.engineReady -> "Initialized"
+                                else -> "Not initialized"
+                            },
+                        )
+                        Text(modelStatus, style = MaterialTheme.typography.bodySmall)
+                        if (localModel.isImporting) {
+                            Text(
+                                "Import progress: ${localModel.progressPercent}%",
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                            OutlinedButton(
+                                onClick = onCancelModelImport,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Cancel import")
+                            }
+                        }
+                        Button(
+                            onClick = onPickModel,
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !localModel.isImporting && !isInitializingModel,
+                        ) {
+                            Text(if (localModel.displayName == null) "Choose local .litertlm model" else "Import / replace model")
+                        }
+                        OutlinedButton(
+                            onClick = onInitializeModel,
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = localModel.displayName != null &&
+                                !localModel.isImporting &&
+                                !isInitializingModel &&
+                                !localModel.engineReady,
+                        ) {
+                            Text("Verify and initialize local engine")
+                        }
+                        Text(
+                            text = "Gemma 3n E2B int4 is the current model candidate. Its published LiteRT-LM file is about 3.66 GB; allow at least another 256 MB for safe import. The model catalog lists an 8 GB minimum device-memory tier. Actual HONOR hardware performance is not yet qualified.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "Gemma uses its own license terms and gated model access; it is not an OSI-approved open-source model. Review the current terms before downloading or importing it.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(onClick = onOpenGemmaModel, modifier = Modifier.weight(1f)) {
+                                Text("Model page")
+                            }
+                            OutlinedButton(onClick = onOpenGemmaTerms, modifier = Modifier.weight(1f)) {
+                                Text("License terms")
+                            }
+                        }
+                    }
+                }
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         Text("Device access", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                         StatusRow("Accessibility setting", if (gate.accessibilityEnabled) "Enabled" else "Not enabled")
                         StatusRow("Service connection", if (gate.serviceConnected) "Connected" else "Disconnected")
@@ -105,7 +201,7 @@ fun SkydiveDashboard(
                     ) {
                         Text("Safety controls", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = "The service must be enabled by you in Android Settings. The current build only verifies the service connection and session gate; it does not read screen content, take screenshots, or perform device actions.",
+                            text = "The service must be enabled by you in Android Settings. This build only verifies the service connection and session gate; it does not read screen content, take screenshots, or perform device actions.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -134,9 +230,9 @@ fun SkydiveDashboard(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text("Current build", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        Text("0.1.0-alpha.13", style = MaterialTheme.typography.bodyMedium)
+                        Text("0.1.0-alpha.14", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            text = "Local-first foundation. AI inference, screen observation, task execution, and Core network integration are not implemented in this build.",
+                            text = "Local model import and engine initialization are now wired to the Android UI. Text/image/audio inference smoke tests, live camera, live microphone, video decoding, speech recognition, and synchronized A/V reasoning are not yet accepted capabilities.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
