@@ -15,20 +15,23 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.Closeable
 import java.io.File
 
 /**
  * Owns one local LiteRT-LM engine and one conversation.
  *
- * The caller must run [initialize] off the main thread and must keep all
- * requests serialized. No network client or cloud fallback exists in this class.
- * CPU is the conservative default; backend changes require device benchmarks.
+ * Initialization, inference and shutdown share one mutex. This prevents a
+ * model replacement, activity teardown or reinitialization from closing an
+ * Engine/Conversation while a streamed request is still using it.
+ *
+ * The caller must run [initialize] off the main thread. No network client or
+ * cloud fallback exists in this class. CPU is the conservative default;
+ * backend changes require device benchmarks.
  */
 class LiteRtMultimodalRuntime(
     private val modelFile: File,
     private val cacheDirectory: File,
-) : Closeable {
+) {
     private val requestMutex = Mutex()
     @Volatile private var engine: Engine? = null
     @Volatile private var conversation: Conversation? = null
@@ -37,32 +40,34 @@ class LiteRtMultimodalRuntime(
         get() = engine != null && conversation != null
 
     suspend fun initialize() = withContext(Dispatchers.IO) {
-        check(modelFile.isFile) { "Local model file is missing." }
-        check(modelFile.extension.equals("litertlm", ignoreCase = true)) {
-            "Selected file is not a LiteRT-LM model."
-        }
-        check(cacheDirectory.exists() || cacheDirectory.mkdirs()) {
-            "Unable to create the private model cache directory."
-        }
+        requestMutex.withLock {
+            check(modelFile.isFile) { "Local model file is missing." }
+            check(modelFile.extension.equals("litertlm", ignoreCase = true)) {
+                "Selected file is not a LiteRT-LM model."
+            }
+            check(cacheDirectory.exists() || cacheDirectory.mkdirs()) {
+                "Unable to create the private model cache directory."
+            }
 
-        closeResources()
-        val candidate = Engine(
-            EngineConfig(
-                modelPath = modelFile.absolutePath,
-                backend = Backend.CPU(),
-                visionBackend = Backend.CPU(),
-                audioBackend = Backend.CPU(),
-                cacheDir = cacheDirectory.absolutePath,
-            ),
-        )
-        try {
-            candidate.initialize()
-            val nextConversation = candidate.createConversation()
-            engine = candidate
-            conversation = nextConversation
-        } catch (failure: Throwable) {
-            candidate.close()
-            throw failure
+            closeResources()
+            val candidate = Engine(
+                EngineConfig(
+                    modelPath = modelFile.absolutePath,
+                    backend = Backend.CPU(),
+                    visionBackend = Backend.CPU(),
+                    audioBackend = Backend.CPU(),
+                    cacheDir = cacheDirectory.absolutePath,
+                ),
+            )
+            try {
+                candidate.initialize()
+                val nextConversation = candidate.createConversation()
+                engine = candidate
+                conversation = nextConversation
+            } catch (failure: Throwable) {
+                candidate.close()
+                throw failure
+            }
         }
     }
 
@@ -98,15 +103,27 @@ class LiteRtMultimodalRuntime(
         }
     }.flowOn(Dispatchers.IO)
 
-    override fun close() {
-        closeResources()
+    /**
+     * Waits for any in-flight streamed request to finish or be cancelled
+     * before releasing native resources. Call from a coroutine, never the UI
+     * thread.
+     */
+    suspend fun close() = withContext(Dispatchers.IO) {
+        requestMutex.withLock {
+            closeResources()
+        }
     }
 
     @Synchronized
     private fun closeResources() {
-        conversation?.close()
+        val activeConversation = conversation
         conversation = null
-        engine?.close()
+        val activeEngine = engine
         engine = null
+        try {
+            activeConversation?.close()
+        } finally {
+            activeEngine?.close()
+        }
     }
 }
