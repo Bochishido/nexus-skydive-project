@@ -1,0 +1,112 @@
+package com.bochishido.nexus.skydive.model
+
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Content
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.Conversation
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.Message
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.Closeable
+import java.io.File
+
+/**
+ * Owns one local LiteRT-LM engine and one conversation.
+ *
+ * The caller must run [initialize] off the main thread and must keep all
+ * requests serialized. No network client or cloud fallback exists in this class.
+ * CPU is the conservative default; backend changes require device benchmarks.
+ */
+class LiteRtMultimodalRuntime(
+    private val modelFile: File,
+    private val cacheDirectory: File,
+) : Closeable {
+    private val requestMutex = Mutex()
+    @Volatile private var engine: Engine? = null
+    @Volatile private var conversation: Conversation? = null
+
+    val isReady: Boolean
+        get() = engine != null && conversation != null
+
+    suspend fun initialize() = withContext(Dispatchers.IO) {
+        check(modelFile.isFile) { "Local model file is missing." }
+        check(modelFile.extension.equals("litertlm", ignoreCase = true)) {
+            "Selected file is not a LiteRT-LM model."
+        }
+        check(cacheDirectory.exists() || cacheDirectory.mkdirs()) {
+            "Unable to create the private model cache directory."
+        }
+
+        closeResources()
+        val candidate = Engine(
+            EngineConfig(
+                modelPath = modelFile.absolutePath,
+                backend = Backend.CPU(),
+                visionBackend = Backend.CPU(),
+                audioBackend = Backend.CPU(),
+                cacheDir = cacheDirectory.absolutePath,
+            ),
+        )
+        try {
+            candidate.initialize()
+            val nextConversation = candidate.createConversation()
+            engine = candidate
+            conversation = nextConversation
+        } catch (failure: Throwable) {
+            candidate.close()
+            throw failure
+        }
+    }
+
+    /**
+     * Streams a single request containing any available local image/audio
+     * evidence. At least one media input is required. The prompt is always
+     * included so the model receives the task context.
+     */
+    fun streamMultimodal(
+        prompt: String,
+        imageFile: File? = null,
+        audioFile: File? = null,
+    ): Flow<Message> = flow {
+        require(prompt.isNotBlank()) { "Prompt must not be blank." }
+        require(imageFile != null || audioFile != null) {
+            "At least one image or audio input is required."
+        }
+        imageFile?.let { require(it.isFile) { "Image input is unavailable." } }
+        audioFile?.let { require(it.isFile) { "Audio input is unavailable." } }
+
+        requestMutex.withLock {
+            val activeConversation = checkNotNull(conversation) {
+                "Local multimodal model is not initialized."
+            }
+            val parts = buildList {
+                imageFile?.let { add(Content.ImageFile(it.absolutePath)) }
+                audioFile?.let { add(Content.AudioFile(it.absolutePath)) }
+                add(Content.Text(prompt))
+            }
+            activeConversation.sendMessageAsync(Contents.of(parts)).collect { message ->
+                emit(message)
+            }
+        }
+    }.flowOn(Dispatchers.IO)
+
+    override fun close() {
+        closeResources()
+    }
+
+    @Synchronized
+    private fun closeResources() {
+        conversation?.close()
+        conversation = null
+        engine?.close()
+        engine = null
+    }
+}
