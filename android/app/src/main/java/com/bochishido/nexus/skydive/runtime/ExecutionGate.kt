@@ -13,8 +13,10 @@ data class ExecutionGateSnapshot(
     val sessionArmed: Boolean = false,
     val emergencyStopped: Boolean = true,
 ) {
+    // Re-arming is possible only through an explicit user action after both
+    // system permission and the live service connection have been confirmed.
     val canArm: Boolean
-        get() = accessibilityEnabled && serviceConnected && !emergencyStopped
+        get() = accessibilityEnabled && serviceConnected
 
     val canDispatch: Boolean
         get() = accessibilityEnabled &&
