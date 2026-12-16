@@ -52,6 +52,10 @@ The Core/Skydive integration tests instantiate the actual Core Worker/control-pl
 
 Some fresh-extraction combined test invocations stalled because of runner/process lifecycle behavior without assertion failures. Those are explicitly recorded as inconclusive in QA evidence and must not be reported as passes.
 
+## Repository verification
+
+The complete Core and Skydive source trees, tests, documentation, QA evidence and alpha.12 Skydive source archive are committed to the public `main` branch. GitHub Actions Node CI run [#49724018924](https://github.com/Bochishido/nexus-skydive-project/actions/runs/49724018924) passed on commit `59e7438583c7df4a21e080693084079fa45e2e49`, including normal and strict Skydive suites, durable tests, Core root tests, Agent Workflow tests and Core–Skydive API integration. A further project-layout regression test verifies the alpha.12 manifest, critical source paths and release ZIP checksum.
+
 ## Security and release boundaries
 
 Core remains the authoritative policy, approval, task, audit, idempotency and checkpoint system. Skydive must not create a parallel authorization authority. Uncertain computer-use actions must not be automatically replayed after recovery.
