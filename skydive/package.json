@@ -1,0 +1,30 @@
+{
+  "name": "nexus-skydive-project",
+  "version": "0.1.0-alpha.12",
+  "private": true,
+  "type": "module",
+  "description": "NEXUS Skydive: Core-integrated computer-use gateway with isolated browser egress, durable execution, desktop control and authenticated device RPC.",
+  "scripts": {
+    "test": "node scripts/run-test-files.mjs test/computer-use-gateway.test.mjs test/drivers/playwright-browser-driver.test.mjs test/drivers/origin-egress-proxy.test.mjs test/durable/durable-state-store.test.mjs test/durable/device-rpc.test.mjs test/durable/durable-computer-use-coordinator.test.mjs test/durable/device-identity-vault.test.mjs test/drivers/linux-network-namespace-proxy-bridge.integration.test.mjs",
+    "check": "node --check scripts/run-test-files.mjs && node --check src/index.mjs && node --check src/computer-use-gateway.mjs && node --check src/drivers/index.mjs && node --check src/drivers/playwright-browser-driver.mjs && node --check src/drivers/origin-egress-proxy.mjs && node --check src/drivers/linux-network-namespace.mjs && node --check src/drivers/linux-network-namespace-proxy-bridge.mjs && node --check src/drivers/isolated-playwright-browser-factory.mjs && node --check test/drivers/linux-network-namespace-proxy-bridge.integration.test.mjs && node --check src/drivers/linux-x11-desktop-driver.mjs && node --check src/durable/durable-state-store.mjs && node --check src/durable/device-rpc-server.mjs && node --check src/durable/device-rpc-client.mjs && node --check src/durable/device-identity-vault.mjs && node --check src/durable/durable-computer-use-coordinator.mjs && node --check src/durable/index.mjs && node --check test/computer-use-gateway.test.mjs && node --check test/drivers/playwright-browser-driver.test.mjs && node --check test/drivers/origin-egress-proxy.test.mjs && node --check test/drivers/linux-x11-desktop-driver.test.mjs && node --check test/drivers/linux-x11-durable-coordinator.integration.mjs && node --check test/durable/durable-state-store.test.mjs && node --check test/durable/device-rpc.test.mjs && node --check test/durable/durable-computer-use-coordinator.test.mjs && node --check test/durable/device-identity-vault.test.mjs && npm test",
+    "check:strict": "node scripts/run-test-files.mjs --strict test/computer-use-gateway.test.mjs test/drivers/playwright-browser-driver.test.mjs test/drivers/origin-egress-proxy.test.mjs test/durable/durable-state-store.test.mjs test/durable/device-rpc.test.mjs test/durable/durable-computer-use-coordinator.test.mjs test/durable/device-identity-vault.test.mjs test/drivers/linux-network-namespace-proxy-bridge.integration.test.mjs",
+    "check:durable": "node --test --test-concurrency=1 test/durable/*.test.mjs",
+    "pack:check": "npm pack --dry-run",
+    "check:desktop": "node --test --test-concurrency=1 test/drivers/linux-x11-desktop-driver.test.mjs",
+    "check:desktop:durable": "node --test --test-concurrency=1 test/drivers/linux-x11-durable-coordinator.integration.mjs",
+    "check:integration": "node --check src/integration/nexus-core-client.mjs && node --check src/integration/core-skydive-bridge.mjs && node --check src/integration/index.mjs && node --check test/integration/core-api.integration.test.mjs && node --check test/integration/core-skydive-live-x11.integration.test.mjs && node scripts/run-test-files.mjs test/integration/core-api.integration.test.mjs test/integration/core-skydive-live-x11.integration.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "peerDependencies": {
+    "playwright": "1.66.0"
+  },
+  "exports": {
+    ".": "./src/index.mjs",
+    "./drivers": "./src/drivers/index.mjs",
+    "./durable": "./src/durable/index.mjs",
+    "./integration": "./src/integration/index.mjs",
+    "./core-bridge": "./src/integration/core-skydive-bridge.mjs"
+  }
+}
