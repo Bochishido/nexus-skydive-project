@@ -11,7 +11,7 @@ This file records the current, verified NEXUS Skydive project checkpoint and its
 
 ## Alpha.12 verified local artifacts
 
-The following files were generated and SHA-256 verified in the active workspace. They are not yet confirmed as Dropbox uploads:
+The following files were generated and SHA-256 verified in the active workspace. The standalone Skydive source ZIP has been uploaded to Dropbox; the full backup and remaining delivery/history files are still local:
 
 | Artifact | Bytes | SHA-256 |
 | --- | ---: | --- |
@@ -41,18 +41,19 @@ This is an alpha checkpoint, not production approval. Browser navigation E2E, An
 ## Verified remote state after final check (2026-12-16)
 
 - Repository visibility: public; default branch: `main`.
-- Latest verified `main` commit: `18868c6aebcc0535a076a66fab17cc1e12480b04`.
+- Latest verified `main` commit after this register update: `2af4dd7a30f0a532195a7105504aac56fb6c88e1`.
 - `core/` is present (279 tracked paths under the Core tree).
 - `skydive/` contains 12 documentation paths only. The runtime package, source, scripts and tests are still absent from remote `main`.
 - Latest CI run: [NEXUS Skydive Project — Node CI #49720098143](https://github.com/Bochishido/nexus-skydive-project/actions/runs/49720098143) — failed because npm could not open `skydive/package.json`; the remaining suite steps were skipped. No remote CI pass is claimed.
 - The incomplete staging data was discarded and the temporary transfer branch was reset to the `main` checkpoint. No source-import workflow is currently active.
-- The local alpha.12 tar.xz and ZIP archives have verified checksums, but neither has been imported to GitHub or uploaded to Dropbox. Complete synchronization remains open.
+- The alpha.12 runtime source remains absent from GitHub `main`; its complete binary archive is stored in Dropbox. Complete source synchronization remains open.
 
-## Dropbox state at register creation
+## Verified Dropbox state after upload
 
-- Folder created: `/NEXUS Project Transfers`.
-- A Paper register is saved in that folder: [NEXUS Skydive Project — Backup and Continuation Register](https://www.dropbox.com/scl/fi/90xpxku15ouuysby7ymag/NEXUS-Skydive-Project-Backup-and-Continuation-Register-2026-12-16.paper?rlkey=asawlwcn5x6cqyip5nqgdp423&dl=0).
-- Binary source/history/Library archive uploads have **not** completed. The available Dropbox upload action requires a ChatGPT-injected file parameter and does not accept a local path or a Library file ID. The Dropbox folder must not be described as containing the source ZIP until file metadata confirms it.
+- Folder: `/NEXUS Project Transfers`.
+- Standalone Skydive alpha.12 source ZIP: `/NEXUS Project Transfers/NEXUS_SKYDIVE_ALPHA12_SOURCE_TRANSFER.zip`, 179,205 bytes, Dropbox file ID `id:kwxb-aAMmXoAAAAAAAAACA`. Metadata confirms the saved file.
+- Paper register: [NEXUS Skydive Project — Backup and Continuation Register](https://www.dropbox.com/scl/fi/90xpxku15ouuysby7ymag/NEXUS-Skydive-Project-Backup-and-Continuation-Register-2026-12-16.paper?rlkey=asawlwcn5x6cqyip5nqgdp423&dl=0).
+- The complete backup ZIP, full project ZIP, Git history bundle, npm tarball and recovered Library archive have **not** been uploaded to Dropbox. They remain available as local delivery artifacts.
 
 ## Restore layout
 
