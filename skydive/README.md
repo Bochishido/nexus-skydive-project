@@ -1,3 +1,5 @@
+> **Historical alpha.12 runtime notice:** This folder preserves the existing Node.js computer-use gateway, browser/proxy and Linux/X11 implementation. It is not the native Android application. New phone-first development lives in `/android`; PC/desktop connectivity is not required for the Android release. The alpha.12 completion figures below are historical and must not be reported as Android acceptance.
+
 # NEXUS Skydive Project — Computer Use Gateway
 
 **Package version:** `0.1.0-alpha.12`  
