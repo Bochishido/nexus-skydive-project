@@ -1,75 +1,64 @@
 # NEXUS Skydive Project
 
-**Primary product:** NEXUS Skydive for Android phones  
-**Integrated component:** NEXUS Core  
-**Current source checkpoint:** Core 0.33.2 + Skydive 0.1.0-alpha.12  
-**Current product scope:** Android-only, free-first, local-first
+**Primary product:** NEXUS Skydive for Android  
+**Integrated legacy component:** NEXUS Core 0.33.2 and the existing Skydive Node/desktop history  
+**Current Android development line:** 0.1.0-alpha.15  
+**Canonical development branch:** `feature/android-live-alpha14`  
+**Current scope:** Android-only, free-only inference path, local-first
 
-> **Product direction (16 December 2026):** The required runtime is the Android phone itself. The user does not need a PC, desktop agent, USB/ADB host, remote desktop, Linux/X11 machine, paid API, paid subscription, or TinyFish. PC/Desktop/X11 functionality in the alpha.12 history is retained as optional legacy work and is not part of the new product acceptance target.
+NEXUS Skydive is being continued as a native Android application. A PC, desktop companion, ADB host, root, Shizuku, paid model API, subscription or mandatory cloud inference is not required. Existing Core/Node and desktop/X11 source is preserved as project history and integration material; it is not a required runtime dependency for the Android app.
 
-## Current Android-first scope
+## Android implementation status
 
-The approved product is a native Android AI assistant with safe phone computer-use and built-in image, screenshot, audio, and video understanding. It must provide incremental, user-visible updates and use on-device/free inference by default. Paid endpoints must never be an automatic fallback.
+Alpha.15 hardens the existing Kotlin/Jetpack Compose application and LiteRT-LM Android 0.20.1 adapter:
+- SAF model selection and bounded import to app-private storage.
+- Byte-count and SHA-256 verification with atomic active-model metadata.
+- Separate imported, integrity-verified and engine-ready state.
+- CPU-first LiteRT-LM Engine/Conversation ownership on one dedicated thread.
+- Bounded model-authored text extraction and streaming output display.
+- Native `cancelProcess()` on stream cancellation, followed by disposal of the cancelled Conversation and creation of a fresh Conversation.
+- ViewModel retention across Activity configuration changes and final native-resource cleanup.
+- RAM and allocatable storage diagnostics, explicit out-of-memory reporting, no Internet permission.
 
-The new scope and acceptance register are in [docs/ANDROID_FIRST_FREE_SCOPE.md](docs/ANDROID_FIRST_FREE_SCOPE.md). It defines the phone-local architecture decision, free-first model policy, Android permissions and safety invariants, multimodal requirements, and a new 100-point Android-only acceptance register.
+**Real-model acceptance remains open.** No compatible model has yet been imported and run on the HONOR ALI-AN00. An APK build or Engine initialization is not evidence of a real inference response. The user must supply/download the compatible model asset separately and accept its model-specific terms.
 
-**Android-only scope baseline: 5/100.** Only canonical source/provenance/history and the current Node CI baseline are credited. No native Android app, APK, AccessibilityService implementation, Android multimodal pipeline, or HONOR physical-device test is present yet.
+## Current capability boundary
 
-The prior **68/100** score belongs to the earlier desktop-inclusive alpha.12 scope. It is retained as historical evidence and is not comparable to the new Android-only register.
+The text-only local inference smoke-test path is implemented, but a real model response still requires runtime/device validation. CameraX capture, microphone capture, offline speech recognition, video-file decoding, timestamped audio/video fusion and continuous live multimodal reasoning are not yet implemented or accepted. No paid/cloud fallback is allowed.
 
-## Repository composition
+The Android-only acceptance score remains **0/100** until end-to-end Android runtime and device evidence is captured. See [the acceptance register](docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md).
 
-- **`skydive/` —** Existing computer-use gateway, browser/desktop drivers, durable Node RPC, Core bridge, tests, and Android reference audit. This is not yet the native Android application.
-- **`core/` —** Recovered NEXUS Core 0.33.2 source, Core's controlled-tool gateway, Worker/control-plane integration, and Agent Workflow 0.16.1.
-- **`docs/ANDROID_FIRST_FREE_SCOPE.md` —** Current product scope and acceptance register.
-- **`docs/` —** Architecture, repository layout, recovery, and operator guidance.
-- **`qa/evidence/` —** Raw baseline, regression, integration, desktop, and packaging logs.
-- **`provenance/` —** Upstream source archives, checksums, migration record, and Project Singularity provenance.
-- **`release/0.1.0-alpha.12/` —** Historical alpha.12 source archive, manifest, QA report, and canonical Git history snapshot.
-- **`.github/workflows/` —** Source-import, Node CI, and history snapshot workflows.
+## Repository structure
 
-The former [NEXUS Project Singularity archive repository](https://github.com/Bochishido/NEXUS-project-singularity-) remains a legacy provenance source. This repository—**NEXUS Skydive Project**—is the canonical development repository.
+- `android/` — native Android Kotlin/Compose app and Gradle project.
+- `core/` — preserved NEXUS Core source, Worker/control plane, simulation and task tooling.
+- `skydive/` — preserved Skydive gateway, adapters and historical integration source.
+- `docs/` — Android-only scope, local multimodal architecture, safety and acceptance decisions.
+- `qa/android/` — Android CI/artifact evidence and runtime validation records.
+- `qa/evidence/` — preserved historical Core/Skydive regression evidence.
+- `provenance/` — upstream source registers and archive/checksum provenance.
+- `release/` — historical alpha.12 material; it is not an Alpha.15 release.
 
-## Existing verified source baseline
+## Android build
 
-- NEXUS Core 0.33.2 original archive: **3,493,622 bytes**.
-- Original Core SHA-256: `65d50f981c4f56ce7a888178efbd48362827a5e8a6e6a1f6b3838394a4fa026d`.
-- Pristine Core baseline: **642/642**.
-- Post-integration Core suites: **645/645**.
-- Skydive alpha.12 normal/strict: **118/118** each.
-- Skydive durable: **32/32**.
-- Linux/X11: **4/4**, durable X11: **1/1** (historical/optional; not Android acceptance).
-- Core–Skydive integration: **5/5**.
-- Linux namespace/proxy bridge: **2/2**.
-- GitHub Actions Node CI run [#49725646211](https://github.com/Bochishido/nexus-skydive-project/actions/runs/49725646211) passed every substantive CI step.
-
-These tests validate the existing Node/Core/Linux alpha scope only. They do not prove Android app behavior, Android permissions, on-device multimodal inference, APK installation, or HONOR device compatibility.
-
-## Android implementation blockers
-
-The repository currently has no Kotlin Android application module, Gradle project/wrapper, Android manifest for Skydive, APK artifact, Android emulator evidence, or physical HONOR test. The existing Core and Skydive source is primarily Node.js/Python. The accepted phone-local runtime direction is recorded in [ADR-0001](docs/ADR-0001-ANDROID-LOCAL-RUNTIME.md): a native Kotlin Mobile Core Runtime with parity tests against the current Core behavior. This is an architecture decision, not an implementation claim; Android integration remains blocked until the module and tests exist.
-
-## Free-first policy
-
-The product's default operation must not require payment. On-device inference is preferred. Any optional network provider must be user-selected, have its current free allowance and data handling documented, and be disabled unless explicitly enabled. A free tier is not unlimited and may change. No paid request may be triggered automatically.
-
-## Historical Node verification commands
-
-The following commands validate the current Node/Core alpha source, not the future Android app:
+Pinned toolchain: JDK 17, AGP 9.4.1, Gradle 9.6.0, compile SDK 36, target SDK 35, minimum API 30.
 
 ```bash
-npm run check:skydive
-npm run check:strict
-npm run check:durable
-npm run check:desktop
-npm run check:desktop:durable
-npm run check:integration
-npm run check:core
-npm run check:agent-workflow
-npm run check:native-model
-npm run check:native-v019
+gradle -p android testDebugUnitTest lintDebug assembleDebug --no-daemon
 ```
 
-## Release boundary
+GitHub Actions performs Android unit tests, lint, APK build, package/version checks, INTERNET permission checks, APK signature verification and checksum generation. Download the debug APK from the matching successful workflow artifact. It is a test build, not production-signed.
 
-The project is not production-ready and has no installable NEXUS Skydive APK. The next release must be an Android application with reproducible APK generation, emulator tests, screenshots/log evidence, and physical HONOR ALI-AN00 / Android 15 validation. See the Android-only register for the complete acceptance criteria.
+## Free-only and privacy boundary
+
+The application manifest has no `INTERNET` permission. Required inference is local. Model files remain in private app storage and are not committed to the repository. Gemma model assets are separate gated downloads subject to their own terms; the app does not bundle or silently redistribute them. No image, audio, video or prompt is uploaded as part of the local inference path.
+
+## History and QA
+
+The recovered NEXUS Core 0.33.2 / Skydive alpha.12 source and prior Node/Linux tests remain in the repository. Those historical tests do not substitute for Android app tests, real model inference, emulator installation or HONOR physical-device validation.
+
+- [Android application instructions](android/README.md)
+- [Free-first multimodal architecture](docs/ANDROID_MULTIMODAL_FREE_FIRST_ARCHITECTURE.md)
+- [Android-only acceptance register](docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md)
+- [Alpha.15 runtime hardening QA](qa/android/ALPHA15_LOCAL_INFERENCE_HARDENING_2026-12-16.md)
+- [Open Android continuation PR #3](https://github.com/Bochishido/nexus-skydive-project/pull/3)
