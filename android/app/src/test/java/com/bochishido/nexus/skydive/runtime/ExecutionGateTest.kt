@@ -60,6 +60,35 @@ class ExecutionGateTest {
     }
 
     @Test
+    fun userCanExplicitlyRearmAfterEmergencyStop() {
+        ExecutionGate.updateAccessibilityEnabled(true)
+        ExecutionGate.onServiceConnected()
+        assertTrue(ExecutionGate.armSession())
+
+        ExecutionGate.emergencyStop()
+
+        assertFalse(ExecutionGate.snapshot().canDispatch)
+        assertTrue(ExecutionGate.snapshot().canArm)
+        assertTrue(ExecutionGate.armSession())
+        assertTrue(ExecutionGate.snapshot().canDispatch)
+    }
+
+    @Test
+    fun serviceReconnectRequiresExplicitRearm() {
+        ExecutionGate.updateAccessibilityEnabled(true)
+        ExecutionGate.onServiceConnected()
+        assertTrue(ExecutionGate.armSession())
+
+        ExecutionGate.onServiceDisconnected()
+        ExecutionGate.onServiceConnected()
+
+        assertFalse(ExecutionGate.snapshot().canDispatch)
+        assertTrue(ExecutionGate.snapshot().canArm)
+        assertTrue(ExecutionGate.armSession())
+        assertTrue(ExecutionGate.snapshot().canDispatch)
+    }
+
+    @Test
     fun serviceDisconnectFailsClosed() {
         ExecutionGate.updateAccessibilityEnabled(true)
         ExecutionGate.onServiceConnected()
