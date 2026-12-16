@@ -1,0 +1,346 @@
+package com.bochishido.nexus.skydive.model
+
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.Properties
+
+/** Opens a user-selected content URI without requiring the store to depend on Android UI APIs. */
+fun interface ModelInputProvider {
+    fun open(sourceUri: String): InputStream?
+}
+
+data class StoredModel(
+    val file: File,
+    val sha256: String,
+    val sizeBytes: Long,
+    val displayName: String,
+)
+
+enum class ModelImportError {
+    INVALID_SOURCE_URI,
+    INVALID_FILE_NAME,
+    INVALID_FILE_SIZE,
+    INSUFFICIENT_STORAGE,
+    SOURCE_UNAVAILABLE,
+    SOURCE_READ_FAILED,
+    SIZE_MISMATCH,
+    STORAGE_WRITE_FAILED,
+}
+
+data class ModelImportResult(
+    val model: StoredModel? = null,
+    val error: ModelImportError? = null,
+) {
+    val isSuccess: Boolean
+        get() = model != null && error == null
+
+    companion object {
+        fun success(model: StoredModel) = ModelImportResult(model = model)
+        fun failure(error: ModelImportError) = ModelImportResult(error = error)
+    }
+}
+
+/**
+ * Streams a user-selected LiteRT-LM model into app-private storage.
+ *
+ * Model bytes are never accumulated in memory. A completed content-addressed
+ * model file is written before the small active.properties pointer is atomically
+ * replaced. Therefore, an interrupted copy or failed pointer commit cannot
+ * switch away from the previously active model.
+ *
+ * A successful import verifies byte length and SHA-256. LiteRT-LM model parsing,
+ * backend initialization and hardware compatibility are intentionally separate
+ * checks performed by the runtime adapter after import.
+ */
+class LocalModelStore(
+    private val modelDirectory: File,
+    private val inputProvider: ModelInputProvider,
+    private val usableBytesProvider: () -> Long = { modelDirectory.usableSpace },
+) {
+    private val activeMetadataFile: File
+        get() = File(modelDirectory, ACTIVE_METADATA_FILE)
+
+    @Synchronized
+    fun importModel(
+        sourceUri: String,
+        displayName: String?,
+        declaredSizeBytes: Long,
+    ): ModelImportResult {
+        if (sourceUri.isBlank()) {
+            return ModelImportResult.failure(ModelImportError.INVALID_SOURCE_URI)
+        }
+
+        if (!modelDirectory.exists() && !modelDirectory.mkdirs()) {
+            return ModelImportResult.failure(ModelImportError.STORAGE_WRITE_FAILED)
+        }
+        if (!modelDirectory.isDirectory) {
+            return ModelImportResult.failure(ModelImportError.STORAGE_WRITE_FAILED)
+        }
+
+        val initialUsableBytes = try {
+            usableBytesProvider()
+        } catch (_: Exception) {
+            return ModelImportResult.failure(ModelImportError.STORAGE_WRITE_FAILED)
+        }
+
+        when (
+            LocalModelFilePolicy.validate(
+                displayName = displayName,
+                fileBytes = declaredSizeBytes,
+                usableBytes = initialUsableBytes,
+            )
+        ) {
+            LocalModelFilePolicy.INVALID_FILE_NAME ->
+                return ModelImportResult.failure(ModelImportError.INVALID_FILE_NAME)
+            LocalModelFilePolicy.INVALID_FILE_SIZE ->
+                return ModelImportResult.failure(ModelImportError.INVALID_FILE_SIZE)
+            LocalModelFilePolicy.INSUFFICIENT_STORAGE ->
+                return ModelImportResult.failure(ModelImportError.INSUFFICIENT_STORAGE)
+            null -> Unit
+        }
+
+        val safeDisplayName = displayName!!.trim()
+        val previousActiveModel = currentModel()
+        var temporaryModelFile: File? = null
+        var temporaryMetadataFile: File? = null
+        var committedModelFile: File? = null
+
+        try {
+            val source = try {
+                inputProvider.open(sourceUri)
+            } catch (_: IOException) {
+                return ModelImportResult.failure(ModelImportError.SOURCE_READ_FAILED)
+            } catch (_: SecurityException) {
+                return ModelImportResult.failure(ModelImportError.SOURCE_UNAVAILABLE)
+            } ?: return ModelImportResult.failure(ModelImportError.SOURCE_UNAVAILABLE)
+
+            temporaryModelFile = File.createTempFile(
+                MODEL_TEMP_PREFIX,
+                MODEL_TEMP_SUFFIX,
+                modelDirectory,
+            )
+
+            val digest = MessageDigest.getInstance(SHA_256)
+            var copiedBytes = 0L
+
+            try {
+                source.use { input ->
+                    FileOutputStream(temporaryModelFile).use { output ->
+                        val buffer = ByteArray(COPY_BUFFER_BYTES)
+                        while (true) {
+                            val read = try {
+                                input.read(buffer)
+                            } catch (_: IOException) {
+                                throw ImportFailure(ModelImportError.SOURCE_READ_FAILED)
+                            }
+
+                            if (read < 0) break
+                            if (read == 0) continue
+
+                            val bytesRead = read.toLong()
+                            if (copiedBytes > declaredSizeBytes - bytesRead) {
+                                throw ImportFailure(ModelImportError.SIZE_MISMATCH)
+                            }
+                            if (copiedBytes > LocalModelFilePolicy.MAX_MODEL_BYTES - bytesRead) {
+                                throw ImportFailure(ModelImportError.INVALID_FILE_SIZE)
+                            }
+
+                            val remainingBytes = declaredSizeBytes - copiedBytes
+                            val availableNow = try {
+                                usableBytesProvider()
+                            } catch (_: Exception) {
+                                throw ImportFailure(ModelImportError.STORAGE_WRITE_FAILED)
+                            }
+                            val requiredNow = remainingBytes + LocalModelFilePolicy.MIN_FREE_HEADROOM_BYTES
+                            if (availableNow < requiredNow) {
+                                throw ImportFailure(ModelImportError.INSUFFICIENT_STORAGE)
+                            }
+
+                            try {
+                                output.write(buffer, 0, read)
+                            } catch (_: IOException) {
+                                throw ImportFailure(ModelImportError.STORAGE_WRITE_FAILED)
+                            }
+
+                            digest.update(buffer, 0, read)
+                            copiedBytes += bytesRead
+                        }
+
+                        try {
+                            output.fd.sync()
+                        } catch (_: IOException) {
+                            throw ImportFailure(ModelImportError.STORAGE_WRITE_FAILED)
+                        }
+                    }
+                }
+            } catch (failure: ImportFailure) {
+                return ModelImportResult.failure(failure.error)
+            } catch (_: IOException) {
+                return ModelImportResult.failure(ModelImportError.SOURCE_READ_FAILED)
+            }
+
+            if (copiedBytes != declaredSizeBytes) {
+                return ModelImportResult.failure(ModelImportError.SIZE_MISMATCH)
+            }
+
+            val sha256 = digest.digest().toHex()
+            val finalModelFile = File(modelDirectory, "$sha256$MODEL_FILE_SUFFIX")
+
+            try {
+                atomicMove(
+                    source = temporaryModelFile,
+                    destination = finalModelFile,
+                    replaceExisting = true,
+                )
+            } catch (_: Exception) {
+                return ModelImportResult.failure(ModelImportError.STORAGE_WRITE_FAILED)
+            }
+            temporaryModelFile = null
+            committedModelFile = finalModelFile
+
+            val metadata = Properties().apply {
+                setProperty(METADATA_FORMAT_KEY, METADATA_FORMAT_VERSION)
+                setProperty(METADATA_SHA256_KEY, sha256)
+                setProperty(METADATA_SIZE_KEY, copiedBytes.toString())
+                setProperty(METADATA_DISPLAY_NAME_KEY, safeDisplayName)
+            }
+
+            temporaryMetadataFile = File.createTempFile(
+                METADATA_TEMP_PREFIX,
+                MODEL_TEMP_SUFFIX,
+                modelDirectory,
+            )
+            try {
+                FileOutputStream(temporaryMetadataFile).use { output ->
+                    metadata.store(output, "NEXUS Skydive active local model")
+                    output.fd.sync()
+                }
+                atomicMove(
+                    source = temporaryMetadataFile,
+                    destination = activeMetadataFile,
+                    replaceExisting = true,
+                )
+            } catch (_: Exception) {
+                return ModelImportResult.failure(ModelImportError.STORAGE_WRITE_FAILED)
+            }
+            temporaryMetadataFile = null
+
+            return ModelImportResult.success(
+                StoredModel(
+                    file = finalModelFile,
+                    sha256 = sha256,
+                    sizeBytes = copiedBytes,
+                    displayName = safeDisplayName,
+                ),
+            )
+        } catch (_: IOException) {
+            return ModelImportResult.failure(ModelImportError.STORAGE_WRITE_FAILED)
+        } catch (_: Exception) {
+            return ModelImportResult.failure(ModelImportError.STORAGE_WRITE_FAILED)
+        } finally {
+            temporaryModelFile?.delete()
+            temporaryMetadataFile?.delete()
+            committedModelFile?.let { newFile ->
+                val priorFile = previousActiveModel?.file
+                if (newFile.exists() && priorFile?.absoluteFile != newFile.absoluteFile &&
+                    !activeMetadataPointsTo(newFile)
+                ) {
+                    newFile.delete()
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns metadata only when the active pointer is structurally valid and
+     * its app-private model file exists with the declared byte length.
+     * Full model parser compatibility is checked by LiteRT-LM at initialization.
+     */
+    @Synchronized
+    fun currentModel(): StoredModel? {
+        if (!activeMetadataFile.isFile) return null
+
+        val properties = Properties()
+        try {
+            FileInputStream(activeMetadataFile).use(properties::load)
+        } catch (_: IOException) {
+            return null
+        }
+
+        if (properties.getProperty(METADATA_FORMAT_KEY) != METADATA_FORMAT_VERSION) return null
+
+        val sha256 = properties.getProperty(METADATA_SHA256_KEY).orEmpty()
+        if (!SHA_256_PATTERN.matches(sha256)) return null
+
+        val sizeBytes = properties.getProperty(METADATA_SIZE_KEY)?.toLongOrNull() ?: return null
+        if (sizeBytes < LocalModelFilePolicy.MIN_MODEL_BYTES ||
+            sizeBytes > LocalModelFilePolicy.MAX_MODEL_BYTES
+        ) {
+            return null
+        }
+
+        val displayName = properties.getProperty(METADATA_DISPLAY_NAME_KEY).orEmpty()
+        if (LocalModelFilePolicy.validate(displayName, sizeBytes, Long.MAX_VALUE) != null) {
+            return null
+        }
+
+        val modelFile = File(modelDirectory, "$sha256$MODEL_FILE_SUFFIX")
+        if (!modelFile.isFile || modelFile.length() != sizeBytes) return null
+
+        return StoredModel(
+            file = modelFile,
+            sha256 = sha256,
+            sizeBytes = sizeBytes,
+            displayName = displayName,
+        )
+    }
+
+    private fun activeMetadataPointsTo(file: File): Boolean =
+        currentModel()?.file?.absoluteFile == file.absoluteFile
+
+    private fun atomicMove(source: File, destination: File, replaceExisting: Boolean) {
+        val options = if (replaceExisting) {
+            arrayOf(
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+        } else {
+            arrayOf(StandardCopyOption.ATOMIC_MOVE)
+        }
+        try {
+            Files.move(source.toPath(), destination.toPath(), *options)
+        } catch (unsupported: AtomicMoveNotSupportedException) {
+            // Do not silently degrade the active-pointer commit to a non-atomic write.
+            throw IOException("ATOMIC_MOVE_UNSUPPORTED", unsupported)
+        }
+    }
+
+    private class ImportFailure(val error: ModelImportError) : IOException(error.name)
+
+    private fun ByteArray.toHex(): String =
+        joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+
+    companion object {
+        private const val ACTIVE_METADATA_FILE = "active.properties"
+        private const val MODEL_FILE_SUFFIX = ".litertlm"
+        private const val MODEL_TEMP_PREFIX = ".nexus-model-"
+        private const val METADATA_TEMP_PREFIX = ".nexus-active-"
+        private const val MODEL_TEMP_SUFFIX = ".part"
+        private const val COPY_BUFFER_BYTES = 128 * 1024
+        private const val SHA_256 = "SHA-256"
+        private const val SHA_256_PATTERN = "[a-f0-9]{64}"
+
+        private const val METADATA_FORMAT_KEY = "formatVersion"
+        private const val METADATA_FORMAT_VERSION = "1"
+        private const val METADATA_SHA256_KEY = "sha256"
+        private const val METADATA_SIZE_KEY = "sizeBytes"
+        private const val METADATA_DISPLAY_NAME_KEY = "displayName"
+    }
+}
