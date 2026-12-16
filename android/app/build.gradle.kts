@@ -8,7 +8,7 @@ plugins {
 
 android {
     namespace = "com.bochishido.nexus.skydive"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.bochishido.nexus.skydive"
@@ -53,9 +53,9 @@ kotlin {
 }
 
 dependencies {
-    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.activity:activity-compose:1.12.4")
 
-    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
+    val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)
 

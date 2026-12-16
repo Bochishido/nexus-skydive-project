@@ -45,11 +45,11 @@ jobs:
         with:
           packages: ""
 
-      - name: Install Android SDK 37 and supported build tools
+      - name: Install Android SDK 36 and supported build tools
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --install "platforms;android-37" "build-tools;36.0.0"
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
           sdkmanager --list_installed
 
       - name: Set up pinned Gradle with open-source caching
@@ -88,7 +88,7 @@ jobs:
             echo "Commit: $GITHUB_SHA"
             echo "Min SDK: 30"
             echo "Target SDK: 35"
-            echo "Compile SDK: 37"
+            echo "Compile SDK: 36"
             echo "AGP: 9.4.1"
             echo "Gradle: 9.6.0"
             echo "Signing: Gradle-generated debug certificate"
