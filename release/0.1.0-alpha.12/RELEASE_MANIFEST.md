@@ -23,6 +23,7 @@
 - Network namespace/proxy bridge tests: 2/2.
 - Canonical public GitHub history snapshot: stored and checksum-verified under `release/0.1.0-alpha.12/history/`.
 - Weighted milestone score: 68/100.
+- Canonical GitHub history snapshot: archived and checksum-manifested under `release/0.1.0-alpha.12/history/`.
 
 ## Limitations
 
