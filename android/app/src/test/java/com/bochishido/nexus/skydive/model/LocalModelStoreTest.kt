@@ -79,7 +79,7 @@ class LocalModelStoreTest {
         val store = LocalModelStore(
             modelDirectory = root,
             inputProvider = ModelInputProvider { ByteArrayInputStream(data) },
-            usableBytesProvider = { 100_000_000L },
+            usableBytesProvider = { 1_000_000_000L },
         )
 
         val result = store.importModel(
@@ -106,7 +106,7 @@ class LocalModelStoreTest {
                 if (sourceCount == 1) ByteArrayInputStream(first)
                 else throw IOException("simulated source interruption")
             },
-            usableBytesProvider = { 100_000_000L },
+            usableBytesProvider = { 1_000_000_000L },
         )
 
         val firstResult = store.importModel(
@@ -166,7 +166,7 @@ class LocalModelStoreTest {
         val store = LocalModelStore(
             modelDirectory = root,
             inputProvider = ModelInputProvider { ByteArrayInputStream(payload()) },
-            usableBytesProvider = { 100_000_000L },
+            usableBytesProvider = { 1_000_000_000L },
         )
 
         assertNull(store.currentModel())
