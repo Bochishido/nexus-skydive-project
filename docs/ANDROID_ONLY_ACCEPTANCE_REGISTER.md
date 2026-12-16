@@ -14,8 +14,8 @@ Points require implementation, Android-specific tests, runtime evidence, and doc
 
 | ID | Weight | Acceptance area | Current state | Earned |
 |---|---:|---|---|---:|
-| A1 | 10 | Native Android project, app shell, navigation, stable package identity, pinned build and repeatable debug APK artifact | Initial project scaffold started on branch; no verified APK yet | 0 |
-| A2 | 15 | Accessibility permission onboarding, actual enabled/connected detection, lifecycle/process restart handling, fail-closed service state | Not implemented/verified | 0 |
+| A1 | 10 | Native Android project, app shell, navigation, stable package identity, pinned build and repeatable debug APK artifact | Gradle tests, lint, APK build, identity, v2 signature and SHA-256 pass in Actions; emulator install, launch and visual navigation remain pending | 0 |
+| A2 | 15 | Accessibility permission onboarding, actual enabled/connected detection, lifecycle/process restart handling, fail-closed service state | Gate logic and observer unit tests are included in the passing build; real Android permission/service lifecycle and process restart acceptance remain pending | 0 |
 | A3 | 15 | Bounded UI-tree observation, API 30+ screenshot capture where permitted, sensitive-field redaction, observation freshness and target binding | Not implemented/verified | 0 |
 | A4 | 20 | Exact-action approvals, policy/scope validation, cancellation, emergency stop/user takeover, and no automatic replay of uncertain actions | Not implemented/verified | 0 |
 | A5 | 15 | Android-native task journal/checkpoints/idempotency, crash recovery, Android Keystore-backed identity and secret handling | Not implemented/verified | 0 |

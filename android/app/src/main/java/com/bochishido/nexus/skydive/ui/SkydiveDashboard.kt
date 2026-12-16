@@ -134,7 +134,7 @@ fun SkydiveDashboard(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text("Current build", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        Text("0.1.0-android-dev.1", style = MaterialTheme.typography.bodyMedium)
+                        Text("0.1.0-alpha.13", style = MaterialTheme.typography.bodyMedium)
                         Text(
                             text = "Local-first foundation. AI inference, screen observation, task execution, and Core network integration are not implemented in this build.",
                             style = MaterialTheme.typography.bodyMedium,

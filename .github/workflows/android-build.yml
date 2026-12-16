@@ -104,13 +104,101 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish public test APK for Android runtime QA
-        if: github.event_name == 'push'
-        uses: peaceiris/actions-gh-pages@v4
+      - name: Upload Android test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v5
         with:
-          github_token: \${{ secrets.GITHUB_TOKEN }}
-          publish_branch: android-apk-artifacts
-          publish_dir: android/app/build/outputs/apk/debug/distribution
-          destination_dir: alpha.13
-          keep_files: true
-          commit_message: "Publish NEXUS Skydive Android alpha.13 test APK"
+          name: nexus-skydive-android-alpha-13-test-reports
+          path: |
+            android/app/build/test-results/testDebugUnitTest/
+            android/app/build/reports/tests/testDebugUnitTest/
+            android/app/build/reports/lint-results-debug.html
+            android/app/build/reports/lint-results-debug.sarif
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Publish APK with the GitHub Git Data API
+        if: github.event_name == 'push' && github.ref == 'refs/heads/android/android-only-free-first'
+        uses: actions/github-script@v7
+        with:
+          github-token: \${{ github.token }}
+          script: |
+            const fs = require("fs");
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const branch = "android-apk-artifacts";
+            const folder = "alpha.13";
+            const files = [
+              {
+                local: "android/app/build/outputs/apk/debug/distribution/NEXUS_Skydive_Android_Alpha13_debug.apk",
+                path: folder + "/NEXUS_Skydive_Android_Alpha13_debug.apk",
+                binary: true
+              },
+              {
+                local: "android/app/build/outputs/apk/debug/distribution/BUILD_INFO.txt",
+                path: folder + "/BUILD_INFO.txt",
+                binary: false
+              },
+              {
+                local: "android/app/build/outputs/apk/debug/distribution/SHA256SUMS.txt",
+                path: folder + "/SHA256SUMS.txt",
+                binary: false
+              }
+            ];
+
+            let parentSha;
+            try {
+              const ref = await github.rest.git.getRef({
+                owner: owner, repo: repo, ref: "heads/" + branch
+              });
+              parentSha = ref.data.object.sha;
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              const mainRef = await github.rest.git.getRef({
+                owner: owner, repo: repo, ref: "heads/main"
+              });
+              parentSha = mainRef.data.object.sha;
+              await github.rest.git.createRef({
+                owner: owner, repo: repo,
+                ref: "refs/heads/" + branch, sha: parentSha
+              });
+            }
+
+            const parentCommit = await github.rest.git.getCommit({
+              owner: owner, repo: repo, commit_sha: parentSha
+            });
+
+            const treeEntries = [];
+            for (const file of files) {
+              const bytes = fs.readFileSync(file.local);
+              const content = file.binary ? bytes.toString("base64") : bytes.toString("utf8");
+              const blob = await github.rest.git.createBlob({
+                owner: owner, repo: repo, content: content,
+                encoding: file.binary ? "base64" : "utf-8"
+              });
+              treeEntries.push({
+                path: file.path, mode: "100644", type: "blob", sha: blob.data.sha
+              });
+              core.info("Prepared " + file.path + " (" + bytes.length + " bytes)");
+            }
+
+            const tree = await github.rest.git.createTree({
+              owner: owner, repo: repo,
+              base_tree: parentCommit.data.tree.sha,
+              tree: treeEntries
+            });
+            const commit = await github.rest.git.createCommit({
+              owner: owner, repo: repo,
+              message: "Publish NEXUS Skydive Android alpha.13 test APK (" + context.sha + ")",
+              tree: tree.data.sha,
+              parents: [parentSha]
+            });
+            await github.rest.git.updateRef({
+              owner: owner, repo: repo,
+              ref: "heads/" + branch, sha: commit.data.sha, force: false
+            });
+
+            const apkUrl = "https://raw.githubusercontent.com/" + owner + "/" + repo +
+              "/" + branch + "/" + folder + "/NEXUS_Skydive_Android_Alpha13_debug.apk";
+            core.setOutput("apk-url", apkUrl);
+            core.notice("Public test APK: " + apkUrl);

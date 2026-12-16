@@ -24,3 +24,12 @@ The following build used the available Android SDK 36, AGP 9.4.1 and Gradle 9.6.
 ## Acceptance boundary
 
 This repair attempt is not accepted until the next GitHub Actions run completes unit tests, lint, APK assembly, package and permission checks, signature verification and checksum generation. Emulator and physical-device installation remain separate gates.
+
+
+## Latest successful build evidence (2026-12-16)
+
+Actions run 49733502357, source commit \`a40778def7e707174a5473edfaed77901a7d7cfd\`, completed \`testDebugUnitTest\`, \`lintDebug\`, and \`assembleDebug\`; output reports \`BUILD SUCCESSFUL in 2m 14s\`. APK package identity, version, absence of \`android.permission.INTERNET\`, APK v2 signature and SHA-256 checksum were verified. APK artifact 16968383813 was uploaded.
+
+The workflow's final optional publication step failed because \`peaceiris/actions-gh-pages\` could not authenticate its Git push. The build and verification steps passed. Publication is being changed to the GitHub Git Data API using the workflow token.
+
+The debug APK is a test artifact only. No emulator or physical-device runtime acceptance is implied.
