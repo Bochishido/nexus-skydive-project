@@ -1,5 +1,8 @@
 package com.bochishido.nexus.skydive.ui
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,16 +35,24 @@ fun SkydiveDashboard(
     gate: ExecutionGateSnapshot,
     localModel: LocalModelUiState,
     modelStatus: String,
+    availableModelStorage: String,
     isInitializingModel: Boolean,
     onOpenAccessibilitySettings: () -> Unit,
     onArmGate: () -> Unit,
     onEmergencyStop: () -> Unit,
-    onPickModel: () -> Unit,
+    onModelSelected: (Uri) -> Unit,
     onCancelModelImport: () -> Unit,
     onInitializeModel: () -> Unit,
     onOpenGemmaModel: () -> Unit,
     onOpenGemmaTerms: () -> Unit,
 ) {
+    val modelPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+        onResult = { selectedUri ->
+            if (selectedUri != null) onModelSelected(selectedUri)
+        },
+    )
+
     MaterialTheme(
         colorScheme = lightColorScheme(
             primary = androidx.compose.ui.graphics.Color(0xFF244A73),
@@ -103,6 +114,7 @@ fun SkydiveDashboard(
                                 "—"
                             },
                         )
+                        StatusRow("Free app storage", availableModelStorage)
                         StatusRow("SHA-256 integrity", if (localModel.integrityVerified) "Verified" else "Not verified")
                         StatusRow(
                             "LiteRT-LM engine",
@@ -126,7 +138,7 @@ fun SkydiveDashboard(
                             }
                         }
                         Button(
-                            onClick = onPickModel,
+                            onClick = { modelPickerLauncher.launch(arrayOf("*/*")) },
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !localModel.isImporting && !isInitializingModel,
                         ) {
@@ -143,7 +155,7 @@ fun SkydiveDashboard(
                             Text("Verify and initialize local engine")
                         }
                         Text(
-                            text = "Gemma 3n E2B int4 is the current model candidate. Its published LiteRT-LM file is about 3.66 GB; allow at least another 256 MB for safe import. The model catalog lists an 8 GB minimum device-memory tier. Actual HONOR hardware performance is not yet qualified.",
+                            text = "Gemma 3n E2B int4 is the current model candidate. Its published LiteRT-LM file is about 3.66 GB. The app copies it into private storage, so keep roughly another 3.66 GB free after the download, plus 256 MB headroom. A model catalog lists an 8 GB device-memory tier; that is not a guarantee of compatibility on this HONOR variant.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

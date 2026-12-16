@@ -4,13 +4,14 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import android.accessibilityservice.AccessibilityServiceInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.net.toUri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,6 +26,7 @@ import com.bochishido.nexus.skydive.runtime.ExecutionGateSnapshot
 import com.bochishido.nexus.skydive.ui.SkydiveDashboard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -33,11 +35,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private var gateState by mutableStateOf(ExecutionGate.snapshot())
     private var localModelState by mutableStateOf(LocalModelUiState())
     private var modelStatus by mutableStateOf("No local model imported. Download a compatible .litertlm file, then select it here.")
+    private var availableModelStorage by mutableStateOf("Checking...")
     private var isInitializingModel by mutableStateOf(false)
     private var gateSubscription: AutoCloseable? = null
 
@@ -47,18 +51,16 @@ class MainActivity : ComponentActivity() {
     private var initializationJob: Job? = null
     private var modelRuntime: LiteRtMultimodalRuntime? = null
 
-    private val modelPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) importModel(uri)
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         modelStore = LocalModelStore(
             modelDirectory = File(filesDir, "models"),
             inputProvider = ModelInputProvider { sourceUri ->
-                contentResolver.openInputStream(Uri.parse(sourceUri))
+                contentResolver.openInputStream(sourceUri.toUri())
             },
         )
+        refreshModelStorage()
         restoreModelMetadata()
         refreshAccessibilityState()
 
@@ -73,6 +75,7 @@ class MainActivity : ComponentActivity() {
                 gate = gateState,
                 localModel = localModelState,
                 modelStatus = modelStatus,
+                availableModelStorage = availableModelStorage,
                 isInitializingModel = isInitializingModel,
                 onOpenAccessibilitySettings = {
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -85,11 +88,7 @@ class MainActivity : ComponentActivity() {
                     ExecutionGate.emergencyStop()
                     gateState = ExecutionGate.snapshot()
                 },
-                onPickModel = {
-                    if (!localModelState.isImporting && !isInitializingModel) {
-                        modelPicker.launch(arrayOf("*/*"))
-                    }
-                },
+                onModelSelected = ::importModel,
                 onCancelModelImport = {
                     importJob?.cancel()
                     modelStatus = "Cancelling model import..."
@@ -107,6 +106,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        refreshModelStorage()
         refreshAccessibilityState()
     }
 
@@ -166,6 +166,8 @@ class MainActivity : ComponentActivity() {
         modelStatus = "Copying the selected model into private app storage and calculating SHA-256..."
 
         importJob = activityScope.launch {
+            var lastUiProgressBytes = 0L
+            var lastUiProgressAtMs = SystemClock.elapsedRealtime()
             try {
                 val result = runInterruptible(Dispatchers.IO) {
                     modelStore.importModel(
@@ -173,12 +175,20 @@ class MainActivity : ComponentActivity() {
                         displayName = displayName,
                         declaredSizeBytes = declaredSizeBytes,
                         onProgress = { copiedBytes, totalBytes ->
-                            runOnUiThread {
-                                if (localModelState.isImporting) {
-                                    localModelState = localModelState.copy(
-                                        copiedBytes = copiedBytes,
-                                        totalBytes = totalBytes,
-                                    )
+                            val nowMs = SystemClock.elapsedRealtime()
+                            val shouldPost = copiedBytes == totalBytes ||
+                                copiedBytes - lastUiProgressBytes >= PROGRESS_UPDATE_BYTES ||
+                                nowMs - lastUiProgressAtMs >= PROGRESS_UPDATE_INTERVAL_MS
+                            if (shouldPost) {
+                                lastUiProgressBytes = copiedBytes
+                                lastUiProgressAtMs = nowMs
+                                runOnUiThread {
+                                    if (localModelState.isImporting) {
+                                        localModelState = localModelState.copy(
+                                            copiedBytes = copiedBytes,
+                                            totalBytes = totalBytes,
+                                        )
+                                    }
                                 }
                             }
                         },
@@ -194,6 +204,7 @@ class MainActivity : ComponentActivity() {
                         integrityVerified = true,
                         engineReady = false,
                     )
+                    refreshModelStorage()
                     modelStatus = "Import complete. SHA-256 was verified during copying. Initialize LiteRT-LM to test model compatibility."
                 } else {
                     localModelState = previousState
@@ -210,6 +221,7 @@ class MainActivity : ComponentActivity() {
                 localModelState = previousState
                 modelStatus = "Model import failed: ${failure.message ?: failure.javaClass.simpleName}"
             } finally {
+                refreshModelStorage()
                 importJob = null
             }
         }
@@ -288,14 +300,14 @@ class MainActivity : ComponentActivity() {
                 modelStatus = "LiteRT-LM Engine and Conversation initialized. Actual text/image/audio inference still needs a separate smoke test."
             } catch (cancelled: CancellationException) {
                 candidate?.let { failedCandidate ->
-                    withContext(Dispatchers.IO) { failedCandidate.close() }
+                    withContext(NonCancellable + Dispatchers.IO) { failedCandidate.close() }
                 }
                 localModelState = previousState
                 modelStatus = "Model initialization cancelled."
                 throw cancelled
             } catch (failure: Exception) {
                 candidate?.let { failedCandidate ->
-                    withContext(Dispatchers.IO) { failedCandidate.close() }
+                    withContext(NonCancellable + Dispatchers.IO) { failedCandidate.close() }
                 }
                 if (!integrityVerified) {
                     closeModelRuntime()
@@ -315,17 +327,26 @@ class MainActivity : ComponentActivity() {
     private suspend fun closeModelRuntime() {
         val previousRuntime = modelRuntime
         modelRuntime = null
-        withContext(Dispatchers.IO) {
+        withContext(NonCancellable + Dispatchers.IO) {
             previousRuntime?.close()
         }
     }
 
     private fun openExternalUrl(url: String) {
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
         } catch (_: ActivityNotFoundException) {
             modelStatus = "No browser is available to open the model information page."
         }
+    }
+
+    private fun refreshModelStorage() {
+        val availableBytes = File(filesDir, "models").usableSpace.coerceAtLeast(0L)
+        availableModelStorage = String.format(
+            Locale.US,
+            "%.2f GB",
+            availableBytes.toDouble() / 1_000_000_000.0,
+        )
     }
 
     private fun refreshAccessibilityState() {
@@ -343,6 +364,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
+        const val PROGRESS_UPDATE_BYTES = 8L * 1024L * 1024L
+        const val PROGRESS_UPDATE_INTERVAL_MS = 250L
         const val GEMMA_MODEL_URL = "https://huggingface.co/google/gemma-3n-E2B-it-litert-lm"
         const val GEMMA_TERMS_URL = "https://ai.google.dev/gemma/terms"
     }
