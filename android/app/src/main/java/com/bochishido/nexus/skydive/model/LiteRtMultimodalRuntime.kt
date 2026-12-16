@@ -92,7 +92,7 @@ class LiteRtMultimodalRuntime(
                 audioFile?.let { add(Content.AudioFile(it.absolutePath)) }
                 add(Content.Text(prompt))
             }
-            activeConversation.sendMessageAsync(Contents.of(parts)).collect { message ->
+            activeConversation.sendMessageAsync(Contents.of(*parts.toTypedArray())).collect { message ->
                 emit(message)
             }
         }
