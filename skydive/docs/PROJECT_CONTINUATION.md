@@ -1,5 +1,18 @@
 # NEXUS Project Continuation Checkpoint
 
+**Current product direction:** Android-only, phone-first, free-first.  
+**Primary target:** HONOR ALI-AN00 / Android 15.  
+**Canonical project:** NEXUS Skydive Project.  
+**Previous verified source checkpoint:** Skydive 0.1.0-alpha.12 + NEXUS Core 0.33.2.  
+**Historical cross-platform register:** 68/100 (alpha.12; not comparable to Android acceptance).  
+**Current Android acceptance register:** 0/100; see `docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md`.  
+**Active implementation branch:** `android/android-only-free-first`.
+
+The new native application is under `android/`. The first Android slice adds a Compose dashboard, a lifecycle-only user-enabled AccessibilityService, and a fail-closed session gate. No screen reading, screenshots, gestures, task execution, or AI inference is implemented yet. The Android build and unit-test workflow must pass before any APK is claimed. PC connectivity, browser automation, and Linux/X11 are preserved as optional historical code, not required product milestones.
+
+The continuation records below preserve earlier alpha.11/alpha.12 engineering history. Older cross-platform scores and PC/Desktop milestones must not be treated as current Android release evidence.
+
+
 **Latest checkpoint:** 2026-12-16 (Asia/Yangon)  
 **Active Skydive package:** `0.1.0-alpha.12`  
 **Integrated Core source:** `0.33.2 Phase 6.2 qualification candidate`  
