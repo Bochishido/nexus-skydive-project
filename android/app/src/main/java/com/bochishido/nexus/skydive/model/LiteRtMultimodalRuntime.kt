@@ -92,12 +92,12 @@ class LiteRtMultimodalRuntime(
             val activeConversation = checkNotNull(conversation) {
                 "Local multimodal model is not initialized."
             }
-            val parts = buildList {
+            val parts = buildList<Content> {
                 imageFile?.let { add(Content.ImageFile(it.absolutePath)) }
                 audioFile?.let { add(Content.AudioFile(it.absolutePath)) }
                 add(Content.Text(prompt))
             }
-            activeConversation.sendMessageStream(Contents.of(*parts.toTypedArray())).collect { message ->
+            activeConversation.sendMessageAsync(Contents.of(*parts.toTypedArray())).collect { message ->
                 emit(message)
             }
         }
