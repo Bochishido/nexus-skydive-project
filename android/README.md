@@ -33,3 +33,17 @@ The workflow checks unit tests and lint, builds the APK, verifies package identi
 See the Android-only acceptance register and the workflow evidence. A successful build does not establish emulator installation, physical HONOR compatibility, working screenshot capture, task execution, Core pairing, AI inference, or production security.
 
 The next Android milestone is bounded, explicitly requested screen observation. It must be implemented only after the current build gate passes and must retain fail-closed execution behavior.
+
+
+## Required multimodal direction — free-only
+
+NEXUS Skydive is intended to become a native multimodal AI assistant, not a remote-control shell. The planned Android runtime combines a local multimodal reasoning model, an offline streaming audio path, and local video decoding/frame sampling. Live updates include partial transcripts, sound events, timestamped visual observations, and streamed assistant responses.
+
+The candidate model stack and constraints are documented in [ANDROID_MULTIMODAL_FREE_FIRST_ARCHITECTURE.md](../docs/ANDROID_MULTIMODAL_FREE_FIRST_ARCHITECTURE.md). No audio/video model inference is implemented in alpha.13. The selected model has not been benchmarked on the HONOR ALI-AN00. No paid service or remote inference endpoint is allowed in the required product path.
+
+
+## Multimodal AI requirement
+
+The intended product includes local audio/video file analysis, explicit live microphone and camera sessions, timestamp-aligned A/V understanding, incremental perception events and streamed assistant replies. Required inference is free-only and local; no paid endpoint or mandatory cloud is allowed. The candidate architecture, model terms, storage requirements, Android permission model and runtime acceptance tests are documented in \`docs/ANDROID_MULTIMODAL_FREE_FIRST_ARCHITECTURE.md\`.
+
+This is not implemented in alpha.13. Do not describe the current APK as multimodal, live-A/V capable or an autonomous AI agent. The proposed Gemma 3n weights are gated and use Google's Gemma terms; they must be downloaded separately after the user reviews and accepts those terms. The model has not been benchmarked on the physical HONOR ALI-AN00.

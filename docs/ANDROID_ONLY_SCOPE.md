@@ -35,6 +35,38 @@ This amendment supersedes the cross-platform expansion goals in older planning d
 - Reproducible APK builds and automated Android checks using free/open-source tooling where available.
 - Evidence from Android emulators and, when physically available, the HONOR ALI-AN00.
 
+## 3.1 Required multimodal AI experience — free-only
+
+The Android product must provide genuine built-in audio and video understanding, not merely file pickers or empty feature screens.
+
+Required user-facing modes:
+- Analyze selected local audio and video files.
+- Live microphone understanding with streaming speech transcription and sound-event updates.
+- Live camera understanding with scene/object updates.
+- Combined audio/video understanding with timestamped context, followed by streamed natural-language responses.
+- Text, image, audio and video observations must be available in the same assistant conversation/session.
+- Live sessions have visible recording/camera indicators and a single emergency stop. No passive always-listening or hidden camera capture.
+
+Free-only runtime policy:
+- No paid inference APIs, subscriptions, mandatory cloud inference, or paid hosting.
+- Prefer fully on-device processing. Downloaded model weights and runtime libraries remain on the phone.
+- Model downloads are optional one-time downloads, separate from the APK. Show exact size, source, license/terms, SHA-256, free-space check, pause/resume and delete controls before download.
+- The app must remain useful without a model installed; it must not silently substitute a paid or remote provider.
+- Do not claim a model is open-source when it is only open-weight or distributed under a custom model license. Disclose each model's exact license/terms.
+- Network access for model download is explicit and optional. No user audio, video, screen capture, transcript, or prompt is uploaded by the local-only path.
+
+The initial model/runtime candidate is LiteRT-LM for Android plus Gemma 3n E2B instruction-tuned weights for fused local audio/image reasoning. This is a candidate, not yet a device-qualified choice. Gemma weights use Google's Gemma terms and the model repository is gated behind acceptance; it is not an OSI-approved open-source model license. The current published int4 LiteRT-LM artifact is approximately 3.66 GB, so the APK must not bundle it. The user must be told about this one-time download and the terms before installation.
+
+The audio fast path should use an offline streaming speech recognizer such as sherpa-onnx (Apache-2.0) with voice-activity detection and partial transcript events. Optional lightweight audio-event classification may use MediaPipe Audio Classifier in AUDIO_STREAM mode. These fast paths complement, rather than replace, multimodal reasoning.
+
+Video must be decoded locally. For local video files, use Android media decoding/Media3 frame extraction and audio-track extraction; produce timestamped frame samples and audio windows. For live video, use CameraX ImageAnalysis with a latest-frame backpressure policy and adaptive frame sampling. Do not run a multi-billion-parameter model at camera frame rate. Fuse the sampled visual frames and timestamp-aligned audio/transcript windows into bounded multimodal context.
+
+"Real-time updates" means incremental partial transcripts, sound/scene changes, live session status, timestamped observations, and streaming assistant tokens. It does not mean a network polling loop or guaranteed 30-FPS generative reasoning. The update cadence must adapt to measured inference latency, thermal state, memory pressure and battery budget.
+
+Initial device target: HONOR ALI-AN00 / Android 15. Public device records associate ALI-AN00 with HONOR X50 / Qualcomm SM6450 (Snapdragon 6 Gen 1) and Adreno 710, but the actual device RAM/storage variant and available accelerators must be queried on-device. Do not assume NPU support. CPU/GPU fallback is mandatory, and model quality/latency must be measured on the actual handset before selecting the default model.
+
+Camera and microphone use requires explicit runtime permission and visible user action. For the first live milestone, capture begins only while the app is foregrounded. Background capture is not a requirement until a separately reviewed Android foreground-service design, notification UX, permission behavior, lifecycle tests and OEM restrictions pass. No auto-start after reboot.
+
 ## 4. Non-goals and excluded release requirements
 
 The following are not required for the Android release and must not consume primary roadmap capacity:

@@ -19,10 +19,21 @@ Points require implementation, Android-specific tests, runtime evidence, and doc
 | A3 | 15 | Bounded UI-tree observation, API 30+ screenshot capture where permitted, sensitive-field redaction, observation freshness and target binding | Not implemented/verified | 0 |
 | A4 | 20 | Exact-action approvals, policy/scope validation, cancellation, emergency stop/user takeover, and no automatic replay of uncertain actions | Not implemented/verified | 0 |
 | A5 | 15 | Android-native task journal/checkpoints/idempotency, crash recovery, Android Keystore-backed identity and secret handling | Not implemented/verified | 0 |
-| A6 | 10 | Free-first AI/provider boundary; an actual local/on-device or explicitly user-configured provider implementation with measured resource use and privacy controls | Not implemented/verified | 0 |
+| A6 | 10 | Free-only, on-device multimodal AI: real speech/audio understanding, live audio events, video-frame understanding, fused timestamped A/V context, streamed responses, model licensing/download lifecycle and measured resource use | Not implemented/verified; model/runtime selection is documented as a candidate only. No audio/video inference is implemented or scored in the APK | 0 |
 | A7 | 5 | Battery, thermal, memory, foreground/background restrictions, lifecycle, and long-run stability | Not implemented/verified | 0 |
 | A8 | 10 | Android unit/instrumentation coverage, API 35/36 emulator testing, physical HONOR Android 15 acceptance, install/startup/workflow screenshots, signed APK and SHA-256 release evidence | Not implemented/verified | 0 |
 |  | **100** | **Total** |  | **0** |
+
+## Additional multimodal acceptance gates
+
+- Audio and video file analysis must run locally and correctly on supported formats.
+- Live microphone and camera sessions must be explicit, visibly indicated, stoppable, and denied safely when runtime permissions are absent.
+- Partial speech transcripts, audio events, sampled visual observations and assistant token updates must be timestamped and delivered without stale-frame queue growth.
+- Audio/video fusion must preserve timestamp ordering and must not retain raw media after the session unless the user explicitly saves it.
+- The selected model's license, access gate, exact download size, checksum, storage requirements and update/removal behavior must be documented.
+- The local-only mode must perform no media uploads and must function with networking disabled after the model is installed.
+- Thermal, memory, battery, frame-sampling and response-latency tests must be run on HONOR ALI-AN00; no generic benchmark substitutes for this.
+- Unsupported hardware/model combinations must fall back to explicitly described local capabilities, never to a paid provider.
 
 ## Release hard gates
 
