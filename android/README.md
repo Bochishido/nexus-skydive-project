@@ -16,7 +16,7 @@ This folder contains the native Android application track and is the primary use
 
 ## Build
 
-The CI toolchain uses Android Gradle Plugin 9.4.1, Gradle 9.6.0, JDK 17, compile SDK 36 and target SDK 35. Compose is pinned to the 2026.09 stable BOM and AndroidX Activity Compose 1.12.4 so the selected dependency graph remains compatible with the available API 36 SDK package.
+The CI toolchain uses Android Gradle Plugin 9.4.1, Gradle 9.6.0, JDK 17, compile SDK 36 and target SDK 35. Compose dependencies are pinned to BOM 2026.06.01 (Compose 1.11.4) to remain below the Compose 1.12 API-37 compile-SDK transition.
 
 From an environment with Android SDK 36 and Gradle 9.6.0 installed, run:
 
