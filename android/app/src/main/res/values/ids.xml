@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="nexus_dashboard_root" type="id" />
+    <item name="nexus_title" type="id" />
+    <item name="nexus_model_status" type="id" />
+    <item name="nexus_live_status" type="id" />
+    <item name="nexus_start_live" type="id" />
+    <item name="nexus_stop_live" type="id" />
+</resources>
