@@ -2,46 +2,74 @@
 
 **Date:** 2026-12-16  
 **Branch:** `feature/android-live-alpha14`  
-**Target:** HONOR ALI-AN00 / Android 15  
-**Scope:** local inference lifecycle, response handling, model and Android foundation hardening
+**Device target:** HONOR ALI-AN00 / Android 15  
+**Product:** Android-only, free-only inference path, local-first
 
-## Implemented in source
+## Implemented
 
-- A bounded response accumulator keeps only `Role.MODEL` text, ignores user/tool messages, never splits UTF-16 surrogate pairs, and distinguishes normal completion, empty output, truncation and interruption.
-- LiteRT-LM 0.20.1 Engine/Conversation operations are serialized on a dedicated single-thread dispatcher.
-- Streaming requests cap generated output at 256 tokens for the diagnostic smoke test.
-- Kotlin Flow cancellation invokes LiteRT-LM `Conversation.cancelProcess()`. The cancelled Conversation is closed and never reused; a fresh Conversation is created on the existing Engine before the next request. If cancellation/disposal fails, the Engine is discarded.
-- A ViewModel retains the native runtime across Activity configuration changes and arranges asynchronous cleanup after permanent screen removal.
-- Android reports allocatable private storage through `StorageManager` and available/total RAM through `ActivityManager.MemoryInfo`; these are diagnostics, not hardware compatibility claims.
-- Low-memory and out-of-memory paths report a recoverable status without marking the engine ready.
-- Alpha.15 uses versionCode 15 / versionName `0.1.0-alpha.15`.
+- Bounded response accumulator keeps only model-authored `Role.MODEL` text, ignores user/tool messages, preserves UTF-16 surrogate pairs, and distinguishes completed, empty, truncated and interrupted output.
+- Unit tests use a pure Kotlin role/text-parts seam. This avoids instantiating LiteRT-LM's Java 25 bytecode `Message` classes in the Java 17 host JVM.
+- LiteRT-LM Android 0.20.1 Engine/Conversation calls execute on a dedicated single-thread coroutine dispatcher.
+- Diagnostic streaming caps output at 256 tokens.
+- Stream cancellation calls native `Conversation.cancelProcess()`; the cancelled Conversation is disposed and replaced before another request.
+- The runtime is retained in a ViewModel across Activity configuration changes; final cleanup is asynchronous off the main thread.
+- RAM and allocatable private-storage diagnostics, low-memory guard and OOM messaging.
+- Android 11 legacy backup exclusions added alongside Android 12+ extraction rules.
+- Alpha.15 app versionName `0.1.0-alpha.15`, versionCode 15.
 
-## Test-first and CI history
+## Verified Android CI on source commit 81d3fac
 
-- Test-first commit `5ecd8f0` added response accumulator tests before the implementation. The expected red build failed because the accumulator class had not yet been added.
-- The first implementation attempt at `08c4b20` compiled, but three tests failed when they instantiated LiteRT-LM's `Message` factories. The JUnit XML showed that the 0.20.1 Message bytecode is class-file version 69 (Java 25), while CI's Java 17 test worker supports class-file version 61.
-- Commit `81d3fac` moved unit-test inputs to a pure Kotlin role/text-parts seam. Production still adapts real LiteRT-LM `Message` objects. Five tests now cover role filtering, aggregation, empty output, bounded output, interrupted-stream classification and Unicode-safe truncation.
-- The full Android workflow for `81d3fac` is being validated. Replace this line with the final run result, test totals, lint count, APK digest and artifact reference after the run completes.
-- Node/Core CI for `81d3fac` has passed. Android CI is not considered passed until the Android workflow finishes its APK identity/permission/signature checks and uploads both artifacts.
+Android push workflow run [#49821126455](https://github.com/Bochishido/nexus-skydive-project/actions/runs/49821126455) completed successfully on source commit `81d3fac63572116330298ddd35498524ec33a433`.
 
-## External API validation
+- Kotlin compilation: passed.
+- Unit tests: **42 passed**, 0 failures, 0 errors, 0 skipped.
+- Lint: completed with **4 findings**:
+  - target SDK 35 is not the latest (OldTargetApi).
+  - compile SDK 36 has SDK 37 available (GradleDependency).
+  - activity-compose 1.12.4 has 1.13.0 available.
+  - kotlinx-coroutines-android 1.10.2 has 1.11.0 available.
+- APK assembly and identity checks passed.
+- Package: `com.bochishido.nexus.skydive`.
+- Version: `0.1.0-alpha.15`; versionCode 15.
+- Min SDK 30, target SDK 35, compile SDK 36.
+- No `INTERNET` permission.
+- APK Signature Scheme v2 verification passed; debug certificate (not production signing).
+- APK artifact uploaded as `nexus-skydive-android-alpha-15-debug`.
+- Reports uploaded as `nexus-skydive-android-alpha-15-test-reports`.
 
-The dependency is pinned to `com.google.ai.edge.litertlm:litertlm-android:0.20.1`. Google's v0.20.1 Kotlin API exposes `sendMessageAsync(contents, maxOutputToken)` as a Kotlin Flow and `Conversation.cancelProcess()`. The matching native API documents that a Conversation cancelled with `CancelProcess()` must not be reused. Alpha.15 stops native generation, disposes the cancelled Conversation and replaces it before another request.
+### APK artifact inspection
 
-## Runtime/device verification boundary
+Source checkpoint: `81d3fac63572116330298ddd35498524ec33a433`  
+APK: `NEXUS_Skydive_Android_Alpha15_debug.apk`  
+Size: **89,552,404 bytes** (about 85.4 MiB)  
+SHA-256: `3676c3506176ac0654427a5e32700ecbc66a7498026b78bef59253ff6989a5de`  
+GitHub artifact ZIP digest: `sha256:61d9171a43e163a5b90bf570358b8fb2f62da1e0ea37fdf9d411976465fc2b20`
 
-- The current Android code has not yet been installed/launched on an Android 15 emulator or the HONOR ALI-AN00.
-- The cloud Android 15 device session could be started, but the prior APK upload endpoint did not resolve through DNS. That attempt did not install the app; no app screenshot or app Logcat was captured.
-- No actual `.litertlm` model file was supplied/imported. No real model response, parser compatibility, inference latency, peak memory, thermal behavior or physical HONOR test is claimed.
-- The Gemma 3n E2B candidate is a separate multi-gigabyte model asset with its own access and terms; it is not bundled in the APK or committed to GitHub.
-- No CameraX capture, microphone/AudioRecord capture, offline speech recognition, video decoding or timestamped A/V fusion is included in this phase.
+The archive was downloaded and inspected. The embedded SHA256SUMS entry matches an independently computed checksum for the extracted APK. BUILD_INFO confirms package/version/SDK/toolchain/signing details.
+
+### Toolchain and lint decisions
+
+Pinned build remains JDK17 / AGP9.4.1 / Gradle9.6.0 / Compose BOM2026.06.01 / compileSdk36 / targetSdk35 / LiteRT-LM0.20.1. The four remaining findings were reviewed and left unchanged because target/compile SDK and major library upgrades require their own compatibility/device validation; they are not build blockers. The CI runner additionally prints SDK Manager and Node/Gradle lifecycle deprecation notices; these are not Android lint findings.
+
+## Final shutdown-race fix
+
+Commit `87c3e3b7419547bc90e98ea645bd058ae72c90e5` changes cancellation handling so the request handler still calls native `cancelProcess()` and disposes the active Conversation even when Activity/runtime shutdown has already begun. Shutdown waits on the same request mutex and then closes the Engine after native generation has been stopped. This final source change is **pending its own Android CI rerun**; the verified APK above predates it.
+
+## Real-model and Android runtime boundary
+
+- The app has not yet been installed/launched successfully on the Android 15 cloud device or HONOR ALI-AN00. A cloud Android15 session could start earlier, but APK upload host DNS failed; a later device session expired before a successful install.
+- No actual `.litertlm` model file has been supplied/imported and no real model-authored response has been observed.
+- Model compatibility, parser behavior, inference latency, peak memory, thermals, battery and physical HONOR compatibility remain unverified.
+- Gemma 3n E2B int4 is still a candidate only; weights are separately gated, multi-gigabyte and governed by Gemma terms. No weights are in Git or APK.
+- CameraX, microphone/AudioRecord, ASR, video decoding and timestamped A/V fusion are not implemented in this phase.
 
 ## Manual on-device acceptance
 
-1. Install the successful Alpha.15 debug artifact on Android 15.
-2. Import a real compatible `.litertlm` model after reviewing and accepting its license terms.
-3. Complete full SHA-256 verification and LiteRT-LM initialization.
-4. Run the text smoke test; a clean pass requires normally completed, model-authored streamed text.
-5. Cancel a longer request, then immediately run another prompt to verify that a fresh Conversation works.
-6. Rotate the Activity while idle and during inference to verify ViewModel retention and cancellation recovery.
-7. Capture screenshots and sanitized Logcat, and repeat on HONOR ALI-AN00. Record memory, storage, thermals, latency and any crash/recovery behavior.
+1. Install the final APK from the final successful workflow for the latest source commit.
+2. Obtain an actual compatible `.litertlm` asset from an official source and accept its own terms.
+3. Import and verify SHA-256; initialize LiteRT-LM.
+4. Run the text smoke test; require normal completion with model-authored text.
+5. Cancel a longer generation; verify native generation stops.
+6. Immediately run a second prompt to prove fresh Conversation recovery.
+7. Rotate Activity during idle and active inference to verify ViewModel retention and teardown.
+8. Capture screenshots and sanitized Logcat; repeat on HONOR ALI-AN00 and measure RAM, storage, thermal state, latency and battery.

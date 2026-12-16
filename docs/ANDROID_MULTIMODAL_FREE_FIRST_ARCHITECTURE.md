@@ -3,179 +3,104 @@
 **Decision date:** 2026-12-16  
 **Target device:** HONOR ALI-AN00 / Android 15  
 **Product policy:** no paid API, subscription, mandatory cloud inference or PC dependency  
-**Status:** architecture decision and technology validation; implementation and device acceptance remain pending
+**Status:** Architecture and Alpha.15 local text runtime foundation implemented; real-model/device acceptance pending
 
 ## 1. Product definition
 
-NEXUS Skydive must act like a native AI assistant that can understand what the user shows, says, records or imports. The product must support:
-- Text conversation and contextual reasoning.
-- Image and Android screen observation.
-- Local video-file understanding, including scene changes, objects, on-screen content and spoken audio.
-- Local audio-file understanding, including speech, language, speakers where supported, and environmental sound events.
-- Explicit live camera and microphone sessions.
-- Timestamp-aligned multimodal context and continuously refreshed observations.
-- Incremental/streamed assistant responses rather than waiting for a complete response.
-- An offline mode after model assets are present on the device.
-
-A visible control without actual inference is not a completed feature. Model presence, initialization, successful inference and correct result rendering all require evidence.
+NEXUS Skydive is intended to become a native Android AI assistant with local text reasoning, image understanding, audio understanding, video-file analysis, explicit live camera/microphone sessions, timestamp-aligned A/V context and streamed incremental responses. A visible control without real inference is not an accepted feature.
 
 ## 2. Free-only policy and model licensing
 
-The required runtime may not call paid hosted model APIs. No subscription, billing account, server deployment or PC is required.
-
-The product must distinguish:
-1. Open-source runtime libraries.
-2. Open-weight models under a model-specific license.
-3. External model repositories that require user account access or terms acceptance.
+The required runtime may not call paid hosted model APIs. No subscription, billing account, server deployment or PC is required. Runtime libraries, model weights and model-specific terms must be distinguished. Gated model weights require user review and acceptance of their terms.
 
 Candidate stack:
+- LiteRT-LM Android + Gemma 3n E2B-IT int4 for local text/image/audio reasoning. LiteRT-LM runtime is Apache-2.0; the Gemma model uses Google's Gemma terms, not an OSI-approved open-source model license. The model file is gated and must be supplied/downloaded separately.
+- sherpa-onnx Android for offline streaming ASR/VAD (selected model licenses must be reviewed).
+- Optional MediaPipe Audio Classifier for non-speech sound events (model licenses must be reviewed).
+- CameraX for explicit camera preview and bounded image analysis.
+- Media3 / Android codecs for local video frame/audio decoding.
+- Kotlin Flow / StateFlow for timestamps, partial transcripts and response deltas.
 
-| Layer | Candidate | Role | Cost and license notes |
-|---|---|---|---|
-| Multimodal reasoning | LiteRT-LM Android + Gemma 3n E2B-IT int4 | Local text/image/audio reasoning; timestamped video frame sequence can be presented as visual context | Runtime source is Apache-2.0; model uses Google's Gemma terms, not an OSI-approved open-source license. Model files are gated and approximately 3.66 GB for the standard int4 artifact. No inference fee, but user must accept model terms and download the file. |
-| Streaming speech | sherpa-onnx Android | Offline streaming ASR, VAD and related speech tasks | Apache-2.0 runtime; model licenses must be checked individually. |
-| Audio event detection | MediaPipe Audio Classifier (optional) | Fast live sound category events independent of generative reasoning | Open runtime; selected model file and label metadata must be license-checked. AUDIO_STREAM mode is documented. |
-| Live camera | CameraX | Camera preview and bounded image analysis | AndroidX library; OS camera permission and visible user control required. |
-| Video-file decoding | Media3 / Android media codecs | Decode selected video and sample frames by timestamp; extract audio track for local transcription/analysis | Android media APIs/libraries; no cloud transcoding. |
-| Live updates | Kotlin Flow / StateFlow | Partial transcript events, perception events, model token deltas and session status | Local app event stream; no network polling required. |
+No model weights, credentials, private model files or user media are committed to GitHub. Do not silently download multi-gigabyte assets or redistribute gated weights without checking their terms.
 
-The model must be downloaded separately from the APK. On first setup, show:
-- Exact model identifier and source.
-- License and access-gate notice.
-- Exact file size and SHA-256.
-- Available free storage requirement with safe headroom.
-- Wi-Fi-only default, pause/resume and cancel.
-- User-visible delete/replace operation.
-- Offline status after installation.
+## 3. Current Alpha.15 local inference implementation
 
-Never silently download several gigabytes or bundle the model into the APK. Do not redistribute a gated model without checking its terms.
+The Android application pins `com.google.ai.edge.litertlm:litertlm-android:0.20.1`. The import flow uses Android SAF to copy a selected `.litertlm` file into private storage with bounded buffering, size/storage checks, byte-count/SHA-256 validation, content-addressed model naming and an atomic active metadata pointer. Before model initialization, SHA-256 is recomputed.
 
-## 3. Multimodal engine
+The runtime owns one LiteRT-LM Engine and Conversation on a dedicated single-thread dispatcher. A mutex serializes initialization, streamed requests, cancellation, Conversation replacement and disposal. `sendMessageAsync(contents, maxOutputToken)` is used with the pinned Android API. The UI has a text-only diagnostic smoke-test control. A bounded accumulator filters to model-authored text and distinguishes empty output, normal completion, display truncation and interruption.
 
-### 3.1 Primary reasoning model
+LiteRT-LM v0.20.1 Flow cancellation only detaches the Kotlin collector, so the runtime explicitly calls `Conversation.cancelProcess()`. The native contract says a cancelled Conversation is poisoned and must not be reused; Alpha.15 disposes it and creates a fresh Conversation before the next request. The runtime is retained across Activity configuration changes by a ViewModel and is disposed on final screen removal. A subsequent shutdown-race fix ensures native cancellation still runs when Activity teardown and inference cancellation happen concurrently.
 
-Prototype LiteRT-LM's Android Kotlin API with Gemma 3n E2B instruction-tuned int4. The official LiteRT-LM Android API exposes a Kotlin Engine/Conversation and multimodal message content including image bytes/files and audio bytes/files. Streaming response output can be collected as a Kotlin Flow.
+Android also reports allocatable private storage and available/total RAM. It blocks model initialization when Android reports low memory and handles out-of-memory errors explicitly. These diagnostics do not guarantee the model will fit. CPU is the conservative default pending HONOR measurements.
 
-The E2B model is the first candidate because Gemma 3n is designed for mobile-class devices and supports multimodal input. A candidate is not a final hardware selection. Do not assume the model's advertised capability automatically means acceptable latency, thermals or memory on this HONOR device.
+**Acceptance boundary:** Alpha.15 has CI evidence for source compilation, 42 JVM unit tests, lint and APK package/signature/checksum verification (source checkpoint `81d3fac`). No compatible model has yet been imported and run to produce a real response on an Android device. The later runtime shutdown-race fix at `87c3e3b` requires its own final Android CI verification. Engine initialization alone does not prove text generation.
 
-### 3.2 Video representation
+## 4. Video representation
 
-The Android application will decode video locally. It will not push every encoded frame into a language model at 24/30/60 FPS.
-
-For a selected video:
-1. Read duration, track formats, frame rate, orientation and audio-track availability.
-2. Extract a representative thumbnail and sample frames at bounded timestamps.
-3. Downscale frames to the model's supported dimensions and bound the number of frames per analysis batch.
-4. Decode audio in short windows and run local VAD/ASR/audio-event recognition.
+Decode video locally. Do not feed every encoded frame at 24/30/60 FPS into a language model. For selected video:
+1. Read duration, formats, frame rate, orientation and audio tracks.
+2. Extract a representative thumbnail and sample bounded frames by timestamp.
+3. Downscale to model-supported dimensions and cap the number of frames per batch.
+4. Decode audio in short windows and run local VAD/ASR/audio-event detection.
 5. Attach timestamps to every frame, transcript segment and event.
-6. Send a limited set of images plus timestamped transcript/audio context to the multimodal reasoning conversation.
-7. Render a timeline summary, answer questions about the clip, and keep source timestamps so the user can jump back to evidence.
+6. Send a limited set of frames plus timestamped text/audio context into the local reasoning conversation.
+7. Render source-linked timeline summaries.
 
-For a live camera:
-- CameraX ImageAnalysis uses STRATEGY_KEEP_ONLY_LATEST to avoid an unbounded stale-frame queue.
-- Use adaptive sampling, initially aiming for 1–2 inference frames per second rather than full frame-rate LLM analysis.
-- Drop visual samples when inference is behind; preserve current preview responsiveness.
-- Keep the camera preview independent from the slower reasoning path.
+For live camera:
+- CameraX ImageAnalysis with `STRATEGY_KEEP_ONLY_LATEST`.
+- Start around 1–2 inference frames/second and adapt to measured latency/thermal state.
+- Drop stale frames when inference is busy; keep preview responsive.
+- Keep camera preview independent of slower reasoning.
 
-### 3.3 Audio representation
+These are planned, not implemented capabilities.
 
-For live audio:
-- Capture only after an explicit user action and RECORD_AUDIO permission.
-- Start with a bounded PCM input path at the sample rate required by the chosen recognizer/model.
-- Run VAD and streaming ASR on-device; publish partial and final transcript segments with timestamps.
-- Optionally run local sound-event classification in a separate bounded stream.
-- Keep short rolling audio windows in memory. Erase them after feature extraction unless the user chooses to save a recording.
-- Do not store raw audio, transcript or speaker profile by default.
+## 5. Audio representation
 
-For audio in a video:
-- Demux/decode the audio track locally.
-- Keep timestamp alignment with video samples.
-- Run the same offline recognizer and event pipeline as the live audio path.
+For live audio, request RECORD_AUDIO only after explicit user action. Capture bounded PCM windows, run VAD and streaming ASR locally, publish partial/final transcript segments with timestamps, optionally classify sound events, and clear raw rolling buffers after feature extraction unless the user saves a recording. For audio in video, demux/decode locally and preserve media timestamps.
 
-### 3.4 A/V synchronization and reasoning
+No audio capture or ASR pipeline is implemented in Alpha.15.
 
-Every media event uses a monotonic session clock and a media timestamp. A bounded synchronization buffer associates:
-- Video frame timestamp and image.
-- Audio segment start/end timestamp.
-- Transcript partial/final text.
-- Audio event labels and confidence.
-- Model observation/request ID and response deltas.
+## 6. A/V synchronization
 
-A multimodal reasoning request receives a compact, time-ordered context rather than the unbounded raw stream. Repeated identical frames/events are deduplicated. The context window is capped. Late observations are marked stale and cannot be used to justify a device action.
+Use a monotonic session clock and media timestamps. Associate video frame time/image, audio window start/end, partial/final transcript, event labels/confidence, request ID and response deltas. Keep context bounded, deduplicate repeated events and mark stale observations. No timestamped A/V event bus or fusion layer is implemented in Alpha.15.
 
-## 4. Meaning of real-time updates
+## 7. Device profile and performance qualification
 
-"Real-time" means:
-- Live partial speech transcription.
-- Incremental sound-event detection.
-- New sampled visual observations and detected scene changes.
-- Timestamped event/timeline updates.
-- Streaming assistant token output.
-- Live task/session state changes through local flows.
+Query Android for total/available memory, low-memory state, ABI/CPU features, GPU/accelerator capabilities, allocatable storage, battery and thermal status, camera/microphone formats and runtime backend availability. Do not assume HONOR NPU access through LiteRT-LM. Start CPU-first and benchmark; do not infer performance from unrelated device benchmarks.
 
-It does not mean every camera frame receives a new generative answer. The visual sampling rate and reasoning interval adapt to measured latency, temperature, RAM pressure and battery level. The UI must show the timestamp and age of its latest observation so stale context is obvious.
+The standard Gemma 3n E2B int4 model file is multi-gigabyte. This is storage, not peak RAM. Measure model-load peak PSS/RSS, generation latency, thermal throttling and battery drain on the physical HONOR ALI-AN00 before accepting model compatibility.
 
-## 5. Device profile and performance qualification
+## 8. Android permission and privacy model
 
-Third-party device records associate HONOR ALI-AN00 with the HONOR X50 and Qualcomm SM6450 / Snapdragon 6 Gen 1. A recent Geekbench record for this device reports Adreno 710 and approximately 11.19 GB memory, but benchmark records are not an authoritative inventory of this specific handset's RAM variant, firmware or available AI accelerators.
+Live A/V sessions must be foreground-only in the initial implementation, explicitly user-started, visibly indicated and stoppable. Permissions are requested separately. Stopping closes capture and clears rolling buffers. Do not auto-start capture. No network permission exists in the current Android manifest; no cloud inference client is included. Future model download, if added, must be a separately disclosed user-controlled workflow.
 
-At first run, query Android for:
-- Total/available memory and low-memory state.
-- ABI/CPU features and core count.
-- GPU/OpenCL/Vulkan capabilities as exposed.
-- Storage space and filesystem limits.
-- Battery state and thermal status.
-- Camera formats/resolutions and microphone capabilities.
-- Current model/runtime backend compatibility.
+## 9. Implementation sequence
 
-Do not assume Qualcomm NPU availability through LiteRT-LM. Start with a tested CPU backend and optional GPU backend, then benchmark before enabling any NPU-specific runtime. If the E2B model cannot sustain acceptable latency or memory use, keep a smaller offline audio model and lightweight vision models available and explicitly mark full multimodal reasoning as unsupported on that device profile until another compatible model passes.
+1. **Model catalogue/storage:** explicit terms, metadata, checksums, download/resume/cancel/delete, storage headroom and offline readiness.
+2. **Local text inference:** real model import, validation, engine initialization and a real streamed text answer; cancellation/retry and lifecycle recovery.
+3. **Audio foundation:** permission UX, AudioRecord, VAD, streaming offline ASR, partial transcript, cleanup.
+4. **Audio understanding:** optional sound classifier and timestamped event feed; evaluate English, Burmese, Japanese and Chinese quality separately.
+5. **Video-file analysis:** local frame extraction, audio decode, bounded samples and timestamp alignment.
+6. **Live camera:** CameraX preview, latest-frame policy, adaptive sampling and explicit controls.
+7. **A/V fusion:** bounded timestamped context, single-flight reasoning and streaming responses.
+8. **Device/privacy qualification:** benchmark HONOR memory, thermal, battery, latency, cancellation, process death, airplane mode and no media upload.
+9. **Release:** reproducible APK, signature/checksum, model license notice, bundled dependency licenses and separate model manifest.
 
-The standard Gemma 3n E2B int4 LiteRT-LM file is approximately 3.66 GB. This is a model-download/storage figure, not a claim about peak RAM. Measure runtime memory separately. Do not promise continuous multimodal inference at a target FPS before the physical test.
+## 10. Release acceptance tests
 
-## 6. Android permission and privacy model
+- A real compatible model is imported and SHA-verified.
+- LiteRT-LM initialization succeeds on Android.
+- A real text prompt returns model-authored streamed output.
+- Cancel stops native generation; a fresh Conversation answers a subsequent request.
+- Activity rotation does not lose or leak the native runtime.
+- Live microphone/camera permissions and stop behavior work.
+- Video and audio-file analyses run locally with timestamps.
+- A/V fusion preserves order and does not retain raw media unexpectedly.
+- Airplane-mode inference works after model assets are installed.
+- No raw A/V upload or silent persistent media storage occurs.
+- Battery, thermal, peak memory and latency are measured on HONOR ALI-AN00.
+- Model license, version, file size, SHA-256, storage and delete behavior are verified.
 
-Initial live A/V sessions are foreground-only:
-- The user taps Start Live Session.
-- Android camera and/or microphone permissions are requested separately with clear rationale.
-- An in-app recording/vision indicator and a one-tap Stop action remain visible.
-- Stopping terminates capture, closes the audio/video pipeline and clears rolling buffers.
-- No auto-start after reboot or app launch.
-- No background capture in the first milestone.
+## 11. Current acceptance status
 
-If background capture is later justified, implement a separately reviewed foreground-service lifecycle with the correct camera/microphone service types and permissions. Android 14+ requires foreground-service type declarations and corresponding permissions; camera and microphone use are subject to while-in-use restrictions. A service must not be launched from the background to bypass these restrictions.
-
-The required on-device path does not request Internet permission for inference. Optional model downloads are an explicit, separately documented network feature. No screenshots, camera frames, audio, transcripts or prompts leave the device in local-only mode.
-
-## 7. Implementation sequence
-
-1. **Model catalogue and storage manager:** explicit model terms, model metadata, checksums, download/resume/cancel/delete, storage guard and offline readiness.
-2. **Audio foundation:** permission UX, AudioRecord, VAD, streaming sherpa-onnx ASR, partial transcript UI, cancellation and resource cleanup.
-3. **Audio understanding:** optional sound-event classifier and timestamped audio event feed; evaluate spoken-language accuracy in English, Burmese, Japanese and Chinese rather than assuming equal quality.
-4. **Video-file analysis:** SAF/Photo Picker import, Media3 frame extraction, audio-track decode, timestamp alignment, bounded frame selection and multimodal question answering.
-5. **Live camera:** CameraX preview, ImageAnalysis latest-frame strategy, adaptive sampling, explicit start/stop and thermal-aware pacing.
-6. **A/V fusion and streamed reasoning:** persistent LiteRT-LM engine/conversation lifecycle, multimodal messages, bounded context, token streaming and evidence timestamps.
-7. **Device qualification:** benchmark model load time, peak PSS/RSS, GPU/CPU utilization where available, frame latency, transcript latency, battery drain, thermal throttling and crash recovery on HONOR ALI-AN00.
-8. **Privacy/security QA:** model download integrity, permission revocation, active-call interruption, screen off, process death, stop controls, no-network mode, memory buffer clearing and no unexpected media persistence.
-9. **Release:** reproducible debug/release builds, APK signature/checksum, model terms notice, bundled dependency licenses and a separate model download manifest.
-
-## 8. Release acceptance tests
-
-A multimodal feature is accepted only after all relevant tests pass:
-
-- Real speech file is transcribed locally and transcript timestamps are inspected.
-- Live microphone produces partial and final updates; stopping capture terminates the recorder and clears buffers.
-- Non-speech sound categories are recognized where a supported model exists; unsupported categories are not fabricated.
-- Video file analysis produces timestamped frame observations and uses the accompanying audio track.
-- The model correctly answers questions that require both an audio clue and a visual clue from a test clip.
-- Live camera preview remains responsive while frame inference is slower; backlog remains bounded to latest frames.
-- Live A/V timeline has monotonically ordered timestamps and visible staleness.
-- The assistant streams partial output without blocking the Android main thread.
-- Revoking camera/mic permission immediately closes the affected stream and presents a recoverable status.
-- Airplane-mode inference works after all required local model assets are installed.
-- No raw A/V upload, log leakage or silent persistent media storage occurs.
-- Battery, thermal and peak-memory budgets are measured on the physical target device.
-- Model license/terms, version, file size, SHA-256 and deletion behavior are verified.
-
-## 9. Current implementation status
-
-This document records the required architecture and candidate stack only. Alpha.13 has no microphone capture, camera capture, video decoder pipeline, audio recognizer, sound classifier, multimodal model, model download manager or real-time A/V event bus. No A/V capability receives acceptance points yet. The model stack must be prototyped and built in CI before it is merged into the app.
+Alpha.15 implements the Android local model import/runtime foundation, native streaming/cancellation lifecycle, bounded response display and JVM unit coverage. **Real model inference has not yet been demonstrated on an Android device**, and the final shutdown-race fix requires CI verification. Camera, microphone, ASR, video decoding, A/V fusion and live perception remain future work. No A/V capability receives acceptance credit yet.

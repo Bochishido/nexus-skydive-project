@@ -1,58 +1,76 @@
-
 # NEXUS Skydive — Android application
 
-This folder contains the native Android application track and is the primary user-facing product target.
+**Development version:** 0.1.0-alpha.15  
+**Package:** `com.bochishido.nexus.skydive`  
+**Minimum Android:** API 30  
+**Compile / target SDK:** 36 / 35  
+**Device target:** HONOR ALI-AN00, Android 15  
+**Runtime policy:** phone-only, local-first, no paid/cloud inference
 
-## Product constraints
+## Implemented foundation
 
-- Target device: HONOR ALI-AN00, Android 15.
-- Minimum Android API: 30.
-- No PC connection, desktop agent, ADB, root, or Shizuku is required for normal phone use.
-- Free-first: no paid AI service or cloud endpoint is required for app startup or the initial local control shell.
-- AccessibilityService is explicitly user-enabled. It does not silently enable itself.
-- The current vertical slice reports accessibility permission and service lifecycle state and provides a process-local fail-closed session gate.
-- The current service does not inspect on-screen text, collect screenshots, dispatch gestures, tap, type, or launch other apps.
-- The session gate is not a complete authorization policy; no action dispatcher is exposed in this build.
+The app is a native Kotlin/Jetpack Compose Android application. The existing NEXUS Core and Skydive Node/desktop source is preserved in the repository but is not required as a PC companion or runtime dependency.
+
+The current Android source contains:
+- SAF file selection for a user-supplied `.litertlm` model.
+- Bounded model copying into private application storage.
+- Model name/extension and size checks, storage headroom validation, byte-count and SHA-256 verification, content-addressed files, and atomic active-model metadata.
+- A distinct model-imported / integrity-verified / engine-ready state.
+- LiteRT-LM Android 0.20.1 Engine and Conversation adapter using `sendMessageAsync()`.
+- A CPU-first single-thread native runtime owner with serialized init, streaming, cancellation, Conversation replacement and close.
+- Native cancellation through `Conversation.cancelProcess()`; a cancelled Conversation is disposed and not reused.
+- Bounded model-authored text extraction and a UI text-stream smoke-test control.
+- ViewModel retention of the native runtime across Activity configuration changes.
+- Android-reported available RAM and allocatable storage diagnostics, low-memory guard and OOM reporting.
+- No `INTERNET` permission. No paid/cloud client or automatic network fallback.
+- Android backup and device-transfer exclusions for app-private files.
+
+## Current proof boundary
+
+Alpha.15 has passed automated Android CI on source checkpoint `81d3fac63572116330298ddd35498524ec33a433`: **42/42 unit tests passed**, zero failures/errors/skips; lint reported four findings; the debug APK identity, no-INTERNET permission check, v2 signature and SHA-256 checks passed.
+
+The source has a further native shutdown/cancellation race fix at `87c3e3b7419547bc90e98ea645bd058ae72c90e5`. Its Android CI rerun is required before treating the APK artifact as the final artifact for that source checkpoint.
+
+**Real-model inference is not yet demonstrated.** No real compatible `.litertlm` file has been imported and run on Android in this QA cycle. Successful compilation and Engine initialization do not prove that the model has answered a prompt. Model compatibility, streamed model output, cancellation/recovery and performance must be verified on a running Android device.
+
+Gemma 3n E2B int4 remains a candidate only. Its model weights are gated, separately downloaded and governed by Google's Gemma terms. They are not bundled in the APK or committed to GitHub. The user must review and accept model terms and provide/download an actually compatible model before real inference can be tested.
+
+## Not implemented / not accepted
+
+- CameraX live camera capture or image analysis.
+- AudioRecord microphone capture, VAD or offline speech recognition.
+- Local video-file decoding, frame sampling or audio-track processing.
+- Timestamped A/V event fusion or live multimodal reasoning.
+- Physical HONOR ALI-AN00 qualification, device performance benchmarks, or completed Android app screenshot/log inspection.
+- Production signing or Play Store release.
+
+Do not market this build as a completed live multimodal assistant.
 
 ## Build
 
-The CI toolchain uses Android Gradle Plugin 9.4.1, Gradle 9.6.0, JDK 17, compile SDK 36 and target SDK 35. Compose dependencies are pinned to BOM 2026.06.01 (Compose 1.11.4) to remain below the Compose 1.12 API-37 compile-SDK transition.
+Pinned toolchain: JDK 17, AGP 9.4.1, Gradle 9.6.0, compile SDK 36, target SDK 35, minimum API 30, Compose BOM 2026.06.01, LiteRT-LM Android 0.20.1.
 
-From an environment with Android SDK 36 and Gradle 9.6.0 installed, run:
+```bash
+gradle -p android testDebugUnitTest lintDebug assembleDebug --no-daemon
+```
 
-    gradle -p android testDebugUnitTest lintDebug assembleDebug
+GitHub Actions runs Android unit tests, lint and APK assembly, then checks package/version identity, absence of `INTERNET`, APK signature and SHA-256. Artifacts are uploaded for 30 days. The APK is debug-signed, not production-signed.
 
-The debug APK is produced at:
+## Manual device acceptance procedure
 
-    android/app/build/outputs/apk/debug/app-debug.apk
+1. Install the debug APK produced from the final successful Android workflow on Android 15.
+2. Obtain an actual compatible LiteRT-LM `.litertlm` model from an official source and personally review/accept its model-specific terms.
+3. Import the model with the in-app picker and wait for the byte-count/SHA-256 verification to complete.
+4. Initialize LiteRT-LM. Treat parser/engine initialization as a compatibility check, not proof of generation.
+5. Run the text smoke test. A clean response requires normally completed model-authored output; an empty stream, exception, cancellation or truncated response is not a complete inference pass.
+6. Cancel a longer request, then send another prompt to validate native cancellation and fresh Conversation recovery.
+7. Rotate the Activity and repeat to validate ViewModel retention.
+8. Capture sanitized Logcat and screenshots. Repeat on HONOR ALI-AN00 and measure load time, response latency, peak memory, thermal state and battery impact.
 
-The workflow checks unit tests and lint, builds the APK, verifies package identity and APK signature, checks the manifest permission boundary, computes SHA-256, and uploads the installable debug APK plus test/lint reports as GitHub Actions artifacts (30-day retention). There is no public raw-APK branch or unauthenticated APK mirror. Download the artifact from the successful workflow run. This is a debug build, not a Play Store release.
+Cloud Android 15 device QA has been attempted. The emulator session could start, but the APK upload host was not resolvable through DNS, so the app was not installed in that attempt. Physical HONOR testing remains pending.
 
-## Acceptance status
+## Related records
 
-See the Android-only acceptance register and the workflow evidence. A successful build does not establish emulator installation, physical HONOR compatibility, working screenshot capture, task execution, Core pairing, AI inference, or production security.
-
-The next Android milestone is bounded, explicitly requested screen observation. It must be implemented only after the current build gate passes and must retain fail-closed execution behavior.
-
-
-## Required multimodal direction — free-only
-
-NEXUS Skydive is intended to become a native multimodal AI assistant, not a remote-control shell. The planned Android runtime combines a local multimodal reasoning model, an offline streaming audio path, and local video decoding/frame sampling. Live updates include partial transcripts, sound events, timestamped visual observations, and streamed assistant responses.
-
-The candidate model stack and constraints are documented in [ANDROID_MULTIMODAL_FREE_FIRST_ARCHITECTURE.md](../docs/ANDROID_MULTIMODAL_FREE_FIRST_ARCHITECTURE.md). No audio/video model inference is implemented in alpha.14. The selected model has not been benchmarked on the HONOR ALI-AN00. No paid service or remote inference endpoint is allowed in the required product path.
-
-
-## Multimodal AI requirement
-
-The intended product includes local audio/video file analysis, explicit live microphone and camera sessions, timestamp-aligned A/V understanding, incremental perception events and streamed assistant replies. Required inference is free-only and local; no paid endpoint or mandatory cloud is allowed. The candidate architecture, model terms, storage requirements, Android permission model and runtime acceptance tests are documented in \`docs/ANDROID_MULTIMODAL_FREE_FIRST_ARCHITECTURE.md\`.
-
-This is not implemented in alpha.14. Do not describe the current APK as multimodal, live-A/V capable or an autonomous AI agent. The proposed Gemma 3n weights are gated and use Google's Gemma terms; they must be downloaded separately after the user reviews and accepts those terms. The model has not been benchmarked on the physical HONOR ALI-AN00.
-
-
-## Alpha.14 local multimodal runtime adapter
-
-Alpha.14 adds the LiteRT-LM Android dependency and a single-engine/single-conversation adapter for local text + image + audio-file input. It uses CPU as the conservative default and streams response messages through Kotlin Flow. A serialized request mutex prevents concurrent model requests. No network inference client or paid provider is included.
-
-The local model import/storage layer is separate from runtime initialization. A valid extension and checksum do not prove that a model is compatible; LiteRT-LM engine initialization is the compatibility check. The Gemma 3n model remains a separately imported, user-consented, multi-gigabyte asset. The app does not bundle it into the APK.
-
-**Not yet implemented:** camera/microphone capture, video-file demux/frame sampling, live audio chunking, speech recognition/VAD, model import UI, runtime lifecycle wiring in the dashboard, emulator install/visual inspection, and physical HONOR ALI-AN00 testing. The multimodal acceptance score remains zero until these are proven.
+- [Free-first multimodal architecture](../docs/ANDROID_MULTIMODAL_FREE_FIRST_ARCHITECTURE.md)
+- [Android-only acceptance register](../docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md)
+- [Alpha.15 local inference hardening QA](../qa/android/ALPHA15_LOCAL_INFERENCE_HARDENING_2026-12-16.md)
