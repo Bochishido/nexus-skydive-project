@@ -47,7 +47,7 @@ These tests validate the existing Node/Core/Linux alpha scope only. They do not 
 
 ## Android implementation blockers
 
-The repository currently has no Kotlin Android application module, Gradle project/wrapper, Android manifest for Skydive, APK artifact, Android emulator evidence, or physical HONOR test. The existing Core and Skydive source is primarily Node.js/Python. A phone-local Core runtime design must be settled before claiming Android Core integration; a PC-hosted Node service is not allowed as a required dependency.
+The repository currently has no Kotlin Android application module, Gradle project/wrapper, Android manifest for Skydive, APK artifact, Android emulator evidence, or physical HONOR test. The existing Core and Skydive source is primarily Node.js/Python. The accepted phone-local runtime direction is recorded in [ADR-0001](docs/ADR-0001-ANDROID-LOCAL-RUNTIME.md): a native Kotlin Mobile Core Runtime with parity tests against the current Core behavior. This is an architecture decision, not an implementation claim; Android integration remains blocked until the module and tests exist.
 
 ## Free-first policy
 
