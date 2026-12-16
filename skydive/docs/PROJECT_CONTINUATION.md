@@ -1,3 +1,5 @@
+> **Active product direction update (16 December 2026):** The alpha.12 checkpoint below records the previous Node/Desktop-inclusive state. The current product requirement is Android-phone-only and free-first. The historical 54/100 checkpoint in this file is not the current score; the old desktop-inclusive register is superseded by [the Android-only free-first register](../../docs/ANDROID_FIRST_FREE_SCOPE.md), whose current baseline is 5/100. Do not require PC/X11/ADB-host/remote-desktop capability or paid services. The existing Node Core/Skydive modules are source to preserve and adapt, not an Android app or a phone-local runtime.
+
 # NEXUS Project Continuation Checkpoint
 
 **Latest checkpoint:** 2026-12-16 (Asia/Yangon)  
