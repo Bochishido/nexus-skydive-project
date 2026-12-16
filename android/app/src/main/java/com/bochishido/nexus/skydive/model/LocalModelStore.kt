@@ -32,6 +32,7 @@ enum class ModelImportError {
     SOURCE_READ_FAILED,
     SIZE_MISMATCH,
     STORAGE_WRITE_FAILED,
+    CANCELLED,
 }
 
 data class ModelImportResult(
@@ -72,6 +73,7 @@ class LocalModelStore(
         sourceUri: String,
         displayName: String?,
         declaredSizeBytes: Long,
+        onProgress: ((copiedBytes: Long, totalBytes: Long) -> Unit)? = null,
     ): ModelImportResult {
         if (sourceUri.isBlank()) {
             return ModelImportResult.failure(ModelImportError.INVALID_SOURCE_URI)
@@ -83,6 +85,10 @@ class LocalModelStore(
         if (!modelDirectory.isDirectory) {
             return ModelImportResult.failure(ModelImportError.STORAGE_WRITE_FAILED)
         }
+
+        // Imports are serialized per store instance. Remove only abandoned
+        // temporary files; active content-addressed model files are preserved.
+        cleanupAbandonedTemporaryFiles()
 
         val initialUsableBytes = try {
             usableBytesProvider()
@@ -135,12 +141,24 @@ class LocalModelStore(
                     FileOutputStream(temporaryModelFile).use { output ->
                         val buffer = ByteArray(COPY_BUFFER_BYTES)
                         while (true) {
+                            if (Thread.currentThread().isInterrupted) {
+                                throw ImportFailure(ModelImportError.CANCELLED)
+                            }
                             val read = try {
                                 input.read(buffer)
                             } catch (_: IOException) {
-                                throw ImportFailure(ModelImportError.SOURCE_READ_FAILED)
+                                throw ImportFailure(
+                                    if (Thread.currentThread().isInterrupted) {
+                                        ModelImportError.CANCELLED
+                                    } else {
+                                        ModelImportError.SOURCE_READ_FAILED
+                                    },
+                                )
                             }
 
+                            if (Thread.currentThread().isInterrupted) {
+                                throw ImportFailure(ModelImportError.CANCELLED)
+                            }
                             if (read < 0) break
                             if (read == 0) continue
 
@@ -171,6 +189,11 @@ class LocalModelStore(
 
                             digest.update(buffer, 0, read)
                             copiedBytes += bytesRead
+                            try {
+                                onProgress?.invoke(copiedBytes, declaredSizeBytes)
+                            } catch (_: RuntimeException) {
+                                // Observers cannot invalidate an otherwise safe copy.
+                            }
                         }
 
                         try {
@@ -300,6 +323,47 @@ class LocalModelStore(
             sizeBytes = sizeBytes,
             displayName = displayName,
         )
+    }
+
+    /**
+     * Re-hashes the active model from disk immediately before it is passed to
+     * the inference engine. File name and stored metadata alone are not proof
+     * that a model has not been modified after import.
+     */
+    @Synchronized
+    fun verifyModelIntegrity(): Boolean {
+        val model = currentModel() ?: return false
+        if (!model.file.isFile || model.file.length() != model.sizeBytes) return false
+
+        return try {
+            val digest = MessageDigest.getInstance(SHA_256)
+            var totalBytes = 0L
+            FileInputStream(model.file).use { input ->
+                val buffer = ByteArray(COPY_BUFFER_BYTES)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    if (read == 0) continue
+                    totalBytes += read.toLong()
+                    if (totalBytes > model.sizeBytes) return false
+                    digest.update(buffer, 0, read)
+                }
+            }
+            totalBytes == model.sizeBytes && digest.digest().toHex() == model.sha256
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun cleanupAbandonedTemporaryFiles() {
+        val files = modelDirectory.listFiles() ?: return
+        files.forEach { file ->
+            val isTemporary = file.name.startsWith(MODEL_TEMP_PREFIX) ||
+                file.name.startsWith(METADATA_TEMP_PREFIX)
+            if (file.isFile && isTemporary && file.name.endsWith(MODEL_TEMP_SUFFIX)) {
+                file.delete()
+            }
+        }
     }
 
     private fun activeMetadataPointsTo(file: File): Boolean =
