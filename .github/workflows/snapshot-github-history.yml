@@ -2,11 +2,6 @@ name: Snapshot canonical NEXUS Skydive GitHub history
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - '.github/workflows/snapshot-github-history.yml'
 
 permissions:
   contents: write
@@ -47,14 +42,14 @@ jobs:
           mkdir -p release/0.1.0-alpha.12/history
           cp /tmp/NEXUS_SKYDIVE_PROJECT_GITHUB_HISTORY.bundle release/0.1.0-alpha.12/history/
           sha256sum release/0.1.0-alpha.12/history/NEXUS_SKYDIVE_PROJECT_GITHUB_HISTORY.bundle > release/0.1.0-alpha.12/history/SHA256SUMS.txt
-          cat > release/0.1.0-alpha.12/history/README.md <<EOF
+          cat > release/0.1.0-alpha.12/history/README.md <<'EOF'
           # Canonical GitHub history snapshot
 
           This bundle captures all refs available in the canonical GitHub repository when the snapshot workflow ran.
           It is a backup of the public NEXUS Skydive Project history, not a reconstruction of the original upstream Project Singularity commit graph.
           Verify with `git bundle verify NEXUS_SKYDIVE_PROJECT_GITHUB_HISTORY.bundle`.
-          Snapshot source commit: ${GITHUB_SHA}
           EOF
+          printf '\\nSnapshot source commit: %s\\n' "$GITHUB_SHA" >> release/0.1.0-alpha.12/history/README.md
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add release/0.1.0-alpha.12/history
