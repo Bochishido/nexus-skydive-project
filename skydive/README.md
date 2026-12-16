@@ -1,3 +1,5 @@
+> **Current product scope notice (16 December 2026):** NEXUS Skydive is now **Android-phone-only and free-first**. The PC/X11 and desktop/browser-runner material below is retained as alpha.12 historical implementation documentation; it is not the required user product. No PC, ADB host, remote desktop, paid API, subscription, or TinyFish may be required. The current scope and acceptance register are [`docs/ANDROID_FIRST_FREE_SCOPE.md`](../../docs/ANDROID_FIRST_FREE_SCOPE.md). The native Android app, AccessibilityService bridge, APK, and phone-local Core runtime are not implemented yet. Do not treat the Node package described below as an Android application.
+
 # NEXUS Skydive Project — Computer Use Gateway
 
 **Package version:** `0.1.0-alpha.12`  
