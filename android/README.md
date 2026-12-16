@@ -39,11 +39,20 @@ The next Android milestone is bounded, explicitly requested screen observation. 
 
 NEXUS Skydive is intended to become a native multimodal AI assistant, not a remote-control shell. The planned Android runtime combines a local multimodal reasoning model, an offline streaming audio path, and local video decoding/frame sampling. Live updates include partial transcripts, sound events, timestamped visual observations, and streamed assistant responses.
 
-The candidate model stack and constraints are documented in [ANDROID_MULTIMODAL_FREE_FIRST_ARCHITECTURE.md](../docs/ANDROID_MULTIMODAL_FREE_FIRST_ARCHITECTURE.md). No audio/video model inference is implemented in alpha.13. The selected model has not been benchmarked on the HONOR ALI-AN00. No paid service or remote inference endpoint is allowed in the required product path.
+The candidate model stack and constraints are documented in [ANDROID_MULTIMODAL_FREE_FIRST_ARCHITECTURE.md](../docs/ANDROID_MULTIMODAL_FREE_FIRST_ARCHITECTURE.md). No audio/video model inference is implemented in alpha.14. The selected model has not been benchmarked on the HONOR ALI-AN00. No paid service or remote inference endpoint is allowed in the required product path.
 
 
 ## Multimodal AI requirement
 
 The intended product includes local audio/video file analysis, explicit live microphone and camera sessions, timestamp-aligned A/V understanding, incremental perception events and streamed assistant replies. Required inference is free-only and local; no paid endpoint or mandatory cloud is allowed. The candidate architecture, model terms, storage requirements, Android permission model and runtime acceptance tests are documented in \`docs/ANDROID_MULTIMODAL_FREE_FIRST_ARCHITECTURE.md\`.
 
-This is not implemented in alpha.13. Do not describe the current APK as multimodal, live-A/V capable or an autonomous AI agent. The proposed Gemma 3n weights are gated and use Google's Gemma terms; they must be downloaded separately after the user reviews and accepts those terms. The model has not been benchmarked on the physical HONOR ALI-AN00.
+This is not implemented in alpha.14. Do not describe the current APK as multimodal, live-A/V capable or an autonomous AI agent. The proposed Gemma 3n weights are gated and use Google's Gemma terms; they must be downloaded separately after the user reviews and accepts those terms. The model has not been benchmarked on the physical HONOR ALI-AN00.
+
+
+## Alpha.14 local multimodal runtime adapter
+
+Alpha.14 adds the LiteRT-LM Android dependency and a single-engine/single-conversation adapter for local text + image + audio-file input. It uses CPU as the conservative default and streams response messages through Kotlin Flow. A serialized request mutex prevents concurrent model requests. No network inference client or paid provider is included.
+
+The local model import/storage layer is separate from runtime initialization. A valid extension and checksum do not prove that a model is compatible; LiteRT-LM engine initialization is the compatibility check. The Gemma 3n model remains a separately imported, user-consented, multi-gigabyte asset. The app does not bundle it into the APK.
+
+**Not yet implemented:** camera/microphone capture, video-file demux/frame sampling, live audio chunking, speech recognition/VAD, model import UI, runtime lifecycle wiring in the dashboard, emulator install/visual inspection, and physical HONOR ALI-AN00 testing. The multimodal acceptance score remains zero until these are proven.
