@@ -7,40 +7,63 @@ import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
-import kotlinx.coroutines.Dispatchers
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.ExecutorCoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
- * Owns one local LiteRT-LM engine and one conversation.
+ * Owns one local LiteRT-LM Engine and one Conversation.
  *
- * Initialization, inference and shutdown share one mutex. This prevents a
- * model replacement, activity teardown or reinitialization from closing an
- * Engine/Conversation while a streamed request is still using it.
+ * All native Engine/Conversation operations execute on one dedicated thread.
+ * Initialization, requests, cancellation, Conversation replacement and close
+ * are serialized by [requestMutex]. A cancelled LiteRT-LM Conversation is
+ * discarded because v0.20.1 documents that CancelProcess() poisons its session.
  *
- * The caller must run [initialize] off the main thread. No network client or
- * cloud fallback exists in this class. CPU is the conservative default;
- * backend changes require device benchmarks.
+ * No network client or cloud fallback exists here. CPU is deliberately the
+ * conservative backend until the target device is benchmarked.
  */
 class LiteRtMultimodalRuntime(
     private val modelFile: File,
     private val cacheDirectory: File,
 ) {
     private val requestMutex = Mutex()
+    private val closeMutex = Mutex()
+    private val closeStarted = AtomicBoolean(false)
+    private val nativeDispatcher: ExecutorCoroutineDispatcher =
+        Executors.newSingleThreadExecutor { task ->
+            Thread(task, "NEXUS-LiteRT-LM").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+
     @Volatile private var engine: Engine? = null
     @Volatile private var conversation: Conversation? = null
+    @Volatile private var closeFinished = false
 
     val isReady: Boolean
-        get() = engine != null && conversation != null
+        get() = !closeStarted.get() && engine != null && conversation != null
 
-    suspend fun initialize() = withContext(Dispatchers.IO) {
+    /**
+     * Waits for an active request/cancellation to leave the serialized native
+     * lane before a recreated Activity inspects readiness.
+     */
+    suspend fun awaitReady(): Boolean = withContext(nativeDispatcher) {
         requestMutex.withLock {
+            !closeStarted.get() && engine != null && conversation != null
+        }
+    }
+
+    suspend fun initialize() = withContext(nativeDispatcher) {
+        requestMutex.withLock {
+            check(!closeStarted.get()) { "Local inference runtime is closing." }
             check(modelFile.isFile) { "Local model file is missing." }
             check(modelFile.extension.equals("litertlm", ignoreCase = true)) {
                 "Selected file is not a LiteRT-LM model."
@@ -65,22 +88,23 @@ class LiteRtMultimodalRuntime(
                 engine = candidate
                 conversation = nextConversation
             } catch (failure: Throwable) {
-                candidate.close()
+                try {
+                    candidate.close()
+                } catch (closeFailure: Throwable) {
+                    failure.addSuppressed(closeFailure)
+                }
                 throw failure
             }
         }
     }
 
-    /**
-     * Streams a text-only diagnostic request through the same local
-     * Engine/Conversation used by multimodal requests.
-     */
+    /** Streams a bounded text-only diagnostic request from the local model. */
     fun streamText(prompt: String): Flow<Message> =
         streamRequest(prompt, imageFile = null, audioFile = null, requireMediaInput = false)
 
     /**
-     * Streams a request containing at least one local image or audio input.
-     * The prompt is always included as task context.
+     * Streams a request containing at least one local image or audio file.
+     * The prompt supplies task context and is always included.
      */
     fun streamMultimodal(
         prompt: String,
@@ -109,6 +133,7 @@ class LiteRtMultimodalRuntime(
         audioFile?.let { require(it.isFile) { "Audio input is unavailable." } }
 
         requestMutex.withLock {
+            check(!closeStarted.get()) { "Local inference runtime is closing." }
             val activeConversation = checkNotNull(conversation) {
                 "Local multimodal model is not initialized."
             }
@@ -117,33 +142,132 @@ class LiteRtMultimodalRuntime(
                 audioFile?.let { add(Content.AudioFile(it.absolutePath)) }
                 add(Content.Text(prompt))
             }
-            activeConversation.sendMessageAsync(Contents.of(*parts.toTypedArray())).collect { message ->
-                emit(message)
+
+            try {
+                activeConversation.sendMessageAsync(
+                    Contents.of(*parts.toTypedArray()),
+                    maxOutputToken = MAX_OUTPUT_TOKENS,
+                ).collect { message ->
+                    emit(message)
+                }
+            } catch (failure: Throwable) {
+                // Flow cancellation only detaches its callbackFlow collector in
+                // LiteRT-LM 0.20.1. Stop native generation explicitly and never
+                // reuse the now-poisoned Conversation.
+                if (conversation === activeConversation && !closeStarted.get()) {
+                    try {
+                        replaceConversationAfterInterruptedTurn(activeConversation)
+                    } catch (resetFailure: Throwable) {
+                        failure.addSuppressed(resetFailure)
+                    }
+                }
+                throw failure
             }
         }
-    }.flowOn(Dispatchers.IO)
+    }.flowOn(nativeDispatcher)
 
     /**
-     * Waits for any in-flight streamed request to finish or be cancelled
-     * before releasing native resources. Call from a coroutine, never the UI
-     * thread.
+     * Stops native generation and creates a clean Conversation for the next
+     * request. If cancellation or disposal fails, the Engine is discarded
+     * rather than exposing a possibly poisoned native session.
      */
-    suspend fun close() = withContext(Dispatchers.IO) {
-        requestMutex.withLock {
-            closeResources()
+    private fun replaceConversationAfterInterruptedTurn(activeConversation: Conversation) {
+        conversation = null
+
+        var cancellationFailure: Throwable? = null
+        try {
+            activeConversation.cancelProcess()
+        } catch (failure: Throwable) {
+            cancellationFailure = failure
+        }
+
+        var conversationCloseFailure: Throwable? = null
+        try {
+            activeConversation.close()
+        } catch (failure: Throwable) {
+            conversationCloseFailure = failure
+        }
+
+        val cleanupFailure = cancellationFailure ?: conversationCloseFailure
+        if (cleanupFailure != null) {
+            conversationCloseFailure?.let {
+                if (it !== cleanupFailure) cleanupFailure.addSuppressed(it)
+            }
+            val activeEngine = engine
+            engine = null
+            try {
+                activeEngine?.close()
+            } catch (engineCloseFailure: Throwable) {
+                cleanupFailure.addSuppressed(engineCloseFailure)
+            }
+            throw cleanupFailure
+        }
+
+        if (closeStarted.get()) return
+
+        val activeEngine = checkNotNull(engine) {
+            "Local LiteRT-LM Engine was lost while resetting the cancelled Conversation."
+        }
+        try {
+            conversation = activeEngine.createConversation()
+        } catch (failure: Throwable) {
+            engine = null
+            try {
+                activeEngine.close()
+            } catch (engineCloseFailure: Throwable) {
+                failure.addSuppressed(engineCloseFailure)
+            }
+            throw failure
         }
     }
 
-    @Synchronized
+    /**
+     * Waits for any in-flight streamed request to complete its native
+     * cancellation/disposal before releasing resources. Idempotent under
+     * concurrent callers.
+     */
+    suspend fun close() {
+        closeMutex.withLock {
+            if (closeFinished) return
+            closeStarted.set(true)
+            try {
+                withContext(NonCancellable + nativeDispatcher) {
+                    requestMutex.withLock {
+                        closeResources()
+                    }
+                }
+            } finally {
+                closeFinished = true
+                nativeDispatcher.close()
+            }
+        }
+    }
+
     private fun closeResources() {
         val activeConversation = conversation
         conversation = null
         val activeEngine = engine
         engine = null
+
+        var failure: Throwable? = null
         try {
             activeConversation?.close()
-        } finally {
-            activeEngine?.close()
+        } catch (closeFailure: Throwable) {
+            failure = closeFailure
         }
+        try {
+            activeEngine?.close()
+        } catch (closeFailure: Throwable) {
+            if (failure == null) {
+                failure = closeFailure
+            } else {
+                failure.addSuppressed(closeFailure)
+            }
+        }
+        failure?.let { throw it }
+    }
+
+    companion object {
+        const val MAX_OUTPUT_TOKENS = 256
     }
 }
