@@ -26,7 +26,7 @@ The debug APK is produced at:
 
     android/app/build/outputs/apk/debug/app-debug.apk
 
-The workflow checks unit tests and lint, builds the APK, verifies package identity and APK signature, checks the manifest permission boundary, computes SHA-256, and uploads a GitHub Actions artifact. On push, it also publishes a test-only APK to the public android-apk-artifacts branch for emulator QA. This is a debug build, not a Play Store release.
+The workflow checks unit tests and lint, builds the APK, verifies package identity and APK signature, checks the manifest permission boundary, computes SHA-256, and uploads the installable debug APK plus test/lint reports as GitHub Actions artifacts (30-day retention). There is no public raw-APK branch or unauthenticated APK mirror. Download the artifact from the successful workflow run. This is a debug build, not a Play Store release.
 
 ## Acceptance status
 
