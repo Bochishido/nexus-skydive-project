@@ -1,8 +1,5 @@
 package com.bochishido.nexus.skydive.model
 
-import com.google.ai.edge.litertlm.Content
-import com.google.ai.edge.litertlm.Contents
-import com.google.ai.edge.litertlm.Message
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -11,17 +8,13 @@ class LocalInferenceResponseAccumulatorTest {
     fun aggregatesOnlyModelTextAcrossStreamChunks() {
         val accumulator = LocalInferenceResponseAccumulator()
 
-        accumulator.accept(Message.user("diagnostic prompt"))
-        accumulator.accept(Message.tool(Contents.of(Content.Text("tool output"))))
-        accumulator.accept(
-            Message.model(
-                Contents.of(
-                    Content.Text("NEXUS "),
-                    Content.Text("local inference OK"),
-                ),
-            ),
+        accumulator.acceptModelTextParts(isModelMessage = false, textParts = listOf("user prompt"))
+        accumulator.acceptModelTextParts(isModelMessage = false, textParts = listOf("tool output"))
+        accumulator.acceptModelTextParts(
+            isModelMessage = true,
+            textParts = listOf("NEXUS ", "local inference OK"),
         )
-        accumulator.accept(Message.model(" — streamed"))
+        accumulator.acceptModelTextParts(isModelMessage = true, textParts = listOf(" — streamed"))
 
         assertEquals("NEXUS local inference OK — streamed", accumulator.text)
         assertEquals(
@@ -34,7 +27,7 @@ class LocalInferenceResponseAccumulatorTest {
     fun aNormallyCompletedStreamWithoutModelTextIsNotReportedAsSuccess() {
         val accumulator = LocalInferenceResponseAccumulator()
 
-        accumulator.accept(Message.user("prompt"))
+        accumulator.acceptModelTextParts(isModelMessage = false, textParts = listOf("prompt"))
 
         assertEquals("", accumulator.text)
         assertEquals(
@@ -47,7 +40,7 @@ class LocalInferenceResponseAccumulatorTest {
     fun displayOutputIsBoundedAndMarkedAsTruncated() {
         val accumulator = LocalInferenceResponseAccumulator(maxDisplayCharacters = 8)
 
-        accumulator.accept(Message.model("0123456789"))
+        accumulator.acceptModelTextParts(isModelMessage = true, textParts = listOf("0123456789"))
 
         assertEquals("01234567", accumulator.text)
         assertEquals(
@@ -59,7 +52,7 @@ class LocalInferenceResponseAccumulatorTest {
     @Test
     fun interruptedStreamIsNotClassifiedAsCompleted() {
         val accumulator = LocalInferenceResponseAccumulator()
-        accumulator.accept(Message.model("partial output"))
+        accumulator.acceptModelTextParts(isModelMessage = true, textParts = listOf("partial output"))
         assertEquals(
             LocalInferenceResponseOutcome.INTERRUPTED,
             accumulator.outcomeAfterStream(completedNormally = false),
@@ -69,7 +62,7 @@ class LocalInferenceResponseAccumulatorTest {
     @Test
     fun truncationNeverSplitsASurrogatePair() {
         val accumulator = LocalInferenceResponseAccumulator(maxDisplayCharacters = 2)
-        accumulator.accept(Message.model("😀x"))
+        accumulator.acceptModelTextParts(isModelMessage = true, textParts = listOf("😀x"))
         assertEquals("😀", accumulator.text)
         assertEquals(
             LocalInferenceResponseOutcome.DISPLAY_TRUNCATED,

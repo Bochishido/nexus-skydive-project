@@ -34,11 +34,22 @@ class LocalInferenceResponseAccumulator(
     }
 
     fun accept(message: Message) {
-        if (message.role != Role.MODEL || wasDisplayTruncated) return
+        if (message.role != Role.MODEL) return
+        acceptModelTextParts(
+            isModelMessage = true,
+            textParts = message.contents.contents
+                .filterIsInstance<Content.Text>()
+                .map { it.text },
+        )
+    }
 
-        message.contents.contents
-            .filterIsInstance<Content.Text>()
-            .forEach { appendBounded(it.text) }
+    /**
+     * Pure response seam used by JVM unit tests; it does not instantiate
+     * LiteRT-LM's Android/native Message classes in the Java 17 test process.
+     */
+    fun acceptModelTextParts(isModelMessage: Boolean, textParts: Iterable<String>) {
+        if (!isModelMessage || wasDisplayTruncated) return
+        textParts.forEach(::appendBounded)
     }
 
     fun outcomeAfterNormalCompletion(): LocalInferenceResponseOutcome =
