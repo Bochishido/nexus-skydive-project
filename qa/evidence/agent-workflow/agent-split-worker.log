@@ -1,0 +1,148 @@
+TAP version 13
+# NEXUS inference failed {
+#   requestId: 'api-4497c578-2ebf-4846-8278-e876d6892bcf',
+#   code: 'INVALID_MODEL_OUTPUT'
+# }
+# (node:14279) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: token comparison accepts equal values and rejects mismatches
+ok 1 - token comparison accepts equal values and rejects mismatches
+  ---
+  duration_ms: 1.981757
+  type: 'test'
+  ...
+# Subtest: input validator accepts bounded plan request
+ok 2 - input validator accepts bounded plan request
+  ---
+  duration_ms: 0.216195
+  type: 'test'
+  ...
+# Subtest: input validator rejects short objective and unknown task type
+ok 3 - input validator rejects short objective and unknown task type
+  ---
+  duration_ms: 0.309167
+  type: 'test'
+  ...
+# Subtest: input validator enforces context and criteria limits
+ok 4 - input validator enforces context and criteria limits
+  ---
+  duration_ms: 1.514024
+  type: 'test'
+  ...
+# Subtest: extractor accepts a JSON string result
+ok 5 - extractor accepts a JSON string result
+  ---
+  duration_ms: 6.324307
+  type: 'test'
+  ...
+# Subtest: extractor accepts schema object result
+ok 6 - extractor accepts schema object result
+  ---
+  duration_ms: 1.59849
+  type: 'test'
+  ...
+# Subtest: plan validator accepts the valid plan and rejects short plans
+ok 7 - plan validator accepts the valid plan and rejects short plans
+  ---
+  duration_ms: 1.135113
+  type: 'test'
+  ...
+# Subtest: OPTIONS returns exact-origin CORS preflight headers
+ok 8 - OPTIONS returns exact-origin CORS preflight headers
+  ---
+  duration_ms: 24.572028
+  type: 'test'
+  ...
+# Subtest: health endpoint reports missing binding without exposing secrets
+ok 9 - health endpoint reports missing binding without exposing secrets
+  ---
+  duration_ms: 2.514399
+  type: 'test'
+  ...
+# Subtest: unauthorized request is rejected before model inference
+ok 10 - unauthorized request is rejected before model inference
+  ---
+  duration_ms: 1.392908
+  type: 'test'
+  ...
+# Subtest: request with invalid access secret configuration fails closed
+ok 11 - request with invalid access secret configuration fails closed
+  ---
+  duration_ms: 0.504131
+  type: 'test'
+  ...
+# Subtest: authorized request invokes only fixed model and returns validated plan
+ok 12 - authorized request invokes only fixed model and returns validated plan
+  ---
+  duration_ms: 73.698332
+  type: 'test'
+  ...
+# Subtest: oversized request body is rejected before inference
+ok 13 - oversized request body is rejected before inference
+  ---
+  duration_ms: 3.292338
+  type: 'test'
+  ...
+# Subtest: invalid model output fails closed and does not claim execution
+ok 14 - invalid model output fails closed and does not claim execution
+  ---
+  duration_ms: 6.961499
+  type: 'test'
+  ...
+# Subtest: missing model tool call is classified as invalid model output
+ok 15 - missing model tool call is classified as invalid model output
+  ---
+  duration_ms: 12.714703
+  type: 'test'
+  ...
+# Subtest: unknown API routes return JSON 404
+ok 16 - unknown API routes return JSON 404
+  ---
+  duration_ms: 1.220624
+  type: 'test'
+  ...
+# Subtest: wrong method on plan route returns 404 without inference
+ok 17 - wrong method on plan route returns 404 without inference
+  ---
+  duration_ms: 0.659985
+  type: 'test'
+  ...
+# Subtest: input validator rejects non-string optional fields and task profile
+ok 18 - input validator rejects non-string optional fields and task profile
+  ---
+  duration_ms: 0.209248
+  type: 'test'
+  ...
+# Subtest: plan validator bounds string lengths and list sizes
+ok 19 - plan validator bounds string lengths and list sizes
+  ---
+  duration_ms: 0.588782
+  type: 'test'
+  ...
+# Subtest: persistent memory API requires the Phase 1 bearer token and supports list/create/update/forget
+ok 20 - persistent memory API requires the Phase 1 bearer token and supports list/create/update/forget
+  ---
+  duration_ms: 50.469156
+  type: 'test'
+  ...
+# Subtest: authenticated durable-task resume creates a new Workflow instance while preserving the logical task ID
+ok 21 - authenticated durable-task resume creates a new Workflow instance while preserving the logical task ID
+  ---
+  duration_ms: 22.825288
+  type: 'test'
+  ...
+# Subtest: persistent API rejects unsupported methods without contacting the control plane
+ok 22 - persistent API rejects unsupported methods without contacting the control plane
+  ---
+  duration_ms: 0.582637
+  type: 'test'
+  ...
+1..22
+# tests 22
+# suites 0
+# pass 22
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 345.943862

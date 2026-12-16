@@ -1,0 +1,33 @@
+
+> nexus-computer-use-gateway-prototype@0.1.0-alpha.12 check:integration
+> node --check src/integration/nexus-core-client.mjs && node --check src/integration/core-skydive-bridge.mjs && node --check src/integration/index.mjs && node --check test/integration/core-api.integration.test.mjs && node --check test/integration/core-skydive-live-x11.integration.test.mjs && node --test --test-concurrency=1 test/integration/*.integration.test.mjs
+
+TAP version 13
+# (node:15543) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Core computer-use task bootstrap is authenticated, strictly scoped and durable
+ok 1 - Core computer-use task bootstrap is authenticated, strictly scoped and durable
+  ---
+  duration_ms: 58.985917
+  type: 'test'
+  ...
+# Subtest: Core binds computer-use approvals to signed task scope, open session, fresh observations and observed targets
+ok 2 - Core binds computer-use approvals to signed task scope, open session, fresh observations and observed targets
+  ---
+  duration_ms: 174.240457
+  type: 'test'
+  ...
+# Subtest: Core enforces browser-origin, surface and action-budget boundaries from the signed task payload
+ok 3 - Core enforces browser-origin, surface and action-budget boundaries from the signed task payload
+  ---
+  duration_ms: 60.292272
+  type: 'test'
+  ...
+# Subtest: Core refuses computer-use proposals when the durable authorization payload fails HMAC verification
+ok 4 - Core refuses computer-use proposals when the durable authorization payload fails HMAC verification
+  ---
+  duration_ms: 6.855935
+  type: 'test'
+  ...
+# (node:15554) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)

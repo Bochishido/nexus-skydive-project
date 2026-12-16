@@ -1,0 +1,10 @@
+node_modules/
+.npm/
+coverage/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite.lock
+__pycache__/
+*.py[cod]
+.DS_Store

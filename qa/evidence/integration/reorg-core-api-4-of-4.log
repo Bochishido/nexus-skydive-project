@@ -1,0 +1,44 @@
+
+> nexus-skydive-project@0.1.0-alpha.12 check:integration:api
+> node skydive/scripts/run-test-files.mjs skydive/test/integration/core-api.integration.test.mjs
+
+
+=== skydive/test/integration/core-api.integration.test.mjs ===
+TAP version 13
+# (node:21970) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Core computer-use task bootstrap is authenticated, strictly scoped and durable
+ok 1 - Core computer-use task bootstrap is authenticated, strictly scoped and durable
+  ---
+  duration_ms: 134.282889
+  type: 'test'
+  ...
+# Subtest: Core binds computer-use approvals to signed task scope, open session, fresh observations and observed targets
+ok 2 - Core binds computer-use approvals to signed task scope, open session, fresh observations and observed targets
+  ---
+  duration_ms: 223.694057
+  type: 'test'
+  ...
+# Subtest: Core enforces browser-origin, surface and action-budget boundaries from the signed task payload
+ok 3 - Core enforces browser-origin, surface and action-budget boundaries from the signed task payload
+  ---
+  duration_ms: 59.987266
+  type: 'test'
+  ...
+# Subtest: Core refuses computer-use proposals when the durable authorization payload fails HMAC verification
+ok 4 - Core refuses computer-use proposals when the durable authorization payload fails HMAC verification
+  ---
+  duration_ms: 9.591558
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 605.297605
+
+Test summary: 4/4 passed; 0 failed; 0 skipped across 1 isolated files.

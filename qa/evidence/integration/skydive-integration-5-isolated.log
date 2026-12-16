@@ -1,0 +1,64 @@
+
+> nexus-computer-use-gateway-prototype@0.1.0-alpha.12 check:integration
+> node --check src/integration/nexus-core-client.mjs && node --check src/integration/core-skydive-bridge.mjs && node --check src/integration/index.mjs && node --check test/integration/core-api.integration.test.mjs && node --check test/integration/core-skydive-live-x11.integration.test.mjs && node scripts/run-test-files.mjs test/integration/core-api.integration.test.mjs test/integration/core-skydive-live-x11.integration.test.mjs
+
+
+=== test/integration/core-api.integration.test.mjs ===
+TAP version 13
+# (node:19386) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Core computer-use task bootstrap is authenticated, strictly scoped and durable
+ok 1 - Core computer-use task bootstrap is authenticated, strictly scoped and durable
+  ---
+  duration_ms: 65.31558
+  type: 'test'
+  ...
+# Subtest: Core binds computer-use approvals to signed task scope, open session, fresh observations and observed targets
+ok 2 - Core binds computer-use approvals to signed task scope, open session, fresh observations and observed targets
+  ---
+  duration_ms: 171.601635
+  type: 'test'
+  ...
+# Subtest: Core enforces browser-origin, surface and action-budget boundaries from the signed task payload
+ok 3 - Core enforces browser-origin, surface and action-budget boundaries from the signed task payload
+  ---
+  duration_ms: 64.436618
+  type: 'test'
+  ...
+# Subtest: Core refuses computer-use proposals when the durable authorization payload fails HMAC verification
+ok 4 - Core refuses computer-use proposals when the durable authorization payload fails HMAC verification
+  ---
+  duration_ms: 8.932247
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 407.448048
+
+=== test/integration/core-skydive-live-x11.integration.test.mjs ===
+TAP version 13
+# (node:19403) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: real Core approvals gate a live X11 action and both systems preserve recovery evidence
+ok 1 - real Core approvals gate a live X11 action and both systems preserve recovery evidence
+  ---
+  duration_ms: 16863.853054
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 17761.598959
+
+Test summary: 5/5 passed; 0 failed; 0 skipped across 2 isolated files.

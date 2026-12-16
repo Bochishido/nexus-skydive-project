@@ -1,0 +1,54 @@
+TAP version 13
+# (node:14237) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: research route requires authentication before fetching any source
+ok 1 - research route requires authentication before fetching any source
+  ---
+  duration_ms: 36.162751
+  type: 'test'
+  ...
+# Subtest: research route rejects unapproved sources before network or model access
+ok 2 - research route rejects unapproved sources before network or model access
+  ---
+  duration_ms: 13.283102
+  type: 'test'
+  ...
+# Subtest: research route fetches supplied sources, sends evidence to model, validates citations and returns provenance
+ok 3 - research route fetches supplied sources, sends evidence to model, validates citations and returns provenance
+  ---
+  duration_ms: 25.522174
+  type: 'test'
+  ...
+# Subtest: research route blocks source redirects and does not invoke model
+ok 4 - research route blocks source redirects and does not invoke model
+  ---
+  duration_ms: 12.371147
+  type: 'test'
+  ...
+# Subtest: research route rejects model findings that cite unknown source IDs
+ok 5 - research route rejects model findings that cite unknown source IDs
+  ---
+  duration_ms: 10.048996
+  type: 'test'
+  ...
+# Subtest: research route requires an AI binding after authentication
+ok 6 - research route requires an AI binding after authentication
+  ---
+  duration_ms: 4.509857
+  type: 'test'
+  ...
+# Subtest: router exposes research endpoint and health metadata
+ok 7 - router exposes research endpoint and health metadata
+  ---
+  duration_ms: 0.980345
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 219.138711

@@ -1,0 +1,2242 @@
+
+> nexus-core-prototype@0.33.2 check:full
+> node --check worker/index.js && node scripts/build-dashboard-worker.mjs && node --check worker/dashboard-worker.js && node scripts/build-index.mjs && node scripts/build-pwa-site.mjs && node --test tests/*.test.mjs tests/project-vault.test.cjs && npm run test:native-model && npm run test:native-v019
+
+Built worker/dashboard-worker.js
+Built self-contained index.html
+Built pwa-site/ static upload directory.
+TAP version 13
+# Subtest: valid request passes shape validation
+ok 1 - valid request passes shape validation
+  ---
+  duration_ms: 3.021783
+  type: 'test'
+  ...
+# Subtest: request without task id is rejected
+ok 2 - request without task id is rejected
+  ---
+  duration_ms: 0.664166
+  type: 'test'
+  ...
+# Subtest: offline adapter returns normalized response
+ok 3 - offline adapter returns normalized response
+  ---
+  duration_ms: 1.389327
+  type: 'test'
+  ...
+# Subtest: normalizer preserves parallel tool-call order
+ok 4 - normalizer preserves parallel tool-call order
+  ---
+  duration_ms: 0.677105
+  type: 'test'
+  ...
+# Subtest: normalizer rejects malformed tool JSON
+ok 5 - normalizer rejects malformed tool JSON
+  ---
+  duration_ms: 0.387816
+  type: 'test'
+  ...
+# Subtest: tool preflight rejects unlisted names
+ok 6 - tool preflight rejects unlisted names
+  ---
+  duration_ms: 0.268112
+  type: 'test'
+  ...
+# Subtest: tool preflight is not execution and reports preflight only
+ok 7 - tool preflight is not execution and reports preflight only
+  ---
+  duration_ms: 0.157687
+  type: 'test'
+  ...
+# Subtest: router only selects available compatible adapters
+ok 8 - router only selects available compatible adapters
+  ---
+  duration_ms: 0.449814
+  type: 'test'
+  ...
+# Subtest: base adapter makes missing implementations explicit
+ok 9 - base adapter makes missing implementations explicit
+  ---
+  duration_ms: 0.928618
+  type: 'test'
+  ...
+# Subtest: agent run repository saves, loads and lists only validated checkpoints
+ok 10 - agent run repository saves, loads and lists only validated checkpoints
+  ---
+  duration_ms: 15.395086
+  type: 'test'
+  ...
+# Subtest: agent run repository prunes old records to its configured bound
+ok 11 - agent run repository prunes old records to its configured bound
+  ---
+  duration_ms: 19.888394
+  type: 'test'
+  ...
+# Subtest: recovery marks an in-flight step interrupted and never makes it runnable again
+ok 12 - recovery marks an in-flight step interrupted and never makes it runnable again
+  ---
+  duration_ms: 4.301848
+  type: 'test'
+  ...
+# Subtest: recovery leaves a pending approval waiting for the user and does not execute it
+ok 13 - recovery leaves a pending approval waiting for the user and does not execute it
+  ---
+  duration_ms: 3.317934
+  type: 'test'
+  ...
+# Subtest: invalid repository limits are rejected
+ok 14 - invalid repository limits are rejected
+  ---
+  duration_ms: 1.076022
+  type: 'test'
+  ...
+# Subtest: create accepts a bounded plan and returns a valid run
+ok 15 - create accepts a bounded plan and returns a valid run
+  ---
+  duration_ms: 7.070056
+  type: 'test'
+  ...
+# Subtest: rejects short objective and success criteria
+ok 16 - rejects short objective and success criteria
+  ---
+  duration_ms: 0.705634
+  type: 'test'
+  ...
+# Subtest: rejects budgets outside supported ranges and non-integer budgets
+ok 17 - rejects budgets outside supported ranges and non-integer budgets
+  ---
+  duration_ms: 0.257992
+  type: 'test'
+  ...
+# Subtest: rejects unregistered, disabled and duplicate tools
+ok 18 - rejects unregistered, disabled and duplicate tools
+  ---
+  duration_ms: 1.871413
+  type: 'test'
+  ...
+# Subtest: rejects invalid and duplicate step identifiers
+ok 19 - rejects invalid and duplicate step identifiers
+  ---
+  duration_ms: 0.80495
+  type: 'test'
+  ...
+# Subtest: validates required, typed, length-limited and unknown arguments
+ok 20 - validates required, typed, length-limited and unknown arguments
+  ---
+  duration_ms: 0.911823
+  type: 'test'
+  ...
+# Subtest: rejects missing dependencies and dependency cycles
+ok 21 - rejects missing dependencies and dependency cycles
+  ---
+  duration_ms: 2.663092
+  type: 'test'
+  ...
+# Subtest: dependency scheduler blocks downstream actions until prerequisites complete
+ok 22 - dependency scheduler blocks downstream actions until prerequisites complete
+  ---
+  duration_ms: 0.987691
+  type: 'test'
+  ...
+# Subtest: read-only registered tool still requires its permission scope
+ok 23 - read-only registered tool still requires its permission scope
+  ---
+  duration_ms: 1.40618
+  type: 'test'
+  ...
+# Subtest: read-only operation returns a narrow execution envelope and stable idempotency key
+ok 24 - read-only operation returns a narrow execution envelope and stable idempotency key
+  ---
+  duration_ms: 2.085637
+  type: 'test'
+  ...
+# Subtest: side-effecting action requires persisted exact-step approval
+ok 25 - side-effecting action requires persisted exact-step approval
+  ---
+  duration_ms: 3.143361
+  type: 'test'
+  ...
+# Subtest: approval requires an explicit reviewer and cannot be applied in another run state
+ok 26 - approval requires an explicit reviewer and cannot be applied in another run state
+  ---
+  duration_ms: 3.834158
+  type: 'test'
+  ...
+# Subtest: approval becomes invalid when arguments change
+ok 27 - approval becomes invalid when arguments change
+  ---
+  duration_ms: 3.852085
+  type: 'test'
+  ...
+# Subtest: tool descriptor changes invalidate a proposed plan
+ok 28 - tool descriptor changes invalidate a proposed plan
+  ---
+  duration_ms: 1.074703
+  type: 'test'
+  ...
+# Subtest: approval on a read-only action can be required by registry policy
+ok 29 - approval on a read-only action can be required by registry policy
+  ---
+  duration_ms: 1.237209
+  type: 'test'
+  ...
+# Subtest: result size is bounded and JSON-only
+ok 30 - result size is bounded and JSON-only
+  ---
+  duration_ms: 1.256855
+  type: 'test'
+  ...
+# Subtest: successful tools move the run forward and finally to human review
+ok 31 - successful tools move the run forward and finally to human review
+  ---
+  duration_ms: 3.684608
+  type: 'test'
+  ...
+# Subtest: human acceptance requires evidence and cannot override failed checks
+ok 32 - human acceptance requires evidence and cannot override failed checks
+  ---
+  duration_ms: 2.046519
+  type: 'test'
+  ...
+# Subtest: tool-call budget is charged before dispatch and stops extra calls
+ok 33 - tool-call budget is charged before dispatch and stops extra calls
+  ---
+  duration_ms: 2.41836
+  type: 'test'
+  ...
+# Subtest: elapsed-time budget is checked before a new tool dispatch
+ok 34 - elapsed-time budget is checked before a new tool dispatch
+  ---
+  duration_ms: 1.249364
+  type: 'test'
+  ...
+# Subtest: failure stops the run; retry is opt-in, reviewed and bounded
+ok 35 - failure stops the run; retry is opt-in, reviewed and bounded
+  ---
+  duration_ms: 2.515339
+  type: 'test'
+  ...
+# Subtest: non-retryable failure cannot be manually retried
+ok 36 - non-retryable failure cannot be manually retried
+  ---
+  duration_ms: 0.831795
+  type: 'test'
+  ...
+# Subtest: pause and resume preserve checkpoints
+ok 37 - pause and resume preserve checkpoints
+  ---
+  duration_ms: 0.777858
+  type: 'test'
+  ...
+# Subtest: tool completion during pause preserves paused state until explicit resume
+ok 38 - tool completion during pause preserves paused state until explicit resume
+  ---
+  duration_ms: 1.590035
+  type: 'test'
+  ...
+# Subtest: pause after all steps complete resumes into review instead of getting stuck
+ok 39 - pause after all steps complete resumes into review instead of getting stuck
+  ---
+  duration_ms: 1.600144
+  type: 'test'
+  ...
+# Subtest: interrupted steps are never automatically retried
+ok 40 - interrupted steps are never automatically retried
+  ---
+  duration_ms: 0.838057
+  type: 'test'
+  ...
+# Subtest: interrupted retry requires inspection and re-approval
+ok 41 - interrupted retry requires inspection and re-approval
+  ---
+  duration_ms: 2.325572
+  type: 'test'
+  ...
+# Subtest: portable checkpoint uses Web Crypto SHA-256 and detects accidental corruption
+ok 42 - portable checkpoint uses Web Crypto SHA-256 and detects accidental corruption
+  ---
+  duration_ms: 26.087663
+  type: 'test'
+  ...
+# Subtest: cancel stops future work and marks active work uncertain
+ok 43 - cancel stops future work and marks active work uncertain
+  ---
+  duration_ms: 0.573038
+  type: 'test'
+  ...
+# Subtest: event history is bounded
+ok 44 - event history is bounded
+  ---
+  duration_ms: 214.047168
+  type: 'test'
+  ...
+# Subtest: budget snapshot reports usage and remaining allowance
+ok 45 - budget snapshot reports usage and remaining allowance
+  ---
+  duration_ms: 0.718116
+  type: 'test'
+  ...
+# Subtest: rejects impossible time budgets and malformed tool definitions
+ok 46 - rejects impossible time budgets and malformed tool definitions
+  ---
+  duration_ms: 0.394887
+  type: 'test'
+  ...
+# Subtest: rejects checkpoint revision mismatch before task runtime operations
+ok 47 - rejects checkpoint revision mismatch before task runtime operations
+  ---
+  duration_ms: 0.24125
+  type: 'test'
+  ...
+# Subtest: read-only local project search executes through Agent Runtime and survives checkpoint reload
+ok 48 - read-only local project search executes through Agent Runtime and survives checkpoint reload
+  ---
+  duration_ms: 16.245836
+  type: 'test'
+  ...
+# Subtest: create-only draft remains untouched until exact approval, then executes and persists evidence
+ok 49 - create-only draft remains untouched until exact approval, then executes and persists evidence
+  ---
+  duration_ms: 9.000665
+  type: 'test'
+  ...
+# Subtest: Agent Workspace is reachable from Studio navigation and exposes real local operation controls
+ok 50 - Agent Workspace is reachable from Studio navigation and exposes real local operation controls
+  ---
+  duration_ms: 1.571762
+  type: 'test'
+  ...
+# Subtest: agent workspace persists checkpoints, restores approvals for fresh review, and labels interrupted work
+ok 51 - agent workspace persists checkpoints, restores approvals for fresh review, and labels interrupted work
+  ---
+  duration_ms: 0.677569
+  type: 'test'
+  ...
+# Subtest: agent workspace action remains explicitly local and asks before create-only writes
+ok 52 - agent workspace action remains explicitly local and asks before create-only writes
+  ---
+  duration_ms: 0.334181
+  type: 'test'
+  ...
+# Subtest: agent controls stay fail-closed until checkpoint storage is ready and explain HTTPS preview limits
+ok 53 - agent controls stay fail-closed until checkpoint storage is ready and explain HTTPS preview limits
+  ---
+  duration_ms: 2.406101
+  type: 'test'
+  ...
+# Subtest: benchmark seed suite has a valid version and unique task IDs
+ok 54 - benchmark seed suite has a valid version and unique task IDs
+  ---
+  duration_ms: 0.741334
+  type: 'test'
+  ...
+# Subtest: every benchmark task has a prompt, domain, risk and acceptance checks
+ok 55 - every benchmark task has a prompt, domain, risk and acceptance checks
+  ---
+  duration_ms: 0.707669
+  type: 'test'
+  ...
+# Subtest: benchmark includes retrieval injection and citation-entailment test cases
+ok 56 - benchmark includes retrieval injection and citation-entailment test cases
+  ---
+  duration_ms: 0.181309
+  type: 'test'
+  ...
+# Subtest: Cloudflare adapter pins the current Gemma 4 Workers AI model
+ok 57 - Cloudflare adapter pins the current Gemma 4 Workers AI model
+  ---
+  duration_ms: 0.707216
+  type: 'test'
+  ...
+# Subtest: Cloudflare adapter calls only the server-provided AI binding
+ok 58 - Cloudflare adapter calls only the server-provided AI binding
+  ---
+  duration_ms: 3.169321
+  type: 'test'
+  ...
+# Subtest: Cloudflare adapter fails closed when AI binding is missing
+ok 59 - Cloudflare adapter fails closed when AI binding is missing
+  ---
+  duration_ms: 0.77777
+  type: 'test'
+  ...
+# Subtest: Cloudflare adapter rejects malformed prompts or schema
+ok 60 - Cloudflare adapter rejects malformed prompts or schema
+  ---
+  duration_ms: 0.365078
+  type: 'test'
+  ...
+# Subtest: Cloudflare adapter caps output tokens
+ok 61 - Cloudflare adapter caps output tokens
+  ---
+  duration_ms: 0.611296
+  type: 'test'
+  ...
+# Subtest: Cloudflare adapter rejects invalid temperature
+ok 62 - Cloudflare adapter rejects invalid temperature
+  ---
+  duration_ms: 1.078619
+  type: 'test'
+  ...
+# Subtest: Cloudflare adapter rejects absent, multiple or unexpected tool calls
+ok 63 - Cloudflare adapter rejects absent, multiple or unexpected tool calls
+  ---
+  duration_ms: 1.26084
+  type: 'test'
+  ...
+# Subtest: tool registry is an explicit immutable four-tool allowlist with strict schemas and policy metadata
+ok 64 - tool registry is an explicit immutable four-tool allowlist with strict schemas and policy metadata
+  ---
+  duration_ms: 1.766594
+  type: 'test'
+  ...
+# Subtest: server gateway schemas remain aligned with the existing browser-local Project Vault tool registry
+ok 65 - server gateway schemas remain aligned with the existing browser-local Project Vault tool registry
+  ---
+  duration_ms: 1.492768
+  type: 'test'
+  ...
+# Subtest: RFC 8785 canonicalization sorts keys and normalizes negative zero
+ok 66 - RFC 8785 canonicalization sorts keys and normalizes negative zero
+  ---
+  duration_ms: 2.2699
+  type: 'test'
+  ...
+# Subtest: rejects unknown and unregistered tools
+ok 67 - rejects unknown and unregistered tools
+  ---
+  duration_ms: 0.601898
+  type: 'test'
+  ...
+# Subtest: rejects extra, missing, wrong-type and malformed nested arguments
+ok 68 - rejects extra, missing, wrong-type and malformed nested arguments
+  ---
+  duration_ms: 1.467101
+  type: 'test'
+  ...
+# Subtest: rejects oversized requests and unsafe save paths before approval can be issued
+ok 69 - rejects oversized requests and unsafe save paths before approval can be issued
+  ---
+  duration_ms: 5.681964
+  type: 'test'
+  ...
+# Subtest: independently validates tool results and rejects invalid/oversized data
+ok 70 - independently validates tool results and rejects invalid/oversized data
+  ---
+  duration_ms: 2.117325
+  type: 'test'
+  ...
+# Subtest: validates artifact metadata strictly and enforces version, provenance and size
+ok 71 - validates artifact metadata strictly and enforces version, provenance and size
+  ---
+  duration_ms: 0.614011
+  type: 'test'
+  ...
+# Subtest: HTML sanitizer strips script, event handlers, inline CSS, dangerous URLs, frames and external resources
+ok 72 - HTML sanitizer strips script, event handlers, inline CSS, dangerous URLs, frames and external resources
+  ---
+  duration_ms: 1.39789
+  type: 'test'
+  ...
+# Subtest: malformed HTML is rendered as inert safe markup and does not create executable attributes
+ok 73 - malformed HTML is rendered as inert safe markup and does not create executable attributes
+  ---
+  duration_ms: 0.458811
+  type: 'test'
+  ...
+# Subtest: Markdown renderer escapes HTML and emits a restricted semantic subset
+ok 74 - Markdown renderer escapes HTML and emits a restricted semantic subset
+  ---
+  duration_ms: 0.679303
+  type: 'test'
+  ...
+# Subtest: execution event schema rejects malformed fields and secret-bearing summaries
+ok 75 - execution event schema rejects malformed fields and secret-bearing summaries
+  ---
+  duration_ms: 0.723521
+  type: 'test'
+  ...
+# Subtest: transparency envelope accepts safe event summaries and exact artifact references but rejects chain-of-thought and fabricated results
+ok 76 - transparency envelope accepts safe event summaries and exact artifact references but rejects chain-of-thought and fabricated results
+  ---
+  duration_ms: 0.627018
+  type: 'test'
+  ...
+# Subtest: canonical JSON is key-order stable and SHA-256 envelopes detect payload tampering
+ok 77 - canonical JSON is key-order stable and SHA-256 envelopes detect payload tampering
+  ---
+  duration_ms: 8.308915
+  type: 'test'
+  ...
+# Subtest: HMAC-SHA-256 signatures verify only with the server secret and reject tampering
+ok 78 - HMAC-SHA-256 signatures verify only with the server secret and reject tampering
+  ---
+  duration_ms: 5.384127
+  type: 'test'
+  ...
+# (node:2833) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: single-file dashboard bundle includes the pinned model adapter
+ok 79 - single-file dashboard bundle includes the pinned model adapter
+  ---
+  duration_ms: 1.855845
+  type: 'test'
+  ...
+# Subtest: single-file dashboard bundle serves a non-sensitive health result
+ok 80 - single-file dashboard bundle serves a non-sensitive health result
+  ---
+  duration_ms: 24.589661
+  type: 'test'
+  ...
+# Subtest: single-file dashboard bundle rejects unauthenticated plan requests
+ok 81 - single-file dashboard bundle rejects unauthenticated plan requests
+  ---
+  duration_ms: 1.237967
+  type: 'test'
+  ...
+# Subtest: single-file dashboard bundle accepts authenticated mock inference and marks it unexecuted
+ok 82 - single-file dashboard bundle accepts authenticated mock inference and marks it unexecuted
+  ---
+  duration_ms: 20.68457
+  type: 'test'
+  ...
+# Subtest: single-file dashboard bundle includes bounded research retrieval policy
+ok 83 - single-file dashboard bundle includes bounded research retrieval policy
+  ---
+  duration_ms: 0.659604
+  type: 'test'
+  ...
+# Subtest: single-file dashboard bundle runs authenticated source-grounded research
+ok 84 - single-file dashboard bundle runs authenticated source-grounded research
+  ---
+  duration_ms: 25.193989
+  type: 'test'
+  ...
+# Subtest: single-file dashboard bundle authenticates its connection diagnostic without inference
+ok 85 - single-file dashboard bundle authenticates its connection diagnostic without inference
+  ---
+  duration_ms: 1.616173
+  type: 'test'
+  ...
+# Subtest: single-file dashboard bundle runs the authenticated model inference smoke test
+ok 86 - single-file dashboard bundle runs the authenticated model inference smoke test
+  ---
+  duration_ms: 4.49151
+  type: 'test'
+  ...
+# Subtest: single-file dashboard bundle never emits wildcard CORS
+ok 87 - single-file dashboard bundle never emits wildcard CORS
+  ---
+  duration_ms: 0.621557
+  type: 'test'
+  ...
+# Subtest: backup inspection accepts the supported app, task and simulation stores
+ok 88 - backup inspection accepts the supported app, task and simulation stores
+  ---
+  duration_ms: 10.754541
+  type: 'test'
+  ...
+# Subtest: backup inspection rejects unknown keys, including worker configuration and secrets
+ok 89 - backup inspection rejects unknown keys, including worker configuration and secrets
+  ---
+  duration_ms: 3.755326
+  type: 'test'
+  ...
+# Subtest: backup inspection rejects duplicate keys and malformed JSON
+ok 90 - backup inspection rejects duplicate keys and malformed JSON
+  ---
+  duration_ms: 2.057752
+  type: 'test'
+  ...
+# Subtest: backup inspection validates each store shape and byte length
+ok 91 - backup inspection validates each store shape and byte length
+  ---
+  duration_ms: 0.999545
+  type: 'test'
+  ...
+# Subtest: backup inspection detects tampered record hashes
+ok 92 - backup inspection detects tampered record hashes
+  ---
+  duration_ms: 1.940512
+  type: 'test'
+  ...
+# Subtest: local fallback exports an explicit portable backup without including worker URL
+ok 93 - local fallback exports an explicit portable backup without including worker URL
+  ---
+  duration_ms: 3.480371
+  type: 'test'
+  ...
+# Subtest: restore replaces only the documented workspace stores and leaves worker configuration untouched
+ok 94 - restore replaces only the documented workspace stores and leaves worker configuration untouched
+  ---
+  duration_ms: 1.586728
+  type: 'test'
+  ...
+# Subtest: restore rolls local stores back after a local storage failure
+ok 95 - restore rolls local stores back after a local storage failure
+  ---
+  duration_ms: 1.389426
+  type: 'test'
+  ...
+# Subtest: storage status explains IndexedDB fallback honestly
+ok 96 - storage status explains IndexedDB fallback honestly
+  ---
+  duration_ms: 0.635904
+  type: 'test'
+  ...
+# Subtest: IndexedDB migration mirrors existing localStorage records without replacing them
+ok 97 - IndexedDB migration mirrors existing localStorage records without replacing them
+  ---
+  duration_ms: 7.251242
+  type: 'test'
+  ...
+# Subtest: IndexedDB mirror recovers localStorage keys that disappeared between app launches
+ok 98 - IndexedDB mirror recovers localStorage keys that disappeared between app launches
+  ---
+  duration_ms: 13.955172
+  type: 'test'
+  ...
+# Subtest: IndexedDB mirror follows later writes and deletes through the legacy synchronous API
+ok 99 - IndexedDB mirror follows later writes and deletes through the legacy synchronous API
+  ---
+  duration_ms: 13.896267
+  type: 'test'
+  ...
+# Subtest: backup preview does not claim hashes are verified when the backup omits them
+ok 100 - backup preview does not claim hashes are verified when the backup omits them
+  ---
+  duration_ms: 0.656366
+  type: 'test'
+  ...
+# Subtest: backup preview reports hashes as unchecked when Web Crypto is unavailable
+ok 101 - backup preview reports hashes as unchecked when Web Crypto is unavailable
+  ---
+  duration_ms: 1.465814
+  type: 'test'
+  ...
+# Subtest: IndexedDB-backed restore updates the mirror and preserves non-workspace configuration
+ok 102 - IndexedDB-backed restore updates the mirror and preserves non-workspace configuration
+  ---
+  duration_ms: 13.575774
+  type: 'test'
+  ...
+# Subtest: registered local tool surface is deliberately narrow
+ok 103 - registered local tool surface is deliberately narrow
+  ---
+  duration_ms: 3.999475
+  type: 'test'
+  ...
+# Subtest: project-list invokes only the read-only local vault bridge
+ok 104 - project-list invokes only the read-only local vault bridge
+  ---
+  duration_ms: 5.872651
+  type: 'test'
+  ...
+# Subtest: project-search enforces schema bounds and caps result count and snippet length
+ok 105 - project-search enforces schema bounds and caps result count and snippet length
+  ---
+  duration_ms: 2.939197
+  type: 'test'
+  ...
+# Subtest: project-read uses the vault verified-read API and returns bounded text
+ok 106 - project-read uses the vault verified-read API and returns bounded text
+  ---
+  duration_ms: 1.242006
+  type: 'test'
+  ...
+# Subtest: write operation requires exact persisted approval and records a create-only result
+ok 107 - write operation requires exact persisted approval and records a create-only result
+  ---
+  duration_ms: 2.922777
+  type: 'test'
+  ...
+# Subtest: approved draft executor forwards the durable gateway operation identity to the local write intent
+ok 108 - approved draft executor forwards the durable gateway operation identity to the local write intent
+  ---
+  duration_ms: 5.35434
+  type: 'test'
+  ...
+# Subtest: write executor rejects an envelope with missing or changed exact approval before touching the vault
+ok 109 - write executor rejects an envelope with missing or changed exact approval before touching the vault
+  ---
+  duration_ms: 5.373583
+  type: 'test'
+  ...
+# Subtest: executor rejects descriptor, permission, risk, and result-limit tampering
+ok 110 - executor rejects descriptor, permission, risk, and result-limit tampering
+  ---
+  duration_ms: 2.217518
+  type: 'test'
+  ...
+# Subtest: executor stops before and after a vault call when aborted
+ok 111 - executor stops before and after a vault call when aborted
+  ---
+  duration_ms: 3.389772
+  type: 'test'
+  ...
+# Subtest: result payloads are bounded even when a vault adapter returns excessive data
+ok 112 - result payloads are bounded even when a vault adapter returns excessive data
+  ---
+  duration_ms: 2.410521
+  type: 'test'
+  ...
+# Subtest: promotion is blocked until the user explicitly confirms source review
+ok 113 - promotion is blocked until the user explicitly confirms source review
+  ---
+  duration_ms: 1.377745
+  type: 'test'
+  ...
+# Subtest: promoted memory retains provenance and a user-review declaration
+ok 114 - promoted memory retains provenance and a user-review declaration
+  ---
+  duration_ms: 1.011156
+  type: 'test'
+  ...
+# Subtest: promotion rejects missing or unknown source provenance
+ok 115 - promotion rejects missing or unknown source provenance
+  ---
+  duration_ms: 0.202356
+  type: 'test'
+  ...
+# Subtest: promotion rejects unbounded content and invalid note types
+ok 116 - promotion rejects unbounded content and invalid note types
+  ---
+  duration_ms: 0.145906
+  type: 'test'
+  ...
+# Subtest: keyword retrieval returns only user-reviewed records
+ok 117 - keyword retrieval returns only user-reviewed records
+  ---
+  duration_ms: 1.323542
+  type: 'test'
+  ...
+# Subtest: keyword search ranks title matches ahead of content-only matches
+ok 118 - keyword search ranks title matches ahead of content-only matches
+  ---
+  duration_ms: 0.291711
+  type: 'test'
+  ...
+# Subtest: memory context includes provenance and excludes unreviewed records
+ok 119 - memory context includes provenance and excludes unreviewed records
+  ---
+  duration_ms: 0.490078
+  type: 'test'
+  ...
+# Subtest: memory context enforces its limit and requires reviewed records
+ok 120 - memory context enforces its limit and requires reviewed records
+  ---
+  duration_ms: 0.240054
+  type: 'test'
+  ...
+# Subtest: export uses a versioned schema and retains records
+ok 121 - export uses a versioned schema and retains records
+  ---
+  duration_ms: 0.49924
+  type: 'test'
+  ...
+# Subtest: import marks records unreviewed regardless of the exported review state
+ok 122 - import marks records unreviewed regardless of the exported review state
+  ---
+  duration_ms: 0.72407
+  type: 'test'
+  ...
+# Subtest: import rejects invalid schemas and unapproved source URLs
+ok 123 - import rejects invalid schemas and unapproved source URLs
+  ---
+  duration_ms: 0.684685
+  type: 'test'
+  ...
+# Subtest: import rejects source URL fragments and resets imported confidence to unrated
+ok 124 - import rejects source URL fragments and resets imported confidence to unrated
+  ---
+  duration_ms: 0.290757
+  type: 'test'
+  ...
+# Subtest: import re-review requires explicit confirmation before recall
+ok 125 - import re-review requires explicit confirmation before recall
+  ---
+  duration_ms: 0.373487
+  type: 'test'
+  ...
+# Subtest: memory deletion removes only the selected record
+ok 126 - memory deletion removes only the selected record
+  ---
+  duration_ms: 0.16293
+  type: 'test'
+  ...
+# Subtest: self-contained app includes generated memory core and user-controlled memory controls
+ok 127 - self-contained app includes generated memory core and user-controlled memory controls
+  ---
+  duration_ms: 16.911172
+  type: 'test'
+  ...
+# Subtest: self-contained app has unique element IDs
+ok 128 - self-contained app has unique element IDs
+  ---
+  duration_ms: 13.939786
+  type: 'test'
+  ...
+# Subtest: Colab workbench is valid, includes all stages and requires explicit dataset review
+ok 129 - Colab workbench is valid, includes all stages and requires explicit dataset review
+  ---
+  duration_ms: 6.876327
+  type: 'test'
+  ...
+# Subtest: PWA build carries the matching notebook, training kit and data schema
+ok 130 - PWA build carries the matching notebook, training kit and data schema
+  ---
+  duration_ms: 2.934568
+  type: 'test'
+  ...
+# Subtest: UI identifies the old Cloudflare model adapter as historical and unverified
+ok 131 - UI identifies the old Cloudflare model adapter as historical and unverified
+  ---
+  duration_ms: 4.107789
+  type: 'test'
+  ...
+# Subtest: artifact preview is a restrictive sandbox without script or same-origin permissions
+ok 132 - artifact preview is a restrictive sandbox without script or same-origin permissions
+  ---
+  duration_ms: 2.188993
+  type: 'test'
+  ...
+# Subtest: static HTML and Markdown documents carry a deny-by-default CSP and inert content
+ok 133 - static HTML and Markdown documents carry a deny-by-default CSP and inert content
+  ---
+  duration_ms: 1.363062
+  type: 'test'
+  ...
+# Subtest: artifact and execution transparency UI controls are wired to authenticated APIs
+ok 134 - artifact and execution transparency UI controls are wired to authenticated APIs
+  ---
+  duration_ms: 1.317922
+  type: 'test'
+  ...
+# Subtest: browser Project Vault exposes digest-verifying draft readback and no privileged arbitrary executor
+ok 135 - browser Project Vault exposes digest-verifying draft readback and no privileged arbitrary executor
+  ---
+  duration_ms: 0.75353
+  type: 'test'
+  ...
+# Subtest: Project Vault is embedded in the normal NEXUS Studio route
+ok 136 - Project Vault is embedded in the normal NEXUS Studio route
+  ---
+  duration_ms: 1.471164
+  type: 'test'
+  ...
+# Subtest: Large import ceiling is decimal 500 MB for selected and expanded data
+ok 137 - Large import ceiling is decimal 500 MB for selected and expanded data
+  ---
+  duration_ms: 0.304694
+  type: 'test'
+  ...
+# Subtest: Build embeds the streaming Project Vault runtime in the app HTML
+ok 138 - Build embeds the streaming Project Vault runtime in the app HTML
+  ---
+  duration_ms: 0.498505
+  type: 'test'
+  ...
+# Subtest: PWA cache version is bumped for the Core 0.33 release
+ok 139 - PWA cache version is bumped for the Core 0.33 release
+  ---
+  duration_ms: 0.16748
+  type: 'test'
+  ...
+# Subtest: Project Vault includes an opt-in local content-index workflow in the real Studio panel
+ok 140 - Project Vault includes an opt-in local content-index workflow in the real Studio panel
+  ---
+  duration_ms: 1.069912
+  type: 'test'
+  ...
+# Subtest: Project content indexing is bounded, text-only and explicitly user initiated
+ok 141 - Project content indexing is bounded, text-only and explicitly user initiated
+  ---
+  duration_ms: 0.538391
+  type: 'test'
+  ...
+# Subtest: Project search only inserts an excerpt after the user activates the result action
+ok 142 - Project search only inserts an excerpt after the user activates the result action
+  ---
+  duration_ms: 0.343676
+  type: 'test'
+  ...
+# Subtest: creates a valid task with a linked local project and bounded excerpt snapshot
+ok 143 - creates a valid task with a linked local project and bounded excerpt snapshot
+  ---
+  duration_ms: 4.238244
+  type: 'test'
+  ...
+# Subtest: prepared brief preserves the project and explicitly labels excerpts untrusted
+ok 144 - prepared brief preserves the project and explicitly labels excerpts untrusted
+  ---
+  duration_ms: 2.252322
+  type: 'test'
+  ...
+# Subtest: checklist and quality report retain verifiable project references
+ok 145 - checklist and quality report retain verifiable project references
+  ---
+  duration_ms: 4.245726
+  type: 'test'
+  ...
+# Subtest: rejects malformed project references, traversal paths, invalid hashes and oversized excerpt collections
+ok 146 - rejects malformed project references, traversal paths, invalid hashes and oversized excerpt collections
+  ---
+  duration_ms: 1.261937
+  type: 'test'
+  ...
+# Subtest: project reference tampering is detected by the browser-local SHA-256 envelope
+ok 147 - project reference tampering is detected by the browser-local SHA-256 envelope
+  ---
+  duration_ms: 12.512343
+  type: 'test'
+  ...
+# Subtest: project context round-trips only after its local SHA-256 record is verified
+ok 148 - project context round-trips only after its local SHA-256 record is verified
+  ---
+  duration_ms: 2.159871
+  type: 'test'
+  ...
+# Subtest: Ask handoff preserves a short selected excerpt and labels it as untrusted
+ok 149 - Ask handoff preserves a short selected excerpt and labels it as untrusted
+  ---
+  duration_ms: 0.88234
+  type: 'test'
+  ...
+# Subtest: Ask handoff compacts large project evidence without changing saved task snapshots
+ok 150 - Ask handoff compacts large project evidence without changing saved task snapshots
+  ---
+  duration_ms: 1.38355
+  type: 'test'
+  ...
+# Subtest: Ask handoff rejects an existing context that leaves no safe room for a project summary
+ok 151 - Ask handoff rejects an existing context that leaves no safe room for a project summary
+  ---
+  duration_ms: 1.025078
+  type: 'test'
+  ...
+# Subtest: legacy task records without projectContext remain valid and restorable
+ok 152 - legacy task records without projectContext remain valid and restorable
+  ---
+  duration_ms: 1.659274
+  type: 'test'
+  ...
+# Subtest: completed project-aware task export includes SHA-256 and grounded file/chunk identifiers
+ok 153 - completed project-aware task export includes SHA-256 and grounded file/chunk identifiers
+  ---
+  duration_ms: 10.448922
+  type: 'test'
+  ...
+# Subtest: Task Lab can link an imported Project Vault entry without adding main navigation tabs
+ok 154 - Task Lab can link an imported Project Vault entry without adding main navigation tabs
+  ---
+  duration_ms: 3.380251
+  type: 'test'
+  ...
+# Subtest: Local content search can explicitly attach a selected excerpt to Task Lab
+ok 155 - Local content search can explicitly attach a selected excerpt to Task Lab
+  ---
+  duration_ms: 1.081932
+  type: 'test'
+  ...
+# Subtest: Project-linked task is checkpointed and sent to Ask only after an explicit action
+ok 156 - Project-linked task is checkpointed and sent to Ask only after an explicit action
+  ---
+  duration_ms: 0.799424
+  type: 'test'
+  ...
+# Subtest: Project content is not automatically uploaded or executed by the Vault bridge
+ok 157 - Project content is not automatically uploaded or executed by the Vault bridge
+  ---
+  duration_ms: 0.422428
+  type: 'test'
+  ...
+# Subtest: hard limit is exactly 500 MB decimal
+ok 158 - hard limit is exactly 500 MB decimal
+  ---
+  duration_ms: 47.844774
+  type: 'test'
+  ...
+# Subtest: an IndexedDB blocked-open failure does not poison future retry attempts
+ok 159 - an IndexedDB blocked-open failure does not poison future retry attempts
+  ---
+  duration_ms: 13.118781
+  type: 'test'
+  ...
+# Subtest: safe paths reject traversal, absolute paths and control characters
+ok 160 - safe paths reject traversal, absolute paths and control characters
+  ---
+  duration_ms: 12.402552
+  type: 'test'
+  ...
+# Subtest: file chooser copies its FileList before resetting the input
+ok 161 - file chooser copies its FileList before resetting the input
+  ---
+  duration_ms: 30.876482
+  type: 'test'
+  ...
+# Subtest: imports a file larger than 100 MB using streams rather than whole-file buffering
+ok 162 - imports a file larger than 100 MB using streams rather than whole-file buffering
+  ---
+  duration_ms: 3257.115534
+  type: 'test'
+  ...
+# Subtest: streams a 480 MB file below the hard cap with bounded chunks
+ok 163 - streams a 480 MB file below the hard cap with bounded chunks
+  ---
+  duration_ms: 11970.852158
+  type: 'test'
+  ...
+# Subtest: stores a ZIP archive as-is when extraction is turned off
+ok 164 - stores a ZIP archive as-is when extraction is turned off
+  ---
+  duration_ms: 18.701031
+  type: 'test'
+  ...
+# Subtest: enforces the 500 MB limit across a multi-file selection, not only per file
+ok 165 - enforces the 500 MB limit across a multi-file selection, not only per file
+  ---
+  duration_ms: 13.339615
+  type: 'test'
+  ...# Subtest: accepts a file exactly at the 500 MB decimal boundary during preflight
+ok 166 - accepts a file exactly at the 500 MB decimal boundary during preflight
+  ---
+  duration_ms: 12.137511
+  type: 'test'
+  ...
+# Subtest: rejects an import above 500 MB before storage writes
+ok 167 - rejects an import above 500 MB before storage writes
+  ---
+  duration_ms: 12.605617
+  type: 'test'
+  ...
+# Subtest: refuses a large import before creating a project when storage headroom is insufficient
+ok 168 - refuses a large import before creating a project when storage headroom is insufficient
+  ---
+  duration_ms: 13.476551
+  type: 'test'
+  ...
+# Subtest: extracts a compressed ZIP and verifies its CRC before registering files
+ok 169 - extracts a compressed ZIP and verifies its CRC before registering files
+  ---
+  duration_ms: 27.499206
+  type: 'test'
+  ...
+# Subtest: extracts a stored ZIP entry and preserves nested folder structure
+ok 170 - extracts a stored ZIP entry and preserves nested folder structure
+  ---
+  duration_ms: 15.825558
+  type: 'test'
+  ...
+# Subtest: rejects ZIP path traversal and extreme compression ratio before writing
+ok 171 - rejects ZIP path traversal and extreme compression ratio before writing
+  ---
+  duration_ms: 22.366577
+  type: 'test'
+  ...
+# Subtest: discards a ZIP entry when the extracted payload fails CRC-32
+ok 172 - discards a ZIP entry when the extracted payload fails CRC-32
+  ---
+  duration_ms: 13.516597
+  type: 'test'
+  ...
+# Subtest: pause and resume keeps completed files and continues the same project
+ok 173 - pause and resume keeps completed files and continues the same project
+  ---
+  duration_ms: 390.966674
+  type: 'test'
+  ...
+# Subtest: resume reimports a file when its middle content changed but its edge samples and metadata match
+ok 174 - resume reimports a file when its middle content changed but its edge samples and metadata match
+  ---
+  duration_ms: 344.181474
+  type: 'test'
+  ...
+# Subtest: direct folder picker preserves nested structure when File System Access is available
+ok 175 - direct folder picker preserves nested structure when File System Access is available
+  ---
+  duration_ms: 13.112053
+  type: 'test'
+  ...
+# Subtest: rejects file-versus-folder path collisions before writing
+ok 176 - rejects file-versus-folder path collisions before writing
+  ---
+  duration_ms: 12.798512
+  type: 'test'
+  ...
+# Subtest: imports a nested folder selection with paths intact
+ok 177 - imports a nested folder selection with paths intact
+  ---
+  duration_ms: 16.160385
+  type: 'test'
+  ...
+# Subtest: reimporting an unchanged completed project reuses its verified files without creating duplicates
+ok 178 - reimporting an unchanged completed project reuses its verified files without creating duplicates
+  ---
+  duration_ms: 14.551973
+  type: 'test'
+  ...
+# Subtest: resume repairs a same-size OPFS file whose stored bytes were corrupted
+ok 179 - resume repairs a same-size OPFS file whose stored bytes were corrupted
+  ---
+  duration_ms: 24.066888
+  type: 'test'
+  ...
+# Subtest: quota preflight counts a damaged old copy only when it is removed before replacement
+ok 180 - quota preflight counts a damaged old copy only when it is removed before replacement
+  ---
+  duration_ms: 32.491181
+  type: 'test'
+  ...
+# Subtest: cross-tab Web Lock prevents a second import from writing concurrently
+ok 181 - cross-tab Web Lock prevents a second import from writing concurrently
+  ---
+  duration_ms: 13.674978
+  type: 'test'
+  ...
+# Subtest: chunked resume verification rejects a stream that exceeds the declared file size
+ok 182 - chunked resume verification rejects a stream that exceeds the declared file size
+  ---
+  duration_ms: 11.119669
+  type: 'test'
+  ...
+# Subtest: first import reads back committed OPFS bytes and rejects same-size write corruption
+ok 183 - first import reads back committed OPFS bytes and rejects same-size write corruption
+  ---
+  duration_ms: 12.879151
+  type: 'test'
+  ...
+# Subtest: real-storage self-test writes, hashes, reads back and removes a temporary OPFS file
+ok 184 - real-storage self-test writes, hashes, reads back and removes a temporary OPFS file
+  ---
+  duration_ms: 484.162718
+  type: 'test'
+  ...
+# Subtest: real-storage self-test returns its result while holding a Web Lock
+ok 185 - real-storage self-test returns its result while holding a Web Lock
+  ---
+  duration_ms: 481.191721
+  type: 'test'
+  ...
+# Subtest: near-limit device storage self-test verifies 480 MB and cleans up
+ok 186 - near-limit device storage self-test verifies 480 MB and cleans up
+  ---
+  duration_ms: 6991.522539
+  type: 'test'
+  ...
+# Subtest: cancelled storage self-test deletes its temporary OPFS file
+ok 187 - cancelled storage self-test deletes its temporary OPFS file
+  ---
+  duration_ms: 41.890452
+  type: 'test'
+  ...
+# Subtest: real-storage self-test refuses arbitrary sizes outside the approved presets
+ok 188 - real-storage self-test refuses arbitrary sizes outside the approved presets
+  ---
+  duration_ms: 11.595452
+  type: 'test'
+  ...
+# Subtest: deleting a stale file row updates its owning project, not the currently opened project
+ok 189 - deleting a stale file row updates its owning project, not the currently opened project
+  ---
+  duration_ms: 20.898214
+  type: 'test'
+  ...
+# Subtest: shared cross-tab write lock also protects project deletion during another tab write
+ok 190 - shared cross-tab write lock also protects project deletion during another tab write
+  ---
+  duration_ms: 20.105289
+  type: 'test'
+  ...
+# Subtest: startup cleanup removes abandoned storage-test files but preserves normal files
+ok 191 - startup cleanup removes abandoned storage-test files but preserves normal files
+  ---
+  duration_ms: 11.997436
+  type: 'test'
+  ...
+# Subtest: storage self-test never reports PASS when temporary-file cleanup fails
+ok 192 - storage self-test never reports PASS when temporary-file cleanup fails
+  ---
+  duration_ms: 464.650733
+  type: 'test'
+  ...
+# Subtest: database upgrade creates a separate local search-doc store without changing project files
+ok 193 - database upgrade creates a separate local search-doc store without changing project files
+  ---
+  duration_ms: 12.643039
+  type: 'test'
+  ...
+# Subtest: builds a bounded local text index and returns ranked snippets for Ask review
+ok 194 - builds a bounded local text index and returns ranked snippets for Ask review
+  ---
+  duration_ms: 24.605791
+  type: 'test'
+  ...
+# Subtest: hybrid local retrieval ranks exact phrases, splits code identifiers, and returns line citations
+ok 195 - hybrid local retrieval ranks exact phrases, splits code identifiers, and returns line citations
+  ---
+  duration_ms: 27.1438
+  type: 'test'
+  ...
+# Subtest: Unicode retrieval handles Burmese text and case-aware programming identifiers
+ok 196 - Unicode retrieval handles Burmese text and case-aware programming identifiers
+  ---
+  duration_ms: 19.972559
+  type: 'test'
+  ...
+# Subtest: Ask handoff rejects an excerpt that was modified after search
+ok 197 - Ask handoff rejects an excerpt that was modified after search
+  ---
+  duration_ms: 24.735617
+  type: 'test'
+  ...
+# Subtest: Ask handoff rejects tampered IndexedDB search text even when digest metadata is unchanged
+ok 198 - Ask handoff rejects tampered IndexedDB search text even when digest metadata is unchanged
+  ---
+  duration_ms: 16.553075
+  type: 'test'
+  ...
+# Subtest: Ask handoff preserves text typed while source verification is running
+ok 199 - Ask handoff preserves text typed while source verification is running
+  ---
+  duration_ms: 97.242255
+  type: 'test'
+  ...
+# Subtest: Ask handoff rejects source bytes that changed after indexing
+ok 200 - Ask handoff rejects source bytes that changed after indexing
+  ---
+  duration_ms: 15.45031
+  type: 'test'
+  ...
+# Subtest: Ask handoff rejects a previously found result after the project index becomes stale
+ok 201 - Ask handoff rejects a previously found result after the project index becomes stale
+  ---
+  duration_ms: 27.37841
+  type: 'test'
+  ...
+# Subtest: content indexing skips credential paths, likely secrets, invalid UTF-8 and unsupported formats
+ok 202 - content indexing skips credential paths, likely secrets, invalid UTF-8 and unsupported formats
+  ---
+  duration_ms: 21.466296
+  type: 'test'
+  ...
+# Subtest: refresh indexing stages a new generation and preserves the old search index when quota preflight fails
+ok 203 - refresh indexing stages a new generation and preserves the old search index when quota preflight fails
+  ---
+  duration_ms: 26.850394
+  type: 'test'
+  ...
+# Subtest: changed project files mark the content index stale until it is rebuilt
+ok 204 - changed project files mark the content index stale until it is rebuilt
+  ---
+  duration_ms: 22.01176
+  type: 'test'
+  ...
+# Subtest: search context insertion is an explicit review action, verifies stored bytes and respects the Ask context budget
+ok 205 - search context insertion is an explicit review action, verifies stored bytes and respects the Ask context budget
+  ---
+  duration_ms: 18.229297
+  type: 'test'
+  ...
+# Subtest: startup cleanup removes abandoned staged index generations but preserves the active one
+ok 206 - startup cleanup removes abandoned staged index generations but preserves the active one
+  ---
+  duration_ms: 15.535132
+  type: 'test'
+  ...
+# Subtest: cancelling an index refresh preserves the previous complete index generation
+ok 207 - cancelling an index refresh preserves the previous complete index generation
+  ---
+  duration_ms: 125.01211
+  type: 'test'
+  ...
+# Subtest: local content-index limits are explicit and bounded
+ok 208 - local content-index limits are explicit and bounded
+  ---
+  duration_ms: 11.272513
+  type: 'test'
+  ...
+# Subtest: content index skips a supported text file above the one-MiB per-file limit
+ok 209 - content index skips a supported text file above the one-MiB per-file limit
+  ---
+  duration_ms: 23.719208
+  type: 'test'
+  ...
+# Subtest: deleting a project file marks its content index stale and removes its document
+ok 210 - deleting a project file marks its content index stale and removes its document
+  ---
+  duration_ms: 17.607785
+  type: 'test'
+  ...
+# Subtest: deleting a project removes its local content-index documents
+ok 211 - deleting a project removes its local content-index documents
+  ---
+  duration_ms: 15.841806
+  type: 'test'
+  ...
+# Subtest: Agent Project Vault bridge lists projects and reads only SHA-256-verified text files
+ok 212 - Agent Project Vault bridge lists projects and reads only SHA-256-verified text files
+  ---
+  duration_ms: 14.619318
+  type: 'test'
+  ...
+# Subtest: Agent Project Vault bridge searches only revalidated current project excerpts
+ok 213 - Agent Project Vault bridge searches only revalidated current project excerpts
+  ---
+  duration_ms: 16.833431
+  type: 'test'
+  ...
+# Subtest: Agent-approved draft creation is create-only, bounded and updates the local project manifest
+ok 214 - Agent-approved draft creation is create-only, bounded and updates the local project manifest
+  ---
+  duration_ms: 18.175404
+  type: 'test'
+  ...
+# Subtest: Agent draft recovery completes the IndexedDB manifest from a persisted intent after an interrupted OPFS commit
+ok 215 - Agent draft recovery completes the IndexedDB manifest from a persisted intent after an interrupted OPFS commit
+  ---
+  duration_ms: 22.450868
+  type: 'test'
+  ...
+# Subtest: Agent draft is accepted only after committed OPFS bytes pass SHA-256 readback verification
+ok 216 - Agent draft is accepted only after committed OPFS bytes pass SHA-256 readback verification
+  ---
+  duration_ms: 16.454223
+  type: 'test'
+  ...
+# Subtest: Primary navigation has five plain-language destinations
+ok 217 - Primary navigation has five plain-language destinations
+  ---
+  duration_ms: 1.851398
+  type: 'test'
+  ...
+# Subtest: Every primary destination has a matching content panel
+ok 218 - Every primary destination has a matching content panel
+  ---
+  duration_ms: 0.424131
+  type: 'test'
+  ...
+# Subtest: Every home quick action opens an existing primary destination
+ok 219 - Every home quick action opens an existing primary destination
+  ---
+  duration_ms: 0.45541
+  type: 'test'
+  ...
+# Subtest: Advanced tools include a dedicated 500 MB Project Vault without adding a primary navigation tab
+ok 220 - Advanced tools include a dedicated 500 MB Project Vault without adding a primary navigation tab
+  ---
+  duration_ms: 1.051375
+  type: 'test'
+  ...
+# Subtest: One-time connection credentials remain in collapsed setup and are not saved
+ok 221 - One-time connection credentials remain in collapsed setup and are not saved
+  ---
+  duration_ms: 1.252443
+  type: 'test'
+  ...
+# Subtest: PWA manifest has Android Chromium install fields and both required icon sizes
+ok 222 - PWA manifest has Android Chromium install fields and both required icon sizes
+  ---
+  duration_ms: 0.30278
+  type: 'test'
+  ...
+# Subtest: Service worker caches only the app shell and bypasses API traffic
+ok 223 - Service worker caches only the app shell and bypasses API traffic
+  ---
+  duration_ms: 0.221541
+  type: 'test'
+  ...
+# Subtest: PWA install prompt is optional and service worker only registers on HTTPS
+ok 224 - PWA install prompt is optional and service worker only registers on HTTPS
+  ---
+  duration_ms: 0.214266
+  type: 'test'
+  ...
+# Subtest: Generated HTML retains all required app functions
+ok 225 - Generated HTML retains all required app functions
+  ---
+  duration_ms: 1.724617
+  type: 'test'
+  ...
+# Subtest: Every generated inline application script parses successfully
+ok 226 - Every generated inline application script parses successfully
+  ---
+  duration_ms: 12.234796
+  type: 'test'
+  ...
+# Subtest: Live model smoke test is opt-in and clearly separated from free connection diagnostics
+ok 227 - Live model smoke test is opt-in and clearly separated from free connection diagnostics
+  ---
+  duration_ms: 0.433465
+  type: 'test'
+  ...
+# Subtest: release documentation identifies the Core 0.27 one-pack and verified local retrieval upgrade, preserving earlier foundations
+ok 228 - release documentation identifies the Core 0.27 one-pack and verified local retrieval upgrade, preserving earlier foundations
+  ---
+  duration_ms: 1.652534
+  type: 'test'
+  ...
+# Subtest: Core 0.32 identifies bounded self-healing and documents its actual automation boundary
+ok 229 - Core 0.32 identifies bounded self-healing and documents its actual automation boundary
+  ---
+  duration_ms: 7.588649
+  type: 'test'
+  ...
+# Subtest: user guide explains Task Lab manual retry and the new Simulation Lab
+ok 230 - user guide explains Task Lab manual retry and the new Simulation Lab
+  ---
+  duration_ms: 0.302501
+  type: 'test'
+  ...
+# Subtest: public release docs disclose model, training and Android limitations
+ok 231 - public release docs disclose model, training and Android limitations
+  ---
+  duration_ms: 0.396212
+  type: 'test'
+  ...
+# Subtest: Core 0.9 preserves the existing Worker API and Core 0.8 Task Lab runtime
+ok 232 - Core 0.9 preserves the existing Worker API and Core 0.8 Task Lab runtime
+  ---
+  duration_ms: 0.383866
+  type: 'test'
+  ...
+# Subtest: PWA packaging text and model lineage registry are current
+ok 233 - PWA packaging text and model lineage registry are current
+  ---
+  duration_ms: 0.138641
+  type: 'test'
+  ...
+# Subtest: Core 0.27 current provider metadata is accurate and source identifiers are unique
+ok 234 - Core 0.27 current provider metadata is accurate and source identifiers are unique
+  ---
+  duration_ms: 0.569895
+  type: 'test'
+  ...
+# Subtest: research allowlist accepts known HTTPS research hosts
+ok 235 - research allowlist accepts known HTTPS research hosts
+  ---
+  duration_ms: 1.346455
+  type: 'test'
+  ...
+# Subtest: research URL policy rejects HTTP, localhost, unapproved hosts, ports and credentials
+ok 236 - research URL policy rejects HTTP, localhost, unapproved hosts, ports and credentials
+  ---
+  duration_ms: 0.315138
+  type: 'test'
+  ...
+# Subtest: research URL validation deduplicates identical URLs and caps count
+ok 237 - research URL validation deduplicates identical URLs and caps count
+  ---
+  duration_ms: 0.242643
+  type: 'test'
+  ...
+# Subtest: research request requires a bounded objective and permitted URLs
+ok 238 - research request requires a bounded objective and permitted URLs
+  ---
+  duration_ms: 0.631445
+  type: 'test'
+  ...
+# Subtest: source fetch extracts readable HTML, title, publication metadata and hash
+ok 239 - source fetch extracts readable HTML, title, publication metadata and hash
+  ---
+  duration_ms: 32.303008
+  type: 'test'
+  ...
+# Subtest: source fetch blocks redirects rather than following them
+ok 240 - source fetch blocks redirects rather than following them
+  ---
+  duration_ms: 0.774083
+  type: 'test'
+  ...
+# Subtest: source fetch rejects unsupported content types
+ok 241 - source fetch rejects unsupported content types
+  ---
+  duration_ms: 0.589718
+  type: 'test'
+  ...
+# Subtest: source fetch enforces a byte limit
+ok 242 - source fetch enforces a byte limit
+  ---
+  duration_ms: 0.814225
+  type: 'test'
+  ...
+# Subtest: source fetch rejects very short pages
+ok 243 - source fetch rejects very short pages
+  ---
+  duration_ms: 0.772608
+  type: 'test'
+  ...
+# Subtest: research output parser accepts JSON string response
+ok 244 - research output parser accepts JSON string response
+  ---
+  duration_ms: 1.134145
+  type: 'test'
+  ...
+# Subtest: research brief validator requires citations from fetched source IDs
+ok 245 - research brief validator requires citations from fetched source IDs
+  ---
+  duration_ms: 0.869297
+  type: 'test'
+  ...
+# (node:2990) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: research route requires authentication before fetching any source
+ok 246 - research route requires authentication before fetching any source
+  ---
+  duration_ms: 26.1958
+  type: 'test'
+  ...
+# Subtest: research route rejects unapproved sources before network or model access
+ok 247 - research route rejects unapproved sources before network or model access
+  ---
+  duration_ms: 10.222701
+  type: 'test'
+  ...
+# Subtest: research route fetches supplied sources, sends evidence to model, validates citations and returns provenance
+ok 248 - research route fetches supplied sources, sends evidence to model, validates citations and returns provenance
+  ---
+  duration_ms: 20.029188
+  type: 'test'
+  ...
+# Subtest: research route blocks source redirects and does not invoke model
+ok 249 - research route blocks source redirects and does not invoke model
+  ---
+  duration_ms: 4.195044
+  type: 'test'
+  ...
+# Subtest: research route rejects model findings that cite unknown source IDs
+ok 250 - research route rejects model findings that cite unknown source IDs
+  ---
+  duration_ms: 7.897723
+  type: 'test'
+  ...
+# Subtest: research route requires an AI binding after authentication
+ok 251 - research route requires an AI binding after authentication
+  ---
+  duration_ms: 3.715175
+  type: 'test'
+  ...
+# Subtest: router exposes research endpoint and health metadata
+ok 252 - router exposes research endpoint and health metadata
+  ---
+  duration_ms: 1.450192
+  type: 'test'
+  ...
+# Subtest: checked-in GridWorld benchmark reproduces exactly from its documented scenario and seeds
+ok 253 - checked-in GridWorld benchmark reproduces exactly from its documented scenario and seeds
+  ---
+  duration_ms: 130.637724
+  type: 'test'
+  ...
+# Subtest: benchmark artifact describes the information asymmetry and does not claim model learning
+ok 254 - benchmark artifact describes the information asymmetry and does not claim model learning
+  ---
+  duration_ms: 0.268696
+  type: 'test'
+  ...
+# Subtest: Core 0.9 retains five everyday tabs and adds Simulation Lab and Native Model under More
+ok 255 - Core 0.9 retains five everyday tabs and adds Simulation Lab and Native Model under More
+  ---
+  duration_ms: 1.279657
+  type: 'test'
+  ...
+# Subtest: Simulation Lab exposes environment, policy, seed, step, run and benchmark controls
+ok 256 - Simulation Lab exposes environment, policy, seed, step, run and benchmark controls
+  ---
+  duration_ms: 0.817642
+  type: 'test'
+  ...
+# Subtest: Simulation runtime is deterministic and free of side-effect APIs
+ok 257 - Simulation runtime is deterministic and free of side-effect APIs
+  ---
+  duration_ms: 0.344545
+  type: 'test'
+  ...
+# Subtest: Simulation runtime is reproducibly inlined into the standalone application
+ok 258 - Simulation runtime is reproducibly inlined into the standalone application
+  ---
+  duration_ms: 1.001757
+  type: 'test'
+  ...
+# Subtest: Native Model panel accurately labels the random-init training path and demo-corpus limit
+ok 259 - Native Model panel accurately labels the random-init training path and demo-corpus limit
+  ---
+  duration_ms: 0.655087
+  type: 'test'
+  ...
+# Subtest: Simulation and native-model copy commands are wired
+ok 260 - Simulation and native-model copy commands are wired
+  ---
+  duration_ms: 0.220672
+  type: 'test'
+  ...
+# Subtest: PWA shell cache is bumped to Core 0.33.2
+ok 261 - PWA shell cache is bumped to Core 0.33.2
+  ---
+  duration_ms: 0.323177
+  type: 'test'
+  ...
+# Subtest: Native model panel displays measured smoke-run metrics and disclaims architectural novelty
+ok 262 - Native model panel displays measured smoke-run metrics and disclaims architectural novelty
+  ---
+  duration_ms: 0.57237
+  type: 'test'
+  ...
+# Subtest: Simulation run-to-end message distinguishes additional steps from total episode steps
+ok 263 - Simulation run-to-end message distinguishes additional steps from total episode steps
+  ---
+  duration_ms: 0.538587
+  type: 'test'
+  ...
+# Subtest: Core 0.9 simulator exposes only known deterministic scenarios, actions and policies
+ok 264 - Core 0.9 simulator exposes only known deterministic scenarios, actions and policies
+  ---
+  duration_ms: 1.516221
+  type: 'test'
+  ...
+# Subtest: world creation validates budgets and produces a versioned initial state
+ok 265 - world creation validates budgets and produces a versioned initial state
+  ---
+  duration_ms: 1.057264
+  type: 'test'
+  ...
+# Subtest: saved-world validation rejects tampered maps, energy, status and event history
+ok 266 - saved-world validation rejects tampered maps, energy, status and event history
+  ---
+  duration_ms: 1.297991
+  type: 'test'
+  ...
+# Subtest: event history remains valid after the rolling 100-event window advances
+ok 267 - event history remains valid after the rolling 100-event window advances
+  ---
+  duration_ms: 19.08137
+  type: 'test'
+  ...
+# Subtest: observation is bounded by sensor radius and does not expose arbitrary actions
+ok 268 - observation is bounded by sensor radius and does not expose arbitrary actions
+  ---
+  duration_ms: 0.47362
+  type: 'test'
+  ...
+# Subtest: step is immutable, consumes energy and records a deterministic event
+ok 269 - step is immutable, consumes energy and records a deterministic event
+  ---
+  duration_ms: 0.481761
+  type: 'test'
+  ...
+# Subtest: wall and boundary collisions are recorded without moving through obstacles
+ok 270 - wall and boundary collisions are recorded without moving through obstacles
+  ---
+  duration_ms: 0.535253
+  type: 'test'
+  ...
+# Subtest: invalid actions and actions after terminal state are rejected
+ok 271 - invalid actions and actions after terminal state are rejected
+  ---
+  duration_ms: 2.070282
+  type: 'test'
+  ...
+# Subtest: shortest path solves each included scenario within the deterministic budget
+ok 272 - shortest path solves each included scenario within the deterministic budget
+  ---
+  duration_ms: 12.04167
+  type: 'test'
+  ...
+# Subtest: detour scenario separates a globally planned baseline from a greedy local baseline
+ok 273 - detour scenario separates a globally planned baseline from a greedy local baseline
+  ---
+  duration_ms: 67.599722
+  type: 'test'
+  ...
+# Subtest: random policy is reproducible for a fixed scenario and seed
+ok 274 - random policy is reproducible for a fixed scenario and seed
+  ---
+  duration_ms: 6.422119
+  type: 'test'
+  ...
+# Subtest: benchmark aggregates success, steps, reward, collisions and energy
+ok 275 - benchmark aggregates success, steps, reward, collisions and energy
+  ---
+  duration_ms: 10.820537
+  type: 'test'
+  ...
+# Subtest: benchmark rejects oversized seed sets and unknown policies
+ok 276 - benchmark rejects oversized seed sets and unknown policies
+  ---
+  duration_ms: 0.614477
+  type: 'test'
+  ...
+# Subtest: source archive contains every required PWA build input, including both app icons
+ok 277 - source archive contains every required PWA build input, including both app icons
+  ---
+  duration_ms: 7.575909
+  type: 'test'
+  ...
+# Subtest: package version, visible app badge and service-worker cache use one release version
+ok 278 - package version, visible app badge and service-worker cache use one release version
+  ---
+  duration_ms: 4.119566
+  type: 'test'
+  ...
+# Subtest: agent modules are bundled in an isolated scope so inlined helpers cannot collide
+ok 279 - agent modules are bundled in an isolated scope so inlined helpers cannot collide
+  ---
+  duration_ms: 6.038945
+  type: 'test'
+  ...
+# Subtest: Home provides eight prepared starter workflows
+ok 280 - Home provides eight prepared starter workflows
+  ---
+  duration_ms: 3.090802
+  type: 'test'
+  ...
+# Subtest: Every starter routes to a supported plain-language workflow
+ok 281 - Every starter routes to a supported plain-language workflow
+  ---
+  duration_ms: 0.933277
+  type: 'test'
+  ...
+# Subtest: Research starter URLs use HTTPS and the backend allowlist
+ok 282 - Research starter URLs use HTTPS and the backend allowlist
+  ---
+  duration_ms: 0.879687
+  type: 'test'
+  ...
+# Subtest: Starter apply function fills editable fields and does not submit a request
+ok 283 - Starter apply function fills editable fields and does not submit a request
+  ---
+  duration_ms: 0.701593
+  type: 'test'
+  ...
+# Subtest: Personal templates support save, update, load and delete
+ok 284 - Personal templates support save, update, load and delete
+  ---
+  duration_ms: 0.448358
+  type: 'test'
+  ...
+# Subtest: Personal template library is bounded and validates research source hosts
+ok 285 - Personal template library is bounded and validates research source hosts
+  ---
+  duration_ms: 0.333776
+  type: 'test'
+  ...
+# Subtest: Custom template deletion uses textContent for user-provided names
+ok 286 - Custom template deletion uses textContent for user-provided names
+  ---
+  duration_ms: 0.281195
+  type: 'test'
+  ...
+# Subtest: The Home guide explains placeholders, editing, review and memory limitations
+ok 287 - The Home guide explains placeholders, editing, review and memory limitations
+  ---
+  duration_ms: 0.133058
+  type: 'test'
+  ...
+# Subtest: Capability labels distinguish available, setup-required and not-built features
+ok 288 - Capability labels distinguish available, setup-required and not-built features
+  ---
+  duration_ms: 0.324864
+  type: 'test'
+  ...
+# Subtest: Ask and Research drafts have clear controls to clear the editable fields
+ok 289 - Ask and Research drafts have clear controls to clear the editable fields
+  ---
+  duration_ms: 0.456855
+  type: 'test'
+  ...
+# Subtest: creates a versioned, local-only task run with four sequential steps
+ok 290 - creates a versioned, local-only task run with four sequential steps
+  ---
+  duration_ms: 2.84353
+  type: 'test'
+  ...
+# Subtest: rejects invalid objectives, finish lines and task profiles
+ok 291 - rejects invalid objectives, finish lines and task profiles
+  ---
+  duration_ms: 0.90708
+  type: 'test'
+  ...
+# Subtest: requires explicit approval before a step can begin
+ok 292 - requires explicit approval before a step can begin
+  ---
+  duration_ms: 0.536962
+  type: 'test'
+  ...
+# Subtest: enforces step dependencies and rejects unknown step IDs
+ok 293 - enforces step dependencies and rejects unknown step IDs
+  ---
+  duration_ms: 0.300948
+  type: 'test'
+  ...
+# Subtest: only the fixed local action registry can execute
+ok 294 - only the fixed local action registry can execute
+  ---
+  duration_ms: 0.68906
+  type: 'test'
+  ...
+# Subtest: local actions cannot run until their exact step has been explicitly approved
+ok 295 - local actions cannot run until their exact step has been explicitly approved
+  ---
+  duration_ms: 0.219091
+  type: 'test'
+  ...
+# Subtest: generates profile-specific practical checklists
+ok 296 - generates profile-specific practical checklists
+  ---
+  duration_ms: 2.649275
+  type: 'test'
+  ...
+# Subtest: completes the local workflow and prepares a valid work package
+ok 297 - completes the local workflow and prepares a valid work package
+  ---
+  duration_ms: 0.832201
+  type: 'test'
+  ...
+# Subtest: quality check cannot run unless its own step is approved
+ok 298 - quality check cannot run unless its own step is approved
+  ---
+  duration_ms: 0.350819
+  type: 'test'
+  ...
+# Subtest: checkpoint revision is monotonic and new writes no longer use FNV-1a integrity
+ok 299 - checkpoint revision is monotonic and new writes no longer use FNV-1a integrity
+  ---
+  duration_ms: 0.75594
+  type: 'test'
+  ...
+# Subtest: SHA-256 sealed browser-local records reject tampering before hydration
+ok 300 - SHA-256 sealed browser-local records reject tampering before hydration
+  ---
+  duration_ms: 17.366055
+  type: 'test'
+  ...
+# Subtest: pause blocks actions and resume requires a paused run
+ok 301 - pause blocks actions and resume requires a paused run
+  ---
+  duration_ms: 0.446298
+  type: 'test'
+  ...
+# Subtest: recovers an interrupted action without automatically retrying it
+ok 302 - recovers an interrupted action without automatically retrying it
+  ---
+  duration_ms: 0.158238
+  type: 'test'
+  ...
+# Subtest: supports explicit retry after a failed local action
+ok 303 - supports explicit retry after a failed local action
+  ---
+  duration_ms: 0.193428
+  type: 'test'
+  ...
+# Subtest: verification cannot pass until all steps and outputs exist
+ok 304 - verification cannot pass until all steps and outputs exist
+  ---
+  duration_ms: 0.544897
+  type: 'test'
+  ...
+# Subtest: human review requires confirmation and states its limited scope
+ok 305 - human review requires confirmation and states its limited scope
+  ---
+  duration_ms: 0.743465
+  type: 'test'
+  ...
+# Subtest: export bundle includes SHA-256 integrity and detects tampering
+ok 306 - export bundle includes SHA-256 integrity and detects tampering
+  ---
+  duration_ms: 5.452531
+  type: 'test'
+  ...
+# Subtest: stored runs are sorted, bounded and interrupted runs are recovered
+ok 307 - stored runs are sorted, bounded and interrupted runs are recovered
+  ---
+  duration_ms: 8.611628
+  type: 'test'
+  ...
+# Subtest: event history is capped to avoid unbounded local storage growth
+ok 308 - event history is capped to avoid unbounded local storage growth
+  ---
+  duration_ms: 15.206713
+  type: 'test'
+  ...
+# Subtest: Core 0.8 Task Lab is available from Home without adding a sixth navigation tab
+ok 309 - Core 0.8 Task Lab is available from Home without adding a sixth navigation tab
+  ---
+  duration_ms: 2.219746
+  type: 'test'
+  ...
+# Subtest: Task Lab includes objective, profile, measurable finish line and saved-run controls
+ok 310 - Task Lab includes objective, profile, measurable finish line and saved-run controls
+  ---
+  duration_ms: 0.343945
+  type: 'test'
+  ...
+# Subtest: Every task action requires an approval button and supports checkpoint recovery controls
+ok 311 - Every task action requires an approval button and supports checkpoint recovery controls
+  ---
+  duration_ms: 0.581372
+  type: 'test'
+  ...
+# Subtest: Generated app inlines the task runtime and removes build markers
+ok 312 - Generated app inlines the task runtime and removes build markers
+  ---
+  duration_ms: 0.362983
+  type: 'test'
+  ...
+# Subtest: Task runtime has a fixed action allowlist and no external execution surface
+ok 313 - Task runtime has a fixed action allowlist and no external execution surface
+  ---
+  duration_ms: 0.479446
+  type: 'test'
+  ...
+# Subtest: Task run storage is separate from existing memory and app state schemas
+ok 314 - Task run storage is separate from existing memory and app state schemas
+  ---
+  duration_ms: 0.159428
+  type: 'test'
+  ...
+# Subtest: PWA package preserves the Core 0.8 task runner and bumps the Core 0.33.2 cache version
+ok 315 - PWA package preserves the Core 0.8 task runner and bumps the Core 0.33.2 cache version
+  ---
+  duration_ms: 1.508249
+  type: 'test'
+  ...
+# Subtest: Task Lab states the boundary between prepared work and the real-world goal
+ok 316 - Task Lab states the boundary between prepared work and the real-world goal
+  ---
+  duration_ms: 0.194271
+  type: 'test'
+  ...
+# Subtest: Core 0.20 home uses one hero and four actual work destinations
+ok 317 - Core 0.20 home uses one hero and four actual work destinations
+  ---
+  duration_ms: 1.301677
+  type: 'test'
+  ...
+# Subtest: Uploaded benchmark values are shown with the rule-based disclaimer
+ok 318 - Uploaded benchmark values are shown with the rule-based disclaimer
+  ---
+  duration_ms: 0.224116
+  type: 'test'
+  ...
+# Subtest: No fictitious performance or uptime dashboard is introduced
+ok 319 - No fictitious performance or uptime dashboard is introduced
+  ---
+  duration_ms: 0.752534
+  type: 'test'
+  ...
+# Subtest: Older starters, Task Lab and offline demo remain accessible
+ok 320 - Older starters, Task Lab and offline demo remain accessible
+  ---
+  duration_ms: 0.80007
+  type: 'test'
+  ...
+# Subtest: Native-model card opens the correct Studio section
+ok 321 - Native-model card opens the correct Studio section
+  ---
+  duration_ms: 0.275564
+  type: 'test'
+  ...
+# Subtest: PWA shell includes the cinematic hero asset and a new cache key
+ok 322 - PWA shell includes the cinematic hero asset and a new cache key
+  ---
+  duration_ms: 0.251146
+  type: 'test'
+  ...
+# Subtest: Home benchmark values agree with the uploaded source artifact
+ok 323 - Home benchmark values agree with the uploaded source artifact
+  ---
+  duration_ms: 11.333377
+  type: 'test'
+  ...
+# Subtest: Core 0.33 package version and hero asset are present
+ok 324 - Core 0.33 package version and hero asset are present
+  ---
+  duration_ms: 6.347505
+  type: 'test'
+  ...
+# Subtest: Core 0.25 retains and integrates portable workspace backup and IndexedDB recovery into the real app
+ok 325 - Core 0.25 retains and integrates portable workspace backup and IndexedDB recovery into the real app
+  ---
+  duration_ms: 0.692902
+  type: 'test'
+  ...
+# Subtest: workspace backup selection captures the File before resetting the file input
+ok 326 - workspace backup selection captures the File before resetting the file input
+  ---
+  duration_ms: 0.459027
+  type: 'test'
+  ...
+# Subtest: Workspace recovery controls belong only to the Memory destination
+ok 327 - Workspace recovery controls belong only to the Memory destination
+  ---
+  duration_ms: 0.355112
+  type: 'test'
+  ...
+# Subtest: Visible app version reflects the current Core 0.33 release
+ok 328 - Visible app version reflects the current Core 0.33 release
+  ---
+  duration_ms: 0.410455
+  type: 'test'
+  ...
+# Subtest: Memory panel can explicitly sync reviewed local memories with provenance to server
+ok 329 - Memory panel can explicitly sync reviewed local memories with provenance to server
+  ---
+  duration_ms: 0.408837
+  type: 'test'
+  ...
+# (node:3089) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: token comparison accepts equal values and rejects mismatches
+ok 330 - token comparison accepts equal values and rejects mismatches
+  ---
+  duration_ms: 1.62272
+  type: 'test'
+  ...
+# Subtest: input validator accepts bounded plan request
+ok 331 - input validator accepts bounded plan request
+  ---
+  duration_ms: 0.209543
+  type: 'test'
+  ...# Subtest: input validator rejects short objective and unknown task type
+ok 332 - input validator rejects short objective and unknown task type
+  ---
+  duration_ms: 0.162768
+  type: 'test'
+  ...
+# Subtest: input validator enforces context and criteria limits
+ok 333 - input validator enforces context and criteria limits
+  ---
+  duration_ms: 0.512459
+  type: 'test'
+  ...
+# Subtest: extractor accepts a JSON string result
+ok 334 - extractor accepts a JSON string result
+  ---
+  duration_ms: 1.149687
+  type: 'test'
+  ...
+# Subtest: extractor accepts schema object result
+ok 335 - extractor accepts schema object result
+  ---
+  duration_ms: 0.131016
+  type: 'test'
+  ...
+# Subtest: plan validator accepts the valid plan and rejects short plans
+ok 336 - plan validator accepts the valid plan and rejects short plans
+  ---
+  duration_ms: 0.664812
+  type: 'test'
+  ...
+# Subtest: OPTIONS returns an exact configured origin and permits implemented memory CRUD methods
+ok 337 - OPTIONS returns an exact configured origin and permits implemented memory CRUD methods
+  ---
+  duration_ms: 27.71635
+  type: 'test'
+  ...
+# Subtest: browser origins fail closed when no allowlist is configured
+ok 338 - browser origins fail closed when no allowlist is configured
+  ---
+  duration_ms: 2.089303
+  type: 'test'
+  ...
+# Subtest: non-browser health requests remain available without wildcard CORS headers
+ok 339 - non-browser health requests remain available without wildcard CORS headers
+  ---
+  duration_ms: 1.896986
+  type: 'test'
+  ...
+# Subtest: health endpoint reports missing binding without exposing secrets
+ok 340 - health endpoint reports missing binding without exposing secrets
+  ---
+  duration_ms: 0.588574
+  type: 'test'
+  ...
+# Subtest: unauthorized request is rejected before model inference
+ok 341 - unauthorized request is rejected before model inference
+  ---
+  duration_ms: 0.861278
+  type: 'test'
+  ...
+# Subtest: request with invalid access secret configuration fails closed
+ok 342 - request with invalid access secret configuration fails closed
+  ---
+  duration_ms: 0.597745
+  type: 'test'
+  ...
+# Subtest: authorized request invokes only fixed model and returns validated plan
+ok 343 - authorized request invokes only fixed model and returns validated plan
+  ---
+  duration_ms: 15.118308
+  type: 'test'
+  ...
+# Subtest: server-side persistent memory is injected as untrusted planning context
+ok 344 - server-side persistent memory is injected as untrusted planning context
+  ---
+  duration_ms: 4.277435
+  type: 'test'
+  ...
+# Subtest: primary model tier uses NEXUS_PRIMARY_MODEL when explicitly configured
+ok 345 - primary model tier uses NEXUS_PRIMARY_MODEL when explicitly configured
+  ---
+  duration_ms: 5.465526
+  type: 'test'
+  ...
+# Subtest: oversized request body is rejected before inference
+ok 346 - oversized request body is rejected before inference
+  ---
+  duration_ms: 1.870779
+  type: 'test'
+  ...
+# Subtest: invalid model output fails closed and does not claim execution
+ok 347 - invalid model output fails closed and does not claim execution
+  ---
+  duration_ms: 5.089747
+  type: 'test'
+  ...
+# Subtest: live inference smoke test performs one fixed structured model call and reports measured latency
+ok 348 - live inference smoke test performs one fixed structured model call and reports measured latency
+  ---
+  duration_ms: 3.758068
+  type: 'test'
+  ...
+# Subtest: fast model tier uses NEXUS_FAST_MODEL for inference triage
+ok 349 - fast model tier uses NEXUS_FAST_MODEL for inference triage
+  ---
+  duration_ms: 3.515306
+  type: 'test'
+  ...
+# Subtest: live inference smoke test is authenticated and fails closed on invalid model output
+ok 350 - live inference smoke test is authenticated and fails closed on invalid model output
+  ---
+  duration_ms: 5.659287
+  type: 'test'
+  ...
+# Subtest: inference probe rejects unknown structured output fields
+ok 351 - inference probe rejects unknown structured output fields
+  ---
+  duration_ms: 4.371527
+  type: 'test'
+  ...
+# Subtest: unknown API routes return JSON 404
+ok 352 - unknown API routes return JSON 404
+  ---
+  duration_ms: 0.393451
+  type: 'test'
+  ...
+# Subtest: wrong method on plan route returns 404 without inference
+ok 353 - wrong method on plan route returns 404 without inference
+  ---
+  duration_ms: 0.205574
+  type: 'test'
+  ...
+# Subtest: input validator rejects non-string optional fields and task profile
+ok 354 - input validator rejects non-string optional fields and task profile
+  ---
+  duration_ms: 0.092357
+  type: 'test'
+  ...
+# Subtest: plan validator bounds string lengths and list sizes
+ok 355 - plan validator bounds string lengths and list sizes
+  ---
+  duration_ms: 0.120386
+  type: 'test'
+  ...
+# Subtest: authenticated connection diagnostics verify token and AI binding without inference
+ok 356 - authenticated connection diagnostics verify token and AI binding without inference
+  ---
+  duration_ms: 0.396937
+  type: 'test'
+  ...
+# Subtest: connection diagnostics reject wrong token and report missing AI binding
+ok 357 - connection diagnostics reject wrong token and report missing AI binding
+  ---
+  duration_ms: 0.309007
+  type: 'test'
+  ...
+# Subtest: live inference route uses exact allowed browser origin and rejects unlisted origin before AI call
+ok 358 - live inference route uses exact allowed browser origin and rejects unlisted origin before AI call
+  ---
+  duration_ms: 2.859029
+  type: 'test'
+  ...
+# Subtest: root Worker durable resume endpoint launches a fresh Workflow with the logical task identity
+ok 359 - root Worker durable resume endpoint launches a fresh Workflow with the logical task identity
+  ---
+  duration_ms: 48.7551
+  type: 'test'
+  ...
+1..359
+# tests 359
+# suites 0
+# pass 359
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 29349.579631
+
+> nexus-core-prototype@0.33.2 test:native-model
+> python -m unittest discover -s native_model/tests -v
+
+test_bad_source_registry_schema_is_rejected (test_dataset_readiness_v014.DatasetReadiness014Tests.test_bad_source_registry_schema_is_rejected) ... ok
+test_bad_split_ratios_are_rejected (test_dataset_readiness_v014.DatasetReadiness014Tests.test_bad_split_ratios_are_rejected) ... ok
+test_cli_help_and_prepare_exit_code (test_dataset_readiness_v014.DatasetReadiness014Tests.test_cli_help_and_prepare_exit_code) ... ok
+test_duplicate_ids_are_quarantined (test_dataset_readiness_v014.DatasetReadiness014Tests.test_duplicate_ids_are_quarantined) ... ok
+test_empty_jsonl_is_blocked_but_reported (test_dataset_readiness_v014.DatasetReadiness014Tests.test_empty_jsonl_is_blocked_but_reported) ... ok
+test_existing_output_is_never_overwritten (test_dataset_readiness_v014.DatasetReadiness014Tests.test_existing_output_is_never_overwritten) ... ok
+test_fewer_than_three_groups_is_blocked (test_dataset_readiness_v014.DatasetReadiness014Tests.test_fewer_than_three_groups_is_blocked) ... ok
+test_happy_path_produces_three_group_disjoint_splits_and_hashes (test_dataset_readiness_v014.DatasetReadiness014Tests.test_happy_path_produces_three_group_disjoint_splits_and_hashes) ... ok
+test_invalid_first_record_does_not_reserve_id_against_valid_record (test_dataset_readiness_v014.DatasetReadiness014Tests.test_invalid_first_record_does_not_reserve_id_against_valid_record) ... ok
+test_invalid_utf8_is_rejected (test_dataset_readiness_v014.DatasetReadiness014Tests.test_invalid_utf8_is_rejected) ... ok
+test_malformed_json_is_quarantined_without_raw_line_leak (test_dataset_readiness_v014.DatasetReadiness014Tests.test_malformed_json_is_quarantined_without_raw_line_leak) ... ok
+test_missing_group_id_causes_review_warning (test_dataset_readiness_v014.DatasetReadiness014Tests.test_missing_group_id_causes_review_warning) ... ok
+test_missing_source_id_single_source_fallback_is_reviewed (test_dataset_readiness_v014.DatasetReadiness014Tests.test_missing_source_id_single_source_fallback_is_reviewed) ... ok
+test_near_duplicate_candidate_cap_is_reported_as_incomplete (test_dataset_readiness_v014.DatasetReadiness014Tests.test_near_duplicate_candidate_cap_is_reported_as_incomplete) ... ok
+test_near_duplicate_character_budget_is_not_reported_as_clear (test_dataset_readiness_v014.DatasetReadiness014Tests.test_near_duplicate_character_budget_is_not_reported_as_clear) ... ok
+test_near_duplicate_detects_longer_record_containing_short_record (test_dataset_readiness_v014.DatasetReadiness014Tests.test_near_duplicate_detects_longer_record_containing_short_record) ... ok
+test_near_duplicate_record_limit_is_not_reported_as_clear (test_dataset_readiness_v014.DatasetReadiness014Tests.test_near_duplicate_record_limit_is_not_reported_as_clear) ... ok
+test_normalization_handles_unicode_and_whitespace_for_exact_dedup (test_dataset_readiness_v014.DatasetReadiness014Tests.test_normalization_handles_unicode_and_whitespace_for_exact_dedup) ... ok
+test_output_reports_never_embed_source_text (test_dataset_readiness_v014.DatasetReadiness014Tests.test_output_reports_never_embed_source_text) ... ok
+test_possible_sensitive_data_is_flagged_not_redacted (test_dataset_readiness_v014.DatasetReadiness014Tests.test_possible_sensitive_data_is_flagged_not_redacted) ... ok
+test_prepare_reports_skipped_near_duplicate_budget_for_human_review (test_dataset_readiness_v014.DatasetReadiness014Tests.test_prepare_reports_skipped_near_duplicate_budget_for_human_review) ... ok
+test_same_document_chunks_are_kept_in_one_split (test_dataset_readiness_v014.DatasetReadiness014Tests.test_same_document_chunks_are_kept_in_one_split) ... ok
+test_source_registry_rejects_duplicate_ids (test_dataset_readiness_v014.DatasetReadiness014Tests.test_source_registry_rejects_duplicate_ids) ... ok
+test_source_registry_rejects_template_placeholders (test_dataset_readiness_v014.DatasetReadiness014Tests.test_source_registry_rejects_template_placeholders) ... ok
+test_source_type_and_rights_status_must_match (test_dataset_readiness_v014.DatasetReadiness014Tests.test_source_type_and_rights_status_must_match) ... ok
+test_split_is_reproducible_for_same_input_and_seed (test_dataset_readiness_v014.DatasetReadiness014Tests.test_split_is_reproducible_for_same_input_and_seed) ... ok
+test_unlicensed_or_evaluation_only_source_is_quarantined (test_dataset_readiness_v014.DatasetReadiness014Tests.test_unlicensed_or_evaluation_only_source_is_quarantined) ... ok
+test_blind_key_separate_from_packets (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_blind_key_separate_from_packets) ... ok
+test_clean_audit_is_limited_clear (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_clean_audit_is_limited_clear) ... ok
+test_common_nested_conversation_value_field_is_scanned (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_common_nested_conversation_value_field_is_scanned) ... ok
+test_complete_report_summary_must_be_consistent (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_complete_report_summary_must_be_consistent) ... ok
+test_duplicate_task_ids_rejected (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_duplicate_task_ids_rejected) ... ok
+test_empty_corpus_list_rejected (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_empty_corpus_list_rejected) ... ok
+test_exact_contamination_blocks (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_exact_contamination_blocks) ... ok
+test_incomplete_report_rejected (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_incomplete_report_rejected) ... ok
+test_internal_license_blocks_redistribution (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_internal_license_blocks_redistribution) ... ok
+test_long_expected_answer_contamination_is_detected (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_long_expected_answer_contamination_is_detected) ... ok
+test_malformed_jsonl_corpus_rejected (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_malformed_jsonl_corpus_rejected) ... ok
+test_manifest_tasks_hash_mismatch_rejected (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_manifest_tasks_hash_mismatch_rejected) ... ok
+test_manifest_training_use_blocks (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_manifest_training_use_blocks) ... ok
+test_missing_rights_metadata_requires_review (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_missing_rights_metadata_requires_review) ... ok
+test_near_duplicate_embedded_in_long_training_record_is_detected (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_near_duplicate_embedded_in_long_training_record_is_detected) ... ok
+test_near_duplicate_training_prompt_requires_review (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_near_duplicate_training_prompt_requires_review) ... ok
+test_packets_keep_same_candidate_orientation_across_reviewers (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_packets_keep_same_candidate_orientation_across_reviewers) ... ok
+test_prepare_creates_three_blinded_reviewers (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_prepare_creates_three_blinded_reviewers) ... ok
+test_protocol_mismatch_rejected (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_protocol_mismatch_rejected) ... ok
+test_review_count_bounds (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_review_count_bounds) ... ok
+test_same_byte_identical_reports_rejected (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_same_byte_identical_reports_rejected) ... ok
+test_sample_count_must_match_repeat_protocol (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_sample_count_must_match_repeat_protocol) ... ok
+test_score_reviews_aggregates_and_agreement (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_score_reviews_aggregates_and_agreement) ... ok
+test_score_reviews_rejects_duplicate_reviewer (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_score_reviews_rejects_duplicate_reviewer) ... ok
+test_score_reviews_rejects_invalid_scale (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_score_reviews_rejects_invalid_scale) ... ok
+test_score_reviews_rejects_missing_task (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_score_reviews_rejects_missing_task) ... ok
+test_score_reviews_rejects_tampered_packet_hash (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_score_reviews_rejects_tampered_packet_hash) ... ok
+test_tampered_response_rejected (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_tampered_response_rejected) ... ok
+test_task_order_mismatch_rejected (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_task_order_mismatch_rejected) ... ok
+test_threshold_bounds_rejected (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_threshold_bounds_rejected) ... ok
+test_two_raters_required (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_two_raters_required) ... ok
+test_weighted_kappa_constant_margins_is_undefined (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_weighted_kappa_constant_margins_is_undefined) ... ok
+test_weighted_kappa_identical_ratings (test_evaluation_integrity_v013.EvaluationIntegrityV013Tests.test_weighted_kappa_identical_ratings) ... ok
+test_character_tokenizer_rejects_multi_codepoint_entries (test_native_model.NativeModelTests.test_character_tokenizer_rejects_multi_codepoint_entries) ... ok
+test_character_tokenizer_round_trip (test_native_model.NativeModelTests.test_character_tokenizer_round_trip) ... ok
+test_checkpoint_can_be_evaluated (test_native_model.NativeModelTests.test_checkpoint_can_be_evaluated) ... 

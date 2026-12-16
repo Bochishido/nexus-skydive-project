@@ -1,0 +1,218 @@
+
+> nexus-skydive-project@0.1.0-alpha.12 check:durable
+> npm --prefix skydive run check:durable
+
+
+> nexus-skydive-project@0.1.0-alpha.12 check:durable
+> node --test --test-concurrency=1 test/durable/*.test.mjs
+
+TAP version 13
+# (node:22823) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: encrypts an Ed25519 device identity and restores it after a separate Node process restart
+ok 1 - encrypts an Ed25519 device identity and restores it after a separate Node process restart
+  ---
+  duration_ms: 377.301971
+  type: 'test'
+  ...
+# Subtest: rejects wrong passphrases and authenticated ciphertext tampering
+ok 2 - rejects wrong passphrases and authenticated ciphertext tampering
+  ---
+  duration_ms: 449.006819
+  type: 'test'
+  ...
+# Subtest: refuses weak passphrases, unsafe directory permissions and symlink vaults
+ok 3 - refuses weak passphrases, unsafe directory permissions and symlink vaults
+  ---
+  duration_ms: 13.087985
+  type: 'test'
+  ...
+# Subtest: refuses to overwrite an existing identity and verifies public/private key consistency
+ok 4 - refuses to overwrite an existing identity and verifies public/private key consistency
+  ---
+  duration_ms: 374.772087
+  type: 'test'
+  ...
+# Subtest: uses TLS 1.3, CA trust and exact certificate pin for the complete pairing and durable RPC lifecycle
+ok 5 - uses TLS 1.3, CA trust and exact certificate pin for the complete pairing and durable RPC lifecycle
+  ---
+  duration_ms: 570.896849
+  type: 'test'
+  ...
+# Subtest: rejects unpinned and incorrectly pinned HTTPS endpoints before authenticated requests
+ok 6 - rejects unpinned and incorrectly pinned HTTPS endpoints before authenticated requests
+  ---
+  duration_ms: 71.385125
+  type: 'test'
+  ...
+# Subtest: requires explicit opt-in and TLS before a non-loopback server bind
+ok 7 - requires explicit opt-in and TLS before a non-loopback server bind
+  ---
+  duration_ms: 60.915917
+  type: 'test'
+  ...
+# (node:22845) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: pairs a device once and completes authenticated local RPC lifecycle
+ok 8 - pairs a device once and completes authenticated local RPC lifecycle
+  ---
+  duration_ms: 208.81978
+  type: 'test'
+  ...
+# Subtest: restores persistent checkpoint and action reconciliation over real RPC after process restart
+ok 9 - restores persistent checkpoint and action reconciliation over real RPC after process restart
+  ---
+  duration_ms: 163.411298
+  type: 'test'
+  ...
+# Subtest: rejects unpaired, unsigned, malformed and tampered requests
+ok 10 - rejects unpaired, unsigned, malformed and tampered requests
+  ---
+  duration_ms: 43.710015
+  type: 'test'
+  ...
+# Subtest: persists nonce replay protection across RPC requests
+ok 11 - persists nonce replay protection across RPC requests
+  ---
+  duration_ms: 41.629974
+  type: 'test'
+  ...
+# Subtest: rejects expired signatures and revokes paired devices immediately
+ok 12 - rejects expired signatures and revokes paired devices immediately
+  ---
+  duration_ms: 44.54291
+  type: 'test'
+  ...
+# Subtest: enforces device ownership, request size limits and remote bind denial
+ok 13 - enforces device ownership, request size limits and remote bind denial
+  ---
+  duration_ms: 49.054118
+  type: 'test'
+  ...
+# Subtest: pairing credentials are one-time and short-lived
+ok 14 - pairing credentials are one-time and short-lived
+  ---
+  duration_ms: 37.008119
+  type: 'test'
+  ...
+# Subtest: client rejects remote transport and reports timeout configuration errors
+ok 15 - client rejects remote transport and reports timeout configuration errors
+  ---
+  duration_ms: 0.390886
+  type: 'test'
+  ...
+# (node:22856) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: commits gateway dispatch and verified completion at the real driver boundary
+ok 16 - commits gateway dispatch and verified completion at the real driver boundary
+  ---
+  duration_ms: 53.026223
+  type: 'test'
+  ...
+# Subtest: persists pre-dispatch failure without calling the driver
+ok 17 - persists pre-dispatch failure without calling the driver
+  ---
+  duration_ms: 42.196897
+  type: 'test'
+  ...
+# Subtest: marks uncertain driver failures for reviewed recovery and prevents duplicate dispatch
+ok 18 - marks uncertain driver failures for reviewed recovery and prevents duplicate dispatch
+  ---
+  duration_ms: 42.705813
+  type: 'test'
+  ...
+# Subtest: distinguishes durable-state recovery from driver-process restoration
+ok 19 - distinguishes durable-state recovery from driver-process restoration
+  ---
+  duration_ms: 44.187394
+  type: 'test'
+  ...
+# Subtest: requires durable transition registration before the first gateway session
+ok 20 - requires durable transition registration before the first gateway session
+  ---
+  duration_ms: 0.590781
+  type: 'test'
+  ...
+# (node:22867) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: creates a persistent SQLite WAL store with a strict process lock
+ok 21 - creates a persistent SQLite WAL store with a strict process lock
+  ---
+  duration_ms: 38.329361
+  type: 'test'
+  ...
+# Subtest: persists checkpoint versions across process restart and requires explicit recovery
+ok 22 - persists checkpoint versions across process restart and requires explicit recovery
+  ---
+  duration_ms: 45.246689
+  type: 'test'
+  ...
+# Subtest: enforces checkpoint compare-and-swap, bounded JSON and safe retention
+ok 23 - enforces checkpoint compare-and-swap, bounded JSON and safe retention
+  ---
+  duration_ms: 37.429004
+  type: 'test'
+  ...
+# Subtest: falls back to the newest intact checkpoint when a newer checkpoint fails its digest
+ok 24 - falls back to the newest intact checkpoint when a newer checkpoint fails its digest
+  ---
+  duration_ms: 36.928105
+  type: 'test'
+  ...
+# Subtest: rolls back an incomplete checkpoint transaction after an actual SIGKILL
+ok 25 - rolls back an incomplete checkpoint transaction after an actual SIGKILL
+  ---
+  duration_ms: 156.523115
+  type: 'test'
+  ...
+# Subtest: recovers a checkpoint committed immediately before an actual SIGKILL
+ok 26 - recovers a checkpoint committed immediately before an actual SIGKILL
+  ---
+  duration_ms: 98.249035
+  type: 'test'
+  ...
+# Subtest: turns interrupted dispatch into recovery_required and never silently retries
+ok 27 - turns interrupted dispatch into recovery_required and never silently retries
+  ---
+  duration_ms: 44.75095
+  type: 'test'
+  ...
+# Subtest: reconciles dispatch state after the owning process is killed by SIGKILL
+ok 28 - reconciles dispatch state after the owning process is killed by SIGKILL
+  ---
+  duration_ms: 122.388749
+  type: 'test'
+  ...
+# Subtest: idempotency reservations are durable and reject key reuse with a different fingerprint
+ok 29 - idempotency reservations are durable and reject key reuse with a different fingerprint
+  ---
+  duration_ms: 31.76079
+  type: 'test'
+  ...
+# Subtest: pre-dispatch reservations are marked cancelled after restart
+ok 30 - pre-dispatch reservations are marked cancelled after restart
+  ---
+  duration_ms: 33.237012
+  type: 'test'
+  ...
+# Subtest: rejects access across device ownership and expired sessions
+ok 31 - rejects access across device ownership and expired sessions
+  ---
+  duration_ms: 32.994665
+  type: 'test'
+  ...
+# Subtest: rejects invalid configuration and closed-store use
+ok 32 - rejects invalid configuration and closed-store use
+  ---
+  duration_ms: 18.583263
+  type: 'test'
+  ...
+1..32
+# tests 32
+# suites 0
+# pass 32
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3891.675233

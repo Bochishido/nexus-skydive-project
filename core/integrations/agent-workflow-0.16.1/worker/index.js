@@ -718,6 +718,51 @@ async function handlePersistentApi(request, env, url) {
   if (!authorized(request, env)) return json({ ok: false, error: { code: 'AUTH_REQUIRED', message: 'A valid NEXUS access token is required.' } }, 401, { 'www-authenticate': 'Bearer' });
   let target = null;
   const path = url.pathname;
+  if (path === '/api/computer-use/tasks' && request.method === 'POST') {
+    const parsed = await readBoundedJson(request, 8_192);
+    if (!parsed.ok) return json({ ok: false, error: { code: parsed.code, message: 'Computer-use task request must be valid JSON under 8 KB.' } }, parsed.status);
+    const body = parsed.value;
+    const allowed = ['taskId', 'surface', 'allowlist', 'scope', 'maxActions', 'maxDurationMs'];
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !allowed.includes(key)) || allowed.some(key => !Object.hasOwn(body, key)) ||
+      typeof body.taskId !== 'string' || !/^[A-Za-z0-9_-]{3,160}$/.test(body.taskId) || !['browser', 'android', 'desktop'].includes(body.surface) ||
+      !Array.isArray(body.allowlist) || body.allowlist.length < 1 || body.allowlist.length > 50 || body.allowlist.some(value => typeof value !== 'string' || value.length < 2 || value.length > 300) ||
+      new Set(body.allowlist).size !== body.allowlist.length || typeof body.scope !== 'string' || body.scope.trim().length < 3 || body.scope.length > 500 ||
+      !Number.isSafeInteger(body.maxActions) || body.maxActions < 1 || body.maxActions > 40 ||
+      !Number.isSafeInteger(body.maxDurationMs) || body.maxDurationMs < 1_000 || body.maxDurationMs > 300_000) {
+      return json({ ok: false, error: { code: 'INVALID_COMPUTER_USE_TASK', message: 'Computer-use task scope or resource limits are invalid.' } }, 400);
+    }
+    if (body.surface === 'browser') {
+      for (const origin of body.allowlist) {
+        let parsedOrigin;
+        try { parsedOrigin = new URL(origin); } catch { return json({ ok: false, error: { code: 'INVALID_COMPUTER_USE_SCOPE', message: 'Browser scopes must be exact HTTPS origins.' } }, 400); }
+        if (parsedOrigin.protocol !== 'https:' || parsedOrigin.origin !== origin || parsedOrigin.username || parsedOrigin.password || parsedOrigin.pathname !== '/' || parsedOrigin.search || parsedOrigin.hash) return json({ ok: false, error: { code: 'INVALID_COMPUTER_USE_SCOPE', message: 'Browser scopes must be exact HTTPS origins.' } }, 400);
+      }
+    } else if (body.allowlist.some(value => !/^[A-Za-z0-9._:-]{2,300}$/.test(value))) {
+      return json({ ok: false, error: { code: 'INVALID_COMPUTER_USE_SCOPE', message: 'Android and desktop scopes must be valid package or application identifiers.' } }, 400);
+    }
+    const digestInput = JSON.stringify({ surface: body.surface, allowlist: body.allowlist, scope: body.scope, maxActions: body.maxActions, maxDurationMs: body.maxDurationMs });
+    const digestBytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(digestInput)));
+    const scopeDigest = Array.from(digestBytes, value => value.toString(16).padStart(2, '0')).join('');
+    const payload = { schema: 'nexus-computer-use-task-0.33.2', surface: body.surface, allowlist: body.allowlist, scope: body.scope, maxActions: body.maxActions, maxDurationMs: body.maxDurationMs, scopeDigest };
+    try {
+      await ensureControlTask(env, { taskId: body.taskId, taskTimeoutMs: Math.min(900_000, body.maxDurationMs + 60_000) });
+      const durable = await controlPlaneRequest(env, '/v1/durable/tasks/create', { taskId: body.taskId, payload, workflowInstanceId: body.taskId });
+      return json({ ok: true, taskId: body.taskId, scopeDigest, checkpointVersion: durable.task?.latest_checkpoint_version ?? 1, existing: durable.existing === true, durable: true }, durable.existing ? 200 : 201);
+    } catch (error) {
+      await finishControlTask(env, body.taskId, 'failed', 'COMPUTER_USE_TASK_BOOTSTRAP_FAILED').catch(() => {});
+      return controlPlaneErrorResponse(error, json);
+    }
+  }
+  if (path === '/api/computer-use/tasks/cancel' && request.method === 'POST') {
+    const parsed = await readBoundedJson(request, 1_024);
+    if (!parsed.ok || !parsed.value || typeof parsed.value !== 'object' || Array.isArray(parsed.value) || Object.keys(parsed.value).some(key => !['taskId', 'reason'].includes(key)) || typeof parsed.value.taskId !== 'string' || !/^[A-Za-z0-9_-]{3,160}$/.test(parsed.value.taskId)) return json({ ok: false, error: { code: 'INVALID_COMPUTER_USE_CANCEL', message: 'A valid taskId is required.' } }, 400);
+    const reason = typeof parsed.value.reason === 'string' ? parsed.value.reason.slice(0, 120) : 'COMPUTER_USE_SESSION_CLOSED';
+    try {
+      const control = await controlPlaneRequest(env, '/v1/tasks/cancel', { taskId: parsed.value.taskId, reason });
+      const durable = await controlPlaneRequest(env, '/v1/durable/tasks/status', { taskId: parsed.value.taskId, status: 'cancelled', reason });
+      return json({ ok: true, taskId: parsed.value.taskId, cancelled: control.cancelled === true, durableStatus: durable.status });
+    } catch (error) { return controlPlaneErrorResponse(error, json); }
+  }
   if (path === '/api/durable/tasks/resume' && request.method === 'POST') return handleDurableTaskResume(request, env);
   if (path === '/api/memories' && ['GET', 'POST'].includes(request.method)) target = '/v1/memories';
   else if (path === '/api/memories/context' && request.method === 'GET') target = '/v1/memories/context';
@@ -790,7 +835,7 @@ export default {
       response = await handlePlan(request, env);
     } else if (url.pathname === '/api/research' && request.method === 'POST') {
       response = await handleResearch(request, env);
-    } else if (url.pathname === '/api/memories' || url.pathname.startsWith('/api/memories/') || url.pathname.startsWith('/api/durable/tasks') || url.pathname.startsWith('/api/tools/') || url.pathname.startsWith('/api/artifacts') || url.pathname === '/api/execution/events') {
+    } else if (url.pathname === '/api/memories' || url.pathname.startsWith('/api/memories/') || url.pathname.startsWith('/api/durable/tasks') || url.pathname.startsWith('/api/tools/') || url.pathname.startsWith('/api/artifacts') || url.pathname.startsWith('/api/computer-use/tasks') || url.pathname === '/api/execution/events') {
       response = await handlePersistentApi(request, env, url);
     } else if (url.pathname === '/api/agent/tasks' && request.method === 'POST') {
       response = await handleAgentTaskCreate(request, env);

@@ -1,0 +1,120 @@
+TAP version 13
+# (node:14068) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: task validator accepts bounded plan task and stamps schema
+ok 1 - task validator accepts bounded plan task and stamps schema
+  ---
+  duration_ms: 1.262884
+  type: 'test'
+  ...
+# Subtest: task validator accepts bounded research task on allowlisted hosts
+ok 2 - task validator accepts bounded research task on allowlisted hosts
+  ---
+  duration_ms: 0.57956
+  type: 'test'
+  ...
+# Subtest: task validator rejects unknown mode, invalid task type, too-long fields and non-HTTPS URL
+ok 3 - task validator rejects unknown mode, invalid task type, too-long fields and non-HTTPS URL
+  ---
+  duration_ms: 0.20184
+  type: 'test'
+  ...
+# Subtest: plan validator rejects missing criteria and non-object records
+ok 4 - plan validator rejects missing criteria and non-object records
+  ---
+  duration_ms: 0.456396
+  type: 'test'
+  ...
+# Subtest: strict planner schema and runtime validator reject unknown root and nested fields
+ok 5 - strict planner schema and runtime validator reject unknown root and nested fields
+  ---
+  duration_ms: 0.242972
+  type: 'test'
+  ...
+# Subtest: strict research schema and validator reject unknown root, finding and experiment fields
+ok 6 - strict research schema and validator reject unknown root, finding and experiment fields
+  ---
+  duration_ms: 1.047141
+  type: 'test'
+  ...
+# Subtest: workflow generates plan then durably waits for explicit user decision
+ok 7 - workflow generates plan then durably waits for explicit user decision
+  ---
+  duration_ms: 90.610771
+  type: 'test'
+  ...
+# Subtest: human plan-decision wait has durable before/after checkpoints and is replay-safe
+ok 8 - human plan-decision wait has durable before/after checkpoints and is replay-safe
+  ---
+  duration_ms: 36.280313
+  type: 'test'
+  ...
+# Subtest: Agent Workflow injects server memory into plan generation as untrusted context
+ok 9 - Agent Workflow injects server memory into plan generation as untrusted context
+  ---
+  duration_ms: 14.71564
+  type: 'test'
+  ...
+# Subtest: rejected user decision remains rejected and never executes the proposal
+ok 10 - rejected user decision remains rejected and never executes the proposal
+  ---
+  duration_ms: 12.369949
+  type: 'test'
+  ...
+# Subtest: invalid or absent model output cannot become an approved plan
+ok 11 - invalid or absent model output cannot become an approved plan
+  ---
+  duration_ms: 31.627733
+  type: 'test'
+  ...
+# Subtest: approval event is validated before a plan receives an approved status
+ok 12 - approval event is validated before a plan receives an approved status
+  ---
+  duration_ms: 6.67095
+  type: 'test'
+  ...
+# Subtest: research workflow fetches sources separately, synthesizes citations, and returns metadata only
+ok 13 - research workflow fetches sources separately, synthesizes citations, and returns metadata only
+  ---
+  duration_ms: 22.634543
+  type: 'test'
+  ...
+# Subtest: a plan review wait failure is not misreported as a normal review expiry
+ok 14 - a plan review wait failure is not misreported as a normal review expiry
+  ---
+  duration_ms: 9.084255
+  type: 'test'
+  ...
+# Subtest: research workflow fails closed when a model cites an unknown source
+ok 15 - research workflow fails closed when a model cites an unknown source
+  ---
+  duration_ms: 18.114019
+  type: 'test'
+  ...
+# Subtest: task IDs use a type prefix and UUID-shaped suffix
+ok 16 - task IDs use a type prefix and UUID-shaped suffix
+  ---
+  duration_ms: 0.250377
+  type: 'test'
+  ...
+# Subtest: Agent Workflow research grounds citations to Project Vault file and chunk identities
+ok 17 - Agent Workflow research grounds citations to Project Vault file and chunk identities
+  ---
+  duration_ms: 9.918685
+  type: 'test'
+  ...
+# Subtest: Project Vault citation validator rejects fabricated quotation and mismatched file/chunk identity
+ok 18 - Project Vault citation validator rejects fabricated quotation and mismatched file/chunk identity
+  ---
+  duration_ms: 30.306667
+  type: 'test'
+  ...
+1..18
+# tests 18
+# suites 0
+# pass 18
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 418.853979

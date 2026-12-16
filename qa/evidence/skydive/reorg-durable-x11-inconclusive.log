@@ -1,0 +1,11 @@
+
+> nexus-skydive-project@0.1.0-alpha.12 check:desktop:durable
+> npm --prefix skydive run check:desktop:durable
+
+
+> nexus-skydive-project@0.1.0-alpha.12 check:desktop:durable
+> node --test --test-concurrency=1 test/drivers/linux-x11-durable-coordinator.integration.mjs
+
+TAP version 13
+# (node:24148) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)

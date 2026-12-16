@@ -1,0 +1,51 @@
+test_cli_configuration_rejects_invalid_gradient_accumulation (test_v019.DataAndTrainingTests.test_cli_configuration_rejects_invalid_gradient_accumulation) ... ok
+test_evaluator_rechecks_frozen_test_split_hash (test_v019.DataAndTrainingTests.test_evaluator_rechecks_frozen_test_split_hash) ... ok
+test_evaluator_rejects_changed_dataset_manifest (test_v019.DataAndTrainingTests.test_evaluator_rejects_changed_dataset_manifest) ... ok
+test_evaluator_rejects_changed_human_approval (test_v019.DataAndTrainingTests.test_evaluator_rejects_changed_human_approval) ... ok
+test_generator_loads_best_checkpoint (test_v019.DataAndTrainingTests.test_generator_loads_best_checkpoint) ... ok
+test_missing_approval_blocks_training (test_v019.DataAndTrainingTests.test_missing_approval_blocks_training) ... ok
+test_modified_report_invalidates_attestation (test_v019.DataAndTrainingTests.test_modified_report_invalidates_attestation) ... ok
+test_modified_split_invalidates_manifest_hash (test_v019.DataAndTrainingTests.test_modified_split_invalidates_manifest_hash) ... ok
+test_prepared_dataset_has_non_overlapping_groups (test_v019.DataAndTrainingTests.test_prepared_dataset_has_non_overlapping_groups) ... ok
+test_resume_rejects_changed_optimizer_batch_configuration (test_v019.DataAndTrainingTests.test_resume_rejects_changed_optimizer_batch_configuration) ... ok
+test_resume_rejects_different_dataset (test_v019.DataAndTrainingTests.test_resume_rejects_different_dataset) ... ok
+test_training_cannot_overwrite_existing_run_without_resume (test_v019.DataAndTrainingTests.test_training_cannot_overwrite_existing_run_without_resume) ... ok
+test_training_produces_best_last_and_reports (test_v019.DataAndTrainingTests.test_training_produces_best_last_and_reports) ... ok
+test_training_requires_all_explicit_review_flags (test_v019.DataAndTrainingTests.test_training_requires_all_explicit_review_flags) ... ok
+test_training_resume_continues_from_last_checkpoint (test_v019.DataAndTrainingTests.test_training_resume_continues_from_last_checkpoint) ... ok
+test_chat_endpoint_rejects_non_finite_temperature (test_v019.LocalServerTests.test_chat_endpoint_rejects_non_finite_temperature) ... ok
+test_chat_endpoint_rejects_non_json_content_type (test_v019.LocalServerTests.test_chat_endpoint_rejects_non_json_content_type) ... ok
+test_chat_endpoint_rejects_streaming_and_tools_as_unimplemented (test_v019.LocalServerTests.test_chat_endpoint_rejects_streaming_and_tools_as_unimplemented) ... ok
+test_chat_endpoint_rejects_unsupported_role (test_v019.LocalServerTests.test_chat_endpoint_rejects_unsupported_role) ... ok
+test_chat_endpoint_rejects_wrong_bearer_token (test_v019.LocalServerTests.test_chat_endpoint_rejects_wrong_bearer_token) ... ok
+test_chat_endpoint_requires_bearer_authentication (test_v019.LocalServerTests.test_chat_endpoint_requires_bearer_authentication) ... ok
+test_handler_rejects_weak_api_key (test_v019.LocalServerTests.test_handler_rejects_weak_api_key) ... ok
+test_health_endpoint (test_v019.LocalServerTests.test_health_endpoint) ... ok
+test_host_binding_guard_defaults_to_loopback (test_v019.LocalServerTests.test_host_binding_guard_defaults_to_loopback) ... ok
+test_openai_compatible_chat_completion_shape (test_v019.LocalServerTests.test_openai_compatible_chat_completion_shape) ... ok
+test_unknown_endpoint_returns_404 (test_v019.LocalServerTests.test_unknown_endpoint_returns_404) ... ok
+test_causal_attention_does_not_leak_future_tokens (test_v019.ModelTests.test_causal_attention_does_not_leak_future_tokens) ... ok
+test_forward_shape_and_finite_loss (test_v019.ModelTests.test_forward_shape_and_finite_loss) ... ok
+test_generation_rejects_empty_input (test_v019.ModelTests.test_generation_rejects_empty_input) ... ok
+test_generation_returns_valid_shape (test_v019.ModelTests.test_generation_returns_valid_shape) ... ok
+test_input_cannot_exceed_block_size (test_v019.ModelTests.test_input_cannot_exceed_block_size) ... ok
+test_input_tokens_must_be_in_vocabulary (test_v019.ModelTests.test_input_tokens_must_be_in_vocabulary) ... ok
+test_invalid_targets_rejected (test_v019.ModelTests.test_invalid_targets_rejected) ... ok
+test_model_config_rejects_invalid_dimensions (test_v019.ModelTests.test_model_config_rejects_invalid_dimensions) ... ok
+test_parameter_count_positive (test_v019.ModelTests.test_parameter_count_positive) ... ok
+test_token_embeddings_are_weight_tied (test_v019.ModelTests.test_token_embeddings_are_weight_tied) ... ok
+test_real_checkpoint_is_served_over_openai_compatible_subset (test_v019.RealCheckpointInferenceIntegrationTests.test_real_checkpoint_is_served_over_openai_compatible_subset) ... ok
+test_round_trip_english_and_burmese (test_v019.TokenizerTests.test_round_trip_english_and_burmese) ... ok
+test_special_tokens_are_added_and_skipped (test_v019.TokenizerTests.test_special_tokens_are_added_and_skipped) ... ok
+test_tokenizer_rejects_duplicate_characters (test_v019.TokenizerTests.test_tokenizer_rejects_duplicate_characters) ... ok
+test_tokenizer_rejects_invalid_token_id (test_v019.TokenizerTests.test_tokenizer_rejects_invalid_token_id) ... ok
+test_tokenizer_rejects_non_string_text (test_v019.TokenizerTests.test_tokenizer_rejects_non_string_text) ... ok
+test_tokenizer_rejects_unsorted_characters (test_v019.TokenizerTests.test_tokenizer_rejects_unsorted_characters) ... ok
+test_tokenizer_round_trip_serialization (test_v019.TokenizerTests.test_tokenizer_round_trip_serialization) ... ok
+test_unseen_character_uses_utf8_byte_fallback (test_v019.TokenizerTests.test_unseen_character_uses_utf8_byte_fallback) ... ok
+test_vocab_is_fit_only_from_supplied_text (test_v019.TokenizerTests.test_vocab_is_fit_only_from_supplied_text) ... ok
+
+----------------------------------------------------------------------
+Ran 46 tests in 3.405s
+
+OK

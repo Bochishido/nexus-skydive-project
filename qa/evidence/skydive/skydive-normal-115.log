@@ -1,0 +1,716 @@
+
+> nexus-computer-use-gateway-prototype@0.1.0-alpha.12 check
+> node --check src/index.mjs && node --check src/computer-use-gateway.mjs && node --check src/drivers/index.mjs && node --check src/drivers/playwright-browser-driver.mjs && node --check src/drivers/origin-egress-proxy.mjs && node --check src/drivers/linux-network-namespace.mjs && node --check src/drivers/linux-network-namespace-proxy-bridge.mjs && node --check src/drivers/isolated-playwright-browser-factory.mjs && node --check test/drivers/linux-network-namespace-proxy-bridge.integration.test.mjs && node --check src/drivers/linux-x11-desktop-driver.mjs && node --check src/durable/durable-state-store.mjs && node --check src/durable/device-rpc-server.mjs && node --check src/durable/device-rpc-client.mjs && node --check src/durable/device-identity-vault.mjs && node --check src/durable/durable-computer-use-coordinator.mjs && node --check src/durable/index.mjs && node --check test/computer-use-gateway.test.mjs && node --check test/drivers/playwright-browser-driver.test.mjs && node --check test/drivers/origin-egress-proxy.test.mjs && node --check test/drivers/linux-x11-desktop-driver.test.mjs && node --check test/drivers/linux-x11-durable-coordinator.integration.mjs && node --check test/durable/durable-state-store.test.mjs && node --check test/durable/device-rpc.test.mjs && node --check test/durable/durable-computer-use-coordinator.test.mjs && node --check test/durable/device-identity-vault.test.mjs && npm test
+
+
+> nexus-computer-use-gateway-prototype@0.1.0-alpha.12 test
+> node --test --test-concurrency=1 test/computer-use-gateway.test.mjs test/drivers/playwright-browser-driver.test.mjs test/drivers/origin-egress-proxy.test.mjs test/durable/durable-state-store.test.mjs test/durable/device-rpc.test.mjs test/durable/durable-computer-use-coordinator.test.mjs test/durable/device-identity-vault.test.mjs test/drivers/linux-network-namespace-proxy-bridge.integration.test.mjs
+
+TAP version 13
+# Subtest: fails closed when no NEXUS policy callback is supplied
+ok 1 - fails closed when no NEXUS policy callback is supplied
+  ---
+  duration_ms: 4.855567
+  type: 'test'
+  ...
+# Subtest: requires explicit consent before creating a session
+ok 2 - requires explicit consent before creating a session
+  ---
+  duration_ms: 0.340634
+  type: 'test'
+  ...
+# Subtest: does not trust a caller-created consent object without a NEXUS verifier
+ok 3 - does not trust a caller-created consent object without a NEXUS verifier
+  ---
+  duration_ms: 0.202611
+  type: 'test'
+  ...
+# Subtest: rejects browser allowlists that are not exact HTTPS origins
+ok 4 - rejects browser allowlists that are not exact HTTPS origins
+  ---
+  duration_ms: 0.180844
+  type: 'test'
+  ...
+# Subtest: opens a consented browser session and exposes a redacted observation
+ok 5 - opens a consented browser session and exposes a redacted observation
+  ---
+  duration_ms: 0.475757
+  type: 'test'
+  ...
+# Subtest: blocks a foreground context outside the allowlist
+ok 6 - blocks a foreground context outside the allowlist
+  ---
+  duration_ms: 0.372193
+  type: 'test'
+  ...
+# Subtest: rechecks the live origin immediately before dispatch
+ok 7 - rechecks the live origin immediately before dispatch
+  ---
+  duration_ms: 0.941841
+  type: 'test'
+  ...
+# Subtest: fails closed when the driver cannot report the current context
+ok 8 - fails closed when the driver cannot report the current context
+  ---
+  duration_ms: 0.752985
+  type: 'test'
+  ...
+# Subtest: rejects a missing or stale observation sequence
+ok 9 - rejects a missing or stale observation sequence
+  ---
+  duration_ms: 0.930583
+  type: 'test'
+  ...
+# Subtest: rejects an action target not present in latest observation
+ok 10 - rejects an action target not present in latest observation
+  ---
+  duration_ms: 0.774698
+  type: 'test'
+  ...
+# Subtest: rejects observations older than the configured freshness window
+ok 11 - rejects observations older than the configured freshness window
+  ---
+  duration_ms: 0.88492
+  type: 'test'
+  ...
+# Subtest: new observation invalidates old proposals
+ok 12 - new observation invalidates old proposals
+  ---
+  duration_ms: 0.995839
+  type: 'test'
+  ...
+# Subtest: a stale observation cannot replace the existing target index
+ok 13 - a stale observation cannot replace the existing target index
+  ---
+  duration_ms: 2.549258
+  type: 'test'
+  ...
+# Subtest: rejects unsupported action types and additional model fields
+ok 14 - rejects unsupported action types and additional model fields
+  ---
+  duration_ms: 0.53018
+  type: 'test'
+  ...
+# Subtest: executes a normal action once and verifies using a fresh observation
+ok 15 - executes a normal action once and verifies using a fresh observation
+  ---
+  duration_ms: 0.829296
+  type: 'test'
+  ...
+# Subtest: prevents a duplicate idempotency key from repeating a completed action
+ok 16 - prevents a duplicate idempotency key from repeating a completed action
+  ---
+  duration_ms: 0.915719
+  type: 'test'
+  ...
+# Subtest: rejects reuse of an idempotency key with a different action
+ok 17 - rejects reuse of an idempotency key with a different action
+  ---
+  duration_ms: 0.352276
+  type: 'test'
+  ...
+# Subtest: requires exact-action approval for send-like controls
+ok 18 - requires exact-action approval for send-like controls
+  ---
+  duration_ms: 0.601429
+  type: 'test'
+  ...
+# Subtest: requires exact-action approval for form submission controls even when their label looks harmless
+ok 19 - requires exact-action approval for form submission controls even when their label looks harmless
+  ---
+  duration_ms: 0.7597
+  type: 'test'
+  ...
+# Subtest: requires exact-action approval for Enter, Delete and Space keyboard activation
+ok 20 - requires exact-action approval for Enter, Delete and Space keyboard activation
+  ---
+  duration_ms: 1.018352
+  type: 'test'
+  ...
+# Subtest: approval is separate from execution and is bound to exact action hash
+ok 21 - approval is separate from execution and is bound to exact action hash
+  ---
+  duration_ms: 1.094503
+  type: 'test'
+  ...
+# Subtest: does not trust an approver ID without the NEXUS approval verifier
+ok 22 - does not trust an approver ID without the NEXUS approval verifier
+  ---
+  duration_ms: 0.397297
+  type: 'test'
+  ...
+# Subtest: does not issue an approval ticket when the session is cancelled during external approval authentication
+ok 23 - does not issue an approval ticket when the session is cancelled during external approval authentication
+  ---
+  duration_ms: 16.690916
+  type: 'test'
+  ...
+# Subtest: times out a hung approval verifier, aborts it and does not issue an approval ticket
+ok 24 - times out a hung approval verifier, aborts it and does not issue an approval ticket
+  ---
+  duration_ms: 102.146288
+  type: 'test'
+  ...
+# Subtest: rechecks the live NEXUS policy after approval authentication completes
+ok 25 - rechecks the live NEXUS policy after approval authentication completes
+  ---
+  duration_ms: 1.035678
+  type: 'test'
+  ...
+# Subtest: does not issue an approval ticket for an observation invalidated while authentication is pending
+ok 26 - does not issue an approval ticket for an observation invalidated while authentication is pending
+  ---
+  duration_ms: 0.790324
+  type: 'test'
+  ...
+# Subtest: approval cannot be reused after an uncertain dispatch
+ok 27 - approval cannot be reused after an uncertain dispatch
+  ---
+  duration_ms: 1.07062
+  type: 'test'
+  ...
+# Subtest: approval tickets expire before execution
+ok 28 - approval tickets expire before execution
+  ---
+  duration_ms: 0.579888
+  type: 'test'
+  ...
+# Subtest: approval cannot be transferred to a modified action
+ok 29 - approval cannot be transferred to a modified action
+  ---
+  duration_ms: 1.051466
+  type: 'test'
+  ...
+# Subtest: sensitive text entry is refused and never reaches the audit log
+ok 30 - sensitive text entry is refused and never reaches the audit log
+  ---
+  duration_ms: 0.605361
+  type: 'test'
+  ...
+# Subtest: navigation is limited to allowlisted HTTPS origins
+ok 31 - navigation is limited to allowlisted HTTPS origins
+  ---
+  duration_ms: 5.944692
+  type: 'test'
+  ...
+# Subtest: app launch is limited to explicitly allowlisted Android package names
+ok 32 - app launch is limited to explicitly allowlisted Android package names
+  ---
+  duration_ms: 0.978858
+  type: 'test'
+  ...
+# Subtest: rejects credentials and unsafe protocols in navigation
+ok 33 - rejects credentials and unsafe protocols in navigation
+  ---
+  duration_ms: 0.46037
+  type: 'test'
+  ...
+# Subtest: applies action budget before driver execution
+ok 34 - applies action budget before driver execution
+  ---
+  duration_ms: 1.118496
+  type: 'test'
+  ...
+# Subtest: expired session aborts work and tears down its driver
+ok 35 - expired session aborts work and tears down its driver
+  ---
+  duration_ms: 10.628663
+  type: 'test'
+  ...
+# Subtest: user takeover aborts the session and blocks new actions
+ok 36 - user takeover aborts the session and blocks new actions
+  ---
+  duration_ms: 0.485097
+  type: 'test'
+  ...
+# Subtest: takeover during dispatch prevents post-action automation and marks outcome uncertain
+ok 37 - takeover during dispatch prevents post-action automation and marks outcome uncertain
+  ---
+  duration_ms: 1.844013
+  type: 'test'
+  ...
+# Subtest: driver uncertainty after dispatch enters recovery_required and is not retried
+ok 38 - driver uncertainty after dispatch enters recovery_required and is not retried
+  ---
+  duration_ms: 1.418797
+  type: 'test'
+  ...
+# Subtest: audit log records action hashes and no typed text or screenshot bytes
+ok 39 - audit log records action hashes and no typed text or screenshot bytes
+  ---
+  duration_ms: 0.463547
+  type: 'test'
+  ...
+# Subtest: policy can deny an otherwise low-impact action
+ok 40 - policy can deny an otherwise low-impact action
+  ---
+  duration_ms: 0.558644
+  type: 'test'
+  ...
+# Subtest: concurrent identical requests coalesce into one driver dispatch
+ok 41 - concurrent identical requests coalesce into one driver dispatch
+  ---
+  duration_ms: 0.481132
+  type: 'test'
+  ...
+# Subtest: concurrent actions are serialized by a per-session busy guard
+ok 42 - concurrent actions are serialized by a per-session busy guard
+  ---
+  duration_ms: 3.96269
+  type: 'test'
+  ...
+# Subtest: captures a bounded ephemeral screenshot through the consented gateway and records metadata only
+ok 43 - captures a bounded ephemeral screenshot through the consented gateway and records metadata only
+  ---
+  duration_ms: 0.92819
+  type: 'test'
+  ...
+# Subtest: rejects screenshot capture when the foreground context changes during capture
+ok 44 - rejects screenshot capture when the foreground context changes during capture
+  ---
+  duration_ms: 0.489327
+  type: 'test'
+  ...
+# Subtest: Linux network namespace denies direct TCP/DNS/UDP bypass and permits only approved CONNECT via protected host proxy
+ok 45 - Linux network namespace denies direct TCP/DNS/UDP bypass and permits only approved CONNECT via protected host proxy
+  ---
+  duration_ms: 348.10239
+  type: 'test'
+  ...
+# Subtest: isolated Playwright factory starts a per-session namespace and verifies its child process proof
+ok 46 - isolated Playwright factory starts a per-session namespace and verifies its child process proof
+  ---
+  duration_ms: 150.16774
+  type: 'test'
+  ...
+# Subtest: allows a CONNECT tunnel only after authenticated, exact-origin, public IPv4 resolution
+ok 47 - allows a CONNECT tunnel only after authenticated, exact-origin, public IPv4 resolution
+  ---
+  duration_ms: 26.083104
+  type: 'test'
+  ...
+# Subtest: rejects CONNECT without proxy authentication
+ok 48 - rejects CONNECT without proxy authentication
+  ---
+  duration_ms: 3.89112
+  type: 'test'
+  ...
+# Subtest: requires the Basic scheme even when the caller knows the credential bytes
+ok 49 - requires the Basic scheme even when the caller knows the credential bytes
+  ---
+  duration_ms: 4.557766
+  type: 'test'
+  ...
+# Subtest: rejects non-canonical Basic credentials and duplicate proxy authorization headers
+ok 50 - rejects non-canonical Basic credentials and duplicate proxy authorization headers
+  ---
+  duration_ms: 3.992841
+  type: 'test'
+  ...
+# Subtest: rejects a disallowed origin before DNS resolution
+ok 51 - rejects a disallowed origin before DNS resolution
+  ---
+  duration_ms: 2.579924
+  type: 'test'
+  ...
+# Subtest: rejects IP literals and non-default ports unless the exact HTTPS origin is approved
+ok 52 - rejects IP literals and non-default ports unless the exact HTTPS origin is approved
+  ---
+  duration_ms: 3.258403
+  type: 'test'
+  ...
+# Subtest: rejects IPv6 address literals before DNS resolution, including bracketed URL hostnames
+ok 53 - rejects IPv6 address literals before DNS resolution, including bracketed URL hostnames
+  ---
+  duration_ms: 75.286612
+  type: 'test'
+  ...
+# Subtest: rejects mixed or private DNS answers instead of selecting a public address from them
+ok 54 - rejects mixed or private DNS answers instead of selecting a public address from them
+  ---
+  duration_ms: 3.379197
+  type: 'test'
+  ...
+# Subtest: returns 502 and closes cleanly when the pinned upstream connection fails before a tunnel exists
+ok 55 - returns 502 and closes cleanly when the pinned upstream connection fails before a tunnel exists
+  ---
+  duration_ms: 4.216287
+  type: 'test'
+  ...
+# Subtest: fails closed on DNS errors and empty DNS answers
+ok 56 - fails closed on DNS errors and empty DNS answers
+  ---
+  duration_ms: 6.339785
+  type: 'test'
+  ...
+# Subtest: returns a bounded gateway timeout when an A or AAAA resolver stalls
+ok 57 - returns a bounded gateway timeout when an A or AAAA resolver stalls
+  ---
+  duration_ms: 123.407372
+  type: 'test'
+  ...
+# Subtest: cancels the sibling DNS family when the other resolver fails
+ok 58 - cancels the sibling DNS family when the other resolver fails
+  ---
+  duration_ms: 3.290581
+  type: 'test'
+  ...
+# Subtest: cancels an in-flight DNS operation when a CONNECT client disconnects
+ok 59 - cancels an in-flight DNS operation when a CONNECT client disconnects
+  ---
+  duration_ms: 7.262813
+  type: 'test'
+  ...
+# Subtest: rejects ordinary HTTP proxy requests and does not expose an open HTTP forward proxy
+ok 60 - rejects ordinary HTTP proxy requests and does not expose an open HTTP forward proxy
+  ---
+  duration_ms: 4.152936
+  type: 'test'
+  ...
+# Subtest: closes a pending CONNECT socket while DNS resolution is stalled
+ok 61 - closes a pending CONNECT socket while DNS resolution is stalled
+  ---
+  duration_ms: 1.781895
+  type: 'test'
+  ...
+# Subtest: closes active tunnels and the listener during session teardown
+ok 62 - closes active tunnels and the listener during session teardown
+  ---
+  duration_ms: 4.150221
+  type: 'test'
+  ...
+# Subtest: classifies private, loopback, documentation, multicast and reserved ranges as non-public
+ok 63 - classifies private, loopback, documentation, multicast and reserved ranges as non-public
+  ---
+  duration_ms: 0.708859
+  type: 'test'
+  ...
+# Subtest: fails closed across IANA IPv4 non-global special-purpose prefixes and their boundaries
+ok 64 - fails closed across IANA IPv4 non-global special-purpose prefixes and their boundaries
+  ---
+  duration_ms: 0.41972
+  type: 'test'
+  ...
+# Subtest: classifies IPv6 global-unicast and special-purpose ranges using the IANA registry
+ok 65 - classifies IPv6 global-unicast and special-purpose ranges using the IANA registry
+  ---
+  duration_ms: 5.261687
+  type: 'test'
+  ...
+# Subtest: uses a pinned IPv6 address for AAAA-only DNS names
+ok 66 - uses a pinned IPv6 address for AAAA-only DNS names
+  ---
+  duration_ms: 7.521823
+  type: 'test'
+  ...
+# Subtest: rejects mixed public IPv4 and non-global IPv6 DNS answers
+ok 67 - rejects mixed public IPv4 and non-global IPv6 DNS answers
+  ---
+  duration_ms: 5.974993
+  type: 'test'
+  ...
+# Subtest: rejects malformed IPv6 resolver records rather than treating them as IPv4
+ok 68 - rejects malformed IPv6 resolver records rather than treating them as IPv4
+  ---
+  duration_ms: 1.934816
+  type: 'test'
+  ...
+# Subtest: uses a per-session isolated browser factory and closes its browser namespace lifecycle
+ok 69 - uses a per-session isolated browser factory and closes its browser namespace lifecycle
+  ---
+  duration_ms: 2.929608
+  type: 'test'
+  ...
+# Subtest: rejects an isolated browser factory that cannot prove the child network namespace
+ok 70 - rejects an isolated browser factory that cannot prove the child network namespace
+  ---
+  duration_ms: 1.063656
+  type: 'test'
+  ...
+# Subtest: refuses browser startup when the runner cannot verify OS-level network isolation
+ok 71 - refuses browser startup when the runner cannot verify OS-level network isolation
+  ---
+  duration_ms: 0.374642
+  type: 'test'
+  ...
+# Subtest: creates a new isolated, non-persistent browser context with downloads and service workers disabled
+ok 72 - creates a new isolated, non-persistent browser context with downloads and service workers disabled
+  ---
+  duration_ms: 0.376197
+  type: 'test'
+  ...
+# Subtest: refuses a start URL outside the exact approved origin before opening a browser context
+ok 73 - refuses a start URL outside the exact approved origin before opening a browser context
+  ---
+  duration_ms: 0.492639
+  type: 'test'
+  ...
+# Subtest: blocks non-HTTPS and non-allowlisted outbound requests, allows approved HTTPS origins
+ok 74 - blocks non-HTTPS and non-allowlisted outbound requests, allows approved HTTPS origins
+  ---
+  duration_ms: 0.909203
+  type: 'test'
+  ...
+# Subtest: fails closed when WebSocket request routing is unavailable
+ok 75 - fails closed when WebSocket request routing is unavailable
+  ---
+  duration_ms: 0.550848
+  type: 'test'
+  ...
+# Subtest: closes WebSocket connections rather than allowing them to bypass the HTTP origin gate
+ok 76 - closes WebSocket connections rather than allowing them to bypass the HTTP origin gate
+  ---
+  duration_ms: 0.300177
+  type: 'test'
+  ...
+# Subtest: blocks clicking a form submit control whose form action leaves the approved origin
+ok 77 - blocks clicking a form submit control whose form action leaves the approved origin
+  ---
+  duration_ms: 2.8194
+  type: 'test'
+  ...
+# Subtest: observes bounded interactive targets without reading form values
+ok 78 - observes bounded interactive targets without reading form values
+  ---
+  duration_ms: 0.876172
+  type: 'test'
+  ...
+# Subtest: revalidates target identity and visibility before clicking
+ok 79 - revalidates target identity and visibility before clicking
+  ---
+  duration_ms: 0.901272
+  type: 'test'
+  ...
+# Subtest: requires direct user input for password and one-time-code fields
+ok 80 - requires direct user input for password and one-time-code fields
+  ---
+  duration_ms: 0.499105
+  type: 'test'
+  ...
+# Subtest: supports text entry only into a freshly revalidated nonsensitive field
+ok 81 - supports text entry only into a freshly revalidated nonsensitive field
+  ---
+  duration_ms: 0.617143
+  type: 'test'
+  ...
+# Subtest: restricts navigation to approved HTTPS origins and supports Back
+ok 82 - restricts navigation to approved HTTPS origins and supports Back
+  ---
+  duration_ms: 0.327492
+  type: 'test'
+  ...
+# Subtest: closes the browser context and clears driver session state
+ok 83 - closes the browser context and clears driver session state
+  ---
+  duration_ms: 0.33883
+  type: 'test'
+  ...
+# (node:14688) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: encrypts an Ed25519 device identity and restores it after a separate Node process restart
+ok 84 - encrypts an Ed25519 device identity and restores it after a separate Node process restart
+  ---
+  duration_ms: 376.241563
+  type: 'test'
+  ...
+# Subtest: rejects wrong passphrases and authenticated ciphertext tampering
+ok 85 - rejects wrong passphrases and authenticated ciphertext tampering
+  ---
+  duration_ms: 318.132249
+  type: 'test'
+  ...
+# Subtest: refuses weak passphrases, unsafe directory permissions and symlink vaults
+ok 86 - refuses weak passphrases, unsafe directory permissions and symlink vaults
+  ---
+  duration_ms: 6.673144
+  type: 'test'
+  ...
+# Subtest: refuses to overwrite an existing identity and verifies public/private key consistency
+ok 87 - refuses to overwrite an existing identity and verifies public/private key consistency
+  ---
+  duration_ms: 307.912967
+  type: 'test'
+  ...
+# Subtest: uses TLS 1.3, CA trust and exact certificate pin for the complete pairing and durable RPC lifecycle
+ok 88 - uses TLS 1.3, CA trust and exact certificate pin for the complete pairing and durable RPC lifecycle
+  ---
+  duration_ms: 643.746797
+  type: 'test'
+  ...
+# Subtest: rejects unpinned and incorrectly pinned HTTPS endpoints before authenticated requests
+ok 89 - rejects unpinned and incorrectly pinned HTTPS endpoints before authenticated requests
+  ---
+  duration_ms: 56.453723
+  type: 'test'
+  ...
+# Subtest: requires explicit opt-in and TLS before a non-loopback server bind
+ok 90 - requires explicit opt-in and TLS before a non-loopback server bind
+  ---
+  duration_ms: 22.924216
+  type: 'test'
+  ...
+# (node:14713) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: pairs a device once and completes authenticated local RPC lifecycle
+ok 91 - pairs a device once and completes authenticated local RPC lifecycle
+  ---
+  duration_ms: 132.572935
+  type: 'test'
+  ...
+# Subtest: restores persistent checkpoint and action reconciliation over real RPC after process restart
+ok 92 - restores persistent checkpoint and action reconciliation over real RPC after process restart
+  ---
+  duration_ms: 106.155358
+  type: 'test'
+  ...
+# Subtest: rejects unpaired, unsigned, malformed and tampered requests
+ok 93 - rejects unpaired, unsigned, malformed and tampered requests
+  ---
+  duration_ms: 40.293529
+  type: 'test'
+  ...
+# Subtest: persists nonce replay protection across RPC requests
+ok 94 - persists nonce replay protection across RPC requests
+  ---
+  duration_ms: 34.112243
+  type: 'test'
+  ...
+# Subtest: rejects expired signatures and revokes paired devices immediately
+ok 95 - rejects expired signatures and revokes paired devices immediately
+  ---
+  duration_ms: 48.810704
+  type: 'test'
+  ...
+# Subtest: enforces device ownership, request size limits and remote bind denial
+ok 96 - enforces device ownership, request size limits and remote bind denial
+  ---
+  duration_ms: 51.765716
+  type: 'test'
+  ...
+# Subtest: pairing credentials are one-time and short-lived
+ok 97 - pairing credentials are one-time and short-lived
+  ---
+  duration_ms: 39.067511
+  type: 'test'
+  ...
+# Subtest: client rejects remote transport and reports timeout configuration errors
+ok 98 - client rejects remote transport and reports timeout configuration errors
+  ---
+  duration_ms: 0.401124
+  type: 'test'
+  ...
+# (node:14724) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: commits gateway dispatch and verified completion at the real driver boundary
+ok 99 - commits gateway dispatch and verified completion at the real driver boundary
+  ---
+  duration_ms: 56.05017
+  type: 'test'
+  ...
+# Subtest: persists pre-dispatch failure without calling the driver
+ok 100 - persists pre-dispatch failure without calling the driver
+  ---
+  duration_ms: 31.914451
+  type: 'test'
+  ...
+# Subtest: marks uncertain driver failures for reviewed recovery and prevents duplicate dispatch
+ok 101 - marks uncertain driver failures for reviewed recovery and prevents duplicate dispatch
+  ---
+  duration_ms: 38.315334
+  type: 'test'
+  ...
+# Subtest: distinguishes durable-state recovery from driver-process restoration
+ok 102 - distinguishes durable-state recovery from driver-process restoration
+  ---
+  duration_ms: 38.207988
+  type: 'test'
+  ...
+# Subtest: requires durable transition registration before the first gateway session
+ok 103 - requires durable transition registration before the first gateway session
+  ---
+  duration_ms: 2.623183
+  type: 'test'
+  ...
+# (node:14735) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: creates a persistent SQLite WAL store with a strict process lock
+ok 104 - creates a persistent SQLite WAL store with a strict process lock
+  ---
+  duration_ms: 27.857225
+  type: 'test'
+  ...
+# Subtest: persists checkpoint versions across process restart and requires explicit recovery
+ok 105 - persists checkpoint versions across process restart and requires explicit recovery
+  ---
+  duration_ms: 42.2391
+  type: 'test'
+  ...
+# Subtest: enforces checkpoint compare-and-swap, bounded JSON and safe retention
+ok 106 - enforces checkpoint compare-and-swap, bounded JSON and safe retention
+  ---
+  duration_ms: 39.34446
+  type: 'test'
+  ...
+# Subtest: falls back to the newest intact checkpoint when a newer checkpoint fails its digest
+ok 107 - falls back to the newest intact checkpoint when a newer checkpoint fails its digest
+  ---
+  duration_ms: 33.374111
+  type: 'test'
+  ...
+# Subtest: rolls back an incomplete checkpoint transaction after an actual SIGKILL
+ok 108 - rolls back an incomplete checkpoint transaction after an actual SIGKILL
+  ---
+  duration_ms: 85.637383
+  type: 'test'
+  ...
+# Subtest: recovers a checkpoint committed immediately before an actual SIGKILL
+ok 109 - recovers a checkpoint committed immediately before an actual SIGKILL
+  ---
+  duration_ms: 81.347497
+  type: 'test'
+  ...
+# Subtest: turns interrupted dispatch into recovery_required and never silently retries
+ok 110 - turns interrupted dispatch into recovery_required and never silently retries
+  ---
+  duration_ms: 42.554432
+  type: 'test'
+  ...
+# Subtest: reconciles dispatch state after the owning process is killed by SIGKILL
+ok 111 - reconciles dispatch state after the owning process is killed by SIGKILL
+  ---
+  duration_ms: 86.350444
+  type: 'test'
+  ...
+# Subtest: idempotency reservations are durable and reject key reuse with a different fingerprint
+ok 112 - idempotency reservations are durable and reject key reuse with a different fingerprint
+  ---
+  duration_ms: 27.163958
+  type: 'test'
+  ...
+# Subtest: pre-dispatch reservations are marked cancelled after restart
+ok 113 - pre-dispatch reservations are marked cancelled after restart
+  ---
+  duration_ms: 36.251906
+  type: 'test'
+  ...
+# Subtest: rejects access across device ownership and expired sessions
+ok 114 - rejects access across device ownership and expired sessions
+  ---
+  duration_ms: 29.963858
+  type: 'test'
+  ...
+# Subtest: rejects invalid configuration and closed-store use
+ok 115 - rejects invalid configuration and closed-store use
+  ---
+  duration_ms: 20.199947
+  type: 'test'
+  ...
+1..115
+# tests 115
+# suites 0
+# pass 115
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4608.331669

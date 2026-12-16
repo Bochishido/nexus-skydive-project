@@ -3,7 +3,7 @@
  */
 const encoder = new TextEncoder();
 
-export const TOOL_REGISTRY_VERSION = 'nexus-tool-registry-0.31';
+export const TOOL_REGISTRY_VERSION = 'nexus-tool-registry-0.32';
 export const CONTROLLED_TOOL_REGISTRY = Object.freeze({
   'project-list': Object.freeze({
     id: 'project-list', permission: 'project:read', classification: 'read_only', requiresApproval: false,
@@ -28,6 +28,68 @@ export const CONTROLLED_TOOL_REGISTRY = Object.freeze({
     maxRequestBytes: 260 * 1024, maxResultBytes: 8_000, timeoutMs: 30_000, idempotency: 'create_only_reconcile', audit: 'PROJECT_DRAFT_CREATE',
     inputSchema: { type: 'object', properties: { projectId: { type: 'string', minLength: 40, maxLength: 60 }, path: { type: 'string', minLength: 20, maxLength: 180 }, content: { type: 'string', minLength: 1, maxLength: 180_000 } }, required: ['projectId', 'path', 'content'], additionalProperties: false },
     resultSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['project-draft-created'] }, path: { type: 'string', minLength: 1, maxLength: 500 }, size: { type: 'integer', minimum: 1, maximum: 256 * 1024 }, contentDigest: { type: 'string', pattern: '^[a-f0-9]{64}$' }, createdAt: { type: 'string', maxLength: 40 }, executedAt: { type: 'string', maxLength: 40 } }, required: ['kind', 'path', 'size', 'contentDigest', 'createdAt', 'executedAt'], additionalProperties: false },
+  }),
+  'computer-use-session-open': Object.freeze({
+    id: 'computer-use-session-open', permission: 'computer:session:open', classification: 'external_effect', requiresApproval: true,
+    maxRequestBytes: 8_192, maxResultBytes: 24_000, timeoutMs: 20_000, idempotency: 'create_only_reconcile', audit: 'COMPUTER_USE_SESSION_OPEN',
+    inputSchema: { type: 'object', properties: {
+      surface: { type: 'string', enum: ['browser', 'android', 'desktop'] },
+      allowlist: { type: 'array', maxItems: 50, items: { type: 'string', minLength: 2, maxLength: 300 } },
+      scope: { type: 'string', minLength: 3, maxLength: 500 },
+      maxActions: { type: 'integer', minimum: 1, maximum: 40 },
+      maxDurationMs: { type: 'integer', minimum: 1_000, maximum: 300_000 },
+    }, required: ['surface', 'allowlist', 'scope', 'maxActions', 'maxDurationMs'], additionalProperties: false },
+    resultSchema: { type: 'object', properties: {
+      sessionId: { type: 'string', minLength: 8, maxLength: 200, pattern: '^[A-Za-z0-9._:-]+$' },
+      surface: { type: 'string', enum: ['browser', 'android', 'desktop'] },
+      status: { type: 'string', enum: ['active'] },
+      expiresAt: { type: 'integer', minimum: 1 },
+      checkpointSequence: { type: 'integer', minimum: 1 },
+      observationSequence: { type: 'integer', minimum: 1 },
+      targetIds: { type: 'array', maxItems: 100, items: { type: 'string', minLength: 1, maxLength: 160, pattern: '^[A-Za-z0-9._:-]+$' } },
+    }, required: ['sessionId', 'surface', 'status', 'expiresAt', 'checkpointSequence', 'observationSequence', 'targetIds'], additionalProperties: false },
+  }),
+  'computer-use-observe': Object.freeze({
+    id: 'computer-use-observe', permission: 'computer:observe', classification: 'read_only', requiresApproval: false,
+    maxRequestBytes: 512, maxResultBytes: 24_000, timeoutMs: 10_000, idempotency: 'read_safe', audit: 'COMPUTER_USE_OBSERVE',
+    inputSchema: { type: 'object', properties: { sessionId: { type: 'string', minLength: 8, maxLength: 200, pattern: '^[A-Za-z0-9._:-]+$' } }, required: ['sessionId'], additionalProperties: false },
+    resultSchema: { type: 'object', properties: {
+      sessionId: { type: 'string', minLength: 8, maxLength: 200, pattern: '^[A-Za-z0-9._:-]+$' },
+      sequence: { type: 'integer', minimum: 1 }, targetCount: { type: 'integer', minimum: 0, maximum: 500 },
+      contextDigest: { type: 'string', pattern: '^[a-f0-9]{64}$' }, width: { type: 'integer', minimum: 0, maximum: 8192 },
+      height: { type: 'integer', minimum: 0, maximum: 8192 }, checkpointSequence: { type: 'integer', minimum: 1 },
+      targetIds: { type: 'array', maxItems: 100, items: { type: 'string', minLength: 1, maxLength: 160, pattern: '^[A-Za-z0-9._:-]+$' } },
+    }, required: ['sessionId', 'sequence', 'targetCount', 'contextDigest', 'width', 'height', 'checkpointSequence', 'targetIds'], additionalProperties: false },
+  }),
+  'computer-use-action': Object.freeze({
+    id: 'computer-use-action', permission: 'computer:control', classification: 'external_effect', requiresApproval: true,
+    maxRequestBytes: 4_096, maxResultBytes: 24_000, timeoutMs: 30_000, idempotency: 'create_only_reconcile', audit: 'COMPUTER_USE_ACTION',
+    inputSchema: { type: 'object', properties: {
+      sessionId: { type: 'string', minLength: 8, maxLength: 200, pattern: '^[A-Za-z0-9._:-]+$' },
+      action: { type: 'object', properties: {
+        idempotencyKey: { type: 'string', minLength: 8, maxLength: 100, pattern: '^[A-Za-z0-9._:-]+$' },
+        observationSequence: { type: 'integer', minimum: 1 },
+        type: { type: 'string', enum: ['click', 'tap', 'keypress', 'scroll', 'navigate', 'back', 'home', 'launch_app'] },
+        targetId: { type: 'string', minLength: 1, maxLength: 160, pattern: '^[A-Za-z0-9._:-]+$' },
+        key: { type: 'string', minLength: 1, maxLength: 20 }, modifiers: { type: 'array', maxItems: 4, items: { type: 'string', enum: ['CTRL', 'ALT', 'SHIFT', 'META'] } },
+        direction: { type: 'string', enum: ['up', 'down', 'left', 'right'] }, delta: { type: 'integer', minimum: 1, maximum: 1_200 },
+        url: { type: 'string', minLength: 8, maxLength: 2_048 }, packageName: { type: 'string', minLength: 3, maxLength: 160 },
+      }, required: ['idempotencyKey', 'observationSequence', 'type'], additionalProperties: false },
+    }, required: ['sessionId', 'action'], additionalProperties: false },
+    resultSchema: { type: 'object', properties: {
+      sessionId: { type: 'string', minLength: 8, maxLength: 200, pattern: '^[A-Za-z0-9._:-]+$' },
+      status: { type: 'string', enum: ['completed'] }, actionType: { type: 'string', enum: ['click', 'tap', 'keypress', 'scroll', 'navigate', 'back', 'home', 'launch_app'] },
+      observationSequence: { type: 'integer', minimum: 1 }, driver: { type: 'string', minLength: 1, maxLength: 64 },
+      verified: { type: 'boolean' }, stateChanged: { type: 'boolean' }, evidenceDigest: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+      checkpointSequence: { type: 'integer', minimum: 1 },
+      targetIds: { type: 'array', maxItems: 100, items: { type: 'string', minLength: 1, maxLength: 160, pattern: '^[A-Za-z0-9._:-]+$' } },
+    }, required: ['sessionId', 'status', 'actionType', 'observationSequence', 'driver', 'verified', 'stateChanged', 'evidenceDigest', 'checkpointSequence', 'targetIds'], additionalProperties: false },
+  }),
+  'computer-use-session-close': Object.freeze({
+    id: 'computer-use-session-close', permission: 'computer:session:close', classification: 'local_write', requiresApproval: false,
+    maxRequestBytes: 512, maxResultBytes: 1_024, timeoutMs: 10_000, idempotency: 'read_safe', audit: 'COMPUTER_USE_SESSION_CLOSE',
+    inputSchema: { type: 'object', properties: { sessionId: { type: 'string', minLength: 8, maxLength: 200, pattern: '^[A-Za-z0-9._:-]+$' }, reason: { type: 'string', maxLength: 120 } }, required: ['sessionId'], additionalProperties: false },
+    resultSchema: { type: 'object', properties: { sessionId: { type: 'string', minLength: 8, maxLength: 200, pattern: '^[A-Za-z0-9._:-]+$' }, status: { type: 'string', enum: ['closed'] }, alreadyClosed: { type: 'boolean' } }, required: ['sessionId', 'status', 'alreadyClosed'], additionalProperties: false },
   }),
 });
 
@@ -98,6 +160,49 @@ export function validateToolProposal(toolName, args) {
   if (encoder.encode(canonical).byteLength > descriptor.maxRequestBytes) return { ok: false, code: 'TOOL_REQUEST_TOO_LARGE' };
   const checked = validateAgainst(args, descriptor.inputSchema);
   if (!checked.ok) return { ok: false, code: 'INVALID_TOOL_ARGUMENTS', detail: checked.error };
+  if (toolName === 'computer-use-session-open') {
+    const values = args.allowlist;
+    if (!Array.isArray(values) || values.length < 1 || new Set(values).size !== values.length) return { ok: false, code: 'INVALID_COMPUTER_USE_SCOPE' };
+    if (args.surface === 'browser') {
+      for (const origin of values) {
+        let parsed;
+        try { parsed = new URL(origin); } catch { return { ok: false, code: 'INVALID_COMPUTER_USE_SCOPE' }; }
+        if (parsed.protocol !== 'https:' || parsed.origin !== origin || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) return { ok: false, code: 'INVALID_COMPUTER_USE_SCOPE' };
+      }
+    } else if (values.some(value => !/^[A-Za-z0-9._:-]{2,300}$/.test(value))) return { ok: false, code: 'INVALID_COMPUTER_USE_SCOPE' };
+  }
+  if (toolName === 'computer-use-action') {
+    const action = args.action;
+    const keys = {
+      click: ['idempotencyKey', 'observationSequence', 'type', 'targetId'],
+      tap: ['idempotencyKey', 'observationSequence', 'type', 'targetId'],
+      keypress: ['idempotencyKey', 'observationSequence', 'type', 'key', 'modifiers'],
+      scroll: ['idempotencyKey', 'observationSequence', 'type', 'direction', 'delta', 'targetId'],
+      navigate: ['idempotencyKey', 'observationSequence', 'type', 'url'],
+      back: ['idempotencyKey', 'observationSequence', 'type'],
+      home: ['idempotencyKey', 'observationSequence', 'type'],
+      launch_app: ['idempotencyKey', 'observationSequence', 'type', 'packageName'],
+    };
+    const expected = keys[action.type];
+    const requiredByType = {
+      click: ['idempotencyKey', 'observationSequence', 'type', 'targetId'],
+      tap: ['idempotencyKey', 'observationSequence', 'type', 'targetId'],
+      keypress: ['idempotencyKey', 'observationSequence', 'type', 'key'],
+      scroll: ['idempotencyKey', 'observationSequence', 'type', 'direction', 'delta'],
+      navigate: ['idempotencyKey', 'observationSequence', 'type', 'url'],
+      back: ['idempotencyKey', 'observationSequence', 'type'],
+      home: ['idempotencyKey', 'observationSequence', 'type'],
+      launch_app: ['idempotencyKey', 'observationSequence', 'type', 'packageName'],
+    };
+    if (!expected || Object.keys(action).some(key => !expected.includes(key)) || requiredByType[action.type].some(key => !Object.hasOwn(action, key))) return { ok: false, code: 'INVALID_COMPUTER_USE_ACTION' };
+    if (action.type === 'keypress' && !['ENTER', 'TAB', 'ESC', 'ESCAPE', 'BACKSPACE', 'DELETE', 'SPACE', 'ARROWUP', 'ARROWDOWN', 'ARROWLEFT', 'ARROWRIGHT', 'HOME', 'END', 'PAGEUP', 'PAGEDOWN'].includes(String(action.key).toUpperCase())) return { ok: false, code: 'INVALID_COMPUTER_USE_ACTION' };
+    if (action.type === 'navigate') {
+      let target;
+      try { target = new URL(action.url); } catch { return { ok: false, code: 'INVALID_COMPUTER_USE_ACTION' }; }
+      if (target.protocol !== 'https:' || target.username || target.password) return { ok: false, code: 'INVALID_COMPUTER_USE_ACTION' };
+    }
+    if (action.type === 'launch_app' && !/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*){1,15}$/.test(action.packageName)) return { ok: false, code: 'INVALID_COMPUTER_USE_ACTION' };
+  }
   if (toolName === 'project-save-draft') {
     const parts = args.path.split('/');
     const safePath = args.path.startsWith('NEXUS_Artifacts/') &&
@@ -117,7 +222,12 @@ export function validateToolResult(toolName, result) {
   try { canonical = rfc8785CanonicalJson(result); } catch { return { ok: false, code: 'INVALID_TOOL_RESULT' }; }
   if (encoder.encode(canonical).byteLength > descriptor.maxResultBytes) return { ok: false, code: 'TOOL_RESULT_TOO_LARGE' };
   const checked = validateAgainst(result, descriptor.resultSchema);
-  return checked.ok ? { ok: true, canonicalResult: canonical } : { ok: false, code: 'INVALID_TOOL_RESULT', detail: checked.error };
+  if (!checked.ok) return { ok: false, code: 'INVALID_TOOL_RESULT', detail: checked.error };
+  if (['computer-use-session-open', 'computer-use-observe', 'computer-use-action'].includes(toolName)) {
+    if (new Set(result.targetIds).size !== result.targetIds.length) return { ok: false, code: 'INVALID_TOOL_RESULT', detail: '$.targetIds:duplicate_target_id' };
+    if (toolName === 'computer-use-observe' && result.targetCount < result.targetIds.length) return { ok: false, code: 'INVALID_TOOL_RESULT', detail: '$.targetCount:less_than_returned_target_ids' };
+  }
+  return { ok: true, canonicalResult: canonical };
 }
 
 const ARTIFACT_TYPES = new Set(['markdown', 'code', 'diff', 'html', 'documentation']);

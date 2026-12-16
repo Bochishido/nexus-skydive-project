@@ -1,0 +1,64 @@
+TAP version 13
+# Subtest: Cloudflare adapter pins a current Gemma 4 model with documented function calling
+ok 1 - Cloudflare adapter pins a current Gemma 4 model with documented function calling
+  ---
+  duration_ms: 2.303664
+  type: 'test'
+  ...
+# Subtest: Cloudflare adapter calls only the server-provided AI binding with one forced schema tool
+ok 2 - Cloudflare adapter calls only the server-provided AI binding with one forced schema tool
+  ---
+  duration_ms: 1.30818
+  type: 'test'
+  ...
+# Subtest: Cloudflare adapter stops awaiting model inference on cancellation without claiming provider abort
+ok 3 - Cloudflare adapter stops awaiting model inference on cancellation without claiming provider abort
+  ---
+  duration_ms: 5.400232
+  type: 'test'
+  ...
+# Subtest: adapter accepts documented function.arguments string and nested chat-completions tool-call shapes
+ok 4 - adapter accepts documented function.arguments string and nested chat-completions tool-call shapes
+  ---
+  duration_ms: 0.6489
+  type: 'test'
+  ...
+# Subtest: adapter rejects absent, multiple, or unexpected tool calls
+ok 5 - adapter rejects absent, multiple, or unexpected tool calls
+  ---
+  duration_ms: 0.532586
+  type: 'test'
+  ...
+# Subtest: Cloudflare adapter fails closed when AI binding is missing
+ok 6 - Cloudflare adapter fails closed when AI binding is missing
+  ---
+  duration_ms: 0.216773
+  type: 'test'
+  ...
+# Subtest: Cloudflare adapter rejects malformed prompts or schema
+ok 7 - Cloudflare adapter rejects malformed prompts or schema
+  ---
+  duration_ms: 0.268068
+  type: 'test'
+  ...
+# Subtest: Cloudflare adapter caps output tokens
+ok 8 - Cloudflare adapter caps output tokens
+  ---
+  duration_ms: 0.437232
+  type: 'test'
+  ...
+# Subtest: Cloudflare adapter rejects invalid temperature
+ok 9 - Cloudflare adapter rejects invalid temperature
+  ---
+  duration_ms: 1.115148
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 116.019362

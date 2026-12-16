@@ -1,0 +1,120 @@
+TAP version 13
+# (node:14194) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Phase 6: Agent API preflight permits implemented PUT and DELETE memory methods
+ok 1 - Phase 6: Agent API preflight permits implemented PUT and DELETE memory methods
+  ---
+  duration_ms: 3.479586
+  type: 'test'
+  ...
+# Subtest: Phase 6: Agent API rejects null and untrusted origins without reflection
+ok 2 - Phase 6: Agent API rejects null and untrusted origins without reflection
+  ---
+  duration_ms: 1.76318
+  type: 'test'
+  ...
+# Subtest: Phase 6: Agent task body limit rejects a real stream without Content-Length before workflow creation
+ok 3 - Phase 6: Agent task body limit rejects a real stream without Content-Length before workflow creation
+  ---
+  duration_ms: 5.097284
+  type: 'test'
+  ...
+# Subtest: Phase 6: plan and research 413 messages match their actual byte limits
+ok 4 - Phase 6: plan and research 413 messages match their actual byte limits
+  ---
+  duration_ms: 10.818126
+  type: 'test'
+  ...
+# Subtest: Phase 6: Durable Object enforces its 64 KiB bound while consuming the stream
+ok 5 - Phase 6: Durable Object enforces its 64 KiB bound while consuming the stream
+  ---
+  duration_ms: 6.066422
+  type: 'test'
+  ...
+# Subtest: Phase 6: provider 5xx and transport failures remain transient; malformed Retry-After uses bounded backoff
+ok 6 - Phase 6: provider 5xx and transport failures remain transient; malformed Retry-After uses bounded backoff
+  ---
+  duration_ms: 5.846942
+  type: 'test'
+  ...
+# Subtest: Phase 6: Durable Object artifact-version route honors the API 132 KiB limit
+ok 7 - Phase 6: Durable Object artifact-version route honors the API 132 KiB limit
+  ---
+  duration_ms: 3.461346
+  type: 'test'
+  ...
+# Subtest: Phase 6.1: public commit cannot promote RECOVERY_REQUIRED write without confirmed reconciliation
+ok 8 - Phase 6.1: public commit cannot promote RECOVERY_REQUIRED write without confirmed reconciliation
+  ---
+  duration_ms: 69.130704
+  type: 'test'
+  ...
+# Subtest: Phase 6.2: confirmed reconciliation is rejected until the operation is durably RECOVERY_REQUIRED
+ok 9 - Phase 6.2: confirmed reconciliation is rejected until the operation is durably RECOVERY_REQUIRED
+  ---
+  duration_ms: 29.755501
+  type: 'test'
+  ...
+# Subtest: Phase 6.2: recovery racing a tool commit cannot split the tool journal from the durable checkpoint
+ok 10 - Phase 6.2: recovery racing a tool commit cannot split the tool journal from the durable checkpoint
+  ---
+  duration_ms: 37.680454
+  type: 'test'
+  ...
+# Subtest: Phase 6.2: public generic durable-operation routes cannot begin or commit reserved Tool Gateway operations
+ok 11 - Phase 6.2: public generic durable-operation routes cannot begin or commit reserved Tool Gateway operations
+  ---
+  duration_ms: 18.255207
+  type: 'test'
+  ...
+# Subtest: Phase 6.1: Agent API cancels a body rejected by a declared oversized Content-Length
+ok 12 - Phase 6.1: Agent API cancels a body rejected by a declared oversized Content-Length
+  ---
+  duration_ms: 0.66069
+  type: 'test'
+  ...
+# Subtest: Phase 6.1: Durable Object stream boundaries, malformed UTF-8 and aborted streams fail safely
+ok 13 - Phase 6.1: Durable Object stream boundaries, malformed UTF-8 and aborted streams fail safely
+  ---
+  duration_ms: 11.791255
+  type: 'test'
+  ...
+# Subtest: Phase 6.1: repeated and concurrent oversized Durable Object streams are each cancelled
+ok 14 - Phase 6.1: repeated and concurrent oversized Durable Object streams are each cancelled
+  ---
+  duration_ms: 6.237706
+  type: 'test'
+  ...
+# Subtest: Phase 6: standalone live smoke script passes against a local Worker-compatible fixture
+ok 15 - Phase 6: standalone live smoke script passes against a local Worker-compatible fixture
+  ---
+  duration_ms: 256.140054
+  type: 'test'
+  ...
+# Subtest: Phase 6: smoke mutation opt-in fails closed when API has no isolated memory namespace
+ok 16 - Phase 6: smoke mutation opt-in fails closed when API has no isolated memory namespace
+  ---
+  duration_ms: 242.848772
+  type: 'test'
+  ...
+# Subtest: Phase 6.1: concurrent starts consume one write approval and create one execution lease
+ok 17 - Phase 6.1: concurrent starts consume one write approval and create one execution lease
+  ---
+  duration_ms: 16.672235
+  type: 'test'
+  ...
+# Subtest: Phase 6.2: SQLite abort rolls back tool journal, operation result, checkpoint and history together
+ok 18 - Phase 6.2: SQLite abort rolls back tool journal, operation result, checkpoint and history together
+  ---
+  duration_ms: 21.167313
+  type: 'test'
+  ...
+1..18
+# tests 18
+# suites 0
+# pass 18
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 856.661026

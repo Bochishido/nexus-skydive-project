@@ -1,0 +1,126 @@
+TAP version 13
+# (node:14173) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: SQLite Durable Object enforces atomic global concurrency and emergency stop
+ok 1 - SQLite Durable Object enforces atomic global concurrency and emergency stop
+  ---
+  duration_ms: 39.580523
+  type: 'test'
+  ...
+# Subtest: emergency stop aborts active task signals as well as blocking new tasks
+ok 2 - emergency stop aborts active task signals as well as blocking new tasks
+  ---
+  duration_ms: 6.666813
+  type: 'test'
+  ...
+# Subtest: three-day task retention permits deterministic idempotent task reuse after terminal expiry
+ok 3 - three-day task retention permits deterministic idempotent task reuse after terminal expiry
+  ---
+  duration_ms: 4.828994
+  type: 'test'
+  ...
+# Subtest: SQLite Durable Object trips circuit after transient failures and permits one recovery probe
+ok 4 - SQLite Durable Object trips circuit after transient failures and permits one recovery probe
+  ---
+  duration_ms: 1033.176263
+  type: 'test'
+  ...
+# Subtest: cancelling a HALF_OPEN recovery probe releases its lease and reopens the circuit
+ok 5 - cancelling a HALF_OPEN recovery probe releases its lease and reopens the circuit
+  ---
+  duration_ms: 1034.482701
+  type: 'test'
+  ...
+# Subtest: 429 Retry-After is honoured and non-transient 4xx responses are never retried
+ok 6 - 429 Retry-After is honoured and non-transient 4xx responses are never retried
+  ---
+  duration_ms: 8.576054
+  type: 'test'
+  ...
+# Subtest: token and optional cost budgets reserve before inference and account actual usage
+ok 7 - token and optional cost budgets reserve before inference and account actual usage
+  ---
+  duration_ms: 8.940744
+  type: 'test'
+  ...
+# Subtest: explicit Idempotency-Key claims are stable and reject reuse with a different payload
+ok 8 - explicit Idempotency-Key claims are stable and reject reuse with a different payload
+  ---
+  duration_ms: 3.376306
+  type: 'test'
+  ...
+# Subtest: task cancellation aborts a cooperative model adapter call and releases its token reservation
+ok 9 - task cancellation aborts a cooperative model adapter call and releases its token reservation
+  ---
+  duration_ms: 6.4165
+  type: 'test'
+  ...
+# Subtest: cancellation watcher aborts the actual task signal
+ok 10 - cancellation watcher aborts the actual task signal
+  ---
+  duration_ms: 4.880558
+  type: 'test'
+  ...
+# Subtest: durable task checkpoints resume committed operations without re-executing them
+ok 11 - durable task checkpoints resume committed operations without re-executing them
+  ---
+  duration_ms: 47.734935
+  type: 'test'
+  ...
+# Subtest: durable task resume reclaims a failed task, starts a fresh Workflow ID, and reuses committed results
+ok 12 - durable task resume reclaims a failed task, starts a fresh Workflow ID, and reuses committed results
+  ---
+  duration_ms: 26.770047
+  type: 'test'
+  ...
+# Subtest: durable operation resumption returns the committed result without executing the operation twice
+ok 13 - durable operation resumption returns the committed result without executing the operation twice
+  ---
+  duration_ms: 9.550535
+  type: 'test'
+  ...
+# Subtest: execution history is append-only and cannot be rewritten in place
+ok 14 - execution history is append-only and cannot be rewritten in place
+  ---
+  duration_ms: 5.862136
+  type: 'test'
+  ...
+# Subtest: durable checkpoint tampering is rejected and recovery falls back to the last verified checkpoint
+ok 15 - durable checkpoint tampering is rejected and recovery falls back to the last verified checkpoint
+  ---
+  duration_ms: 9.636072
+  type: 'test'
+  ...
+# Subtest: durable operation result tampering cannot be hidden by replacing its unkeyed digest
+ok 16 - durable operation result tampering cannot be hidden by replacing its unkeyed digest
+  ---
+  duration_ms: 10.26835
+  type: 'test'
+  ...
+# Subtest: server memory rejects fabricated or unsupported source provenance
+ok 17 - server memory rejects fabricated or unsupported source provenance
+  ---
+  duration_ms: 2.941444
+  type: 'test'
+  ...
+# Subtest: server memory storage enforces its 80-entry cap
+ok 18 - server memory storage enforces its 80-entry cap
+  ---
+  duration_ms: 88.106601
+  type: 'test'
+  ...
+# Subtest: server memory CRUD is signed, supports empty-body forget, and enforces context token caps
+ok 19 - server memory CRUD is signed, supports empty-body forget, and enforces context token caps
+  ---
+  duration_ms: 7.960788
+  type: 'test'
+  ...
+1..19
+# tests 19
+# suites 0
+# pass 19
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2440.129527

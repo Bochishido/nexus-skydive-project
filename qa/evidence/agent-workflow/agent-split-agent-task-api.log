@@ -1,0 +1,150 @@
+TAP version 13
+# (node:14047) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Agent Workflow API reflects only an exact configured browser origin
+ok 1 - Agent Workflow API reflects only an exact configured browser origin
+  ---
+  duration_ms: 55.897367
+  type: 'test'
+  ...
+# Subtest: Agent Workflow preflight rejects null and untrusted origins without wildcard CORS
+ok 2 - Agent Workflow preflight rejects null and untrusted origins without wildcard CORS
+  ---
+  duration_ms: 3.139148
+  type: 'test'
+  ...
+# Subtest: health route reports whether durable workflow binding is ready
+ok 3 - health route reports whether durable workflow binding is ready
+  ---
+  duration_ms: 3.268652
+  type: 'test'
+  ...
+# Subtest: creating plan task requires auth and a configured durable workflow binding
+ok 4 - creating plan task requires auth and a configured durable workflow binding
+  ---
+  duration_ms: 8.98441
+  type: 'test'
+  ...
+# Subtest: create endpoint validates payload and starts durable plan workflow
+ok 5 - create endpoint validates payload and starts durable plan workflow
+  ---
+  duration_ms: 37.025633
+  type: 'test'
+  ...
+# Subtest: identical task create retries return the existing workflow ID
+ok 6 - identical task create retries return the existing workflow ID
+  ---
+  duration_ms: 8.762324
+  type: 'test'
+  ...
+# Subtest: explicit Idempotency-Key deduplicates intentional retries and rejects payload mismatch
+ok 7 - explicit Idempotency-Key deduplicates intentional retries and rejects payload mismatch
+  ---
+  duration_ms: 14.59484
+  type: 'test'
+  ...
+# Subtest: Idempotency-Key validates length and allowed characters
+ok 8 - Idempotency-Key validates length and allowed characters
+  ---
+  duration_ms: 1.058363
+  type: 'test'
+  ...
+# Subtest: normalized equivalent JSON payloads deduplicate regardless of property order
+ok 9 - normalized equivalent JSON payloads deduplicate regardless of property order
+  ---
+  duration_ms: 7.297654
+  type: 'test'
+  ...
+# Subtest: unrelated workflow errors that merely say already used are not treated as duplicate IDs
+ok 10 - unrelated workflow errors that merely say already used are not treated as duplicate IDs
+  ---
+  duration_ms: 6.376561
+  type: 'test'
+  ...
+# Subtest: concurrent identical task create requests atomically converge on one workflow
+ok 11 - concurrent identical task create requests atomically converge on one workflow
+  ---
+  duration_ms: 15.746116
+  type: 'test'
+  ...
+# Subtest: create endpoint starts research only for allowlisted HTTPS URLs
+ok 12 - create endpoint starts research only for allowlisted HTTPS URLs
+  ---
+  duration_ms: 2.288293
+  type: 'test'
+  ...
+# Subtest: Worker plan validator rejects unknown planner properties at root and nested levels
+ok 13 - Worker plan validator rejects unknown planner properties at root and nested levels
+  ---
+  duration_ms: 1.010328
+  type: 'test'
+  ...
+# Subtest: create endpoint rejects oversized and malformed JSON
+ok 14 - create endpoint rejects oversized and malformed JSON
+  ---
+  duration_ms: 3.565333
+  type: 'test'
+  ...
+# Subtest: streamed oversized task body without Content-Length is rejected and cancelled
+ok 15 - streamed oversized task body without Content-Length is rejected and cancelled
+  ---
+  duration_ms: 3.358697
+  type: 'test'
+  ...
+# Subtest: streamed body size is enforced even when Content-Length is spoofed low
+ok 16 - streamed body size is enforced even when Content-Length is spoofed low
+  ---
+  duration_ms: 0.562481
+  type: 'test'
+  ...
+# Subtest: status endpoint returns active status and withholds unfinished output
+ok 17 - status endpoint returns active status and withholds unfinished output
+  ---
+  duration_ms: 7.646096
+  type: 'test'
+  ...
+# Subtest: status endpoint hides internal workflow errors and returns generic not-found for unknown IDs
+ok 18 - status endpoint hides internal workflow errors and returns generic not-found for unknown IDs
+  ---
+  duration_ms: 3.808402
+  type: 'test'
+  ...
+# Subtest: decision endpoint accepts only authenticated plan decisions with bounded reason
+ok 19 - decision endpoint accepts only authenticated plan decisions with bounded reason
+  ---
+  duration_ms: 4.046562
+  type: 'test'
+  ...
+# Subtest: decision endpoint does not hide workflow conflict as success
+ok 20 - decision endpoint does not hide workflow conflict as success
+  ---
+  duration_ms: 0.776754
+  type: 'test'
+  ...
+# Subtest: pause, resume and cancel call real workflow instance controls
+ok 21 - pause, resume and cancel call real workflow instance controls
+  ---
+  duration_ms: 7.921014
+  type: 'test'
+  ...
+# Subtest: workflow control routes safely return conflicts when platform call fails
+ok 22 - workflow control routes safely return conflicts when platform call fails
+  ---
+  duration_ms: 1.674684
+  type: 'test'
+  ...
+# Subtest: malformed task identifiers and unsupported methods are rejected
+ok 23 - malformed task identifiers and unsupported methods are rejected
+  ---
+  duration_ms: 0.614697
+  type: 'test'
+  ...
+1..23
+# tests 23
+# suites 0
+# pass 23
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 331.140105

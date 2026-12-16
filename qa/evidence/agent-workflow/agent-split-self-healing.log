@@ -1,0 +1,156 @@
+TAP version 13
+# (node:14258) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: bounded self-healing repairs a correctable output failure and verifies success independently
+ok 1 - bounded self-healing repairs a correctable output failure and verifies success independently
+  ---
+  duration_ms: 541.69483
+  type: 'test'
+  ...
+# Subtest: failure classifier fails closed for unknowns and protects state-changing operations
+ok 2 - failure classifier fails closed for unknowns and protects state-changing operations
+  ---
+  duration_ms: 0.280999
+  type: 'test'
+  ...
+# Subtest: repair proposal schema rejects additional properties and registered write tools
+ok 3 - repair proposal schema rejects additional properties and registered write tools
+  ---
+  duration_ms: 0.333842
+  type: 'test'
+  ...
+# Subtest: state-changing failure is not automatically repaired or retried
+ok 4 - state-changing failure is not automatically repaired or retried
+  ---
+  duration_ms: 142.211502
+  type: 'test'
+  ...
+# Subtest: cancellation before execution records CANCELLED and starts no callback
+ok 5 - cancellation before execution records CANCELLED and starts no callback
+  ---
+  duration_ms: 33.61245
+  type: 'test'
+  ...
+# Subtest: cancellation during execution prevents verification and every later operation
+ok 6 - cancellation during execution prevents verification and every later operation
+  ---
+  duration_ms: 151.405196
+  type: 'test'
+  ...
+# Subtest: emergency stop before and during execution blocks subsequent work
+ok 7 - emergency stop before and during execution blocks subsequent work
+  ---
+  duration_ms: 39.041789
+  type: 'test'
+  ...
+# Subtest: every new lease claim increments the fence and rejects stale worker writes
+ok 8 - every new lease claim increments the fence and rejects stale worker writes
+  ---
+  duration_ms: 43.407519
+  type: 'test'
+  ...
+# Subtest: durable iteration, per-step repair, per-task repair, workflow and model-call ceilings are atomic
+ok 9 - durable iteration, per-step repair, per-task repair, workflow and model-call ceilings are atomic
+  ---
+  duration_ms: 20622.225217
+  type: 'test'
+  ...
+# Subtest: concurrent iteration admissions cannot over-consume the durable counter
+ok 10 - concurrent iteration admissions cannot over-consume the durable counter
+  ---
+  duration_ms: 33.819582
+  type: 'test'
+  ...
+# Subtest: phase-two token, cost, deadline and gateway call ceilings terminate before a second attempt
+ok 11 - phase-two token, cost, deadline and gateway call ceilings terminate before a second attempt
+  ---
+  duration_ms: 498.203179
+  type: 'test'
+  ...
+# Subtest: gateway tool-call ceiling is checked in the same atomic operation-start transaction
+ok 12 - gateway tool-call ceiling is checked in the same atomic operation-start transaction
+  ---
+  duration_ms: 21.301971
+  type: 'test'
+  ...
+# Subtest: write-capable gateway tool cannot start without fresh approval and never increments the execution counter
+ok 13 - write-capable gateway tool cannot start without fresh approval and never increments the execution counter
+  ---
+  duration_ms: 35.373216
+  type: 'test'
+  ...
+# Subtest: cancellation and emergency stop are rechecked atomically at the Gateway write-start boundary
+ok 14 - cancellation and emergency stop are rechecked atomically at the Gateway write-start boundary
+  ---
+  duration_ms: 36.7186
+  type: 'test'
+  ...
+# Subtest: repair loop cannot convert claimed success into task success without independent verification
+ok 15 - repair loop cannot convert claimed success into task success without independent verification
+  ---
+  duration_ms: 1039.219025
+  type: 'test'
+  ...
+# Subtest: verification timeout preserves an unresolved recovery state
+ok 16 - verification timeout preserves an unresolved recovery state
+  ---
+  duration_ms: 154.298163
+  type: 'test'
+  ...
+# Subtest: restart from INSPECTING resumes the persisted failure without replaying the initial operation
+ok 17 - restart from INSPECTING resumes the persisted failure without replaying the initial operation
+  ---
+  duration_ms: 303.780816
+  type: 'test'
+  ...
+# Subtest: restart from REPAIR_VALIDATED restores the exact proposal and does not reset repair counters
+ok 18 - restart from REPAIR_VALIDATED restores the exact proposal and does not reset repair counters
+  ---
+  duration_ms: 302.35337
+  type: 'test'
+  ...
+# Subtest: a prepared but uncommitted model operation is not automatically replayed after interruption
+ok 19 - a prepared but uncommitted model operation is not automatically replayed after interruption
+  ---
+  duration_ms: 85.515866
+  type: 'test'
+  ...
+# Subtest: replay-only durable operation never creates a missing operation or invokes its executor
+ok 20 - replay-only durable operation never creates a missing operation or invokes its executor
+  ---
+  duration_ms: 27.328221
+  type: 'test'
+  ...
+# Subtest: HMAC checkpoint, event and prior durable histories verify and fail closed on tampering
+ok 21 - HMAC checkpoint, event and prior durable histories verify and fail closed on tampering
+  ---
+  duration_ms: 22.520619
+  type: 'test'
+  ...
+# Subtest: missing or reordered execution events cannot be accepted as a valid self-healing history
+ok 22 - missing or reordered execution events cannot be accepted as a valid self-healing history
+  ---
+  duration_ms: 22.140833
+  type: 'test'
+  ...
+# Subtest: durable checkpoint tampering blocks self-healing state reads
+ok 23 - durable checkpoint tampering blocks self-healing state reads
+  ---
+  duration_ms: 19.967715
+  type: 'test'
+  ...
+# Subtest: execution-event validation accepts bounded decision summaries but rejects private metadata
+ok 24 - execution-event validation accepts bounded decision summaries but rejects private metadata
+  ---
+  duration_ms: 0.272046
+  type: 'test'
+  ...
+1..24
+# tests 24
+# suites 0
+# pass 24
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 24297.4359

@@ -1,0 +1,40 @@
+
+> nexus-computer-use-gateway-prototype@0.1.0-alpha.11 check:desktop
+> node --test --test-concurrency=1 test/drivers/linux-x11-desktop-driver.test.mjs
+
+TAP version 13
+# (node:11003) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: runs a real authenticated X11 window session, captures a screenshot and dispatches an approved click
+ok 1 - runs a real authenticated X11 window session, captures a screenshot and dispatches an approved click
+  ---
+  duration_ms: 9609.005479
+  type: 'test'
+  ...
+# Subtest: fails closed when the owner has not granted this display
+ok 2 - fails closed when the owner has not granted this display
+  ---
+  duration_ms: 1.923911
+  type: 'test'
+  ...
+# Subtest: refuses arbitrary text entry, including potentially sensitive fields
+ok 3 - refuses arbitrary text entry, including potentially sensitive fields
+  ---
+  duration_ms: 1994.877715
+  type: 'test'
+  ...
+# Subtest: integrates live desktop actions with the shared consent, policy, observation and cancellation gateway
+ok 4 - integrates live desktop actions with the shared consent, policy, observation and cancellation gateway
+  ---
+  duration_ms: 11735.614838
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 24198.232044

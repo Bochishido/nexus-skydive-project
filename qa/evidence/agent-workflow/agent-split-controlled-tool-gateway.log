@@ -1,0 +1,84 @@
+TAP version 13
+# (node:14131) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: read-only proposal is journaled, independently validated, committed and idempotently replayed
+ok 1 - read-only proposal is journaled, independently validated, committed and idempotently replayed
+  ---
+  duration_ms: 76.71382
+  type: 'test'
+  ...
+# Subtest: rejects model-supplied identity claims, unknown operations and altered idempotency payloads
+ok 2 - rejects model-supplied identity claims, unknown operations and altered idempotency payloads
+  ---
+  duration_ms: 14.843372
+  type: 'test'
+  ...
+# Subtest: human approval binds HMAC to exact tool, arguments, principal, task and checkpoint and consumes once
+ok 3 - human approval binds HMAC to exact tool, arguments, principal, task and checkpoint and consumes once
+  ---
+  duration_ms: 31.941056
+  type: 'test'
+  ...
+# Subtest: rejects expired and tampered HMAC approvals and cross-task reuse
+ok 4 - rejects expired and tampered HMAC approvals and cross-task reuse
+  ---
+  duration_ms: 36.663479
+  type: 'test'
+  ...
+# Subtest: duplicate concurrent starts serialize to one active executor lease
+ok 5 - duplicate concurrent starts serialize to one active executor lease
+  ---
+  duration_ms: 19.538729
+  type: 'test'
+  ...
+# Subtest: rejects malformed/oversized results and checkpoint drift without marking success
+ok 6 - rejects malformed/oversized results and checkpoint drift without marking success
+  ---
+  duration_ms: 19.56725
+  type: 'test'
+  ...
+# Subtest: uncertain local writes enter recovery-required and only matching readback can commit
+ok 7 - uncertain local writes enter recovery-required and only matching readback can commit
+  ---
+  duration_ms: 18.864461
+  type: 'test'
+  ...
+# Subtest: read-only interrupted operations can be reconciled from a fresh independently validated read
+ok 8 - read-only interrupted operations can be reconciled from a fresh independently validated read
+  ---
+  duration_ms: 12.790624
+  type: 'test'
+  ...
+# Subtest: artifact records are persisted, signed, version-addressable and tampering is rejected
+ok 9 - artifact records are persisted, signed, version-addressable and tampering is rejected
+  ---
+  duration_ms: 18.282963
+  type: 'test'
+  ...
+# Subtest: expired execution leases become recoverable without repeating uncertain operations
+ok 10 - expired execution leases become recoverable without repeating uncertain operations
+  ---
+  duration_ms: 13.100239
+  type: 'test'
+  ...
+# Subtest: recoverable operation listing rejects tampered canonical arguments
+ok 11 - recoverable operation listing rejects tampered canonical arguments
+  ---
+  duration_ms: 10.794842
+  type: 'test'
+  ...
+# Subtest: artifact list verifies signatures and rejects a modified event chain
+ok 12 - artifact list verifies signatures and rejects a modified event chain
+  ---
+  duration_ms: 6.414227
+  type: 'test'
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 372.22632

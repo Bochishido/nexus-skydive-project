@@ -1,0 +1,66 @@
+
+> nexus-computer-use-gateway-prototype@0.1.0-alpha.11 pack:check
+> npm pack --dry-run
+
+npm notice
+npm notice package: nexus-computer-use-gateway-prototype@0.1.0-alpha.11
+npm notice Tarball Contents
+npm notice 7.0kB ANDROID_REFERENCE_AUDIT.md
+npm notice 11.4kB CHANGELOG.md
+npm notice 11.6kB INTEGRATION_CONTRACT.md
+npm notice 9.0kB QA_REPORT.md
+npm notice 10.8kB README.md
+npm notice 2.9kB RELEASE_MANIFEST.md
+npm notice 10.8kB RESEARCH_DECISIONS.md
+npm notice 8.5kB THREAT_MODEL.md
+npm notice 10.1kB docs/COMPLETION_REGISTER.md
+npm notice 12.2kB docs/DURABLE_EXECUTION_PROTOCOL.md
+npm notice 28.0kB docs/IMPLEMENTATION_PLAN.md
+npm notice 5.6kB docs/LINUX_X11_DESKTOP_ADAPTER.md
+npm notice 8.0kB docs/PROJECT_CONTINUATION.md
+npm notice 3.7kB package.json
+npm notice 42.9kB src/computer-use-gateway.mjs
+npm notice 551B src/drivers/index.mjs
+npm notice 3.2kB src/drivers/isolated-playwright-browser-factory.mjs
+npm notice 5.5kB src/drivers/linux-network-namespace-proxy-bridge.mjs
+npm notice 5.5kB src/drivers/linux-network-namespace.mjs
+npm notice 11.2kB src/drivers/linux-x11-desktop-driver.mjs
+npm notice 18.9kB src/drivers/origin-egress-proxy.mjs
+npm notice 21.8kB src/drivers/playwright-browser-driver.mjs
+npm notice 7.9kB src/drivers/x11-helper.py
+npm notice 10.9kB src/durable/device-identity-vault.mjs
+npm notice 11.1kB src/durable/device-rpc-client.mjs
+npm notice 15.3kB src/durable/device-rpc-server.mjs
+npm notice 9.6kB src/durable/durable-computer-use-coordinator.mjs
+npm notice 32.1kB src/durable/durable-state-store.mjs
+npm notice 406B src/durable/index.mjs
+npm notice 710B src/index.mjs
+npm notice 21.1kB src/integration/core-skydive-bridge.mjs
+npm notice 141B src/integration/index.mjs
+npm notice 5.7kB src/integration/nexus-core-client.mjs
+npm notice 27.2kB test/computer-use-gateway.test.mjs
+npm notice 11.1kB test/drivers/linux-network-namespace-proxy-bridge.integration.test.mjs
+npm notice 9.2kB test/drivers/linux-x11-desktop-driver.test.mjs
+npm notice 8.4kB test/drivers/linux-x11-durable-coordinator.integration.mjs
+npm notice 20.5kB test/drivers/origin-egress-proxy.test.mjs
+npm notice 13.3kB test/drivers/playwright-browser-driver.test.mjs
+npm notice 9.7kB test/durable/device-identity-vault.test.mjs
+npm notice 12.1kB test/durable/device-rpc.test.mjs
+npm notice 8.0kB test/durable/durable-computer-use-coordinator.test.mjs
+npm notice 14.5kB test/durable/durable-state-store.test.mjs
+npm notice 1.2kB test/fixtures/device-rpc-test-cert.pem
+npm notice 1.7kB test/fixtures/device-rpc-test-key.pem
+npm notice 823B test/fixtures/x11-desktop-fixture.py
+npm notice 16.9kB test/integration/core-api.integration.test.mjs
+npm notice 13.1kB test/integration/core-skydive-live-x11.integration.test.mjs
+npm notice Tarball Details
+npm notice name: nexus-computer-use-gateway-prototype
+npm notice version: 0.1.0-alpha.11
+npm notice filename: nexus-computer-use-gateway-prototype-0.1.0-alpha.11.tgz
+npm notice package size: 137.1 kB
+npm notice unpacked size: 532.0 kB
+npm notice shasum: 0d398ee9342ce47044dc6776819b5a20d2f65caf
+npm notice integrity: sha512-JzXXoSqp9mQZN[...]f9NkuEslS8uEg==
+npm notice total files: 48
+npm notice
+nexus-computer-use-gateway-prototype-0.1.0-alpha.11.tgz

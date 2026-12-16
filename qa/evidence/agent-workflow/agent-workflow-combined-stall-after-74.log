@@ -1,0 +1,457 @@
+TAP version 13
+# (node:13867) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Agent Workflow API reflects only an exact configured browser origin
+ok 1 - Agent Workflow API reflects only an exact configured browser origin
+  ---
+  duration_ms: 31.767915
+  type: 'test'
+  ...
+# Subtest: Agent Workflow preflight rejects null and untrusted origins without wildcard CORS
+ok 2 - Agent Workflow preflight rejects null and untrusted origins without wildcard CORS
+  ---
+  duration_ms: 1.132668
+  type: 'test'
+  ...
+# Subtest: health route reports whether durable workflow binding is ready
+ok 3 - health route reports whether durable workflow binding is ready
+  ---
+  duration_ms: 0.775553
+  type: 'test'
+  ...
+# Subtest: creating plan task requires auth and a configured durable workflow binding
+ok 4 - creating plan task requires auth and a configured durable workflow binding
+  ---
+  duration_ms: 2.288755
+  type: 'test'
+  ...
+# Subtest: create endpoint validates payload and starts durable plan workflow
+ok 5 - create endpoint validates payload and starts durable plan workflow
+  ---
+  duration_ms: 19.997097
+  type: 'test'
+  ...
+# Subtest: identical task create retries return the existing workflow ID
+ok 6 - identical task create retries return the existing workflow ID
+  ---
+  duration_ms: 6.410122
+  type: 'test'
+  ...
+# Subtest: explicit Idempotency-Key deduplicates intentional retries and rejects payload mismatch
+ok 7 - explicit Idempotency-Key deduplicates intentional retries and rejects payload mismatch
+  ---
+  duration_ms: 12.667418
+  type: 'test'
+  ...
+# Subtest: Idempotency-Key validates length and allowed characters
+ok 8 - Idempotency-Key validates length and allowed characters
+  ---
+  duration_ms: 0.69197
+  type: 'test'
+  ...
+# Subtest: normalized equivalent JSON payloads deduplicate regardless of property order
+ok 9 - normalized equivalent JSON payloads deduplicate regardless of property order
+  ---
+  duration_ms: 5.890311
+  type: 'test'
+  ...
+# Subtest: unrelated workflow errors that merely say already used are not treated as duplicate IDs
+ok 10 - unrelated workflow errors that merely say already used are not treated as duplicate IDs
+  ---
+  duration_ms: 4.88933
+  type: 'test'
+  ...
+# Subtest: concurrent identical task create requests atomically converge on one workflow
+ok 11 - concurrent identical task create requests atomically converge on one workflow
+  ---
+  duration_ms: 9.60226
+  type: 'test'
+  ...
+# Subtest: create endpoint starts research only for allowlisted HTTPS URLs
+ok 12 - create endpoint starts research only for allowlisted HTTPS URLs
+  ---
+  duration_ms: 8.609327
+  type: 'test'
+  ...
+# Subtest: Worker plan validator rejects unknown planner properties at root and nested levels
+ok 13 - Worker plan validator rejects unknown planner properties at root and nested levels
+  ---
+  duration_ms: 0.738214
+  type: 'test'
+  ...
+# Subtest: create endpoint rejects oversized and malformed JSON
+ok 14 - create endpoint rejects oversized and malformed JSON
+  ---
+  duration_ms: 2.586982
+  type: 'test'
+  ...
+# Subtest: streamed oversized task body without Content-Length is rejected and cancelled
+ok 15 - streamed oversized task body without Content-Length is rejected and cancelled
+  ---
+  duration_ms: 4.073801
+  type: 'test'
+  ...
+# Subtest: streamed body size is enforced even when Content-Length is spoofed low
+ok 16 - streamed body size is enforced even when Content-Length is spoofed low
+  ---
+  duration_ms: 0.851049
+  type: 'test'
+  ...
+# Subtest: status endpoint returns active status and withholds unfinished output
+ok 17 - status endpoint returns active status and withholds unfinished output
+  ---
+  duration_ms: 2.771995
+  type: 'test'
+  ...
+# Subtest: status endpoint hides internal workflow errors and returns generic not-found for unknown IDs
+ok 18 - status endpoint hides internal workflow errors and returns generic not-found for unknown IDs
+  ---
+  duration_ms: 0.846802
+  type: 'test'
+  ...
+# Subtest: decision endpoint accepts only authenticated plan decisions with bounded reason
+ok 19 - decision endpoint accepts only authenticated plan decisions with bounded reason
+  ---
+  duration_ms: 2.314575
+  type: 'test'
+  ...
+# Subtest: decision endpoint does not hide workflow conflict as success
+ok 20 - decision endpoint does not hide workflow conflict as success
+  ---
+  duration_ms: 1.175846
+  type: 'test'
+  ...
+# Subtest: pause, resume and cancel call real workflow instance controls
+ok 21 - pause, resume and cancel call real workflow instance controls
+  ---
+  duration_ms: 2.769554
+  type: 'test'
+  ...
+# Subtest: workflow control routes safely return conflicts when platform call fails
+ok 22 - workflow control routes safely return conflicts when platform call fails
+  ---
+  duration_ms: 0.925452
+  type: 'test'
+  ...
+# Subtest: malformed task identifiers and unsupported methods are rejected
+ok 23 - malformed task identifiers and unsupported methods are rejected
+  ---
+  duration_ms: 0.632859
+  type: 'test'
+  ...
+# (node:13878) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: task validator accepts bounded plan task and stamps schema
+ok 24 - task validator accepts bounded plan task and stamps schema
+  ---
+  duration_ms: 1.020423
+  type: 'test'
+  ...
+# Subtest: task validator accepts bounded research task on allowlisted hosts
+ok 25 - task validator accepts bounded research task on allowlisted hosts
+  ---
+  duration_ms: 0.465419
+  type: 'test'
+  ...
+# Subtest: task validator rejects unknown mode, invalid task type, too-long fields and non-HTTPS URL
+ok 26 - task validator rejects unknown mode, invalid task type, too-long fields and non-HTTPS URL
+  ---
+  duration_ms: 0.233682
+  type: 'test'
+  ...
+# Subtest: plan validator rejects missing criteria and non-object records
+ok 27 - plan validator rejects missing criteria and non-object records
+  ---
+  duration_ms: 0.725173
+  type: 'test'
+  ...
+# Subtest: strict planner schema and runtime validator reject unknown root and nested fields
+ok 28 - strict planner schema and runtime validator reject unknown root and nested fields
+  ---
+  duration_ms: 0.301432
+  type: 'test'
+  ...
+# Subtest: strict research schema and validator reject unknown root, finding and experiment fields
+ok 29 - strict research schema and validator reject unknown root, finding and experiment fields
+  ---
+  duration_ms: 1.268978
+  type: 'test'
+  ...
+# Subtest: workflow generates plan then durably waits for explicit user decision
+ok 30 - workflow generates plan then durably waits for explicit user decision
+  ---
+  duration_ms: 76.913522
+  type: 'test'
+  ...
+# Subtest: human plan-decision wait has durable before/after checkpoints and is replay-safe
+ok 31 - human plan-decision wait has durable before/after checkpoints and is replay-safe
+  ---
+  duration_ms: 22.824029
+  type: 'test'
+  ...
+# Subtest: Agent Workflow injects server memory into plan generation as untrusted context
+ok 32 - Agent Workflow injects server memory into plan generation as untrusted context
+  ---
+  duration_ms: 18.327906
+  type: 'test'
+  ...
+# Subtest: rejected user decision remains rejected and never executes the proposal
+ok 33 - rejected user decision remains rejected and never executes the proposal
+  ---
+  duration_ms: 12.789293
+  type: 'test'
+  ...
+# Subtest: invalid or absent model output cannot become an approved plan
+ok 34 - invalid or absent model output cannot become an approved plan
+  ---
+  duration_ms: 21.53104
+  type: 'test'
+  ...
+# Subtest: approval event is validated before a plan receives an approved status
+ok 35 - approval event is validated before a plan receives an approved status
+  ---
+  duration_ms: 5.732454
+  type: 'test'
+  ...
+# Subtest: research workflow fetches sources separately, synthesizes citations, and returns metadata only
+ok 36 - research workflow fetches sources separately, synthesizes citations, and returns metadata only
+  ---
+  duration_ms: 18.153502
+  type: 'test'
+  ...
+# Subtest: a plan review wait failure is not misreported as a normal review expiry
+ok 37 - a plan review wait failure is not misreported as a normal review expiry
+  ---
+  duration_ms: 5.540667
+  type: 'test'
+  ...
+# Subtest: research workflow fails closed when a model cites an unknown source
+ok 38 - research workflow fails closed when a model cites an unknown source
+  ---
+  duration_ms: 20.288469
+  type: 'test'
+  ...
+# Subtest: task IDs use a type prefix and UUID-shaped suffix
+ok 39 - task IDs use a type prefix and UUID-shaped suffix
+  ---
+  duration_ms: 0.280261
+  type: 'test'
+  ...
+# Subtest: Agent Workflow research grounds citations to Project Vault file and chunk identities
+ok 40 - Agent Workflow research grounds citations to Project Vault file and chunk identities
+  ---
+  duration_ms: 11.114404
+  type: 'test'
+  ...
+# Subtest: Project Vault citation validator rejects fabricated quotation and mismatched file/chunk identity
+ok 41 - Project Vault citation validator rejects fabricated quotation and mismatched file/chunk identity
+  ---
+  duration_ms: 29.465067
+  type: 'test'
+  ...
+# Subtest: Cloudflare adapter pins a current Gemma 4 model with documented function calling
+ok 42 - Cloudflare adapter pins a current Gemma 4 model with documented function calling
+  ---
+  duration_ms: 2.649718
+  type: 'test'
+  ...
+# Subtest: Cloudflare adapter calls only the server-provided AI binding with one forced schema tool
+ok 43 - Cloudflare adapter calls only the server-provided AI binding with one forced schema tool
+  ---
+  duration_ms: 1.257411
+  type: 'test'
+  ...
+# Subtest: Cloudflare adapter stops awaiting model inference on cancellation without claiming provider abort
+ok 44 - Cloudflare adapter stops awaiting model inference on cancellation without claiming provider abort
+  ---
+  duration_ms: 9.731655
+  type: 'test'
+  ...
+# Subtest: adapter accepts documented function.arguments string and nested chat-completions tool-call shapes
+ok 45 - adapter accepts documented function.arguments string and nested chat-completions tool-call shapes
+  ---
+  duration_ms: 0.788531
+  type: 'test'
+  ...
+# Subtest: adapter rejects absent, multiple, or unexpected tool calls
+ok 46 - adapter rejects absent, multiple, or unexpected tool calls
+  ---
+  duration_ms: 0.40904
+  type: 'test'
+  ...
+# Subtest: Cloudflare adapter fails closed when AI binding is missing
+ok 47 - Cloudflare adapter fails closed when AI binding is missing
+  ---
+  duration_ms: 0.149965
+  type: 'test'
+  ...
+# Subtest: Cloudflare adapter rejects malformed prompts or schema
+ok 48 - Cloudflare adapter rejects malformed prompts or schema
+  ---
+  duration_ms: 0.317465
+  type: 'test'
+  ...
+# Subtest: Cloudflare adapter caps output tokens
+ok 49 - Cloudflare adapter caps output tokens
+  ---
+  duration_ms: 0.593446
+  type: 'test'
+  ...
+# Subtest: Cloudflare adapter rejects invalid temperature
+ok 50 - Cloudflare adapter rejects invalid temperature
+  ---
+  duration_ms: 1.955122
+  type: 'test'
+  ...
+# (node:13900) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: computer-use task bootstrap is authenticated, validates exact scope, and persists Core checkpoints
+ok 51 - computer-use task bootstrap is authenticated, validates exact scope, and persists Core checkpoints
+  ---
+  duration_ms: 53.427686
+  type: 'test'
+  ...
+# Subtest: computer-use cancellation is authenticated, bounded and reflected in Core task state
+ok 52 - computer-use cancellation is authenticated, bounded and reflected in Core task state
+  ---
+  duration_ms: 13.471046
+  type: 'test'
+  ...
+# (node:13911) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: read-only proposal is journaled, independently validated, committed and idempotently replayed
+ok 53 - read-only proposal is journaled, independently validated, committed and idempotently replayed
+  ---
+  duration_ms: 115.030884
+  type: 'test'
+  ...
+# Subtest: rejects model-supplied identity claims, unknown operations and altered idempotency payloads
+ok 54 - rejects model-supplied identity claims, unknown operations and altered idempotency payloads
+  ---
+  duration_ms: 14.101421
+  type: 'test'
+  ...
+# Subtest: human approval binds HMAC to exact tool, arguments, principal, task and checkpoint and consumes once
+ok 55 - human approval binds HMAC to exact tool, arguments, principal, task and checkpoint and consumes once
+  ---
+  duration_ms: 69.013832
+  type: 'test'
+  ...
+# Subtest: rejects expired and tampered HMAC approvals and cross-task reuse
+ok 56 - rejects expired and tampered HMAC approvals and cross-task reuse
+  ---
+  duration_ms: 42.644701
+  type: 'test'
+  ...
+# Subtest: duplicate concurrent starts serialize to one active executor lease
+ok 57 - duplicate concurrent starts serialize to one active executor lease
+  ---
+  duration_ms: 30.79748
+  type: 'test'
+  ...
+# Subtest: rejects malformed/oversized results and checkpoint drift without marking success
+ok 58 - rejects malformed/oversized results and checkpoint drift without marking success
+  ---
+  duration_ms: 35.790906
+  type: 'test'
+  ...
+# Subtest: uncertain local writes enter recovery-required and only matching readback can commit
+ok 59 - uncertain local writes enter recovery-required and only matching readback can commit
+  ---
+  duration_ms: 24.39842
+  type: 'test'
+  ...
+# Subtest: read-only interrupted operations can be reconciled from a fresh independently validated read
+ok 60 - read-only interrupted operations can be reconciled from a fresh independently validated read
+  ---
+  duration_ms: 14.960539
+  type: 'test'
+  ...
+# Subtest: artifact records are persisted, signed, version-addressable and tampering is rejected
+ok 61 - artifact records are persisted, signed, version-addressable and tampering is rejected
+  ---
+  duration_ms: 16.961394
+  type: 'test'
+  ...
+# Subtest: expired execution leases become recoverable without repeating uncertain operations
+ok 62 - expired execution leases become recoverable without repeating uncertain operations
+  ---
+  duration_ms: 18.900339
+  type: 'test'
+  ...
+# Subtest: recoverable operation listing rejects tampered canonical arguments
+ok 63 - recoverable operation listing rejects tampered canonical arguments
+  ---
+  duration_ms: 14.91227
+  type: 'test'
+  ...
+# Subtest: artifact list verifies signatures and rejects a modified event chain
+ok 64 - artifact list verifies signatures and rejects a modified event chain
+  ---
+  duration_ms: 7.058573
+  type: 'test'
+  ...
+# (node:13922) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: single-file dashboard bundle includes the pinned model adapter
+ok 65 - single-file dashboard bundle includes the pinned model adapter
+  ---
+  duration_ms: 0.722939
+  type: 'test'
+  ...
+# Subtest: single-file dashboard bundle serves a non-sensitive health result
+ok 66 - single-file dashboard bundle serves a non-sensitive health result
+  ---
+  duration_ms: 27.235602
+  type: 'test'
+  ...
+# Subtest: single-file dashboard bundle rejects unauthenticated plan requests
+ok 67 - single-file dashboard bundle rejects unauthenticated plan requests
+  ---
+  duration_ms: 1.038426
+  type: 'test'
+  ...
+# Subtest: single-file dashboard bundle accepts authenticated mock inference and marks it unexecuted
+ok 68 - single-file dashboard bundle accepts authenticated mock inference and marks it unexecuted
+  ---
+  duration_ms: 15.652302
+  type: 'test'
+  ...
+# Subtest: single-file dashboard bundle includes bounded research retrieval policy
+ok 69 - single-file dashboard bundle includes bounded research retrieval policy
+  ---
+  duration_ms: 0.534443
+  type: 'test'
+  ...
+# Subtest: single-file dashboard bundle runs authenticated source-grounded research
+ok 70 - single-file dashboard bundle runs authenticated source-grounded research
+  ---
+  duration_ms: 21.242159
+  type: 'test'
+  ...
+# (node:13933) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: SQLite Durable Object enforces atomic global concurrency and emergency stop
+ok 71 - SQLite Durable Object enforces atomic global concurrency and emergency stop
+  ---
+  duration_ms: 49.763265
+  type: 'test'
+  ...
+# Subtest: emergency stop aborts active task signals as well as blocking new tasks
+ok 72 - emergency stop aborts active task signals as well as blocking new tasks
+  ---
+  duration_ms: 8.324629
+  type: 'test'
+  ...
+# Subtest: three-day task retention permits deterministic idempotent task reuse after terminal expiry
+ok 73 - three-day task retention permits deterministic idempotent task reuse after terminal expiry
+  ---
+  duration_ms: 9.895489
+  type: 'test'
+  ...
+# Subtest: SQLite Durable Object trips circuit after transient failures and permits one recovery probe
+ok 74 - SQLite Durable Object trips circuit after transient failures and permits one recovery probe
+  ---
+  duration_ms: 1036.617533
+  type: 'test'
+  ...

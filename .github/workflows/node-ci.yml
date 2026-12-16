@@ -1,0 +1,32 @@
+name: NEXUS Skydive Project — Node CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  node-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Skydive normal and strict suites
+        run: |
+          npm --prefix skydive run check
+          npm --prefix skydive run check:strict
+      - name: Skydive durable suite
+        run: npm --prefix skydive run check:durable
+      - name: Core root suite
+        run: npm --prefix core run check
+      - name: Core Agent Workflow suite
+        run: npm --prefix core/integrations/agent-workflow-0.16.1 run check
+      - name: Core–Skydive API integration suite
+        run: npm run check:integration:api

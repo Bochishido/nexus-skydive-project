@@ -997,8 +997,7 @@ export class NexusControlPlane {
     }
     const checkpointRows = sqlRows(this.sql.exec('SELECT * FROM nexus_task_checkpoints WHERE task_id=? ORDER BY version DESC', taskId));
     let lastVerifiedCheckpoint = null;
-    const invalidCheckpointVersions = [];
-    for (const row of checkpointRows) {
+    const invalidCheckpointVersions = [];    for (const row of checkpointRows) {
       const payload = parseJson(row.payload_json, null);
       if (payload === null || !await verifySignedPayload(this.env, this.checkpointSignaturePayload(row, payload), row)) {
         invalidCheckpointVersions.push(sqlNumber(row.version));
@@ -1403,6 +1402,102 @@ export class NexusControlPlane {
     return json({ ok: true, taskId, state: stateBody.state, history: rows.map(row => ({ revision: sqlNumber(row.revision), checkpoint: parseJson(row.checkpoint_json, null), previousDigest: row.previous_digest, digest: row.digest_sha256, createdAt: sqlNumber(row.created_at) })), integrity: stateBody.integrity });
   }
 
+  async validateComputerUseTaskBinding(taskId, toolName, args, operationId = null, forCommit = false) {
+    if (!String(toolName || '').startsWith('computer-use-')) return { ok: true };
+    const task = sqlRows(this.sql.exec('SELECT * FROM nexus_durable_tasks WHERE task_id=? AND principal=?', taskId, 'primary'))[0];
+    if (!task || sqlNumber(task.retention_expires_at) <= Date.now()) return { ok: false, code: 'DURABLE_TASK_NOT_FOUND_OR_EXPIRED' };
+    const signedPayload = this.taskRecordSignaturePayload(task);
+    if (!signedPayload.payload || !await verifySignedPayload(this.env, signedPayload, { digest_sha256: task.payload_digest, signature_hmac: task.payload_signature })) {
+      return { ok: false, code: 'COMPUTER_USE_TASK_INTEGRITY_FAILED' };
+    }
+    const scope = signedPayload.payload;
+    if (scope.schema !== 'nexus-computer-use-task-0.33.2' || !['browser', 'android', 'desktop'].includes(scope.surface) ||
+      !Array.isArray(scope.allowlist) || !scope.allowlist.length || typeof scope.scope !== 'string' ||
+      !Number.isSafeInteger(scope.maxActions) || !Number.isSafeInteger(scope.maxDurationMs)) return { ok: false, code: 'COMPUTER_USE_TASK_SCOPE_INVALID' };
+    const expectedScopeDigest = await sha256Hex(JSON.stringify({ surface: scope.surface, allowlist: scope.allowlist, scope: scope.scope, maxActions: scope.maxActions, maxDurationMs: scope.maxDurationMs }));
+    if (scope.scopeDigest !== expectedScopeDigest) return { ok: false, code: 'COMPUTER_USE_TASK_SCOPE_INVALID' };
+
+    if (toolName === 'computer-use-session-open') {
+      if (args.surface !== scope.surface || args.scope !== scope.scope || args.maxActions !== scope.maxActions || args.maxDurationMs !== scope.maxDurationMs ||
+        canonicalJson(args.allowlist) !== canonicalJson(scope.allowlist)) return { ok: false, code: 'COMPUTER_USE_TASK_SCOPE_MISMATCH' };
+      const otherOpen = sqlRows(this.sql.exec(`SELECT operation_id,status FROM nexus_tool_operations
+        WHERE task_id=? AND tool_name='computer-use-session-open' AND status IN ('PENDING','AUTHORIZED','RUNNING','SUCCEEDED')
+        ORDER BY created_at DESC LIMIT 2`, taskId)).find(row => row.operation_id !== operationId);
+      if (otherOpen) return { ok: false, code: 'COMPUTER_USE_SESSION_ALREADY_OPENED' };
+      return { ok: true, scope };
+    }
+
+    const open = sqlRows(this.sql.exec(`SELECT operation_id,result_json FROM nexus_tool_operations
+      WHERE task_id=? AND tool_name='computer-use-session-open' AND status='SUCCEEDED'
+      ORDER BY created_at DESC LIMIT 1`, taskId))[0];
+    const opened = parseJson(open?.result_json, null);
+    if (!open || !opened || typeof opened.sessionId !== 'string' || opened.surface !== scope.surface) return { ok: false, code: 'COMPUTER_USE_SESSION_NOT_OPEN' };
+    if (args.sessionId !== opened.sessionId) return { ok: false, code: 'COMPUTER_USE_SESSION_MISMATCH' };
+    const closeRows = sqlRows(this.sql.exec(`SELECT status,arguments_json,operation_id FROM nexus_tool_operations
+      WHERE task_id=? AND tool_name='computer-use-session-close'
+      ORDER BY created_at DESC LIMIT 50`, taskId));
+    const matchingClose = closeRows.find(row => row.operation_id !== operationId && parseJson(row.arguments_json, null)?.sessionId === opened.sessionId);
+    if (matchingClose && ['PENDING', 'AUTHORIZED', 'RUNNING', 'SUCCEEDED'].includes(matchingClose.status)) return { ok: false, code: 'COMPUTER_USE_SESSION_CLOSED_OR_CLOSING' };
+    if (toolName !== 'computer-use-session-close' && sqlNumber(opened.expiresAt) <= Date.now()) return { ok: false, code: 'COMPUTER_USE_SESSION_EXPIRED' };
+
+    if (toolName === 'computer-use-action') {
+      if (!forCommit) {
+        const actionCount = sqlNumber(sqlRows(this.sql.exec(`SELECT COUNT(*) AS value FROM nexus_tool_operations
+          WHERE task_id=? AND tool_name='computer-use-action' AND status IN ('RUNNING','SUCCEEDED','RECOVERY_REQUIRED')`, taskId))[0]?.value);
+        if (actionCount >= scope.maxActions) return { ok: false, code: 'COMPUTER_USE_ACTION_BUDGET_EXCEEDED' };
+      }
+      const latest = sqlRows(this.sql.exec(`SELECT tool_name,result_json FROM nexus_tool_operations
+        WHERE task_id=? AND tool_name IN ('computer-use-session-open','computer-use-observe','computer-use-action') AND status='SUCCEEDED'
+        ORDER BY created_at DESC,rowid DESC LIMIT 1`, taskId))[0];
+      const lastResult = parseJson(latest?.result_json, null);
+      if (!lastResult || lastResult.sessionId !== opened.sessionId || !Number.isSafeInteger(lastResult.observationSequence ?? lastResult.sequence) || !Array.isArray(lastResult.targetIds)) {
+        return { ok: false, code: 'COMPUTER_USE_OBSERVATION_REQUIRED' };
+      }
+      const latestSequence = lastResult.observationSequence ?? lastResult.sequence;
+      if (args.action.observationSequence !== latestSequence) return { ok: false, code: 'COMPUTER_USE_OBSERVATION_STALE' };
+      const allowedBySurface = {
+        browser: new Set(['click', 'keypress', 'scroll', 'navigate', 'back']),
+        android: new Set(['tap', 'keypress', 'scroll', 'back', 'home', 'launch_app']),
+        desktop: new Set(['click', 'keypress', 'scroll', 'back']),
+      }[scope.surface];
+      if (!allowedBySurface.has(args.action.type)) return { ok: false, code: 'COMPUTER_USE_ACTION_NOT_ALLOWED_FOR_SURFACE' };
+      if (['click', 'tap'].includes(args.action.type) && !lastResult.targetIds.includes(args.action.targetId)) return { ok: false, code: 'COMPUTER_USE_TARGET_NOT_OBSERVED' };
+      if (args.action.type === 'scroll' && args.action.targetId && !lastResult.targetIds.includes(args.action.targetId)) return { ok: false, code: 'COMPUTER_USE_TARGET_NOT_OBSERVED' };
+      if (args.action.type === 'navigate') {
+        let destination;
+        try { destination = new URL(args.action.url); } catch { return { ok: false, code: 'COMPUTER_USE_ORIGIN_NOT_ALLOWED' }; }
+        if (destination.protocol !== 'https:' || !scope.allowlist.includes(destination.origin)) return { ok: false, code: 'COMPUTER_USE_ORIGIN_NOT_ALLOWED' };
+      }
+      if (args.action.type === 'launch_app' && !scope.allowlist.includes(args.action.packageName)) return { ok: false, code: 'COMPUTER_USE_APP_NOT_ALLOWED' };
+    }
+    return { ok: true, scope, session: opened };
+  }
+
+  async validateComputerUseCommit(taskId, operationId, toolName, args, result) {
+    const binding = await this.validateComputerUseTaskBinding(taskId, toolName, args, operationId, true);
+    if (!binding.ok) return binding;
+    if (!String(toolName || '').startsWith('computer-use-')) return { ok: true };
+    if (toolName === 'computer-use-session-open') {
+      const { scope } = binding;
+      if (result.surface !== scope.surface || result.status !== 'active' || result.expiresAt <= Date.now() ||
+        result.expiresAt > Date.now() + scope.maxDurationMs + 30_000) return { ok: false, code: 'COMPUTER_USE_SESSION_RESULT_SCOPE_MISMATCH' };
+      return { ok: true };
+    }
+    if (toolName === 'computer-use-observe') {
+      const previous = sqlRows(this.sql.exec(`SELECT result_json FROM nexus_tool_operations
+        WHERE task_id=? AND tool_name IN ('computer-use-session-open','computer-use-observe','computer-use-action') AND status='SUCCEEDED'
+        ORDER BY created_at DESC,rowid DESC LIMIT 1`, taskId))[0];
+      const prior = parseJson(previous?.result_json, null);
+      const priorSequence = prior?.observationSequence ?? prior?.sequence;
+      if (!prior || prior.sessionId !== result.sessionId || !Number.isSafeInteger(priorSequence) || result.sequence <= priorSequence) return { ok: false, code: 'COMPUTER_USE_OBSERVATION_SEQUENCE_INVALID' };
+    }
+    if (toolName === 'computer-use-action') {
+      if (result.sessionId !== args.sessionId || result.actionType !== args.action.type || result.observationSequence <= args.action.observationSequence) return { ok: false, code: 'COMPUTER_USE_ACTION_RESULT_BINDING_MISMATCH' };
+    }
+    if (toolName === 'computer-use-session-close' && (result.sessionId !== args.sessionId || result.status !== 'closed')) return { ok: false, code: 'COMPUTER_USE_SESSION_CLOSE_BINDING_MISMATCH' };
+    return { ok: true };
+  }
+
   async proposeTool(body) {
     if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !['taskId','operationId','idempotencyKey','toolName','arguments'].includes(key))) return json({ ok: false, error: 'INVALID_TOOL_PROPOSAL_SCHEMA' }, 400);
     const taskId = body.taskId;
@@ -1419,6 +1514,8 @@ export class NexusControlPlane {
       const result = existing.result_json ? parseJson(existing.result_json, null) : null;
       return json({ ok: true, existing: true, operation: { operationId: existing.operation_id, taskId, toolName: existing.tool_name, status: existing.status, requiresApproval: existing.requires_approval === 1, checkpointVersion: existing.checkpoint_version, result } });
     }
+    const computerBinding = await this.validateComputerUseTaskBinding(taskId, body.toolName, body.arguments);
+    if (!computerBinding.ok) return json({ ok: false, error: computerBinding.code }, 409);
     if (['complete', 'cancelled', 'expired'].includes(task.status)) return json({ ok: false, error: 'DURABLE_TASK_NOT_ACTIVE' }, 409);
     let operationId = body.operationId || crypto.randomUUID();
     const operationKey = `tool:${body.idempotencyKey}`;
@@ -1458,6 +1555,8 @@ export class NexusControlPlane {
     if (!safeDurableTaskId(taskId) || typeof operationId !== 'string' || !/^[a-zA-Z0-9_-]{3,160}$/.test(operationId)) return json({ ok: false, error: 'INVALID_APPROVAL_REFERENCE' }, 400);
     const op = sqlRows(this.sql.exec('SELECT * FROM nexus_tool_operations WHERE task_id=? AND operation_id=? AND principal=?', taskId, operationId, 'primary'))[0];
     if (!op) return json({ ok: false, error: 'TOOL_OPERATION_NOT_FOUND' }, 404);
+    const computerBinding = await this.validateComputerUseTaskBinding(taskId, op.tool_name, parseJson(op.arguments_json, null), operationId);
+    if (!computerBinding.ok) return json({ ok: false, error: computerBinding.code }, 409);
     if (op.requires_approval !== 1 || op.status !== 'PENDING') return json({ ok: false, error: 'TOOL_OPERATION_NOT_AWAITING_APPROVAL' }, 409);
     const checked = validateToolProposal(op.tool_name, body.arguments);
     if (!checked.ok || await sha256Hex(checked.canonicalArguments) !== op.arguments_hash || Number(body.checkpointVersion) !== sqlNumber(op.checkpoint_version)) return json({ ok: false, error: 'APPROVAL_BINDING_MISMATCH' }, 409);
@@ -1493,6 +1592,8 @@ export class NexusControlPlane {
     const op = sqlRows(this.sql.exec('SELECT * FROM nexus_tool_operations WHERE task_id=? AND operation_id=? AND principal=?', taskId, operationId, 'primary'))[0];
     if (!op) return json({ ok: false, error: 'TOOL_OPERATION_NOT_FOUND' }, 404);
     if (op.status === 'SUCCEEDED') return json({ ok: true, replayed: true, result: parseJson(op.result_json, null), operation: { operationId, status: op.status } });
+    const computerBinding = await this.validateComputerUseTaskBinding(taskId, op.tool_name, parseJson(op.arguments_json, null), operationId);
+    if (!computerBinding.ok) return json({ ok: false, error: computerBinding.code }, 409);
     if (!['PENDING', 'AUTHORIZED'].includes(op.status)) return json({ ok: false, error: 'TOOL_OPERATION_NOT_STARTABLE', status: op.status }, 409);
     const task = sqlRows(this.sql.exec('SELECT latest_checkpoint_version FROM nexus_durable_tasks WHERE task_id=? AND principal=?', taskId, 'primary'))[0];
     if (!task || sqlNumber(task.latest_checkpoint_version) !== sqlNumber(op.checkpoint_version)) return json({ ok: false, error: 'TOOL_CHECKPOINT_DRIFT' }, 409);
@@ -1526,6 +1627,11 @@ export class NexusControlPlane {
       this.sql.exec('INSERT OR IGNORE INTO nexus_task_execution_counters(task_id,tool_calls) VALUES(?,0)', taskId);
       const toolCounter = sqlRows(this.sql.exec('SELECT tool_calls FROM nexus_task_execution_counters WHERE task_id=?', taskId))[0];
       if (sqlNumber(toolCounter?.tool_calls) >= SELF_HEALING_LIMITS.maxToolCallsPerTask) return json({ ok: false, error: 'TOOL_CALL_LIMIT_EXCEEDED' }, 429);
+      if (op.tool_name === 'computer-use-action') {
+        const startedActions = sqlNumber(sqlRows(this.sql.exec(`SELECT COUNT(*) AS value FROM nexus_tool_operations
+          WHERE task_id=? AND tool_name='computer-use-action' AND status IN ('RUNNING','SUCCEEDED','RECOVERY_REQUIRED')`, taskId))[0]?.value);
+        if (startedActions >= computerBinding.scope.maxActions) return json({ ok: false, error: 'COMPUTER_USE_ACTION_BUDGET_EXCEEDED' }, 429);
+      }
       if (approval) {
         this.sql.exec("UPDATE nexus_tool_approvals SET status='consumed',consumed_at=? WHERE approval_id=? AND status='issued' AND expires_at>?", now, approval.approval_id, now);
         const consumedChanges = sqlNumber(sqlRows(this.sql.exec('SELECT changes() AS value'))[0]?.value);
@@ -1561,6 +1667,8 @@ export class NexusControlPlane {
     const parsedArgs = parseJson(op.arguments_json, null);
     const resultCheck = validateToolResult(op.tool_name, result);
     if (!resultCheck.ok) return json({ ok: false, error: resultCheck.code, detail: resultCheck.detail }, resultCheck.code === 'TOOL_RESULT_TOO_LARGE' ? 413 : 400);
+    const computerCommitBinding = await this.validateComputerUseCommit(taskId, operationId, op.tool_name, parsedArgs, result);
+    if (!computerCommitBinding.ok) return json({ ok: false, error: computerCommitBinding.code }, 409);
     if (op.tool_name === 'project-save-draft') {
       const expectedBytes = encoder.encode(parsedArgs.content).byteLength;
       const expectedDigest = await sha256Hex(parsedArgs.content);
@@ -1621,8 +1729,12 @@ export class NexusControlPlane {
     if (!safeDurableTaskId(taskId) || typeof operationId !== 'string' || !/^[a-zA-Z0-9_-]{3,160}$/.test(operationId) || typeof confirmed !== 'boolean') return json({ ok: false, error: 'INVALID_TOOL_RECONCILIATION' }, 400);
     const op = sqlRows(this.sql.exec('SELECT * FROM nexus_tool_operations WHERE task_id=? AND operation_id=? AND principal=?', taskId, operationId, 'primary'))[0];
     if (!op) return json({ ok: false, error: 'TOOL_OPERATION_NOT_FOUND' }, 404);
-    if (op.tool_name !== 'project-save-draft' && op.tool_name !== 'project-list' && op.tool_name !== 'project-search' && op.tool_name !== 'project-read') return json({ ok: false, error: 'RECONCILIATION_NOT_SUPPORTED_FOR_TOOL' }, 400);
+    const computerUseTool = ['computer-use-session-open', 'computer-use-observe', 'computer-use-action', 'computer-use-session-close'].includes(op.tool_name);
+    if (!computerUseTool && op.tool_name !== 'project-save-draft' && op.tool_name !== 'project-list' && op.tool_name !== 'project-search' && op.tool_name !== 'project-read') return json({ ok: false, error: 'RECONCILIATION_NOT_SUPPORTED_FOR_TOOL' }, 400);
     if (op.status === 'SUCCEEDED') return json({ ok: true, status: 'SUCCEEDED', repeated: false, result: parseJson(op.result_json, null) });
+    // Computer-use actions are external side effects. Core may mark them uncertain,
+    // but it must never accept a caller-supplied claim as proof that an action happened.
+    if (computerUseTool && confirmed === true) return json({ ok: false, error: 'COMPUTER_USE_REQUIRES_FRESH_OBSERVATION', status: op.status }, 409);
     if (confirmed !== true) {
       if (op.status === 'RECOVERY_REQUIRED') return json({ ok: true, status: 'RECOVERY_REQUIRED', repeated: true });
       if (op.status !== 'RUNNING') return json({ ok: false, error: 'TOOL_OPERATION_NOT_RECOVERABLE', status: op.status }, 409);
@@ -1884,8 +1996,7 @@ export class NexusControlPlane {
     }
     if (request.method === 'POST' && path === '/v1/idempotency/claim') return this.claimIdempotency(body);
     if (request.method === 'POST' && path === '/v1/tasks/ensure') return this.ensureTask(body);
-    if (request.method === 'POST' && path === '/v1/self-healing/init') return this.initializeSelfHealing(body.taskId);
-    if (request.method === 'POST' && path === '/v1/self-healing/lease') return this.acquireSelfHealingLease(body);
+    if (request.method === 'POST' && path === '/v1/self-healing/init') return this.initializeSelfHealing(body.taskId);    if (request.method === 'POST' && path === '/v1/self-healing/lease') return this.acquireSelfHealingLease(body);
     if (request.method === 'GET' && path === '/v1/self-healing/state') return this.readSelfHealingState(url.searchParams.get('taskId'));
     if (request.method === 'POST' && path === '/v1/self-healing/check') return this.checkSelfHealing(body);
     if (request.method === 'POST' && path === '/v1/self-healing/transition') return this.transitionSelfHealing(body);
