@@ -31,6 +31,12 @@ const MAX_SUCCESS_CHARS = 1_000;
 const MAX_CONTEXT_CHARS = 2_000;
 const MAX_OUTPUT_TOKENS = 850;
 const MAX_RESEARCH_BODY_BYTES = 24_000;
+const AUDIO_TRANSCRIPTION_MODEL_ID = '@cf/openai/whisper';
+const MAX_AUDIO_REQUEST_BODY_BYTES = 460_000;
+const MAX_AUDIO_WAV_BYTES = 320_044; // 10 seconds of 16 kHz mono PCM16 + 44-byte WAV header
+const MAX_AUDIO_BASE64_CHARS = 426_728;
+const MIN_AUDIO_DATA_BYTES = 32_000; // 1 second
+const MAX_AUDIO_DATA_BYTES = 320_000; // 10 seconds
 const ALLOWED_TASK_TYPES = new Set(['research', 'engineering', 'science', 'general']);
 
 const PLAN_SCHEMA = {
@@ -335,6 +341,127 @@ async function handleResearchCore(request, env, fetchImpl = fetch, execution = {
   } catch {
     return json({ ok: false, requestId, error: { code: 'RESEARCH_SYNTHESIS_FAILED', message: 'The model could not produce a valid research brief. No actions were executed.' } }, 502);
   }
+}
+
+function validateAudioTranscriptionInput(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { ok: false, code: 'INVALID_AUDIO_REQUEST', message: 'Provide a WAV audio chunk in JSON.' };
+  }
+  const encoded = body.audioBase64;
+  if (typeof encoded !== 'string' || encoded.length < 1 || encoded.length > MAX_AUDIO_BASE64_CHARS ||
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
+    return { ok: false, code: 'INVALID_AUDIO_ENCODING', message: 'Audio must be a bounded base64-encoded WAV chunk.' };
+  }
+
+  let binary;
+  try { binary = atob(encoded); }
+  catch { return { ok: false, code: 'INVALID_AUDIO_ENCODING', message: 'Audio base64 could not be decoded.' }; }
+  if (binary.length < 44 + MIN_AUDIO_DATA_BYTES || binary.length > MAX_AUDIO_WAV_BYTES) {
+    return { ok: false, code: 'AUDIO_SIZE_OUT_OF_RANGE', message: 'Audio chunks must contain between 1 and 10 seconds of PCM16 audio.' };
+  }
+
+  const wavBytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) wavBytes[index] = binary.charCodeAt(index);
+  const view = new DataView(wavBytes.buffer, wavBytes.byteOffset, wavBytes.byteLength);
+  const ascii = (offset, size) => String.fromCharCode(...wavBytes.subarray(offset, offset + size));
+  if (
+    ascii(0, 4) !== 'RIFF' ||
+    view.getUint32(4, true) !== wavBytes.length - 8 ||
+    ascii(8, 4) !== 'WAVE' ||
+    ascii(12, 4) !== 'fmt ' ||
+    view.getUint32(16, true) !== 16 ||
+    view.getUint16(20, true) !== 1 ||
+    view.getUint16(22, true) !== 1 ||
+    view.getUint32(24, true) !== 16_000 ||
+    view.getUint32(28, true) !== 32_000 ||
+    view.getUint16(32, true) !== 2 ||
+    view.getUint16(34, true) !== 16 ||
+    ascii(36, 4) !== 'data'
+  ) {
+    return { ok: false, code: 'UNSUPPORTED_AUDIO_FORMAT', message: 'Only canonical 16 kHz mono PCM16 WAV audio is accepted.' };
+  }
+
+  const dataBytes = view.getUint32(40, true);
+  if (dataBytes !== wavBytes.length - 44 || dataBytes < MIN_AUDIO_DATA_BYTES ||
+      dataBytes > MAX_AUDIO_DATA_BYTES || dataBytes % 2 !== 0) {
+    return { ok: false, code: 'INVALID_AUDIO_DATA_LENGTH', message: 'WAV data length is invalid or exceeds the 10-second limit.' };
+  }
+  const durationMs = dataBytes / 32;
+  if (!Number.isSafeInteger(body.durationMs) || body.durationMs !== durationMs) {
+    return { ok: false, code: 'AUDIO_DURATION_MISMATCH', message: 'Audio duration metadata does not match the WAV payload.' };
+  }
+
+  return { ok: true, value: { wavBytes, durationMs } };
+}
+
+async function handleAudioTranscriptionCore(request, env, execution = {}) {
+  if (!authorized(request, env)) {
+    return json({ ok: false, error: { code: 'AUTH_REQUIRED', message: 'A valid NEXUS access token is required.' } }, 401, { 'www-authenticate': 'Bearer' });
+  }
+  if (env.NEXUS_CLOUDFLARE_FREE_PLAN_CONFIRMED !== 'true') {
+    return json({
+      ok: false,
+      error: {
+        code: 'CLOUDFLARE_FREE_PLAN_CONFIRMATION_REQUIRED',
+        message: 'Cloud transcription is disabled until the Worker owner confirms the Cloudflare Workers Free plan and sets NEXUS_CLOUDFLARE_FREE_PLAN_CONFIRMED=true. No paid fallback is attempted.'
+      }
+    }, 503);
+  }
+  if (!env.AI || typeof env.AI.run !== 'function') {
+    return json({ ok: false, error: { code: 'AI_BINDING_MISSING', message: 'Workers AI binding `AI` is not configured.' } }, 503);
+  }
+
+  const parsed = await readBoundedJson(request, MAX_AUDIO_REQUEST_BODY_BYTES);
+  if (!parsed.ok) {
+    const message = parsed.code === 'BODY_TOO_LARGE'
+      ? 'Audio transcription request exceeds the 460,000-byte limit.'
+      : parsed.code === 'INVALID_JSON' ? 'Audio request body is not valid JSON.' : 'Audio request body could not be read.';
+    return json({ ok: false, error: { code: parsed.code, message } }, parsed.status);
+  }
+  const checked = validateAudioTranscriptionInput(parsed.value);
+  if (!checked.ok) return json({ ok: false, error: { code: checked.code, message: checked.message } }, 400);
+
+  const requestId = execution.taskId || crypto.randomUUID();
+  const startedAt = Date.now();
+  try {
+    const result = await runModelWithControls(env, requestId, {
+      modelTier: 'primary',
+      systemPrompt: 'Transcribe the supplied audio faithfully. Preserve the language spoken. Return the transcript only; do not translate, summarize or add commentary.',
+      userPrompt: `Transcribe this ${checked.value.durationMs} ms audio chunk. Preserve the original language and wording.`,
+      maxTokens: 1,
+      signal: execution.signal,
+      includeMemoryContext: false,
+      modelCall: () => env.AI.run(AUDIO_TRANSCRIPTION_MODEL_ID, checked.value.wavBytes),
+    });
+    const transcript = typeof result?.text === 'string' ? result.text.trim() : '';
+    if (!transcript) {
+      return json({ ok: false, requestId, error: { code: 'EMPTY_TRANSCRIPTION', message: 'Whisper returned no transcript for this audio chunk.' } }, 502);
+    }
+    return json({
+      ok: true,
+      requestId,
+      transcript: transcript.slice(0, 8_000),
+      model: AUDIO_TRANSCRIPTION_MODEL_ID,
+      durationMs: checked.value.durationMs,
+      latencyMs: Math.max(0, Date.now() - startedAt),
+      audioPersisted: false
+    });
+  } catch (error) {
+    const code = typeof error?.code === 'string' ? error.code : 'AUDIO_TRANSCRIPTION_FAILED';
+    const message = code === 'AI_DAILY_ADMISSION_LIMIT'
+      ? 'NEXUS daily provider-attempt cap has been reached. No paid fallback is attempted.'
+      : code === 'AI_CONCURRENCY_LIMIT'
+        ? 'NEXUS is at its provider concurrency limit. Retry after an active request finishes.'
+        : 'Cloud transcription failed. Audio is not stored by this endpoint; check the Worker AI binding and Free allocation.';
+    return json({ ok: false, requestId, error: { code, message } }, Number.isInteger(error?.status) ? error.status : 502);
+  }
+}
+
+async function handleAudioTranscription(request, env) {
+  if (!authorized(request, env)) {
+    return json({ ok: false, error: { code: 'AUTH_REQUIRED', message: 'A valid NEXUS access token is required.' } }, 401, { 'www-authenticate': 'Bearer' });
+  }
+  return runManagedApiTask(request, env, execution => handleAudioTranscriptionCore(request, env, execution));
 }
 
 async function handlePlanCore(request, env, execution = {}) {
@@ -822,6 +949,7 @@ export default {
         authenticationRequired: true,
         planExecutionEnabled: false,
         researchEndpointEnabled: true,
+        audioTranscriptionEnabled: env.NEXUS_CLOUDFLARE_FREE_PLAN_CONFIRMED === 'true' && Boolean(env.AI && typeof env.AI.run === 'function'),
         durableAgentTasksEnabled: agentWorkflowReady(env),
         sourcePolicy: 'allowlisted-explicit-urls-only',
         status: env.AI && typeof env.AI.run === 'function' ? 'AI_BINDING_READY' : 'AI_BINDING_MISSING'
@@ -835,6 +963,8 @@ export default {
       response = await handlePlan(request, env);
     } else if (url.pathname === '/api/research' && request.method === 'POST') {
       response = await handleResearch(request, env);
+    } else if (url.pathname === '/api/audio/transcribe' && request.method === 'POST') {
+      response = await handleAudioTranscription(request, env);
     } else if (url.pathname === '/api/memories' || url.pathname.startsWith('/api/memories/') || url.pathname.startsWith('/api/durable/tasks') || url.pathname.startsWith('/api/tools/') || url.pathname.startsWith('/api/artifacts') || url.pathname.startsWith('/api/computer-use/tasks') || url.pathname === '/api/execution/events') {
       response = await handlePersistentApi(request, env, url);
     } else if (url.pathname === '/api/agent/tasks' && request.method === 'POST') {
@@ -863,7 +993,9 @@ export const __test = {
   corsHeaders,
   readBoundedJson,
   deterministicWorkflowTaskId,
-  handleResearch, handlePlan, handleEmergencyStop,
+  handleResearch, handlePlan, handleAudioTranscription, handleEmergencyStop,
+  validateAudioTranscriptionInput,
+  AUDIO_TRANSCRIPTION_MODEL_ID,
   validateInput,
   extractPlan,
   validatePlan,
