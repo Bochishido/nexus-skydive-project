@@ -81,7 +81,7 @@ class NaraSarAsrRuntime(modelDirectory: File) : Closeable {
 
             val result = activeSession.run(mapOf("audio" to input))
             try {
-                val output = result[0].value as? OnnxTensor
+                val output = result[0] as? OnnxTensor
                     ?: throw IllegalStateException("NARA_SAR_ACOUSTIC_OUTPUT_NOT_TENSOR")
                 val shape = (output.info as TensorInfo).shape
                 require(
