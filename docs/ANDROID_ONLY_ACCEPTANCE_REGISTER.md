@@ -170,3 +170,48 @@ A1/A8 remain CI-only/partial until the Android APK is installed and exercised. A
 - The earlier Alpha.23 artifact (ID `17111076010`, SHA-256 `2d67a8529027dd38a5a33032468de27d0c8d0e436049b942cc893a129c7e8da8`) is not an artifact of this Alpha.24 head and must not be substituted as the latest build.
 - No emulator installation, physical HONOR installation, real model response, streaming ASR, VAD, Burmese/English TTS, screen sharing or universal app actions are accepted by this checkpoint.
 - Earned Android runtime score remains **0/100**. Source implementation, Node CI, Android CI and physical-device acceptance remain separate evidence categories.
+
+## Alpha.25 M0 model-import optimization — CI qualified
+
+**Source branch:** `feature/m1-chat-portal-foundation`  
+**Android source commit:** `a223bf941a5a7a6476b2e09e223eb1b5b81dc655`  
+**Draft PR:** [#14 — Alpha.25: chat stream UX and faster local model import](https://github.com/Bochishido/nexus-skydive-project/pull/14)  
+**App version:** `0.1.0-alpha.25` / versionCode 25  
+**Android CI:** [run 50049439878](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50049439878)
+
+### Verified implementation
+
+- `LocalModelStore` now copies with a 512 KiB buffer rather than 128 KiB.
+- The complete initial free-space/declared-size preflight remains mandatory.
+- Known-length imports recheck storage every 16 MiB; unknown-length streams recheck every 8 MiB. Each periodic check still reserves the remaining declared bytes (when known) plus the configured 256 MiB headroom.
+- Streamed SHA-256, size caps, cancellation checks, temporary-file cleanup, existing-model preservation and atomic activation remain in place.
+- The policy is isolated in `ModelImportStoragePolicy`; policy boundaries and failure cases are unit-tested. `LocalModelStoreTest` also verifies a multi-chunk known-size import does not query storage once per copy buffer.
+- This changes the query cadence, not the storage safety reserve. No real-device throughput or inference-startup improvement is claimed without an HONOR benchmark.
+
+### Exact-head CI results
+
+- Android workflow passed unit tests, lint, debug APK assembly, package/version/permission/signature/checksum validation and artifact upload.
+- JUnit report: **85 tests across 15 classes; 0 failures, 0 errors, 0 skipped**.
+- Lint: 9 warnings, 0 errors. Remaining findings are target-SDK/dependency-age and KTX/style recommendations.
+- Node push CI [50049439889](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50049439889) and PR CI [50049443623](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50049443623) passed Skydive normal/strict, Durable, Core root, Agent Workflow and Core–Skydive integration suites.
+- APK SHA-256: `ee65d29e4c97cca2a8476883f004ed1c8c666d380c60e1b76f555d2761e7493d`.
+- APK signer certificate SHA-256: `8915dfec229ba8049b31a1afbbe6af3e91f65b4b2ac813fb6e7a5f3705531dc6`.
+
+### Completion register
+
+| Milestone | Current state | Evidence boundary |
+| --- | --- | --- |
+| M0 — Repository/APK audit | **PARTIAL / VERIFIED SOURCE + CI** | Live repository, current PR/branches, docs, Android workflow, APK and reports inspected. No physical-device audit. |
+| M1 — Chat and portal UX | **PARTIAL / BUILD + UNIT TEST** | Local chat, bounded transcript, stream follow, persistent in-app portal and camera lens switch exist. No HONOR visual/interaction acceptance. |
+| M2 — Burmese-English live voice | **NOT ACCEPTED** | AudioRecord/PCM and optional bounded Core chunk transcription exist. No streaming ASR, VAD, TTS, barge-in or bilingual speech benchmarks. |
+| M3 — Live vision/screen | **PARTIAL** | User-started CameraX preview and one-shot local image analysis exist. No continuous A/V or MediaProjection screen sharing. |
+| M4 — AI/Core orchestration | **PARTIAL** | Local LiteRT-LM runtime and optional Core connection exist; task endpoint is proposal-only. No autonomous provider fallback. |
+| M5 — Universal Android operator | **NOT ACCEPTED** | Accessibility service bootstrap only; no general UI tree observation, action executor or verified cross-app workflow. |
+| M6 — Optimization/reliability | **PARTIAL / UNIT TESTED** | Import storage-query cadence optimized and regression-tested. Model initialization timings, RSS, battery and thermal performance still need HONOR measurements. |
+| M7 — Final qualification/APK | **PARTIAL / CI QUALIFIED** | Alpha.25 debug APK built and cryptographically checked by CI. No emulator installation or physical HONOR installation/acceptance. |
+
+**Earned Android runtime score remains 0/100.** Source, JVM tests and CI packaging do not satisfy runtime/device acceptance.
+
+### Debug-signing continuity warning
+
+The debug APK uses a runner-generated certificate. Alpha.25's signer differs from Alpha.24's, so in-place upgrades between these CI builds can be rejected by Android. Do not uninstall a previously installed build without exporting the app-private model and chat data. A stable user-owned signing key has not been configured.
