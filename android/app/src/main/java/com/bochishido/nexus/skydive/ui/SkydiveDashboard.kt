@@ -127,6 +127,9 @@ fun SkydiveDashboard(
     chatDraft: String,
     chatStatus: String,
     isSendingChat: Boolean,
+    chatImageName: String?,
+    onChatImageSelected: (Uri) -> Unit,
+    onClearChatImage: () -> Unit,
     onChatDraftChange: (String) -> Unit,
     onSendChat: () -> Unit,
     onCancelChat: () -> Unit,
@@ -225,6 +228,10 @@ fun SkydiveDashboard(
     val modelPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
         onResult = { selectedUri -> if (selectedUri != null) onModelSelected(selectedUri) },
+    )
+    val chatImagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+        onResult = { selectedUri -> if (selectedUri != null) onChatImageSelected(selectedUri) },
     )
 
     MaterialTheme(
@@ -397,6 +404,9 @@ fun SkydiveDashboard(
                         status = chatStatus,
                         modelReady = localModel.engineReady,
                         isSending = isSendingChat,
+                        imageName = chatImageName,
+                        onPickImage = { chatImagePickerLauncher.launch(arrayOf("image/*")) },
+                        onClearImage = onClearChatImage,
                         onDraftChange = onChatDraftChange,
                         onSend = onSendChat,
                         onCancel = onCancelChat,
@@ -854,6 +864,9 @@ private fun ChatPage(
     status: String,
     modelReady: Boolean,
     isSending: Boolean,
+    imageName: String?,
+    onPickImage: () -> Unit,
+    onClearImage: () -> Unit,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
     onCancel: () -> Unit,
@@ -1055,6 +1068,16 @@ private fun ChatPage(
                 Text(if (isCapturingAudio) "Stop listening" else "Listen", fontSize = 10.sp, maxLines = 1)
             }
             OutlinedButton(
+                onClick = onPickImage,
+                modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                enabled = !isSending,
+                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (imageName != null) SeaGlass else Paper),
+                border = androidx.compose.foundation.BorderStroke(1.dp, if (imageName != null) SeaGlass.copy(alpha = 0.55f) else Line),
+            ) {
+                Text(if (imageName != null) "Photo ready" else "Photo", fontSize = 10.sp, maxLines = 1)
+            }
+            OutlinedButton(
                 onClick = onOpenCamera,
                 modifier = Modifier.weight(1f).heightIn(min = 42.dp),
                 contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
@@ -1081,40 +1104,68 @@ private fun ChatPage(
             border = androidx.compose.foundation.BorderStroke(1.dp, Line),
             tonalElevation = 0.dp,
         ) {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth().padding(7.dp),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = onDraftChange,
-                    modifier = Modifier.weight(1f),
-                    enabled = !isSending,
-                    maxLines = 4,
-                    placeholder = { Text("Message NEXUS…", color = Muted, fontSize = 13.sp) },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(
-                        onSend = { if (modelReady && draft.isNotBlank() && !isSending) onSend() },
-                    ),
-                )
-                Button(
-                    onClick = if (isSending) onCancel else onSend,
-                    enabled = isSending || (modelReady && draft.isNotBlank()),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isSending) Danger else SeaGlass,
-                        contentColor = Ink,
-                        disabledContainerColor = PanelRaised,
-                        disabledContentColor = Muted,
-                    ),
-                    shape = RoundedCornerShape(13.dp),
-                    modifier = Modifier.height(54.dp),
-                    contentPadding = PaddingValues(horizontal = 13.dp),
+                if (imageName != null) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("PHOTO", color = SeaGlass, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(7.dp))
+                        Text(
+                            imageName,
+                            modifier = Modifier.weight(1f),
+                            color = Paper,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        TextButton(
+                            onClick = onClearImage,
+                            enabled = !isSending,
+                            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp),
+                        ) { Text("Remove", color = Muted, fontSize = 10.sp) }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(1.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(if (isSending) "Stop" else "Send", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = onDraftChange,
+                        modifier = Modifier.weight(1f),
+                        enabled = !isSending,
+                        maxLines = 4,
+                        placeholder = { Text("Message NEXUS…", color = Muted, fontSize = 13.sp) },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(
+                            onSend = { if (modelReady && (draft.isNotBlank() || imageName != null) && !isSending) onSend() },
+                        ),
+                    )
+                    Button(
+                        onClick = if (isSending) onCancel else onSend,
+                        enabled = isSending || (modelReady && (draft.isNotBlank() || imageName != null)),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isSending) Danger else SeaGlass,
+                            contentColor = Ink,
+                            disabledContainerColor = PanelRaised,
+                            disabledContentColor = Muted,
+                        ),
+                        shape = RoundedCornerShape(13.dp),
+                        modifier = Modifier.height(54.dp),
+                        contentPadding = PaddingValues(horizontal = 13.dp),
+                    ) {
+                        Text(if (isSending) "Stop" else "Send", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    }
                 }
             }
         }
+
         Text(
             status,
             modifier = Modifier.fillMaxWidth(),
