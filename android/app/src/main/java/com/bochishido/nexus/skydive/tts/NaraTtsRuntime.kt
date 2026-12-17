@@ -45,7 +45,7 @@ class NaraTtsRuntime(
     @Volatile
     private var activeTrack: AudioTrack? = null
 
-    private var phonemizer: com.bochishido.nexus.skydive.tts.nara.core.Phonemizer? = null
+    private var phonemizer: dev.amkyaw.nara.core.Phonemizer? = null
     private var engine: NaraEngine? = null
     private val closeRequested = AtomicBoolean(false)
 
@@ -94,7 +94,7 @@ class NaraTtsRuntime(
         require(speed in MIN_SPEED..MAX_SPEED) { "Unsupported speech speed." }
 
         operationMutex.withLock {
-            check(!closed) { "Offline speech runtime is closed." }
+            check(!closeRequested.get()) { "Offline speech runtime is closed." }
             stopRequested.set(false)
             if (engine?.voiceId != voiceId) {
                 val directory = voiceStore.voiceDirectory(voiceId)
