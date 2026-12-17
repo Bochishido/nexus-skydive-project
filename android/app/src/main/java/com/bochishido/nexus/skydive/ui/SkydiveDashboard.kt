@@ -255,7 +255,7 @@ fun SkydiveDashboard(
             containerColor = Ink,
             bottomBar = {
                 NavigationBar(
-                    containerColor = Color(0xFF0C121B),
+                    containerColor = Panel,
                     contentColor = Paper,
                     tonalElevation = 0.dp,
                 ) {
@@ -476,6 +476,17 @@ fun SkydiveDashboard(
                     SkydiveDestination.SETTINGS -> SettingsPage(
                         gate, localModel, modelStatus, availableModelStorage, availableModelMemory,
                         isInitializingModel, isRunningInference,
+                        ttsVoiceId = ttsVoiceId,
+                        ttsVoiceInstalled = ttsVoiceInstalled,
+                        autoSpeakReplies = autoSpeakReplies,
+                        onAutoSpeakRepliesChange = onAutoSpeakRepliesChange,
+                        isDownloadingTtsVoice = isDownloadingTtsVoice,
+                        ttsDownloadStatus = ttsDownloadStatus,
+                        ttsDownloadProgress = ttsDownloadProgress,
+                        onOpenTtsSetup = {
+                            ttsDialogVoiceId = ttsVoiceId
+                            showTtsSetupDialog = true
+                        },
                         onModelSelected = { modelPickerLauncher.launch(arrayOf("*/*")) },
                         onCancelModelImport, onInitializeModel, onOpenAccessibilitySettings,
                         onArmGate, onEmergencyStop, onOpenGemmaModel, onOpenGemmaTerms,
@@ -1480,7 +1491,7 @@ private fun DashboardPage(
                     onClick = onToggleCameraFacing,
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !isCapturingCameraImage && !isAnalyzingCameraImage,
-                ) { Text("Switch to " + if (cameraFacingLabel == "FRONT") "back" else "front" + " camera") }
+                ) { Text("Switch to " + (if (cameraFacingLabel == "FRONT") "back" else "front") + " camera") }
             }
             if (cameraAnalysisOutput.isNotBlank()) {
                 Surface(Modifier.fillMaxWidth(), color = Ink, shape = RoundedCornerShape(12.dp)) {
@@ -1846,9 +1857,18 @@ private fun SettingsPage(
     onSaveCoreSettings: () -> Unit,
     onTestCoreConnection: () -> Unit,
     onClearCoreSettings: () -> Unit,
+    ttsVoiceId: String,
+    ttsVoiceInstalled: Boolean,
+    autoSpeakReplies: Boolean,
+    onAutoSpeakRepliesChange: (Boolean) -> Unit,
+    isDownloadingTtsVoice: Boolean,
+    ttsDownloadStatus: String,
+    ttsDownloadProgress: String,
+    onOpenTtsSetup: () -> Unit,
 ) {
     var coreExpanded by rememberSaveable { mutableStateOf(false) }
     var modelExpanded by rememberSaveable { mutableStateOf(true) }
+    var voiceExpanded by rememberSaveable { mutableStateOf(false) }
     var accessExpanded by rememberSaveable { mutableStateOf(false) }
     var safetyExpanded by rememberSaveable { mutableStateOf(false) }
     var buildExpanded by rememberSaveable { mutableStateOf(false) }
@@ -2010,6 +2030,49 @@ private fun SettingsPage(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onOpenGemmaModel, modifier = Modifier.weight(1f)) { Text("Model source", fontSize = 11.sp) }
                 OutlinedButton(onClick = onOpenGemmaTerms, modifier = Modifier.weight(1f)) { Text("Terms", fontSize = 11.sp) }
+            }
+        }
+
+        SettingGroup(
+            title = "OFFLINE VOICE",
+            summary = if (ttsVoiceInstalled) (NaraTtsVoiceCatalog.find(ttsVoiceId)?.label ?: ttsVoiceId) + " · installed" else "Nara TTS · pack not installed",
+            expanded = voiceExpanded,
+            onToggle = { voiceExpanded = !voiceExpanded },
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(NaraTtsVoiceCatalog.find(ttsVoiceId)?.label ?: ttsVoiceId, color = Paper, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (ttsVoiceInstalled) "Synthesis runs locally on this phone." else "Select and download a voice pack once.", color = Muted, fontSize = 10.sp)
+                }
+                StatusPill(if (ttsVoiceInstalled) "INSTALLED" else "NOT SET", if (ttsVoiceInstalled) SeaGlass else Copper)
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = autoSpeakReplies,
+                    onCheckedChange = onAutoSpeakRepliesChange,
+                    enabled = ttsVoiceInstalled && !isDownloadingTtsVoice,
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Read completed replies aloud", color = Paper, fontSize = 12.sp)
+                    Text("Uses the selected offline voice.", color = Muted, fontSize = 10.sp)
+                }
+            }
+            if (ttsDownloadProgress.isNotBlank()) Text(ttsDownloadProgress, color = SeaGlass, fontSize = 10.sp)
+            if (isDownloadingTtsVoice || !ttsVoiceInstalled) Text(ttsDownloadStatus, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            Button(
+                onClick = onOpenTtsSetup,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isDownloadingTtsVoice,
+                colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
+            ) {
+                Text(if (isDownloadingTtsVoice) "Downloading voice…" else "Choose / manage voice", fontSize = 11.sp)
             }
         }
 
