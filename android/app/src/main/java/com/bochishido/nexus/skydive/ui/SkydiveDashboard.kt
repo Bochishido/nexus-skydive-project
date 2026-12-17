@@ -551,6 +551,10 @@ private fun SettingsPage(
                 "The URL and token are encrypted using Android Keystore (AES-GCM). Redirects and cleartext HTTP are blocked. No credential is bundled in the APK or sent to GitHub.",
                 color = Muted, fontSize = 11.sp, lineHeight = 17.sp,
             )
+            Text(
+                "Free-tier safety: use a Cloudflare Workers Free account and a Free-eligible Workers AI model. This app cannot verify your account billing plan or Neuron balance. Do not upgrade to a paid plan or configure paid/BYOK fallbacks; check actual usage in the Cloudflare dashboard.",
+                color = Gold, fontSize = 11.sp, lineHeight = 17.sp,
+            )
             Button(
                 onClick = onSaveCoreSettings,
                 modifier = Modifier.fillMaxWidth(),
