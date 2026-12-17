@@ -256,7 +256,6 @@ class MainActivity : ComponentActivity() {
                 ttsDownloadStatus = ttsDownloadStatus,
                 ttsDownloadProgress = ttsDownloadProgress,
                 ttsActiveMessageId = ttsActiveMessageId,
-                onTtsVoiceSelected = ::selectTtsVoice,
                 onDownloadTtsVoice = ::downloadTtsVoice,
                 onSpeakMessage = ::speakChatMessage,
                 onStopSpeech = ::stopTtsPlayback,
