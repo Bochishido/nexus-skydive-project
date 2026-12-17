@@ -83,6 +83,15 @@ class ChatHistoryPolicyTest {
     }
 
     @Test
+    fun streamingAutoFollowOnlyWhenLatestMessageIsVisible() {
+        assertTrue(ChatHistoryPolicy.shouldAutoFollowStreamingMessage(lastVisibleItemIndex = 8, latestMessageIndex = 8))
+        assertTrue(ChatHistoryPolicy.shouldAutoFollowStreamingMessage(lastVisibleItemIndex = 9, latestMessageIndex = 8))
+        assertFalse(ChatHistoryPolicy.shouldAutoFollowStreamingMessage(lastVisibleItemIndex = 7, latestMessageIndex = 8))
+        assertFalse(ChatHistoryPolicy.shouldAutoFollowStreamingMessage(lastVisibleItemIndex = -1, latestMessageIndex = 8))
+        assertFalse(ChatHistoryPolicy.shouldAutoFollowStreamingMessage(lastVisibleItemIndex = 0, latestMessageIndex = -1))
+    }
+
+    @Test
     fun invalidHeaderDoesNotRestoreUntrustedRecords() {
         assertTrue(ChatHistoryCodec.decode("unexpected\nattacker\tUSER\t1\tYQ").isEmpty())
     }
