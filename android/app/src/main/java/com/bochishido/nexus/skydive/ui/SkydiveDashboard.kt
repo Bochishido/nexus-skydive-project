@@ -34,6 +34,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -73,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bochishido.nexus.skydive.chat.SkydiveChatMessage
 import com.bochishido.nexus.skydive.chat.SkydiveChatRole
+import com.bochishido.nexus.skydive.character.CompanionIdentity
 import com.bochishido.nexus.skydive.model.LocalModelUiState
 import com.bochishido.nexus.skydive.runtime.ExecutionGateSnapshot
 import java.util.Locale
@@ -99,6 +102,8 @@ private enum class SkydiveDestination(val title: String, val glyph: String) {
 
 @Composable
 fun SkydiveDashboard(
+    companionName: String,
+    onCompanionNameChange: (String) -> Unit,
     chatMessages: List<SkydiveChatMessage>,
     chatDraft: String,
     chatStatus: String,
@@ -168,10 +173,11 @@ fun SkydiveDashboard(
 ) {
     var destination by rememberSaveable { mutableStateOf(SkydiveDestination.CHAT) }
     var companionMinimal by rememberSaveable { mutableStateOf(false) }
+    var showCompanionNamePicker by rememberSaveable { mutableStateOf(false) }
     val companionState = when {
-        isCapturingAudio -> "LISTENING"
+        isCapturingAudio -> "CAPTURING"
         isSendingChat || isRunningInference -> "THINKING"
-        isCameraActive -> "OBSERVING"
+        isAnalyzingCameraImage -> "OBSERVING"
         else -> "RESTING"
     }
     val modelPickerLauncher = rememberLauncherForActivityResult(
@@ -225,8 +231,54 @@ fun SkydiveDashboard(
             },
         ) { insets ->
             Column(Modifier.fillMaxSize().padding(insets)) {
-                AppHeader(destination, companionState, companionMinimal) {
-                    companionMinimal = !companionMinimal
+                AppHeader(
+                    destination = destination,
+                    companionName = companionName,
+                    companionState = companionState,
+                    companionMinimal = companionMinimal,
+                    onToggleCompanion = { companionMinimal = !companionMinimal },
+                    onRequestNamePicker = { showCompanionNamePicker = true },
+                )
+                if (showCompanionNamePicker) {
+                    AlertDialog(
+                        onDismissRequest = { showCompanionNamePicker = false },
+                        title = { Text("Choose her name", color = Paper) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "She has a few names she likes. Choose one for her; you can change it later.",
+                                    color = Muted,
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp,
+                                )
+                                CompanionIdentity.nameOptions.forEach { option ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth()
+                                            .clickable {
+                                                onCompanionNameChange(option)
+                                                showCompanionNamePicker = false
+                                            },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        RadioButton(
+                                            selected = companionName == option,
+                                            onClick = {
+                                                onCompanionNameChange(option)
+                                                showCompanionNamePicker = false
+                                            },
+                                        )
+                                        Text(option, color = Paper, fontSize = 14.sp)
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { showCompanionNamePicker = false }) {
+                                Text("Done", color = Mint)
+                            }
+                        },
+                        containerColor = Panel,
+                    )
                 }
                 when (destination) {
                     SkydiveDestination.CHAT -> ChatPage(
@@ -320,9 +372,11 @@ private fun CameraPreviewSurface(onPreviewViewChanged: (PreviewView?) -> Unit) {
 @Composable
 private fun AppHeader(
     destination: SkydiveDestination,
+    companionName: String,
     companionState: String,
     companionMinimal: Boolean,
     onToggleCompanion: () -> Unit,
+    onRequestNamePicker: () -> Unit,
 ) {
     Box(Modifier.fillMaxWidth().height(108.dp).background(Ink)) {
         Row(
@@ -332,7 +386,13 @@ private fun AppHeader(
             OrbitalMark(Modifier.size(31.dp))
             Spacer(Modifier.width(7.dp))
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("NEXUS", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    companionName,
+                    modifier = Modifier.clickable(onClick = onRequestNamePicker),
+                    color = Mint,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                )
                 Text(destination.title, color = Paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
@@ -345,7 +405,7 @@ private fun AppHeader(
             tonalElevation = 0.dp,
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Text("◈  NEXUS PORTAL", color = Mint, fontSize = 8.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Bold)
+                Text("◈  PORTAL", color = Mint, fontSize = 8.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Bold)
             }
         }
         PortalCharacter(
@@ -361,12 +421,18 @@ private fun AppHeader(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             StatusPill(companionState, when (companionState) {
-                "LISTENING" -> Mint
+                "CAPTURING" -> Gold
                 "THINKING" -> Blue
                 "OBSERVING" -> Gold
                 else -> Muted
             })
-            Text(if (companionMinimal) "MINIMAL" else "FULL FORM", color = Muted, fontSize = 7.sp, letterSpacing = 0.8.sp)
+            Text(
+                if (companionMinimal) "CHIBI" else "PORTRAIT",
+                modifier = Modifier.clickable(onClick = onRequestNamePicker),
+                color = Muted,
+                fontSize = 7.sp,
+                letterSpacing = 0.8.sp,
+            )
         }
     }
 }
@@ -506,7 +572,7 @@ private fun ChatPage(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("CONVERSATION", color = Mint, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
-                Text("Speak naturally. Type when you prefer.", color = Muted, fontSize = 11.sp)
+                Text("Burmese, English or mixed-language text chat.", color = Muted, fontSize = 11.sp)
             }
             StatusPill(if (modelReady) "ON-DEVICE" else "MODEL SETUP", if (modelReady) Mint else Gold)
         }
