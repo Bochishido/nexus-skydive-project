@@ -2,8 +2,8 @@
 
 **Primary product:** NEXUS Skydive for Android  
 **Integrated legacy component:** NEXUS Core 0.33.2 and the existing Skydive Node/desktop history  
-**Current Android development line:** 0.1.0-alpha.19  
-**Current continuation branch:** `feature/alpha19-memory-aware-model-admission`  
+**Current Android development line:** 0.1.0-alpha.20  
+**Current continuation branch:** `feature/alpha20-bounded-cloud-audio-transcription`  
 **Current scope:** Android-first, cloud-first, free-first, optional local inference
 
 NEXUS Skydive is being continued as a native Android application. A PC, desktop companion, ADB host, root or Shizuku is not required. NEXUS Core on a user-deployed Cloudflare Workers Free account is the primary inference path; LiteRT-LM is the optional on-device path. Paid model APIs, subscriptions, paid hosting and automatic paid fallbacks are excluded. Existing Core/Node and desktop/X11 source is preserved as project history and integration material; it is not a required runtime dependency for the Android app.
@@ -26,7 +26,9 @@ Alpha.15 established the following implementation: the existing Kotlin/Jetpack C
 
 ## Current capability boundary
 
-The Alpha.19 Android source includes the Alpha.17 configurable, authenticated Core Worker proposal client, Alpha.18 foreground-only microphone PCM capture, and a new target-device model admission gate. AudioRecord produces transient 16 kHz mono PCM16 frames with a visible status, frame count, signal level and Stop control. This is capture infrastructure only: it does not transcribe, classify, interpret, save or upload audio. This code requires a user-deployed Worker, a user-supplied access token and a live internet connection; none are bundled or deployed on the user's behalf. The Core endpoint must be deployed under Cloudflare Workers Free and configured without paid inference fallbacks. NEXUS's server-side admission gate defaults to eight provider attempts per UTC day and at most two concurrent attempts; this is a request cap, not a Neuron meter. The provider's own Free allocation is still authoritative and its actual reset timing must be checked in the account dashboard. The local text inference path remains an optional offline mode, but real model inference and on-device performance still require validation. The model importer rejects files above 3,000,000,000 bytes, and initialization requires current available RAM at least equal to the model file size plus 1 GiB; this conservative estimate can reject some otherwise viable models and does not guarantee a load will succeed. Streaming ASR/VAD, transcription and sound-event classification, CameraX capture, local video decoding, timestamped A/V fusion and continuous multimodal reasoning remain unimplemented or unaccepted.
+The Alpha.20 Android source includes the Alpha.17 authenticated Core Worker client, Alpha.18 foreground microphone capture, Alpha.19 model admission and Alpha.20 bounded cloud Whisper transcription. After explicit consent and a Worker readiness check, 16 kHz mono PCM16 frames are assembled into 1–10 second WAV chunks and submitted to `/api/audio/transcribe`; the UI displays transcript text. The client uses one in-flight request and no backlog queue; new chunks are dropped while a transcription is active. Revoking consent stops further chunk accumulation, clears the in-memory buffer and cancels pending client work; already transmitted audio cannot be recalled. The Worker validates canonical WAV headers and request bounds, requires an administrator-set Free-plan attestation flag, uses only `@cf/openai/whisper`, and does not persist audio in this endpoint. This is bounded cloud request/response transcription, not continuous streaming ASR or local speech understanding.
+
+Cloudflare documents a separate 10,000 Workers AI Neurons/day Free allocation and 100,000 Worker requests/day. Whisper is listed at 41.14 Neurons/audio minute (about 6.86 per 10-second chunk). NEXUS's default eight-attempt daily cap and two-call concurrency ceiling are separate request controls, not a Neuron meter or a guarantee of zero charges on a Paid account. Actual billing plan and usage must be checked in Cloudflare's dashboard. No real local model inference or HONOR device operation is accepted yet. The model importer rejects files above 3,000,000,000 bytes, and initialization requires currently available RAM at least equal to the model file size plus 1 GiB; this is a conservative heuristic, not a model-fit guarantee. VAD, on-device ASR, sound-event classification, CameraX, local video decoding, timestamped A/V fusion and continuous multimodal reasoning remain unimplemented or unaccepted.
 
 The Android-only acceptance score remains **0/100** until end-to-end Android runtime and device evidence is captured. See [the acceptance register](docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md).
 
@@ -43,7 +45,7 @@ The Android-only acceptance score remains **0/100** until end-to-end Android run
 
 ## Android build
 
-Pinned toolchain: JDK 17, AGP 9.4.1, Gradle 9.6.0, compile SDK 36, target SDK 35, minimum API 30. Alpha.19 uses package version `0.1.0-alpha.19` / versionCode 19.
+Pinned toolchain: JDK 17, AGP 9.4.1, Gradle 9.6.0, compile SDK 36, target SDK 35, minimum API 30. Alpha.20 uses package version `0.1.0-alpha.20` / versionCode 20.
 
 ```bash
 gradle -p android testDebugUnitTest lintDebug assembleDebug --no-daemon
@@ -53,7 +55,7 @@ GitHub Actions performs Android unit tests, lint, APK build, package/version che
 
 ## Free-only and privacy boundary
 
-Alpha.19 declares `INTERNET` for the user-configured Core HTTPS Worker. It does not permit cleartext traffic. The app does not automatically fall back to paid providers. Model files remain in private app storage and are not committed to the repository. Gemma model assets are separate gated downloads subject to their own terms; the app does not bundle or silently redistribute them. Microphone capture begins only after the user explicitly presses Start and grants Android RECORD_AUDIO permission. It stops when the Activity leaves the foreground. Alpha.18 audio frames remain transient in memory and are not saved or uploaded. Model imports are capped at 3.0 GB; initialization is blocked unless Android reports the model file size plus a 1 GiB of currently available RAM. A task description is transmitted to `/api/plan` only after user submission; the Worker returns a proposal and `executed: false`.
+Alpha.20 declares `INTERNET` for the user-configured Core HTTPS Worker. It does not permit cleartext traffic. The app does not automatically fall back to paid providers. Model files remain in private app storage and are not committed to the repository. Gemma model assets are separate gated downloads subject to their own terms; the app does not bundle or silently redistribute them. Microphone capture begins only after the user explicitly presses Start and grants Android RECORD_AUDIO permission. It stops when the Activity leaves the foreground. Without cloud consent, microphone PCM remains transient in memory and is not uploaded. When cloud consent is enabled, only bounded PCM16 WAV chunks are sent to the configured Worker after a readiness check; withdrawing consent stops further accumulation and cancels pending client work, but cannot recall bytes already transmitted. Model imports are capped at 3.0 GB; initialization is blocked unless Android reports the model file size plus a 1 GiB of currently available RAM. A task description is transmitted to `/api/plan` only after user submission; the Worker returns a proposal and `executed: false`.
 
 ## History and QA
 
@@ -65,6 +67,7 @@ The recovered NEXUS Core 0.33.2 / Skydive alpha.12 source and prior Node/Linux t
 - [Alpha.15 runtime hardening QA](qa/android/ALPHA15_LOCAL_INFERENCE_HARDENING_2026-12-16.md)
 - [Alpha.18 foreground audio capture QA](android/ALPHA18_AUDIO_CAPTURE_QA.md)
 - [Alpha.19 model memory admission QA](android/ALPHA19_MODEL_MEMORY_QA.md)
+- [Alpha.20 bounded cloud audio transcription QA](android/ALPHA20_CLOUD_AUDIO_TRANSCRIPTION_QA.md)
 - [Alpha.15 Android foundation PR #3](https://github.com/Bochishido/nexus-skydive-project/pull/3) · [Alpha.16 model import PR #5](https://github.com/Bochishido/nexus-skydive-project/pull/5) · [Alpha.17 Core admission/client work](https://github.com/Bochishido/nexus-skydive-project/tree/feature/alpha17-free-ai-admission-gate)
 
 
@@ -74,3 +77,8 @@ The recovered NEXUS Core 0.33.2 / Skydive alpha.12 source and prior Node/Linux t
 - No Core Worker has been deployed to the user's Cloudflare account by this repository change. The account plan, Workers AI binding, access-token secret and actual Neuron usage must be verified by the account owner.
 - Cloudflare documents 10,000 Workers AI Neurons/day on Workers Free; NEXUS does not convert token counts to Neurons. The server request cap is a separate conservative throttle, not a mathematical guarantee of staying under the provider's Neuron allocation for every model. See [the free-tier guard decision](docs/CLOUDFLARE_FREE_FIRST_LIMITS_2026-12-17.md).
 - Physical HONOR ALI-AN00 installation, account-backed connection tests, real model inference, media capture and performance qualification remain unverified.
+
+
+## Alpha.20 implementation boundary
+
+Alpha.20 source adds bounded cloud transcription, not a complete live multimodal assistant. Android capture, explicit consent, WAV assembly and the client request path are implemented in source; Worker WAV validation and fixed-model dispatch are covered by Node tests. A passing Node suite or APK build does not prove a live user-account call, actual Whisper transcription, or microphone behavior on the HONOR ALI-AN00. The Android acceptance score remains 0/100 until runtime and device evidence is captured.

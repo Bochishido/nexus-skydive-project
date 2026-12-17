@@ -26,6 +26,8 @@ import androidx.compose.runtime.setValue
 import com.bochishido.nexus.skydive.accessibility.SkydiveAccessibilityService
 import com.bochishido.nexus.skydive.audio.AndroidMicrophoneCapture
 import com.bochishido.nexus.skydive.audio.AudioCapturePolicy
+import com.bochishido.nexus.skydive.audio.AudioPcmWavChunk
+import com.bochishido.nexus.skydive.audio.AudioPcmWavChunker
 import com.bochishido.nexus.skydive.core.CoreApiException
 import com.bochishido.nexus.skydive.core.CoreConnectionConfig
 import com.bochishido.nexus.skydive.core.CoreEndpointPolicy
@@ -351,7 +353,10 @@ class MainActivity : ComponentActivity() {
                         "Microphone active · 16 kHz mono PCM16 · ${frame.durationMs} ms frames · " +
                         "sequence ${frame.sequenceNumber}" +
                         if (cloudAudioTranscriptionEnabled) ". Cloud transcription is enabled; chunks are sent only after 10 seconds." else ". No audio leaves this phone."
-                    chunker?.append(frame)?.let(::submitAudioChunk)
+                    // Withdrawing cloud consent stops further buffering as well as uploads.
+                    if (cloudAudioTranscriptionEnabled && chunker != null && audioChunker === chunker) {
+                        chunker.append(frame)?.let(::submitAudioChunk)
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -395,10 +400,17 @@ class MainActivity : ComponentActivity() {
 
     private fun setCloudAudioTranscriptionEnabled(enabled: Boolean) {
         if (!enabled) {
+            val requestWasActive = audioTranscriptionJob?.isActive == true
             cloudAudioTranscriptionEnabled = false
             audioChunker?.clear()
+            audioChunker = null
+            audioTranscriptionJob?.cancel()
             audioTranscriptOutput = ""
-            audioTranscriptionStatus = "Cloud transcription disabled. New microphone audio stays on this phone."
+            audioTranscriptionStatus = if (requestWasActive) {
+                "Cloud transcription disabled. Pending work was cancelled; an already transmitted request may not be recallable. No new microphone chunks will be uploaded."
+            } else {
+                "Cloud transcription disabled. New microphone audio stays on this phone."
+            }
             return
         }
         if (isCapturingAudio) {
