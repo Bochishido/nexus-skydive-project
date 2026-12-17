@@ -1087,7 +1087,7 @@ private fun DashboardPage(
                     Text(
                         if (offlineAudioTranscriptionEnabled) "Enabled · offline CPU recognition · no upload"
                         else if (naraSarInstalled) "Installed · available for offline use"
-                        else "Not installed · one-time download about 450 MB",
+                        else "~450 MB download · keep about 1 GB free",
                         color = if (offlineAudioTranscriptionEnabled) Mint else Muted,
                         fontSize = 10.sp,
                     )
@@ -1100,7 +1100,7 @@ private fun DashboardPage(
                 colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Mint),
                 shape = RoundedCornerShape(12.dp),
             ) {
-                Text(if (isDownloadingNaraSar) "Downloading Nara SAR…" else if (naraSarInstalled) "Nara SAR installed" else "Download offline speech model (~450 MB)")
+                Text(if (isDownloadingNaraSar) "Downloading Nara SAR…" else if (naraSarInstalled) "Nara SAR installed" else "Download offline speech model (~450 MB; keep ~1 GB free)")
             }
             if (naraSarDownloadProgress.isNotBlank()) {
                 Text(naraSarDownloadProgress, color = Blue, fontSize = 10.sp)
@@ -1632,7 +1632,7 @@ private fun SettingsPage(
         SectionHeading("BUILD INFORMATION", "Development channel")
         PanelCard {
             StateLine("Application", "NEXUS Skydive")
-            StateLine("Version", "0.1.0-alpha.17")
+            StateLine("Version", "0.1.0-alpha.28")
             StateLine("Package", "com.bochishido.nexus.skydive")
             StateLine("Inference", "NEXUS Core HTTPS · optional local CPU")
             StateLine("Network security", "HTTPS only · Keystore credentials")

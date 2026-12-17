@@ -64,8 +64,8 @@ class NaraSarModelStore(
         val available = usableBytesProvider().coerceAtLeast(0L)
         if (available < required) {
             throw IOException(
-                "Nara SAR needs about \${NaraSarModelCatalog.displayRequiredStorage()} of free storage, " +
-                    "including a safety reserve. Available: \${formatBytes(available)}.",
+                "Nara SAR needs about ${NaraSarModelCatalog.displayRequiredStorage()} of free storage, " +
+                    "including a safety reserve. Available: ${formatBytes(available)}.",
             )
         }
         if (!directory.isDirectory && !directory.mkdirs()) {
@@ -111,16 +111,16 @@ class NaraSarModelStore(
         completedBefore: Long,
         onProgress: (NaraSarDownloadProgress) -> Unit,
     ): Long {
-        val temporary = File(directory, "\${asset.fileName}.part")
+        val temporary = File(directory, "${asset.fileName}.part")
         temporary.delete()
         try {
             val connection = openHttpsRedirects(asset.url)
             try {
                 val response = connection.responseCode
-                if (response !in 200..299) throw IOException("HTTP $response downloading \${asset.fileName}.")
+                if (response !in 200..299) throw IOException("HTTP $response downloading ${asset.fileName}.")
                 val declaredLength = connection.contentLengthLong.takeIf { it > 0L }
                 if (declaredLength != null && declaredLength > asset.maximumBytes) {
-                    throw IOException("Nara SAR asset exceeds its size cap: \${asset.fileName}.")
+                    throw IOException("Nara SAR asset exceeds its size cap: ${asset.fileName}.")
                 }
                 val digest = MessageDigest.getInstance("SHA-256")
                 var copied = 0L
@@ -135,7 +135,7 @@ class NaraSarModelStore(
                             if (count == 0) continue
                             copied += count
                             if (copied > asset.maximumBytes) {
-                                throw IOException("Nara SAR asset exceeded its size cap: \${asset.fileName}.")
+                                throw IOException("Nara SAR asset exceeded its size cap: ${asset.fileName}.")
                             }
                             digest.update(buffer, 0, count)
                             output.write(buffer, 0, count)
@@ -157,11 +157,11 @@ class NaraSarModelStore(
                     }
                 }
                 if (declaredLength != null && copied != declaredLength) {
-                    throw IOException("Incomplete Nara SAR asset: \${asset.fileName}.")
+                    throw IOException("Incomplete Nara SAR asset: ${asset.fileName}.")
                 }
                 val actual = digest.digest().toHex()
                 if (actual != asset.sha256) {
-                    throw IOException("SHA-256 mismatch for \${asset.fileName}; the file was discarded.")
+                    throw IOException("SHA-256 mismatch for ${asset.fileName}; the file was discarded.")
                 }
                 atomicReplace(temporary, target)
                 onProgress(
@@ -266,7 +266,7 @@ class NaraSarModelStore(
         return digest.digest().toHex()
     }
 
-    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+    private fun ByteArray.toHex(): String = joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
     private fun formatBytes(bytes: Long): String =
         String.format(Locale.US, "%.2f GB", bytes.toDouble() / 1_000_000_000.0)

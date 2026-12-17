@@ -86,7 +86,7 @@ class NaraSarAsrRuntime(modelDirectory: File) : Closeable {
                 require(
                     shape.size == 3 &&
                         shape[0] == 1L &&
-                        shape[1] in 1L..20_000L &&
+                        shape[1] in 1L..2_048L &&
                         shape[2] == NaraSarAsrPolicy.VOCAB_SIZE.toLong()
                 ) { "NARA_SAR_ACOUSTIC_OUTPUT_SHAPE_INVALID" }
 

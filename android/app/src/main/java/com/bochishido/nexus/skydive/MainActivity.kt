@@ -70,7 +70,6 @@ import com.bochishido.nexus.skydive.tts.NaraTtsVoiceCatalog
 import com.bochishido.nexus.skydive.tts.NaraTtsVoiceStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -188,6 +187,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var runtimeViewModel: SkydiveRuntimeViewModel
     private lateinit var coreCredentialStore: NexusCoreCredentialStore
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val nativeCleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var naraSarCleanupJob: Job? = null
     private var importJob: Job? = null
     private var initializationJob: Job? = null
     private var inferenceJob: Job? = null
@@ -506,7 +507,7 @@ class MainActivity : ComponentActivity() {
                 naraSarDownloadStatus =
                     "Nara SAR is installed and checksum-verified. It runs offline; review each transcript before sending."
                 naraSarDownloadProgress =
-                    "Verified · revision \${com.bochishido.nexus.skydive.asr.NaraSarModelCatalog.REVISION.take(8)}"
+                    "Verified · revision ${com.bochishido.nexus.skydive.asr.NaraSarModelCatalog.REVISION.take(8)}"
             } catch (cancelled: CancellationException) {
                 naraSarDownloadStatus = "Download cancelled. Partial files are not treated as installed."
                 naraSarDownloadProgress = ""
@@ -514,7 +515,7 @@ class MainActivity : ComponentActivity() {
             } catch (failure: Exception) {
                 naraSarInstalled = runCatching { store.isInstalled() }.getOrDefault(false)
                 naraSarDownloadStatus =
-                    "Nara SAR download failed: \${failure.message ?: failure.javaClass.simpleName}"
+                    "Nara SAR download failed: ${failure.message ?: failure.javaClass.simpleName}"
                 naraSarDownloadProgress = ""
             } finally {
                 isDownloadingNaraSar = false
@@ -553,6 +554,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun requireOfflineNaraSarRuntime(): NaraSarAsrRuntime {
+        naraSarCleanupJob?.join()
         naraSarRuntime?.let { return it }
         val manager = getSystemService(ActivityManager::class.java)
             ?: throw IllegalStateException("Android memory information is unavailable.")
@@ -567,6 +569,7 @@ class MainActivity : ComponentActivity() {
         val store = naraSarModelStore ?: throw IllegalStateException("Nara SAR storage is unavailable.")
         val prepared = withContext(Dispatchers.IO) {
             if (!store.verifyInstalled()) {
+                naraSarInstalled = false
                 throw IllegalStateException("Nara SAR asset SHA-256 verification failed. Re-download the model.")
             }
             NaraSarAsrRuntime(store.directory)
@@ -641,8 +644,11 @@ class MainActivity : ComponentActivity() {
                 }
             } catch (_: OutOfMemoryError) {
                 audioTranscriptionStatus = "Android ran out of memory while preparing or running Nara SAR. Recognition stopped; close other apps before retrying."
-                naraSarRuntime?.close()
+                val failedRuntime = naraSarRuntime
                 naraSarRuntime = null
+                if (failedRuntime != null) {
+                    naraSarCleanupJob = nativeCleanupScope.launch { failedRuntime.close() }
+                }
             } catch (failure: Exception) {
                 if (!audioStopRequested) {
                     audioCaptureStatus = "Microphone capture failed: " +
@@ -760,14 +766,14 @@ class MainActivity : ComponentActivity() {
             audioTranscriptionStatus = "Nara SAR is still processing the previous chunk. This chunk was discarded; no audio queue is retained."
             return
         }
-        audioTranscriptionStatus = "Running Nara SAR CTC beam decoding locally · chunk \${chunk.chunkIndex + 1}…"
+        audioTranscriptionStatus = "Running Nara SAR CTC beam decoding locally · chunk ${chunk.chunkIndex + 1}…"
         audioTranscriptionJob = activityScope.launch {
             try {
                 val transcript = runInterruptible(Dispatchers.IO) {
                     runtime.transcribePcm16MonoWav(chunk.wavPcm16Mono)
                 }
                 if (transcript.isNotBlank()) {
-                    val entry = "Nara SAR · chunk \${chunk.chunkIndex + 1}\n$transcript"
+                    val entry = "Nara SAR · chunk ${chunk.chunkIndex + 1}\n$transcript"
                     audioTranscriptOutput =
                         (audioTranscriptOutput + (if (audioTranscriptOutput.isBlank()) "" else "\n\n") + entry)
                             .takeLast(MAX_AUDIO_TRANSCRIPT_CHARS)
@@ -776,7 +782,7 @@ class MainActivity : ComponentActivity() {
                         4_000,
                     )
                     audioTranscriptionStatus =
-                        "Nara SAR offline · \${chunk.durationMs} ms · transcript added to the editable chat draft. Review it before sending."
+                        "Nara SAR offline · ${chunk.durationMs} ms · transcript added to the editable chat draft. Review it before sending."
                 } else {
                     audioTranscriptionStatus =
                         "Nara SAR finished this chunk but returned no speech. No draft text was added."
@@ -786,11 +792,14 @@ class MainActivity : ComponentActivity() {
             } catch (failure: OutOfMemoryError) {
                 audioTranscriptionStatus =
                     "Android ran out of memory during Nara SAR. Recognition stopped; close other apps before retrying."
-                naraSarRuntime?.close()
+                val failedRuntime = naraSarRuntime
                 naraSarRuntime = null
+                if (failedRuntime != null) {
+                    naraSarCleanupJob = nativeCleanupScope.launch { failedRuntime.close() }
+                }
             } catch (failure: Exception) {
                 audioTranscriptionStatus =
-                    "Offline Nara SAR failed: \${failure.message ?: failure.javaClass.simpleName}"
+                    "Offline Nara SAR failed: ${failure.message ?: failure.javaClass.simpleName}"
             } finally {
                 audioTranscriptionJob = null
             }
@@ -1216,7 +1225,7 @@ class MainActivity : ComponentActivity() {
         naraSarRuntime = null
         if (activeNaraSarRuntime != null) {
             val activeAsrJob = audioTranscriptionJob
-            activityScope.launch(NonCancellable + Dispatchers.IO) {
+            naraSarCleanupJob = nativeCleanupScope.launch {
                 activeAsrJob?.cancelAndJoin()
                 activeNaraSarRuntime.close()
             }
@@ -1235,8 +1244,11 @@ class MainActivity : ComponentActivity() {
         ttsRuntime?.close()
         ttsRuntime = null
         naraSarDownloadJob?.cancel()
-        naraSarRuntime?.close()
+        val activeNaraSarRuntime = naraSarRuntime
         naraSarRuntime = null
+        if (activeNaraSarRuntime != null) {
+            naraSarCleanupJob = nativeCleanupScope.launch { activeNaraSarRuntime.close() }
+        }
         coreConnectionJob?.cancel()
         planJob?.cancel()
         audioCaptureJob?.cancel()
