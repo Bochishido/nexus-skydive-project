@@ -602,8 +602,8 @@ export class NexusControlPlane {
       // Expired reservations are counted as consumed because the Worker may
       // have been terminated after dispatching a provider request.
       const stale = sqlRows(this.sql.exec(
-        "SELECT reservation_id FROM nexus_ai_call_reservations WHERE utc_day=? AND status='reserved' AND created_at<?",
-        utcDay, now - 15 * 60_000,
+        "SELECT reservation_id,utc_day FROM nexus_ai_call_reservations WHERE status='reserved' AND created_at<?",
+        now - 15 * 60_000,
       ));
       for (const row of stale) {
         this.sql.exec(
@@ -611,8 +611,12 @@ export class NexusControlPlane {
           now, row.reservation_id,
         );
         this.sql.exec(
+          'INSERT OR IGNORE INTO nexus_ai_daily_admission(utc_day,committed_calls,updated_at) VALUES(?,0,?)',
+          row.utc_day, now,
+        );
+        this.sql.exec(
           'UPDATE nexus_ai_daily_admission SET committed_calls=committed_calls+1,updated_at=? WHERE utc_day=?',
-          now, utcDay,
+          now, row.utc_day,
         );
       }
 
@@ -620,21 +624,24 @@ export class NexusControlPlane {
         'SELECT committed_calls FROM nexus_ai_daily_admission WHERE utc_day=?',
         utcDay,
       ))[0]?.committed_calls);
-      const reserved = sqlNumber(sqlRows(this.sql.exec(
+      const reservedToday = sqlNumber(sqlRows(this.sql.exec(
         "SELECT COUNT(*) AS total FROM nexus_ai_call_reservations WHERE utc_day=? AND status='reserved'",
         utcDay,
       ))[0]?.total);
-      if (committed + reserved >= dailyLimit) return json({
+      const activeReservations = sqlNumber(sqlRows(this.sql.exec(
+        "SELECT COUNT(*) AS total FROM nexus_ai_call_reservations WHERE status='reserved'",
+      ))[0]?.total);
+      if (committed + reservedToday >= dailyLimit) return json({
         ok: false,
         error: 'AI_DAILY_ADMISSION_LIMIT',
         utcDay,
         dailyLimit,
         usedCalls: committed,
-        reservedCalls: reserved,
+        reservedCalls: reservedToday,
         retryAtUtc: new Date(now + (86_400_000 - (now % 86_400_000))).toISOString(),
       }, 429);
-      if (reserved >= concurrentLimit) return json({
-        ok: false, error: 'AI_CONCURRENCY_LIMIT', concurrentLimit, reservedCalls: reserved,
+      if (activeReservations >= concurrentLimit) return json({
+        ok: false, error: 'AI_CONCURRENCY_LIMIT', concurrentLimit, reservedCalls: activeReservations,
       }, 429);
 
       const reservationId = crypto.randomUUID();
@@ -644,8 +651,9 @@ export class NexusControlPlane {
       );
       return json({
         ok: true, reservationId, utcDay, dailyLimit, usedCalls: committed,
-        reservedCalls: reserved + 1,
-        remainingCalls: Math.max(0, dailyLimit - committed - reserved - 1),
+        reservedCalls: reservedToday + 1,
+        activeCalls: activeReservations + 1,
+        remainingCalls: Math.max(0, dailyLimit - committed - reservedToday - 1),
         concurrentLimit,
       });
     });
