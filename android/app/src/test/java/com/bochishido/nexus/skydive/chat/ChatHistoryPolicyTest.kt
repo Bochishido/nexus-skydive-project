@@ -53,6 +53,13 @@ class ChatHistoryPolicyTest {
     }
 
     @Test
+    fun boundedTextNeverSplitsASurrogatePair() {
+        val result = ChatHistoryPolicy.boundedText("abc😀z", 4)
+        assertEquals("abc", result)
+        assertTrue(result.none { Character.isSurrogate(it) })
+    }
+
+    @Test
     fun storeWritesAndReadsAtomically() {
         val directory = Files.createTempDirectory("nexus-chat-test").toFile()
         val file = File(directory, "history/chat.v1")
