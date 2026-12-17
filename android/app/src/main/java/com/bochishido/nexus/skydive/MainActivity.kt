@@ -1259,18 +1259,20 @@ class MainActivity : ComponentActivity() {
         isSendingChat = true
         chatStatus = "Thinking on this phone · local LiteRT-LM only · no automatic cloud fallback."
         val runtime = checkNotNull(modelRuntime)
+        val runtimePrompt = runtimeViewModel.promptWithRestoredContext(prompt)
         val accumulator = LocalInferenceResponseAccumulator()
 
         chatJob = activityScope.launch {
             var completedNormally = false
             try {
-                runtime.streamText(prompt).collect { message ->
+                runtime.streamText(runtimePrompt).collect { message ->
                     accumulator.accept(message)
                     if (accumulator.text.isNotBlank()) {
                         runtimeViewModel.updateChatMessage(responseId, accumulator.text)
                     }
                 }
                 completedNormally = true
+                runtimeViewModel.markChatContextHydrated()
                 when (accumulator.outcomeAfterNormalCompletion()) {
                     LocalInferenceResponseOutcome.COMPLETE -> {
                         chatStatus = "Response complete · generated locally on this device."
@@ -1308,8 +1310,10 @@ class MainActivity : ComponentActivity() {
                 )
                 chatStatus = "Local response failed · no cloud fallback was attempted."
             } finally {
+                if (!completedNormally) runtimeViewModel.markChatContextNeedsRestore()
+                val transcriptSnapshot = runtimeViewModel.chatMessages.toList()
                 withContext(NonCancellable + Dispatchers.IO) {
-                    runCatching { chatHistoryStore.write(runtimeViewModel.chatMessages.toList()) }
+                    runCatching { chatHistoryStore.write(transcriptSnapshot) }
                 }
                 isSendingChat = false
                 chatJob = null
