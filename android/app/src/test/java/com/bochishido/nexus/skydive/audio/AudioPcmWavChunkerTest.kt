@@ -70,6 +70,46 @@ class AudioPcmWavChunkerTest {
     }
 
     @Test
+    fun preservesSamplesWhenChunkBoundaryFallsInsideAnAudioFrame() {
+        val chunker = AudioPcmWavChunker(chunkDurationMs = 1_501)
+        var completed: AudioPcmWavChunk? = null
+
+        // Fifteen full 100 ms frames leave a 1 ms gap to the 1,501 ms
+        // boundary. The next 100 ms frame must split across two chunks.
+        repeat(16) { index ->
+            val chunk = chunker.append(frame(index.toLong(), index * 100_000_000L))
+            if (chunk != null) completed = chunk
+        }
+
+        val first = assertNotNullAndReturn(completed)
+        assertEquals(1_501L, first.durationMs)
+        assertEquals(24_016, first.sampleCount)
+
+        // The 99 ms frame tail must remain buffered, then combine with ten
+        // further frames into a complete >=1 second partial chunk.
+        repeat(10) { index ->
+            assertNull(
+                chunker.append(
+                    frame(
+                        sequence = 16L + index,
+                        timestampNs = (16L + index) * 100_000_000L,
+                    ),
+                ),
+            )
+        }
+
+        val remainder = assertNotNullAndReturn(chunker.flush())
+        assertEquals(1_099L, remainder.durationMs)
+        assertEquals(17_584, remainder.sampleCount)
+        assertEquals(1_501_000_000L, remainder.startedAtElapsedRealtimeNs)
+        val firstPreservedSample = ByteBuffer.wrap(remainder.wavPcm16Mono)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .getShort(AudioPcmWavChunker.WAV_HEADER_BYTES)
+            .toInt()
+        assertEquals(1_600, firstPreservedSample)
+    }
+
+    @Test
     fun rejectsOutOfOrderOrDuplicatedFrames() {
         val chunker = AudioPcmWavChunker()
         // Keep the accepted baseline timestamp positive so the later

@@ -60,6 +60,7 @@ class AudioPcmWavChunker(
         }
 
         var sourceSampleOffset = 0
+        var completedChunk: AudioPcmWavChunk? = null
         while (sourceSampleOffset < frame.sampleCount) {
             if (samplesInBuffer == 0) {
                 chunkStartedAtNs = frame.frameStartedAtElapsedRealtimeNs +
@@ -77,17 +78,18 @@ class AudioPcmWavChunker(
             samplesInBuffer += count
 
             if (samplesInBuffer == chunkSamples) {
-                val chunk = buildChunk()
+                // AudioRecord may return a short or partial read. Preserve the
+                // unconsumed tail of that same frame in the next WAV buffer
+                // instead of returning early and silently dropping samples.
+                check(completedChunk == null) { "MULTIPLE_CHUNKS_PER_AUDIO_FRAME" }
+                completedChunk = buildChunk()
                 clearPcmBuffer()
-                lastFrameSequence = frame.sequenceNumber
-                lastFrameTimestampNs = frame.frameStartedAtElapsedRealtimeNs
-                return chunk
             }
         }
 
         lastFrameSequence = frame.sequenceNumber
         lastFrameTimestampNs = frame.frameStartedAtElapsedRealtimeNs
-        return null
+        return completedChunk
     }
 
     /**
