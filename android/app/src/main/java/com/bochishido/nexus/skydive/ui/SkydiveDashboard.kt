@@ -85,6 +85,12 @@ fun SkydiveDashboard(
     inferenceStatus: String,
     inferenceOutput: String,
     isRunningInference: Boolean,
+    audioCaptureStatus: String,
+    isCapturingAudio: Boolean,
+    audioFramesCaptured: Long,
+    audioSignalLevel: Float,
+    onStartMicrophoneCapture: () -> Unit,
+    onStopMicrophoneCapture: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     onArmGate: () -> Unit,
     onEmergencyStop: () -> Unit,
@@ -170,6 +176,8 @@ fun SkydiveDashboard(
                     SkydiveDestination.DASHBOARD -> DashboardPage(
                         gate, localModel, modelStatus, coreConnectionReady, inferenceStatus, inferenceOutput,
                         isInitializingModel, isRunningInference,
+                        audioCaptureStatus, isCapturingAudio, audioFramesCaptured, audioSignalLevel,
+                        onStartMicrophoneCapture, onStopMicrophoneCapture,
                         onOpenSettings = { destination = SkydiveDestination.SETTINGS },
                         onRunInferenceSmokeTest, onCancelInference,
                     )
@@ -219,7 +227,7 @@ private fun AppHeader(destination: SkydiveDestination) {
             }
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            StatusPill("ALPHA 0.17", Gold)
+            StatusPill("ALPHA 0.18", Gold)
             Text("ANDROID  /  CORE + LOCAL", color = Muted, fontSize = 8.sp, letterSpacing = 1.1.sp)
         }
     }
@@ -255,6 +263,12 @@ private fun DashboardPage(
     inferenceOutput: String,
     isInitializingModel: Boolean,
     isRunningInference: Boolean,
+    audioCaptureStatus: String,
+    isCapturingAudio: Boolean,
+    audioFramesCaptured: Long,
+    audioSignalLevel: Float,
+    onStartMicrophoneCapture: () -> Unit,
+    onStopMicrophoneCapture: () -> Unit,
     onOpenSettings: () -> Unit,
     onRunInferenceSmokeTest: () -> Unit,
     onCancelInference: () -> Unit,
@@ -273,6 +287,45 @@ private fun DashboardPage(
             MetricPanel(Modifier.weight(1f), "CORE", if (coreConnectionReady) "Connected" else "Offline", if (coreConnectionReady) Mint else Gold)
             MetricPanel(Modifier.weight(1f), "LOCAL MODEL", if (localModel.engineReady) "Ready" else "Optional", if (localModel.engineReady) Mint else Muted)
             MetricPanel(Modifier.weight(1f), "DEVICE GATE", if (gate.canDispatch) "Armed" else "Disarmed", if (gate.canDispatch) Gold else Muted)
+        }
+
+        SectionHeading("LIVE AUDIO INPUT", "Foreground microphone · explicit Android permission")
+        PanelCard {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Microphone capture", color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Raw PCM input · no transcription yet", color = Muted, fontSize = 11.sp)
+                }
+                StatusPill(
+                    if (isCapturingAudio) "MIC ACTIVE" else "MIC OFF",
+                    if (isCapturingAudio) Mint else Muted,
+                )
+            }
+            Text(
+                "Capture starts only after you press Start and grant Android microphone permission. It runs only while Skydive stays in the foreground. Audio frames remain in memory; this milestone does not save, upload, transcribe or interpret them.",
+                color = Muted, fontSize = 11.sp, lineHeight = 17.sp,
+            )
+            StateLine("Format", "16 kHz · mono · PCM16")
+            StateLine("Frames received", audioFramesCaptured.toString())
+            StateLine("Signal RMS", String.format(Locale.US, "%.3f", audioSignalLevel.coerceIn(0f, 1f)))
+            Text(audioCaptureStatus, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+            Button(
+                onClick = onStartMicrophoneCapture,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isCapturingAudio,
+                colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink),
+                shape = RoundedCornerShape(14.dp),
+            ) { Text("Start microphone", fontWeight = FontWeight.SemiBold) }
+            OutlinedButton(
+                onClick = onStopMicrophoneCapture,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = isCapturingAudio,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+            ) { Text("Stop microphone") }
         }
 
         SectionHeading("INTELLIGENCE", "Cloud Core first · optional local fallback")
@@ -332,7 +385,7 @@ private fun DashboardPage(
             DividerLine()
             CapabilityRow("IMAGE", "Multimodal input not wired into the app yet", Muted)
             DividerLine()
-            CapabilityRow("AUDIO", "Microphone, ASR and sound events not implemented", Muted)
+            CapabilityRow("AUDIO", "Foreground PCM capture implemented; ASR/VAD not connected", Mint)
             DividerLine()
             CapabilityRow("VIDEO", "Local decoding and timestamped analysis not implemented", Muted)
         }
