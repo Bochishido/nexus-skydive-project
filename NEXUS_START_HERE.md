@@ -161,7 +161,7 @@ Repository default branch main is still the older commit 0d582c814bba57f349be75f
 
 **Documentation branch**
 - Branch: docs/live-bilingual-android-product-charter
-- At previous checkpoint: c01885ff1699bc550bb43844fb27ea8518324ac0; this Start Here file is being added as a new commit.
+- Current handoff commit at snapshot creation: 8a1f9113bba5d0f72e4e034b9f9ac5d709277cac (this file is committed on the documentation branch; PR #13 contains it).
 - [PR #13 — product charter and milestones](https://github.com/Bochishido/nexus-skydive-project/pull/13) — open draft, based on feature/alpha22-global-free-plan-ai-guard.
 - PR #13 contains the long product charter and universal Android operator requirements. This Start Here file is the preferred bootstrap so new chats do not need to load those long documents every time.
 
