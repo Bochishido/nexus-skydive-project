@@ -1408,7 +1408,7 @@ private fun DashboardPage(
                         when {
                             offlineAudioTranscriptionEnabled -> "On · recognition stays on this phone"
                             naraSarInstalled -> "Installed · available for local transcription"
-                            else -> "Not installed · about 450 MB download",
+                            else -> "Not installed · about 450 MB download"
                         },
                         color = if (offlineAudioTranscriptionEnabled) SeaGlass else Muted,
                         fontSize = 10.sp,
@@ -1532,7 +1532,7 @@ private fun DashboardPage(
                     when {
                         isCapturingCameraImage -> "Capturing…"
                         isAnalyzingCameraImage -> "Analyzing locally…"
-                        else -> "Capture one still and analyze",
+                        else -> "Capture one still and analyze"
                     },
                     fontSize = 12.sp,
                 )
