@@ -22,9 +22,55 @@ class SkydiveRuntimeViewModel : ViewModel() {
 
     val chatMessages = mutableStateListOf<SkydiveChatMessage>()
 
+    @Volatile
+    private var chatContextHydrated = false
+
     fun restoreChatMessages(messages: List<SkydiveChatMessage>) {
-        chatMessages.clear()
-        chatMessages.addAll(ChatHistoryPolicy.bounded(messages))
+        if (chatMessages.isNotEmpty()) return
+        val restored = ChatHistoryPolicy.bounded(messages)
+        chatMessages.addAll(restored)
+        chatContextHydrated = restored.isEmpty()
+    }
+
+    /**
+     * Rehydrates a freshly created LiteRT Conversation with a short, bounded
+     * transcript prefix after process restart. On a retained ViewModel the
+     * native Conversation already owns the history, so no duplicate prefix is
+     * added to later turns.
+     */
+    fun promptWithRestoredContext(currentPrompt: String): String {
+        if (chatContextHydrated) return currentPrompt
+        val previous = chatMessages.dropLast(2).takeLast(MAX_CONTEXT_MESSAGES)
+        if (previous.isEmpty()) return currentPrompt
+
+        val context = buildString {
+            previous.forEach { message ->
+                val speaker = if (message.role == com.bochishido.nexus.skydive.chat.SkydiveChatRole.USER) {
+                    "User"
+                } else {
+                    "NEXUS"
+                }
+                append(speaker).append(": ").append(message.text).append('\n')
+            }
+        }
+        val boundedContext = ChatHistoryPolicy.boundedText(context, MAX_CONTEXT_CHARACTERS)
+        return buildString {
+            append("Continue this existing conversation naturally. Understand Burmese, English, and mixed Burmese-English. ")
+            append("Reply in the user's language or language mix; do not translate unless requested. ")
+            append("Use the previous messages only as conversation context.\n\n")
+            append("Previous conversation:\n")
+            append(boundedContext)
+            append("\nCurrent user message:\n")
+            append(currentPrompt)
+        }
+    }
+
+    fun markChatContextHydrated() {
+        chatContextHydrated = true
+    }
+
+    fun markChatContextNeedsRestore() {
+        chatContextHydrated = false
     }
 
     fun appendChatMessage(message: SkydiveChatMessage) {
@@ -48,6 +94,12 @@ class SkydiveRuntimeViewModel : ViewModel() {
 
     fun clearChatMessages() {
         chatMessages.clear()
+    }
+
+
+    companion object {
+        private const val MAX_CONTEXT_MESSAGES = 12
+        private const val MAX_CONTEXT_CHARACTERS = 6_000
     }
 
     override fun onCleared() {
