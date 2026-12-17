@@ -1,6 +1,6 @@
 # NEXUS Skydive — Android-only acceptance register
 
-**Register version:** 1.1  
+**Register version:** 1.2  
 **Date:** 2026-12-17  
 **Target:** HONOR ALI-AN00 / Android 15  
 **Scope:** Native phone-only app; no PC connectivity or desktop dependency  
@@ -8,22 +8,22 @@
 
 This register remains evidence-gated. A source implementation or CI build does not establish runtime behavior on Android. Emulator and physical HONOR results are separate acceptance requirements.
 
-| ID | Weight | Acceptance area | Alpha.17 state | Earned |
+| ID | Weight | Acceptance area | Alpha.18 state | Earned |
 |---|---:|---|---|---:|
-| A1 | 10 | Native Android app shell, navigation, package identity and repeatable APK | Kotlin/Compose app, Alpha.16 package/version, v2 debug signature and checksum passed on `e9a3616`; Alpha.17 adds INTERNET for the HTTPS Core client and versionCode 17. Final Alpha.17 build and device install/launch/visual review pending | 0 |
+| A1 | 10 | Native Android app shell, navigation, package identity and repeatable APK | Kotlin/Compose app; Alpha.17 Android CI and APK identity/signature/checksum passed on `75ebd3a`; Alpha.18 package/version 18 requires its own CI. Android 15 install/launch/visual review and physical HONOR validation remain pending | 0 |
 | A2 | 15 | Accessibility onboarding, actual enabled/connected state, lifecycle/process restart and fail-closed service | Gate and observer logic/tests exist; real Android AccessibilityService lifecycle, process restart and OEM behavior not accepted | 0 |
 | A3 | 15 | Bounded UI-tree observation, screenshot capture, redaction, freshness and target binding | Not implemented/verified | 0 |
 | A4 | 20 | Exact-action approvals, policy validation, cancellation, emergency stop and user takeover | Not implemented/verified | 0 |
 | A5 | 15 | Native task journal, checkpoints, idempotency, crash recovery and Android Keystore | Not implemented/verified | 0 |
-| A6 | 10 | Free local multimodal AI, actual model inference, speech/audio, video frames, timestamped A/V fusion, streaming output and model lifecycle | SAF model storage/integrity and LiteRT-LM adapter exist. A text-only stream UI is implemented; model-authored response has not yet been demonstrated on Android. No live camera/microphone/video/A-V pipeline is implemented or accepted | 0 |
+| A6 | 10 | Free local multimodal AI, actual model inference, speech/audio, video frames, timestamped A/V fusion, streaming output and model lifecycle | SAF model storage/integrity and LiteRT-LM adapter exist; actual model response remains unproven on-device. Alpha.18 adds permission-gated foreground AudioRecord capture at 16 kHz mono PCM16 with explicit Start/Stop and transient frames. ASR/VAD, transcription, sound events, camera/video and A/V fusion remain unimplemented; no microphone hardware test is accepted | 0 |
 | A7 | 5 | Battery, thermal, memory, foreground restrictions and long-run stability | RAM/storage diagnostics, low-memory guard and OOM messaging are implemented; actual model memory/thermal/battery benchmarking is pending | 0 |
-| A8 | 10 | Android unit/instrumentation, emulator, HONOR device, screenshots/logs and signed APK evidence | Alpha.16 passed 46/46 JVM tests and APK packaging on `e9a3616`; Alpha.17 Android CI is pending. Device installation, Worker authentication, screenshots and physical HONOR testing are pending | 0 |
+| A8 | 10 | Android unit/instrumentation, emulator, HONOR device, screenshots/logs and signed APK evidence | Alpha.17 Android CI passed on `75ebd3a` (unit tests, lint, APK identity/permission/signature/checksum and artifact upload); Alpha.18 CI is pending. Device installation, Worker authentication, screenshots and physical HONOR testing are pending | 0 |
 |  | **100** | **Total** | **No runtime acceptance points awarded yet** | **0** |
 
 ## Additional multimodal acceptance gates
 
 - Audio/video file analysis must run locally on supported formats.
-- Live microphone/camera sessions must be explicit, visibly indicated, stoppable and denied safely without runtime permission.
+- Live microphone sessions must be explicit, visibly indicated, stoppable and denied safely without runtime permission. Alpha.18 source implements a foreground-only PCM capture control path; Android runtime behavior remains unverified. Camera acceptance remains outstanding.
 - Partial transcripts, sound events, sampled visual observations and assistant output must be timestamped with bounded queues.
 - A/V fusion must preserve timestamp ordering; raw media must not persist unless explicitly saved by the user.
 - Model license, access gate, exact download size, checksum, storage requirements and removal behavior must be documented.

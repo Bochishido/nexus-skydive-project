@@ -1,6 +1,8 @@
 package com.bochishido.nexus.skydive
 
+import android.Manifest
 import android.app.ActivityManager
+import android.content.pm.PackageManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -12,6 +14,7 @@ import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import android.accessibilityservice.AccessibilityServiceInfo
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.ViewModelProvider
 import androidx.activity.compose.setContent
 import androidx.core.net.toUri
@@ -19,6 +22,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.bochishido.nexus.skydive.accessibility.SkydiveAccessibilityService
+import com.bochishido.nexus.skydive.audio.AndroidMicrophoneCapture
+import com.bochishido.nexus.skydive.audio.AudioCapturePolicy
 import com.bochishido.nexus.skydive.core.CoreApiException
 import com.bochishido.nexus.skydive.core.CoreConnectionConfig
 import com.bochishido.nexus.skydive.core.CoreEndpointPolicy
@@ -61,6 +66,12 @@ class MainActivity : ComponentActivity() {
     private var inferenceOutput by mutableStateOf("")
     private var isRunningInference by mutableStateOf(false)
 
+    private var audioCaptureStatus by mutableStateOf("Microphone is off. Audio is never captured unless you explicitly start it.")
+    private var isCapturingAudio by mutableStateOf(false)
+    private var audioFramesCaptured by mutableStateOf(0L)
+    private var audioSignalLevel by mutableStateOf(0f)
+    private var audioStopRequested = false
+
     private var coreEndpointInput by mutableStateOf("")
     private var coreTokenInput by mutableStateOf("")
     private var hasSavedCoreCredentials by mutableStateOf(false)
@@ -74,6 +85,16 @@ class MainActivity : ComponentActivity() {
     private var savedCoreConfig: CoreConnectionConfig? = null
     private var gateSubscription: AutoCloseable? = null
 
+    private val microphonePermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                beginMicrophoneCapture()
+            } else {
+                isCapturingAudio = false
+                audioCaptureStatus = "Microphone permission denied. No audio is captured."
+            }
+        }
+
     private lateinit var modelStore: LocalModelStore
     private lateinit var runtimeViewModel: SkydiveRuntimeViewModel
     private lateinit var coreCredentialStore: NexusCoreCredentialStore
@@ -83,6 +104,7 @@ class MainActivity : ComponentActivity() {
     private var inferenceJob: Job? = null
     private var coreConnectionJob: Job? = null
     private var planJob: Job? = null
+    private var audioCaptureJob: Job? = null
     private var modelRuntime: LiteRtMultimodalRuntime? = null
 
 
@@ -122,6 +144,12 @@ class MainActivity : ComponentActivity() {
                 inferenceStatus = inferenceStatus,
                 inferenceOutput = inferenceOutput,
                 isRunningInference = isRunningInference,
+                audioCaptureStatus = audioCaptureStatus,
+                isCapturingAudio = isCapturingAudio,
+                audioFramesCaptured = audioFramesCaptured,
+                audioSignalLevel = audioSignalLevel,
+                onStartMicrophoneCapture = ::startMicrophoneCapture,
+                onStopMicrophoneCapture = ::stopMicrophoneCapture,
                 onOpenAccessibilitySettings = {
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 },
@@ -266,6 +294,78 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun startMicrophoneCapture() {
+        if (audioCaptureJob?.isActive == true || isCapturingAudio) return
+
+        val granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (!AudioCapturePolicy.canStart(granted, alreadyCapturing = false)) {
+            audioCaptureStatus = "Microphone permission is required. Android will ask before capture starts."
+            microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        beginMicrophoneCapture()
+    }
+
+    private fun beginMicrophoneCapture() {
+        if (audioCaptureJob?.isActive == true || isCapturingAudio) return
+        val granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (!AudioCapturePolicy.canStart(granted, alreadyCapturing = false)) {
+            audioCaptureStatus = "Microphone permission is not available. Capture remains stopped."
+            isCapturingAudio = false
+            return
+        }
+
+        audioStopRequested = false
+        audioFramesCaptured = 0L
+        audioSignalLevel = 0f
+        isCapturingAudio = true
+        audioCaptureStatus = "Starting foreground microphone capture…"
+
+        val source = AndroidMicrophoneCapture(applicationContext)
+        audioCaptureJob = activityScope.launch {
+            try {
+                source.frames().collect { frame ->
+                    audioFramesCaptured += 1L
+                    audioSignalLevel = frame.normalizedRms
+                    audioCaptureStatus =
+                        "Microphone active · 16 kHz mono PCM16 · ${frame.durationMs} ms frames · " +
+                        "sequence ${frame.sequenceNumber}. No transcript, file or upload is produced."
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: SecurityException) {
+                if (!audioStopRequested) {
+                    audioCaptureStatus = "Microphone permission was revoked. Capture stopped."
+                }
+            } catch (failure: Exception) {
+                if (!audioStopRequested) {
+                    audioCaptureStatus = "Microphone capture failed: " +
+                        (failure.message ?: failure.javaClass.simpleName)
+                }
+            } finally {
+                isCapturingAudio = false
+                audioSignalLevel = 0f
+                if (audioStopRequested) {
+                    audioCaptureStatus = "Microphone stopped. No audio file was saved or uploaded."
+                    audioStopRequested = false
+                } else if (audioCaptureStatus.startsWith("Starting") ||
+                    audioCaptureStatus.startsWith("Microphone active")
+                ) {
+                    audioCaptureStatus = "Microphone capture stopped."
+                }
+                audioCaptureJob = null
+            }
+        }
+    }
+
+    private fun stopMicrophoneCapture() {
+        val job = audioCaptureJob
+        if (job == null || !job.isActive) return
+        audioStopRequested = true
+        audioCaptureStatus = "Stopping microphone capture…"
+        job.cancel()
+    }
+
     private fun clearCoreSettings() {
         if (isTestingCoreConnection) return
         activityScope.launch {
@@ -328,12 +428,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        // Alpha.18 deliberately does not keep recording in the background.
+        stopMicrophoneCapture()
+        super.onStop()
+    }
+
     override fun onDestroy() {
         importJob?.cancel()
         initializationJob?.cancel()
         inferenceJob?.cancel()
         coreConnectionJob?.cancel()
         planJob?.cancel()
+        audioCaptureJob?.cancel()
         gateSubscription?.close()
         gateSubscription = null
 

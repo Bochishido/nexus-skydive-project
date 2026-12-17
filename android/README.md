@@ -1,6 +1,6 @@
 # NEXUS Skydive — Android application
 
-**Development version:** 0.1.0-alpha.17  
+**Development version:** 0.1.0-alpha.18  
 **Package:** `com.bochishido.nexus.skydive`  
 **Minimum Android:** API 30  
 **Compile / target SDK:** 36 / 35  
@@ -26,12 +26,12 @@ The current Android source contains:
 - Bounded model-authored text extraction and a UI text-stream smoke-test control.
 - ViewModel retention of the native runtime across Activity configuration changes.
 - Android-reported available RAM and allocatable storage diagnostics, low-memory guard and OOM reporting.
-- INTERNET permission required for explicit Core HTTPS only in the current implementation. No cloud client or automatic network fallback is implemented; the requested cloud-first product architecture is not yet delivered.
+- INTERNET permission is used for explicit Core HTTPS requests. RECORD_AUDIO is requested only after the user starts microphone capture; the Activity cancels capture when it leaves the foreground. Cleartext remains disabled.
 - Android backup and device-transfer exclusions for app-private files.
 
 ## Current proof boundary
 
-Alpha.17 source includes the Android Core client, Android Keystore credential store and proposal-only planning UI. The final Alpha.17 Android build/test/lint workflow and Core Node CI are pending; this feature is not considered CI-verified yet. No Core Worker has been deployed to the user's Cloudflare account and no real Worker authentication or live plan request has been demonstrated on the handset.
+Alpha.17 Android and Core Node CI passed on commit `75ebd3a09b8f086aa37ac4a82c9195c9295f2716`. Alpha.18 adds foreground AudioRecord capture at 16 kHz mono PCM16 with an explicit runtime permission request, visible status and Stop control. Alpha.18 CI remains pending until its branch workflow completes. No Core Worker has been deployed to the user's Cloudflare account and no real Worker authentication or live plan request has been demonstrated on the handset.
 
 Alpha.16 passed automated Android CI on source checkpoint `e9a3616b904817bfbcecec0c7db541b44572679f`: **46/46 unit tests passed**, zero failures/errors/skips; lint completed with four non-blocking findings; APK identity, no-INTERNET permission check, v2 signature and SHA-256 checks passed. That artifact is Alpha.16 and predates the Core client. Alpha.17's INTERNET permission, new Core client and package version 17 require their own successful CI and APK artifact.
 
@@ -44,7 +44,7 @@ Gemma 3n E2B int4 remains a candidate only. Its model weights are gated, separat
 ## Not implemented / not accepted
 
 - CameraX live camera capture or image analysis.
-- AudioRecord microphone capture, VAD or offline speech recognition.
+- Streaming ASR, VAD, partial transcription and sound-event classification. Alpha.18 provides microphone PCM capture only; no audio understanding is claimed.
 - Local video-file decoding, frame sampling or audio-track processing.
 - Timestamped A/V event fusion or live multimodal reasoning.
 - Physical HONOR ALI-AN00 qualification, device performance benchmarks, or completed Android app screenshot/log inspection.
