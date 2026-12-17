@@ -168,7 +168,7 @@ fun SkydiveDashboard(
                 AppHeader(destination)
                 when (destination) {
                     SkydiveDestination.DASHBOARD -> DashboardPage(
-                        gate, localModel, modelStatus, inferenceStatus, inferenceOutput,
+                        gate, localModel, modelStatus, coreConnectionReady, inferenceStatus, inferenceOutput,
                         isInitializingModel, isRunningInference,
                         onOpenSettings = { destination = SkydiveDestination.SETTINGS },
                         onRunInferenceSmokeTest, onCancelInference,
@@ -250,6 +250,7 @@ private fun DashboardPage(
     gate: ExecutionGateSnapshot,
     localModel: LocalModelUiState,
     modelStatus: String,
+    coreConnectionReady: Boolean,
     inferenceStatus: String,
     inferenceOutput: String,
     isInitializingModel: Boolean,
