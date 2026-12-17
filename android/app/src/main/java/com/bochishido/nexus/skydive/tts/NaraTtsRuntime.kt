@@ -7,6 +7,7 @@ import android.media.AudioTrack
 import android.app.ActivityManager
 import dev.amkyaw.nara.core.NaraEngine
 import dev.amkyaw.nara.core.NaraRules
+import com.bochishido.nexus.skydive.model.LocalInferenceResponseOutcome
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.sync.Mutex
@@ -287,4 +288,14 @@ class NaraTtsRuntime(
         const val MIN_SPEED = 0.75f
         const val MAX_SPEED = 1.25f
     }
+}
+
+
+/** Keeps automatic speech opt-in and excludes empty, truncated or interrupted turns. */
+object NaraTtsAutoSpeakPolicy {
+    fun shouldSpeakReply(
+        enabled: Boolean,
+        voiceInstalled: Boolean,
+        outcome: LocalInferenceResponseOutcome,
+    ): Boolean = enabled && voiceInstalled && outcome == LocalInferenceResponseOutcome.COMPLETE
 }
