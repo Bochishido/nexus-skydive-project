@@ -37,10 +37,10 @@ class SkydiveRuntimeViewModel : ViewModel() {
         val index = chatMessages.indexOfFirst { it.id == id }
         if (index < 0) return
         chatMessages[index] = chatMessages[index].copy(
-            text = text.take(ChatHistoryPolicy.MAX_MESSAGE_CHARACTERS),
+            text = ChatHistoryPolicy.boundedText(text),
         )
         val bounded = ChatHistoryPolicy.bounded(chatMessages)
-        if (bounded.size != chatMessages.size) {
+        if (bounded != chatMessages.toList()) {
             chatMessages.clear()
             chatMessages.addAll(bounded)
         }
