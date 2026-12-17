@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.widthIn
@@ -403,7 +404,10 @@ fun SkydiveDashboard(
                         isCapturingAudio = isCapturingAudio,
                         onStartMicrophoneCapture = onStartMicrophoneCapture,
                         onStopMicrophoneCapture = onStopMicrophoneCapture,
-                        onOpenOverview = { destination = SkydiveDestination.DASHBOARD },
+                        onOpenCamera = {
+                            destination = SkydiveDestination.DASHBOARD
+                            onStartCamera()
+                        },
                         ttsVoiceId = ttsVoiceId,
                         ttsVoiceInstalled = ttsVoiceInstalled,
                         autoSpeakReplies = autoSpeakReplies,
@@ -1236,45 +1240,79 @@ private fun DashboardPage(
     onCancelInference: () -> Unit,
 ) {
     ScrollPage {
-        HeroPanel(
-            "NEXUS CORE / ANDROID CLIENT",
-            "Cloud reasoning.\nLocal when needed.",
-            "Connect to your NEXUS Core Worker for free-tier planning and research. The on-device LiteRT-LM model remains an optional offline lane. No paid fallback is configured.",
-            if (coreConnectionReady) "CORE CONNECTED" else "CORE NOT CONNECTED",
-            if (coreConnectionReady) Mint else Gold,
+        PageIntro(
+            "00 / OBSERVATORY",
+            "System overview",
+            "Live state from this phone. No simulated uptime or invented activity.",
         )
-
-        SectionHeading("SYSTEM OVERVIEW", "Live state from this app")
-        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            MetricPanel(Modifier.weight(1f), "CORE", if (coreConnectionReady) "Connected" else "Offline", if (coreConnectionReady) Mint else Gold)
-            MetricPanel(Modifier.weight(1f), "LOCAL MODEL", if (localModel.engineReady) "Ready" else "Optional", if (localModel.engineReady) Mint else Muted)
-            MetricPanel(Modifier.weight(1f), "DEVICE GATE", if (gate.canDispatch) "Armed" else "Disarmed", if (gate.canDispatch) Gold else Muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricPanel(
+                Modifier.weight(1f),
+                "NEXUS CORE",
+                if (coreConnectionReady) "Connected" else "Offline",
+                if (coreConnectionReady) SeaGlass else Copper,
+            )
+            MetricPanel(
+                Modifier.weight(1f),
+                "LOCAL MODEL",
+                if (localModel.engineReady) "Ready" else "Not ready",
+                if (localModel.engineReady) SeaGlass else Muted,
+            )
+            MetricPanel(
+                Modifier.weight(1f),
+                "SAFETY GATE",
+                if (gate.emergencyStopped) "Stopped" else if (gate.canDispatch) "Test armed" else "Disarmed",
+                if (gate.emergencyStopped) Danger else if (gate.canDispatch) Copper else Muted,
+            )
         }
 
-        SectionHeading("LIVE AUDIO INPUT", "Foreground microphone · explicit Android permission")
+        SectionHeading("CONNECTION", "Cloud planning and local inference")
         PanelCard {
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Microphone capture", color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Offline capture · Nara SAR or explicit cloud mode", color = Muted, fontSize = 11.sp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("NEXUS Core Worker", color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (coreConnectionReady) "HTTPS connection verified by this app."
+                        else "No verified Worker connection.",
+                        color = Muted,
+                        fontSize = 11.sp,
+                    )
                 }
-                StatusPill(
-                    if (isCapturingAudio) "MIC ACTIVE" else "MIC OFF",
-                    if (isCapturingAudio) Mint else Muted,
-                )
+                StatusPill(if (coreConnectionReady) "ONLINE" else "NOT SET", if (coreConnectionReady) SeaGlass else Copper)
             }
-            Text(
-                "Microphone capture requires your Start action and Android permission. Nara SAR is an optional one-time download for offline Burmese/English recognition. Completed 1–10 second chunks are decoded on-device and added to the editable chat draft for review; they are never auto-sent. Cloud transcription is a separate opt-in route.",
-                color = Muted, fontSize = 11.sp, lineHeight = 17.sp,
-            )
-            StateLine("Format", "16 kHz · mono · PCM16")
-            StateLine("Frames received", audioFramesCaptured.toString())
+            StateLine("Local inference", if (localModel.engineReady) "Engine initialized" else "Optional · not initialized")
+            StateLine("Storage available", modelStatus.take(120))
+            OutlinedButton(
+                onClick = onOpenSettings,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = SeaGlass),
+            ) {
+                Text("Connection and model settings")
+            }
+        }
+
+        SectionHeading("VOICE INPUT", "Foreground microphone · user started")
+        PanelCard {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Listening", color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Burmese / English · 16 kHz mono PCM16", color = Muted, fontSize = 10.sp)
+                }
+                StatusPill(if (isCapturingAudio) "MIC ACTIVE" else "MIC OFF", if (isCapturingAudio) SeaGlass else Muted)
+            }
+            StateLine("Captured frames", audioFramesCaptured.toString())
             StateLine("Signal RMS", String.format(Locale.US, "%.3f", audioSignalLevel.coerceIn(0f, 1f)))
-            Text(audioCaptureStatus, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+            StateLine("Dropped chunks", audioChunksDropped.toString())
+            Text(audioCaptureStatus, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1285,29 +1323,29 @@ private fun DashboardPage(
                     enabled = naraSarInstalled && !isCapturingAudio && !isDownloadingNaraSar && !cloudAudioTranscriptionEnabled,
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Use on-device Nara SAR", color = Paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Offline Nara SAR", color = Paper, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Text(
-                        if (offlineAudioTranscriptionEnabled) "Enabled · offline CPU recognition · no upload"
-                        else if (naraSarInstalled) "Installed · available for offline use"
-                        else "~450 MB download · keep about 1 GB free",
-                        color = if (offlineAudioTranscriptionEnabled) Mint else Muted,
+                        when {
+                            offlineAudioTranscriptionEnabled -> "On · recognition stays on this phone"
+                            naraSarInstalled -> "Installed · available for local transcription"
+                            else -> "Not installed · about 450 MB download",
+                        },
+                        color = if (offlineAudioTranscriptionEnabled) SeaGlass else Muted,
                         fontSize = 10.sp,
                     )
                 }
             }
-            Button(
+            OutlinedButton(
                 onClick = onDownloadNaraSar,
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !naraSarInstalled && !isDownloadingNaraSar && !isCapturingAudio,
-                colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Mint),
-                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = SeaGlass),
             ) {
-                Text(if (isDownloadingNaraSar) "Downloading Nara SAR…" else if (naraSarInstalled) "Nara SAR installed" else "Download offline speech model (~450 MB; keep ~1 GB free)")
+                Text(if (isDownloadingNaraSar) "Downloading Nara SAR…" else if (naraSarInstalled) "Nara SAR installed" else "Download offline speech model")
             }
-            if (naraSarDownloadProgress.isNotBlank()) {
-                Text(naraSarDownloadProgress, color = Blue, fontSize = 10.sp)
-            }
-            Text(naraSarDownloadStatus, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            if (naraSarDownloadProgress.isNotBlank()) Text(naraSarDownloadProgress, color = Blue, fontSize = 10.sp)
+            if (!naraSarInstalled || isDownloadingNaraSar) Text(naraSarDownloadStatus, color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1318,192 +1356,172 @@ private fun DashboardPage(
                     enabled = !isCapturingAudio && !isCheckingAudioTranscription && !offlineAudioTranscriptionEnabled,
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Allow cloud transcription", color = Paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Allow cloud transcription", color = Paper, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Text(
-                        if (cloudAudioTranscriptionEnabled) "Enabled · sends up to 10 seconds per request"
-                        else "Off · no audio leaves this phone",
-                        color = if (cloudAudioTranscriptionEnabled) Gold else Muted,
+                        if (cloudAudioTranscriptionEnabled) "Opted in · up to 10 seconds per request"
+                        else "Off · audio does not leave this phone",
+                        color = if (cloudAudioTranscriptionEnabled) Copper else Muted,
                         fontSize = 10.sp,
                     )
                 }
             }
-            if (isCheckingAudioTranscription) {
-                Text("Checking Worker gate…", color = Blue, fontSize = 11.sp)
-            }
-            Text(audioTranscriptionStatus, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
-            if (audioChunksDropped > 0L) {
-                Text("Chunks discarded to keep the queue bounded: $audioChunksDropped", color = Gold, fontSize = 10.sp)
-            }
+            if (isCheckingAudioTranscription) Text("Checking Worker policy…", color = Blue, fontSize = 10.sp)
+            Text(audioTranscriptionStatus, color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
             if (audioTranscriptOutput.isNotBlank()) {
-                Text("Recognized text · also appended to the editable chat draft", color = Muted, fontSize = 10.sp)
-                Surface(Modifier.fillMaxWidth(), color = Ink, shape = RoundedCornerShape(14.dp)) {
-                    Text(
-                        audioTranscriptOutput,
-                        Modifier.padding(12.dp),
-                        color = Paper,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                    )
+                SectionHeading("LATEST TRANSCRIPT", "Added to the editable chat draft; not auto-sent")
+                Surface(Modifier.fillMaxWidth(), color = Ink, shape = RoundedCornerShape(12.dp)) {
+                    Text(audioTranscriptOutput, Modifier.padding(12.dp), color = Paper, fontSize = 12.sp, lineHeight = 18.sp)
                 }
             }
-            Button(
-                onClick = onStartMicrophoneCapture,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !isCapturingAudio,
-                colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink),
-                shape = RoundedCornerShape(14.dp),
-            ) { Text("Start microphone", fontWeight = FontWeight.SemiBold) }
-            OutlinedButton(
-                onClick = onStopMicrophoneCapture,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = isCapturingAudio,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
-            ) { Text("Stop microphone") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onStartMicrophoneCapture,
+                    modifier = Modifier.weight(1f),
+                    enabled = !isCapturingAudio,
+                    colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
+                ) { Text("Start", fontSize = 12.sp) }
+                OutlinedButton(
+                    onClick = onStopMicrophoneCapture,
+                    modifier = Modifier.weight(1f),
+                    enabled = isCapturingAudio,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+                ) { Text("Stop", fontSize = 12.sp) }
+            }
         }
 
-        SectionHeading("LIVE CAMERA INPUT", "Foreground CameraX preview · explicit still capture")
+        SectionHeading("VISUAL INPUT", "CameraX still capture · local model only")
         PanelCard {
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Camera perception", color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text("One still image · local LiteRT-LM only", color = Muted, fontSize = 11.sp)
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Camera", color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Single still image · no continuous video", color = Muted, fontSize = 10.sp)
                 }
-                StatusPill(
-                    if (isCameraActive) "$cameraFacingLabel CAMERA ACTIVE" else "CAMERA OFF",
-                    if (isCameraActive) Mint else Muted,
-                )
+                StatusPill(if (isCameraActive) "$cameraFacingLabel ACTIVE" else "OFF", if (isCameraActive) SeaGlass else Muted)
             }
             Text(
-                "Camera permission is requested only after Start camera. Press Capture & analyze to take one still and send it to the installed local model. No continuous recording, cloud upload or automatic photo saving is used. The temporary image is deleted after analysis.",
-                color = Muted, fontSize = 11.sp, lineHeight = 17.sp,
+                "The camera opens only after your action. Captured images are analyzed by the initialized local model and temporary files are deleted.",
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
             )
-            if (isCameraActive) {
-                CameraPreviewSurface(onCameraPreviewViewChanged)
+            if (isCameraActive) CameraPreviewSurface(onCameraPreviewViewChanged)
+            Text(cameraStatus, color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onStartCamera,
+                    modifier = Modifier.weight(1f),
+                    enabled = !isCameraActive && !isCapturingCameraImage,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = SeaGlass),
+                ) { Text("Open camera", fontSize = 11.sp) }
+                OutlinedButton(
+                    onClick = onStopCamera,
+                    modifier = Modifier.weight(1f),
+                    enabled = isCameraActive,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+                ) { Text("Close camera", fontSize = 11.sp) }
             }
-            Text(cameraStatus, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
-            OutlinedButton(
-                onClick = onToggleCameraFacing,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = isCameraActive && !isCapturingCameraImage && !isAnalyzingCameraImage,
-            ) {
-                Text("Switch to ${if (cameraFacingLabel == "FRONT") "back" else "front"} camera")
+            if (isCameraActive) {
+                OutlinedButton(
+                    onClick = onToggleCameraFacing,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isCapturingCameraImage && !isAnalyzingCameraImage,
+                ) { Text("Switch to " + if (cameraFacingLabel == "FRONT") "back" else "front" + " camera") }
             }
             if (cameraAnalysisOutput.isNotBlank()) {
-                Surface(Modifier.fillMaxWidth(), color = Ink, shape = RoundedCornerShape(14.dp)) {
-                    Text(
-                        cameraAnalysisOutput,
-                        Modifier.padding(12.dp),
-                        color = Paper,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                    )
+                Surface(Modifier.fillMaxWidth(), color = Ink, shape = RoundedCornerShape(12.dp)) {
+                    Text(cameraAnalysisOutput, Modifier.padding(12.dp), color = Paper, fontSize = 12.sp, lineHeight = 18.sp)
                 }
             }
-            Text(cameraAnalysisStatus, color = if (isAnalyzingCameraImage) Blue else Muted, fontSize = 11.sp, lineHeight = 16.sp)
-            Button(
-                onClick = onStartCamera,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !isCameraActive && !isCapturingCameraImage,
-                colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink),
-                shape = RoundedCornerShape(14.dp),
-            ) { Text("Start camera", fontWeight = FontWeight.SemiBold) }
-            OutlinedButton(
-                onClick = onStopCamera,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = isCameraActive,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
-            ) { Text("Stop camera") }
+            Text(
+                cameraAnalysisStatus,
+                color = if (isAnalyzingCameraImage) Blue else Muted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+            )
             Button(
                 onClick = onCaptureAndAnalyzeCameraImage,
                 modifier = Modifier.fillMaxWidth(),
                 enabled = isCameraActive && localModel.engineReady && !isCapturingCameraImage && !isAnalyzingCameraImage,
-                colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Ink),
-                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
             ) {
                 Text(
                     when {
                         isCapturingCameraImage -> "Capturing…"
                         isAnalyzingCameraImage -> "Analyzing locally…"
-                        else -> "Capture & analyze locally"
+                        else -> "Capture one still and analyze",
                     },
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
                 )
             }
             if (isCapturingCameraImage || isAnalyzingCameraImage) {
                 OutlinedButton(
                     onClick = onCancelCameraAnalysis,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Cancel image analysis") }
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+                ) { Text("Cancel analysis", fontSize = 11.sp) }
             }
             if (!localModel.engineReady) {
-                Text("Initialize a compatible local model in Settings to enable image reasoning. Camera capture remains separate and does not upload images.", color = Gold, fontSize = 10.sp, lineHeight = 15.sp)
+                Text("Initialize a compatible model in Settings to enable image analysis.", color = Copper, fontSize = 10.sp)
             }
         }
 
-        SectionHeading("INTELLIGENCE", "Cloud Core first · optional local fallback")
+        SectionHeading("LOCAL INTELLIGENCE", "A model is not ready until initialization succeeds")
         PanelCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Model workspace", color = Paper, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        localModel.displayName ?: "No model installed on this phone",
-                        color = Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(localModel.displayName ?: "No local model", color = Paper, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (localModel.engineReady) "Engine initialized" else "Optional offline engine not initialized", color = Muted, fontSize = 10.sp)
                 }
-                StatusPill(if (localModel.integrityVerified) "VERIFIED" else "SETUP", if (localModel.integrityVerified) Mint else Gold)
+                StatusPill(
+                    if (localModel.engineReady) "READY" else if (localModel.integrityVerified) "VERIFIED" else "EMPTY",
+                    if (localModel.engineReady) SeaGlass else Copper,
+                )
             }
-            Text(modelStatus, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
-            Button(
+            Text(modelStatus, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            if (inferenceOutput.isNotBlank()) {
+                Surface(Modifier.fillMaxWidth(), color = Ink, shape = RoundedCornerShape(12.dp)) {
+                    Text(inferenceOutput, Modifier.padding(12.dp), color = Paper, fontSize = 12.sp, lineHeight = 18.sp)
+                }
+            }
+            Text(inferenceStatus, color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onRunInferenceSmokeTest,
+                    modifier = Modifier.weight(1f),
+                    enabled = localModel.canStartLiveSession && !isInitializingModel && !isRunningInference,
+                    colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
+                ) { Text(if (isRunningInference) "Generating…" else "Test model", fontSize = 11.sp) }
+                OutlinedButton(
+                    onClick = onCancelInference,
+                    modifier = Modifier.weight(1f),
+                    enabled = isRunningInference,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+                ) { Text("Stop test", fontSize = 11.sp) }
+            }
+            OutlinedButton(
                 onClick = onOpenSettings,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink),
-                shape = RoundedCornerShape(14.dp),
-            ) { Text("Open model setup", fontWeight = FontWeight.SemiBold) }
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Paper),
+            ) { Text("Manage local model", fontSize = 11.sp) }
         }
 
-        PanelCard {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("INFERENCE CONSOLE", color = Mint, fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
-                    Text("Local response test", color = Paper, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                }
-                StatusPill(if (localModel.engineReady) "READY TO TEST" else "LOCKED", if (localModel.engineReady) Mint else Gold)
-            }
-            Text(
-                "A short text-only prompt checks whether the installed model can actually generate a response. This does not test image, audio or video understanding.",
-                color = Muted, fontSize = 12.sp, lineHeight = 18.sp,
-            )
-            if (inferenceOutput.isNotBlank()) {
-                Surface(Modifier.fillMaxWidth(), color = Ink, shape = RoundedCornerShape(14.dp)) {
-                    Text(inferenceOutput, Modifier.padding(14.dp), color = Paper, fontSize = 13.sp, lineHeight = 19.sp)
-                }
-            }
-            Text(inferenceStatus, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
-            Button(
-                onClick = onRunInferenceSmokeTest,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = localModel.canStartLiveSession && !isInitializingModel && !isRunningInference,
-                colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink),
-                shape = RoundedCornerShape(14.dp),
-            ) { Text(if (isRunningInference) "Generating…" else "Run local inference", fontWeight = FontWeight.SemiBold) }
-            if (isRunningInference) {
-                OutlinedButton(onClick = onCancelInference, modifier = Modifier.fillMaxWidth()) { Text("Stop generation") }
-            }
-        }
-
-        SectionHeading("PERCEPTION ROADMAP", "Honest capability status")
-        PanelCard {
-            CapabilityRow("TEXT", "Runtime path implemented; real model response pending", Mint)
+        SectionHeading("CAPABILITY NOTES", "Current scope · not roadmap promises")
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            CapabilityRow("TEXT", if (localModel.engineReady) "Local engine initialized; generation still needs a real prompt test." else "Local model not initialized.", if (localModel.engineReady) SeaGlass else Muted)
             DividerLine()
-            CapabilityRow("IMAGE", "Alpha.21: explicit camera still → local model; device acceptance pending", Gold)
+            CapabilityRow("AUDIO", if (naraSarInstalled) "Nara SAR assets installed; this is bounded chunk transcription, not streaming ASR." else "Offline speech model not installed.", if (naraSarInstalled) SeaGlass else Copper)
             DividerLine()
-            CapabilityRow("AUDIO", "Foreground PCM capture implemented; ASR/VAD not connected", Mint)
+            CapabilityRow("IMAGE", "User-started CameraX still → local model. Not continuous vision.", Blue)
             DividerLine()
-            CapabilityRow("VIDEO", "Local decoding and timestamped analysis not implemented", Muted)
+            CapabilityRow("VIDEO", "Live video and screen sharing are not implemented.", Muted)
         }
     }
 }
