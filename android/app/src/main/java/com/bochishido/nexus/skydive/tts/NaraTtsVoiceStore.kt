@@ -58,7 +58,7 @@ object NaraTtsVoiceCatalog {
             id = "ko-banyar",
             label = "Ko Banyar",
             files = listOf(
-                FileSpec("encoder.onnx", "272ea5129a268995d17e7c551380fa0213000d275f6d1d8c4c4b267bf389f6c77", 95_000_000L),
+                FileSpec("encoder.onnx", "272ea5129a268995d17e7c551380fa021300d275f6d1d8c4c4b267bf389f6c77", 95_000_000L),
                 FileSpec("decoder.onnx", "021077f87009fd406c0b83645c94401f03c4f69cd767a5fb8197d3ba659d250c", 130_000_000L),
                 FileSpec("voice.json", "4d08270607b233aef90d819ef37ed34411c28ac68ae5015343b81e506cb6a694", 5_000_000L),
             ),
