@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.bochishido.nexus.skydive.accessibility.SkydiveAccessibilityService
+import com.bochishido.nexus.skydive.character.CompanionIdentity
 import com.bochishido.nexus.skydive.camera.CameraCapturePolicy
 import com.bochishido.nexus.skydive.camera.CameraXStillCaptureSession
 import com.bochishido.nexus.skydive.chat.ChatHistoryPolicy
@@ -87,6 +88,7 @@ class MainActivity : ComponentActivity() {
     private var inferenceStatus by mutableStateOf("No local inference test has run.")
     private var inferenceOutput by mutableStateOf("")
     private var isRunningInference by mutableStateOf(false)
+    private var companionName by mutableStateOf(CompanionIdentity.DEFAULT_NAME)
     private var chatDraft by mutableStateOf("")
     private var chatStatus by mutableStateOf("Local chat is ready when a compatible model is initialized.")
     private var isSendingChat by mutableStateOf(false)
@@ -170,6 +172,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         runtimeViewModel = ViewModelProvider(this)[SkydiveRuntimeViewModel::class.java]
         modelRuntime = runtimeViewModel.runtime
+        companionName = getSharedPreferences(COMPANION_PREFERENCES, MODE_PRIVATE)
+            .getString(COMPANION_NAME_KEY, CompanionIdentity.DEFAULT_NAME)
+            ?.takeIf(CompanionIdentity::isValidName)
+            ?: CompanionIdentity.DEFAULT_NAME
         chatHistoryStore = SkydiveChatHistoryStore(File(filesDir, "chat/history.v1"))
         runtimeViewModel.restoreChatMessages(chatHistoryStore.read())
         if (runtimeViewModel.chatMessages.isNotEmpty()) {
@@ -199,6 +205,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             SkydiveDashboard(
+                companionName = companionName,
+                onCompanionNameChange = ::updateCompanionName,
                 chatMessages = runtimeViewModel.chatMessages,
                 chatDraft = chatDraft,
                 chatStatus = chatStatus,
@@ -1184,6 +1192,7 @@ class MainActivity : ComponentActivity() {
                     previousRuntime?.close()
                 }
 
+                runtimeViewModel.markChatContextNeedsRestore()
                 localModelState = localModelState.copy(engineReady = true)
                 modelStatus = "LiteRT-LM Engine and Conversation initialized. Run the local text smoke test below to verify actual streamed model output."
             } catch (cancelled: CancellationException) {
@@ -1219,6 +1228,15 @@ class MainActivity : ComponentActivity() {
                 initializationJob = null
             }
         }
+    }
+
+    private fun updateCompanionName(name: String) {
+        if (!CompanionIdentity.isValidName(name)) return
+        companionName = name
+        getSharedPreferences(COMPANION_PREFERENCES, MODE_PRIVATE)
+            .edit()
+            .putString(COMPANION_NAME_KEY, name)
+            .apply()
     }
 
     private fun sendChatMessage() {
@@ -1460,6 +1478,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
+        const val COMPANION_PREFERENCES = "nexus_companion_identity"
+        const val COMPANION_NAME_KEY = "display_name"
         const val PROGRESS_UPDATE_BYTES = 8L * 1024L * 1024L
         const val MAX_AUDIO_TRANSCRIPT_CHARS = 3_000
         const val MAX_CAMERA_OUTPUT_CHARS = 3_000
