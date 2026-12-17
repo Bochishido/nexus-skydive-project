@@ -118,6 +118,9 @@ fun SkydiveDashboard(
     chatDraft: String,
     chatStatus: String,
     isSendingChat: Boolean,
+    chatImageName: String?,
+    onChatImageSelected: (Uri) -> Unit,
+    onClearChatImage: () -> Unit,
     onChatDraftChange: (String) -> Unit,
     onSendChat: () -> Unit,
     onCancelChat: () -> Unit,
@@ -195,6 +198,10 @@ fun SkydiveDashboard(
     val modelPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
         onResult = { selectedUri -> if (selectedUri != null) onModelSelected(selectedUri) },
+    )
+    val chatImagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+        onResult = { selectedUri -> if (selectedUri != null) onChatImageSelected(selectedUri) },
     )
 
     MaterialTheme(
@@ -299,6 +306,9 @@ fun SkydiveDashboard(
                         status = chatStatus,
                         modelReady = localModel.engineReady,
                         isSending = isSendingChat,
+                        imageName = chatImageName,
+                        onPickImage = { chatImagePickerLauncher.launch("image/*") },
+                        onClearImage = onClearChatImage,
                         onDraftChange = onChatDraftChange,
                         onSend = onSendChat,
                         onCancel = onCancelChat,
@@ -643,6 +653,9 @@ private fun ChatPage(
     status: String,
     modelReady: Boolean,
     isSending: Boolean,
+    imageName: String?,
+    onPickImage: () -> Unit,
+    onClearImage: () -> Unit,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
     onCancel: () -> Unit,
@@ -722,36 +735,66 @@ private fun ChatPage(
             border = androidx.compose.foundation.BorderStroke(1.dp, Line),
             tonalElevation = 0.dp,
         ) {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth().padding(9.dp),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = onDraftChange,
-                    modifier = Modifier.weight(1f),
-                    enabled = !isSending,
-                    maxLines = 4,
-                    placeholder = { Text("Message NEXUS…", color = Muted) },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(
-                        onSend = { if (modelReady && draft.isNotBlank() && !isSending) onSend() },
-                    ),
-                )
-                Button(
-                    onClick = if (isSending) onCancel else onSend,
-                    enabled = isSending || (modelReady && draft.isNotBlank()),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isSending) Danger else Mint,
-                        contentColor = Ink,
-                        disabledContainerColor = PanelRaised,
-                        disabledContentColor = Muted,
-                    ),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.height(54.dp),
+                if (imageName != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("PHOTO", color = Blue, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            imageName,
+                            modifier = Modifier.weight(1f),
+                            color = Paper,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        TextButton(onClick = onClearImage, enabled = !isSending) {
+                            Text("Remove", color = Muted)
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(if (isSending) "Stop" else "Send", fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = onDraftChange,
+                        modifier = Modifier.weight(1f),
+                        enabled = !isSending,
+                        maxLines = 4,
+                        placeholder = { Text("Message NEXUS…", color = Muted) },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(
+                            onSend = {
+                                if (modelReady && (draft.isNotBlank() || imageName != null) && !isSending) onSend()
+                            },
+                        ),
+                    )
+                    TextButton(onClick = onPickImage, enabled = !isSending) {
+                        Text("Photo", color = Blue, fontSize = 12.sp)
+                    }
+                    Button(
+                        onClick = if (isSending) onCancel else onSend,
+                        enabled = isSending || (modelReady && (draft.isNotBlank() || imageName != null)),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isSending) Danger else Mint,
+                            contentColor = Ink,
+                            disabledContainerColor = PanelRaised,
+                            disabledContentColor = Muted,
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.height(54.dp),
+                    ) {
+                        Text(if (isSending) "Stop" else "Send", fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
