@@ -59,6 +59,9 @@ object ChatHistoryPolicy {
         return text.substring(startIndex)
     }
 
+    fun shouldAutoFollowStreamingMessage(lastVisibleItemIndex: Int, latestMessageIndex: Int): Boolean =
+        latestMessageIndex >= 0 && lastVisibleItemIndex >= latestMessageIndex
+
     fun bounded(messages: List<SkydiveChatMessage>): List<SkydiveChatMessage> {
         val result = messages
             .asSequence()
