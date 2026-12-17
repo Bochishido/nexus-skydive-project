@@ -292,3 +292,55 @@ Do not label the model input path as fully accepted simply because it opens. The
 4. Live interaction: front/back camera toggle in addition to explicit phone screen sharing, with mic and screen sharing independently controlled.
 
 Until these decisions are confirmed, preserve the current app behavior and avoid locking in a new visual design by assumption.
+
+## 11. User design and interaction decisions — 2026-12-17
+
+The user has answered the first product-discovery round. These are accepted requirements, not assumptions.
+
+### Confirmed decisions
+
+- **Visual direction:** The previously shown generic ChatGPT-like, futuristic dashboard and standard orb/avatar examples are not the desired style. The user wants something distinctive, original, wild, and technically brilliant. Do not lock in a generic template or select a visual theme without a concept review.
+- **Assistant identity:** A floating, living particle system that continuously changes form and behavior. It should have distinct visual states for listening, understanding, thinking, speaking, expressing conversational emotion, working/executing tasks, and typing. Particle animation should be expressive but computationally efficient on the HONOR phone.
+- **Language behavior:** Comfortable Burmese and English conversation, including mixed Burmese-English speech. Recognition and response language should follow the user's speech and conversational context; do not force translation or a single language.
+- **Cloud strategy:** Support both local inference and an optional free-cloud path. The cloud path needs guided setup because the user does not know how to configure Cloudflare. Cloud setup must be beginner-friendly, explain what each step does, and fail safely; do not make Cloudflare setup a prerequisite for basic local app use.
+- **Local performance symptom:** The user reports that model input/inference works, but selecting/loading/initializing the local model is extremely slow (answer to performance question A). Profile model import, initialization/load, prompt processing and generation separately. Start with cold/warm initialization timing, logs, PSS/RSS, storage/memory and thermal snapshots. Do not prescribe a different model or promise a speedup until the bottleneck is measured.
+- **Camera and shared context:** User wants front/rear camera selection, phone screen sharing, and the ability to speak with NEXUS while sharing either the camera or screen. Voice input must remain active during the selected visual session, with timestamps to associate speech and frames.
+- **Visual explanations:** The user wants NEXUS to explain what it sees using contextual text overlays, highlights, emoji, arrows, and drawn annotations where technically and legally supported. Overlays should help the user understand and act, not obscure the screen or create clutter.
+- **Device assistance:** The user wants NEXUS to take control of supported device/app workflows and perform useful work. Implement only through explicit permissions, narrow allowlisted actions, live user visibility, takeover and emergency stop; require confirmation for sensitive or irreversible actions. Never promise unrestricted control of every Android app.
+
+### New design concept direction to explore
+
+Explore original visual systems before picking one. Candidate concept families include:
+
+1. **Living particle organism:** A non-literal, fluid intelligence made from particles, filaments and density fields; never just a static glowing sphere. It can contract/listen, ripple/parse, branch/think, cohere/speak, fragment/transition, and form action-specific structures while working.
+2. **Kinetic field / wave topology:** A responsive field of particles and flowing contours that reacts to voice amplitude, turn state, interaction, and task progress. Visual state must convey meaning, not merely decorate.
+3. **Particle typography and symbolic morphing:** The same particle material can briefly form symbols, diagrams, labels or expressive glyphs, then dissolve back into its field. Use carefully to signal thought, status, typing and result delivery.
+4. **Spatial control surface:** A minimal chat/workspace remains readable and productive while the living particle presence is a compact floating assistant. Expand it for Live mode; avoid a full-screen visualizer that hides conversation history and controls.
+
+The preferred design may combine these ideas, but the final concept must be original to NEXUS, accessible, readable, and performant. Build a motion-state specification and a low-cost prototype before making elaborate visual assets. Use adaptive particle count, frame pacing, reduced-motion/low-power modes, and pause effects when off-screen or inactive.
+
+### Updated discovery checklist
+
+Before committing the final UI design, ask the user to decide:
+- Which creative direction (or blend) feels closest: living organism, kinetic wave field, particle typography, or spatial control surface?
+- Main navigation preference: chat-first with a floating assistant; or a workspace with distinct Chat, Live, Screen/Camera and Tools sections?
+- Overall atmosphere and color/material palette; no assumption that gold, purple, neon or monochrome is desired.
+- How expressive the assistant should be: subtle state changes, highly expressive motion, or adaptive intensity.
+- What explanation overlays should do: annotations only inside NEXUS's shared-screen viewer, or floating system-wide annotations while the user is in another app (the latter may require additional Android permissions and platform-specific restrictions).
+
+### Updated acceptance priorities
+
+1. Usable text chat is a core app surface, not an optional diagnostic screen.
+2. The floating particle assistant is a real interaction surface with accessible controls, not just an animation.
+3. Live voice remains usable at the same time as screen share or camera sessions.
+4. The user can switch front/rear camera and explicitly select what screen content is shared.
+5. Voice, visual observations, assistant replies and tool actions carry monotonic timestamps and bounded queues.
+6. User-reported local model loading slowness is measured and addressed without misclassifying it as generation latency.
+7. Cloudflare setup is guided, optional, secure and never silently upgrades the account or invokes paid services.
+
+### Android implementation constraints to preserve
+
+- MediaProjection requires a user-approved session and, for modern target SDKs, a foreground service of the correct mediaProjection type with its manifest permission. Respect current Android platform lifecycle and per-session consent requirements. Official reference: https://developer.android.com/media/grow/media-projection
+- AccessibilityService can provide approved UI observations/actions and accessibility overlays, but it is not unrestricted device control. Current Android API reference: https://developer.android.com/reference/android/accessibilityservice/AccessibilityService
+- System-wide drawing/annotation is distinct from drawing inside NEXUS's own viewer. Select the least-privilege implementation that meets the UX and explain any required overlay permission.
+- Camera direction selection must be tested on the physical HONOR handset. The user reports that the installed APK currently exposes only the front camera; treat this as a runtime defect/acceptance issue to reproduce even though Alpha.21 documentation described a back-camera path. Do not assume the documentation wins over device observation.
