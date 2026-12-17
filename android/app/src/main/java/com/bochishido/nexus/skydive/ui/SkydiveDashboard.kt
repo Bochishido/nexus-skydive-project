@@ -16,10 +16,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -34,9 +43,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,12 +63,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bochishido.nexus.skydive.chat.SkydiveChatMessage
+import com.bochishido.nexus.skydive.chat.SkydiveChatRole
 import com.bochishido.nexus.skydive.model.LocalModelUiState
 import com.bochishido.nexus.skydive.runtime.ExecutionGateSnapshot
 import java.util.Locale
@@ -74,7 +89,8 @@ private val Blue = Color(0xFF83BDE8)
 private val Danger = Color(0xFFFF8E8E)
 
 private enum class SkydiveDestination(val title: String, val glyph: String) {
-    DASHBOARD("Dashboard", "⌂"),
+    CHAT("Chat", "◉"),
+    DASHBOARD("Overview", "⌂"),
     TASKS("Tasks", "▤"),
     APPROVALS("Approvals", "◇"),
     ACTIVITY("Activity", "≋"),
@@ -83,6 +99,13 @@ private enum class SkydiveDestination(val title: String, val glyph: String) {
 
 @Composable
 fun SkydiveDashboard(
+    chatMessages: List<SkydiveChatMessage>,
+    chatDraft: String,
+    chatStatus: String,
+    isSendingChat: Boolean,
+    onChatDraftChange: (String) -> Unit,
+    onSendChat: () -> Unit,
+    onCancelChat: () -> Unit,
     gate: ExecutionGateSnapshot,
     localModel: LocalModelUiState,
     modelStatus: String,
@@ -143,7 +166,14 @@ fun SkydiveDashboard(
     onPlanObjectiveChange: (String) -> Unit,
     onCreatePlan: () -> Unit,
 ) {
-    var destination by rememberSaveable { mutableStateOf(SkydiveDestination.DASHBOARD) }
+    var destination by rememberSaveable { mutableStateOf(SkydiveDestination.CHAT) }
+    var companionMinimal by rememberSaveable { mutableStateOf(false) }
+    val companionState = when {
+        isCapturingAudio -> "LISTENING"
+        isSendingChat || isRunningInference -> "THINKING"
+        isCameraActive -> "OBSERVING"
+        else -> "RESTING"
+    }
     val modelPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
         onResult = { selectedUri -> if (selectedUri != null) onModelSelected(selectedUri) },
@@ -181,7 +211,7 @@ fun SkydiveDashboard(
                             onClick = { destination = item },
                             icon = { Text(item.glyph, fontSize = 19.sp, fontWeight = FontWeight.Medium) },
                             label = { Text(item.title, fontSize = 9.sp, maxLines = 1) },
-                            alwaysShowLabel = true,
+                            alwaysShowLabel = false,
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = Ink,
                                 selectedTextColor = Mint,
@@ -195,8 +225,21 @@ fun SkydiveDashboard(
             },
         ) { insets ->
             Column(Modifier.fillMaxSize().padding(insets)) {
-                AppHeader(destination)
+                AppHeader(destination, companionState, companionMinimal) {
+                    companionMinimal = !companionMinimal
+                }
                 when (destination) {
+                    SkydiveDestination.CHAT -> ChatPage(
+                        messages = chatMessages,
+                        draft = chatDraft,
+                        status = chatStatus,
+                        modelReady = localModel.engineReady,
+                        isSending = isSendingChat,
+                        onDraftChange = onChatDraftChange,
+                        onSend = onSendChat,
+                        onCancel = onCancelChat,
+                        onOpenSettings = { destination = SkydiveDestination.SETTINGS },
+                    )
                     SkydiveDestination.DASHBOARD -> DashboardPage(
                         gate, localModel, modelStatus, coreConnectionReady, inferenceStatus, inferenceOutput,
                         isInitializingModel, isRunningInference,
@@ -275,24 +318,143 @@ private fun CameraPreviewSurface(onPreviewViewChanged: (PreviewView?) -> Unit) {
 }
 
 @Composable
-private fun AppHeader(destination: SkydiveDestination) {
-    Row(
-        modifier = Modifier.fillMaxWidth().background(Ink).padding(horizontal = 21.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OrbitalMark(Modifier.size(39.dp))
-            Spacer(Modifier.width(11.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("N E X U S", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text(destination.title, color = Paper, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+private fun AppHeader(
+    destination: SkydiveDestination,
+    companionState: String,
+    companionMinimal: Boolean,
+    onToggleCompanion: () -> Unit,
+) {
+    Box(Modifier.fillMaxWidth().height(108.dp).background(Ink)) {
+        Row(
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OrbitalMark(Modifier.size(31.dp))
+            Spacer(Modifier.width(7.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("NEXUS", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(destination.title, color = Paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            StatusPill("ALPHA 0.21", Gold)
-            Text("ANDROID  /  CORE + LOCAL", color = Muted, fontSize = 8.sp, letterSpacing = 1.1.sp)
+        Surface(
+            modifier = Modifier.align(Alignment.TopCenter).width(126.dp).height(39.dp)
+                .clickable(onClick = onToggleCompanion),
+            color = PanelRaised,
+            shape = RoundedCornerShape(bottomStart = 25.dp, bottomEnd = 25.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Mint.copy(alpha = 0.28f)),
+            tonalElevation = 0.dp,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text("◈  NEXUS PORTAL", color = Mint, fontSize = 8.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Bold)
+            }
         }
+        PortalCharacter(
+            mood = companionState,
+            minimal = companionMinimal,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 25.dp)
+                .size(if (companionMinimal) 57.dp else 78.dp)
+                .clickable(onClick = onToggleCompanion),
+        )
+        Column(
+            modifier = Modifier.align(Alignment.TopEnd).padding(end = 13.dp, top = 16.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            StatusPill(companionState, when (companionState) {
+                "LISTENING" -> Mint
+                "THINKING" -> Blue
+                "OBSERVING" -> Gold
+                else -> Muted
+            })
+            Text(if (companionMinimal) "MINIMAL" else "FULL FORM", color = Muted, fontSize = 7.sp, letterSpacing = 0.8.sp)
+        }
+    }
+}
+
+@Composable
+private fun PortalCharacter(
+    mood: String,
+    minimal: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier) {
+        val scale = size.minDimension / 78f
+        val cx = size.width / 2f
+        val hair = Color(0xFF302742)
+        val skin = Color(0xFFFFD6C4)
+        val cloth = Color(0xFF8EA7D8)
+        val eye = Color(0xFF35283E)
+
+        drawCircle(Mint.copy(alpha = 0.09f), 35f * scale, Offset(cx, 38f * scale))
+        if (!minimal) {
+            drawRoundRect(
+                color = cloth,
+                topLeft = Offset(cx - 21f * scale, 52f * scale),
+                size = androidx.compose.ui.geometry.Size(42f * scale, 28f * scale),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(13f * scale),
+            )
+            drawRoundRect(
+                color = Color(0xFFB6C8EE),
+                topLeft = Offset(cx - 3f * scale, 56f * scale),
+                size = androidx.compose.ui.geometry.Size(6f * scale, 19f * scale),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f * scale),
+            )
+        }
+        drawOval(
+            color = hair,
+            topLeft = Offset(cx - 20f * scale, 7f * scale),
+            size = androidx.compose.ui.geometry.Size(40f * scale, 53f * scale),
+        )
+        drawCircle(skin, 4f * scale, Offset(cx - 16f * scale, 36f * scale))
+        drawCircle(skin, 4f * scale, Offset(cx + 16f * scale, 36f * scale))
+        drawOval(
+            color = skin,
+            topLeft = Offset(cx - 15.5f * scale, 18f * scale),
+            size = androidx.compose.ui.geometry.Size(31f * scale, 39f * scale),
+        )
+        drawArc(
+            color = hair,
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = true,
+            topLeft = Offset(cx - 20f * scale, 7f * scale),
+            size = androidx.compose.ui.geometry.Size(40f * scale, 34f * scale),
+        )
+        val fringe = androidx.compose.ui.graphics.Path().apply {
+            moveTo(cx - 16f * scale, 26f * scale)
+            quadraticTo(cx - 8f * scale, 10f * scale, cx, 23f * scale)
+            quadraticTo(cx + 10f * scale, 9f * scale, cx + 17f * scale, 27f * scale)
+            lineTo(cx + 10f * scale, 31f * scale)
+            lineTo(cx + 4f * scale, 25f * scale)
+            lineTo(cx - 3f * scale, 32f * scale)
+            lineTo(cx - 9f * scale, 26f * scale)
+            close()
+        }
+        drawPath(fringe, hair)
+
+        val eyeY = if (mood == "THINKING") 34f * scale else 36f * scale
+        val pupilY = if (mood == "THINKING") eyeY - 1.2f * scale else eyeY
+        drawOval(Color.White, Offset(cx - 10.5f * scale, eyeY - 3f * scale), androidx.compose.ui.geometry.Size(7f * scale, 6.5f * scale))
+        drawOval(Color.White, Offset(cx + 3.5f * scale, eyeY - 3f * scale), androidx.compose.ui.geometry.Size(7f * scale, 6.5f * scale))
+        drawCircle(eye, 2.1f * scale, Offset(cx - 7f * scale, pupilY))
+        drawCircle(eye, 2.1f * scale, Offset(cx + 7f * scale, pupilY))
+        drawCircle(Color.White, 0.8f * scale, Offset(cx - 7.8f * scale, pupilY - 0.8f * scale))
+        drawCircle(Color.White, 0.8f * scale, Offset(cx + 6.2f * scale, pupilY - 0.8f * scale))
+
+        if (mood == "LISTENING") {
+            drawOval(Color(0xFF9C5669), Offset(cx - 2.2f * scale, 45f * scale), androidx.compose.ui.geometry.Size(4.4f * scale, 5.2f * scale))
+        } else {
+            drawArc(
+                color = Color(0xFF9C5669),
+                startAngle = 12f,
+                sweepAngle = 156f,
+                useCenter = false,
+                topLeft = Offset(cx - 3f * scale, 43f * scale),
+                size = androidx.compose.ui.geometry.Size(6f * scale, 4f * scale),
+                style = Stroke(width = 1.1f * scale),
+            )
+        }
+        if (mood == "OBSERVING") drawCircle(Gold, 1.4f * scale, Offset(cx + 22f * scale, 26f * scale))
     }
 }
 
@@ -313,6 +475,154 @@ private fun OrbitalMark(modifier: Modifier = Modifier) {
             style = Stroke(width = 2.dp.toPx()),
         )
         drawCircle(Paper, size.minDimension * 0.055f, center)
+    }
+}
+
+@Composable
+private fun ChatPage(
+    messages: List<SkydiveChatMessage>,
+    draft: String,
+    status: String,
+    modelReady: Boolean,
+    isSending: Boolean,
+    onDraftChange: (String) -> Unit,
+    onSend: () -> Unit,
+    onCancel: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().imePadding().padding(horizontal = 15.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("CONVERSATION", color = Mint, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+                Text("Speak naturally. Type when you prefer.", color = Muted, fontSize = 11.sp)
+            }
+            StatusPill(if (modelReady) "ON-DEVICE" else "MODEL SETUP", if (modelReady) Mint else Gold)
+        }
+
+        if (messages.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    PortalCharacter("RESTING", false, Modifier.size(100.dp))
+                    Text("A little space to think.", color = Paper, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Your conversation stays on this phone when you use the local model. Burmese, English and mixed-language messages can be entered here.",
+                        color = Muted,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                    if (!modelReady) {
+                        TextButton(onClick = onOpenSettings) {
+                            Text("Set up a compatible local model", color = Mint)
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                state = listState,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(vertical = 8.dp),
+            ) {
+                items(items = messages, key = { it.id }) { message ->
+                    ChatMessageBubble(message)
+                }
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = Panel,
+            shape = RoundedCornerShape(20.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+            tonalElevation = 0.dp,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(9.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = onDraftChange,
+                    modifier = Modifier.weight(1f),
+                    enabled = !isSending,
+                    maxLines = 4,
+                    placeholder = { Text("Message NEXUS…", color = Muted) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(
+                        onSend = { if (modelReady && draft.isNotBlank() && !isSending) onSend() },
+                    ),
+                )
+                Button(
+                    onClick = if (isSending) onCancel else onSend,
+                    enabled = isSending || (modelReady && draft.isNotBlank()),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isSending) Danger else Mint,
+                        contentColor = Ink,
+                        disabledContainerColor = PanelRaised,
+                        disabledContentColor = Muted,
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.height(54.dp),
+                ) {
+                    Text(if (isSending) "Stop" else "Send", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        Text(status, modifier = Modifier.fillMaxWidth(), color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+    }
+}
+
+@Composable
+private fun ChatMessageBubble(message: SkydiveChatMessage) {
+    val fromUser = message.role == SkydiveChatRole.USER
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start,
+    ) {
+        Surface(
+            modifier = Modifier.widthIn(max = 310.dp),
+            color = if (fromUser) Color(0xFF233A43) else Panel,
+            shape = RoundedCornerShape(
+                topStart = 17.dp,
+                topEnd = 17.dp,
+                bottomEnd = if (fromUser) 5.dp else 17.dp,
+                bottomStart = if (fromUser) 17.dp else 5.dp,
+            ),
+            border = androidx.compose.foundation.BorderStroke(1.dp, if (fromUser) Mint.copy(alpha = 0.17f) else Line),
+            tonalElevation = 0.dp,
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Text(
+                    if (fromUser) "YOU" else "NEXUS",
+                    color = if (fromUser) Mint else Blue,
+                    fontSize = 8.sp,
+                    letterSpacing = 1.1.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(message.text.ifBlank { "…" }, color = Paper, fontSize = 14.sp, lineHeight = 21.sp)
+            }
+        }
     }
 }
 
