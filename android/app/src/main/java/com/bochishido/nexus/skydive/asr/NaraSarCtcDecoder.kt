@@ -220,6 +220,10 @@ internal class NaraSarCtcDecoder(metadataFile: File, languageModelFile: File) : 
         require(rows.isNotEmpty()) { "NARA_SAR_EMPTY_ACOUSTIC_OUTPUT" }
         var beams = linkedMapOf(
             "" to Beam(
+                // CTC starts with the empty prefix emitted by a blank path:
+                // P(blank | empty prefix) = 1, P(non-blank) = 0.
+                // Leaving both at -infinity discards the first acoustic frame.
+                blank = 0.0,
                 history = languageModel.startHistory(),
                 syllableStates = constraint.startState(),
             ),
