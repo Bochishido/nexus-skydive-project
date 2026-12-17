@@ -1,6 +1,7 @@
 package com.bochishido.nexus.skydive.tts
 
 import dev.amkyaw.nara.core.NaraVoice
+import com.bochishido.nexus.skydive.model.LocalInferenceResponseOutcome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -68,4 +69,36 @@ class NaraTtsPolicyTest {
         assertTrue(voice.tokenize("aba").contentEquals(intArrayOf(5, 6, 5)))
         assertEquals(0.1f, voice.styleFor(2)[0], 0.0001f)
     }
+    @Test
+    fun automaticSpeechRequiresOptInInstalledVoiceAndCompleteResponse() {
+        assertTrue(
+            NaraTtsAutoSpeakPolicy.shouldSpeakReply(
+                enabled = true,
+                voiceInstalled = true,
+                outcome = LocalInferenceResponseOutcome.COMPLETE,
+            ),
+        )
+        assertFalse(
+            NaraTtsAutoSpeakPolicy.shouldSpeakReply(
+                enabled = false,
+                voiceInstalled = true,
+                outcome = LocalInferenceResponseOutcome.COMPLETE,
+            ),
+        )
+        assertFalse(
+            NaraTtsAutoSpeakPolicy.shouldSpeakReply(
+                enabled = true,
+                voiceInstalled = false,
+                outcome = LocalInferenceResponseOutcome.COMPLETE,
+            ),
+        )
+        listOf(
+            LocalInferenceResponseOutcome.DISPLAY_TRUNCATED,
+            LocalInferenceResponseOutcome.EMPTY_RESPONSE,
+            LocalInferenceResponseOutcome.INTERRUPTED,
+        ).forEach { outcome ->
+            assertFalse(NaraTtsAutoSpeakPolicy.shouldSpeakReply(true, true, outcome))
+        }
+    }
+
 }
