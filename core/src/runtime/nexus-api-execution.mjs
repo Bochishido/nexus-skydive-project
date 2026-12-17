@@ -33,7 +33,7 @@ export async function executeManagedRequest(env, request, taskId, operation) {
 export function controlPlaneErrorResponse(error, json) {
   const code = String(error?.code || error?.message || 'CONTROL_PLANE_UNAVAILABLE');
   const status = Number(error?.status) || (
-    ['GLOBAL_CONCURRENCY_LIMIT', 'PRINCIPAL_CONCURRENCY_LIMIT', 'TASK_TOKEN_BUDGET_EXCEEDED', 'GLOBAL_TOKEN_BUDGET_EXCEEDED', 'TASK_COST_BUDGET_EXCEEDED', 'GLOBAL_COST_BUDGET_EXCEEDED', 'IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST'].includes(code) ? 429 :
+    ['GLOBAL_CONCURRENCY_LIMIT', 'PRINCIPAL_CONCURRENCY_LIMIT', 'TASK_TOKEN_BUDGET_EXCEEDED', 'GLOBAL_TOKEN_BUDGET_EXCEEDED', 'TASK_COST_BUDGET_EXCEEDED', 'GLOBAL_COST_BUDGET_EXCEEDED', 'IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST', 'AI_DAILY_ADMISSION_LIMIT', 'AI_CONCURRENCY_LIMIT', 'AI_CALL_ALREADY_RESERVED', 'AI_CALL_ALREADY_CONSUMED'].includes(code) ? 429 :
     code === 'TASK_DEADLINE_EXCEEDED' ? 408 : 503
   );
   const messages = {
@@ -45,6 +45,8 @@ export function controlPlaneErrorResponse(error, json) {
     GLOBAL_TOKEN_BUDGET_EXCEEDED: 'NEXUS has reached its configured aggregate token budget for this budget window.',
     TASK_COST_BUDGET_EXCEEDED: 'This task would exceed its configured cost budget.',
     GLOBAL_COST_BUDGET_EXCEEDED: 'NEXUS has reached its configured aggregate cost budget.',
+    AI_DAILY_ADMISSION_LIMIT: 'NEXUS has reached its server-enforced daily free-inference request cap. It resets at 00:00 UTC.',
+    AI_CONCURRENCY_LIMIT: 'NEXUS has reached its active inference limit. Retry when another request finishes.',
     TASK_DEADLINE_EXCEEDED: 'The task execution deadline has expired.',
     CIRCUIT_OPEN: 'The upstream service circuit breaker is open. Retry after its cooldown.',
     CIRCUIT_PROBE_IN_PROGRESS: 'A circuit-breaker recovery probe is already in progress.',
