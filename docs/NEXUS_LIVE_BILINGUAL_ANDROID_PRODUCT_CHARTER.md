@@ -344,3 +344,33 @@ Before committing the final UI design, ask the user to decide:
 - AccessibilityService can provide approved UI observations/actions and accessibility overlays, but it is not unrestricted device control. Current Android API reference: https://developer.android.com/reference/android/accessibilityservice/AccessibilityService
 - System-wide drawing/annotation is distinct from drawing inside NEXUS's own viewer. Select the least-privilege implementation that meets the UX and explain any required overlay permission.
 - Camera direction selection must be tested on the physical HONOR handset. The user reports that the installed APK currently exposes only the front camera; treat this as a runtime defect/acceptance issue to reproduce even though Alpha.21 documentation described a back-camera path. Do not assume the documentation wins over device observation.
+
+## 12. Top-center Dynamic Capsule interaction — user clarification, 2026-12-17
+
+The assistant's primary visual presence must **not** be a large orb or animation in the middle of the app screen. The user wants it at the **top-center of the phone display**, similar to the Dynamic Island concept and HONOR's Magic Capsule. The device has a Dynamic Island-like feature, which the user wants NEXUS to use if technically supported, or closely emulate.
+
+### Required NEXUS Capsule behavior
+
+- Default state: compact, unobtrusive capsule centered near the top safe area/camera cutout, staying clear of status icons and display cutouts.
+- Inside the compact capsule: a tiny living-particle indicator that morphs according to the five core states — listening, thinking, speaking, working, and expressing — with a concise status label/waveform only when useful.
+- Tap: expands smoothly into a small control/preview panel; it must not take over the whole screen.
+- Expanded panel: live state, concise transcript or response preview, microphone mute/pause, stop/end session, open chat, and active screen/camera sharing indicators/controls.
+- Collapse: returns to the compact top-center capsule while the user keeps using other apps. It remains touch-accessible and must not block important app controls.
+- Idle: can minimize or disappear according to user preference; no hidden microphone/screen capture. Session status remains clear when active.
+- Motion: particle shape/material may change with state, but use adaptive particle counts, frame pacing, low-power and reduced-motion modes. Never make model latency or app responsiveness worse.
+- The capsule is the persistent assistant presence; detailed chat, visual analysis, and task content can remain in the main app or an expanded workspace. Do not force a giant central visualizer.
+
+### HONOR Magic Capsule integration strategy
+
+HONOR's official support documentation describes Magic Capsule as a top-of-screen capsule for ongoing-task status and quick operations, with compact and expanded modes. HONOR also says only selected preset functions support Magic Capsule; this documentation does not establish a general third-party API for arbitrary NEXUS content. Official reference: https://www.honor.com/global/support/content/en-us15860432/
+
+Therefore:
+1. During M0, identify the exact handset marketing model and MagicOS build from the phone's Settings/About screen and test whether third-party app/foreground-service notifications can appear in Magic Capsule.
+2. Integrate with the native HONOR Magic Capsule only if a documented and supported third-party mechanism exists for this exact device/build. Do not reverse engineer private system APIs or promise direct system-level integration.
+3. If native integration is unavailable, implement a NEXUS-owned, top-center floating capsule using supported Android overlay/foreground-service mechanisms with clear permission onboarding and a user-controlled enable/disable setting. It should look and behave like a native capsule but must be identified as NEXUS UI, not the system's Magic Capsule.
+4. Verify overlay behavior, safe-area/cutout geometry, lock-screen restrictions, app lifecycle, tap/drag/collapse interactions, accessibility, and battery cost on the actual HONOR phone.
+5. When screen sharing is active, prevent the capsule from corrupting NEXUS's own visual understanding (for example, filter or suppress the overlay from captured model frames where feasible) and ensure the user can stop screen capture independently.
+
+### Visual design rule
+
+The particle entity lives **inside the top-center capsule**, not as a large full-screen object. The capsule itself is the stable product identity; its internal particle morphology communicates live state. Expanded controls must be useful and small. No generic full-screen poster aesthetic, static orb homepage, or unrelated dashboard layout should be inferred from earlier generated concept images.
