@@ -10,6 +10,8 @@ Cloudflare Workers AI provides **10,000 Neurons per day** on the Free plan. The 
 
 Sources:
 - [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) — last updated Dec 14, 2026.
+- [Cloudflare Workers AI model-access changelog, July 28, 2026](https://developers.cloudflare.com/changelog/post/2026-07-28-models-require-workers-paid/) — explicitly lists the NEXUS Core pinned model `@cf/google/gemma-4-26b-a4b-it` among models that remain accessible on Workers Free. The models explicitly moved to requiring Workers Paid are different IDs. Recheck the catalog/changelog before changing the model ID.
+- [Gemma 4 26B A4B IT model card](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/) — current model capability/pricing reference.
 - [Cloudflare Docs issue #34137](https://github.com/cloudflare/cloudflare-docs/issues/34137) — open report that the stated 00:00 UTC reset did not restore Free allocation on two accounts.
 - [Workers Free limits](https://developers.cloudflare.com/workers/platform/limits/) — 100,000 requests/day and 10 ms CPU time per invocation on Free.
 - [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) — SQLite-backed Durable Objects are available on Free; 100,000 requests/day, 13,000 GB-s/day, 5 million SQL row reads/day, 100,000 row writes/day, and 5 GB total SQLite storage.
