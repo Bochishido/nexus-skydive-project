@@ -1,4 +1,45 @@
 /** Shared client for the SQLite-backed NEXUS Durable Object control plane. */
+
+/**
+ * Workers AI identifiers reviewed for NEXUS Free-first operation on
+ * 2026-12-17. Text generation is pinned to Gemma; speech transcription is
+ * pinned to Whisper. This allowlist is code-owned, never a request or env
+ * variable. An owner-set flag is only an attestation, not account verification.
+ */
+export const NEXUS_FREE_WORKERS_AI_MODELS = Object.freeze({
+  text: Object.freeze(['@cf/google/gemma-4-26b-a4b-it']),
+  audioTranscription: Object.freeze(['@cf/openai/whisper']),
+});
+
+export const NEXUS_CLOUDFLARE_FREE_PLAN_FLAG = 'NEXUS_CLOUDFLARE_FREE_PLAN_CONFIRMED';
+
+export function getWorkersAiFreePolicyError(env, modelId, purpose = 'text') {
+  if (env?.[NEXUS_CLOUDFLARE_FREE_PLAN_FLAG] !== 'true') {
+    return {
+      code: 'CLOUDFLARE_FREE_PLAN_CONFIRMATION_REQUIRED',
+      status: 503,
+      message: 'Workers AI inference is disabled until the Worker owner verifies the Cloudflare Workers Free account and sets NEXUS_CLOUDFLARE_FREE_PLAN_CONFIRMED=true. No paid fallback is attempted.',
+    };
+  }
+
+  const allowedModelIds = NEXUS_FREE_WORKERS_AI_MODELS[purpose];
+  if (!Array.isArray(allowedModelIds) || !allowedModelIds.includes(modelId)) {
+    return {
+      code: 'WORKERS_AI_MODEL_NOT_FREE_ALLOWLISTED',
+      status: 503,
+      message: 'The selected Workers AI model is not in the code-reviewed NEXUS Free-eligible model allowlist. No provider request or fallback was attempted.',
+    };
+  }
+
+  return null;
+}
+
+export function assertWorkersAiFreePolicy(env, modelId, purpose = 'text') {
+  const policyError = getWorkersAiFreePolicyError(env, modelId, purpose);
+  if (policyError) throw Object.assign(new Error(policyError.code), policyError);
+  return modelId;
+}
+
 export function controlPlaneStub(env) {
   const binding = env?.NEXUS_CONTROL_PLANE;
   if (!binding || typeof binding.get !== 'function' || typeof binding.idFromName !== 'function') {
@@ -339,8 +380,13 @@ export async function runModelWithControls(env, taskId, {
   signal = null,
   includeMemoryContext = true,
   modelOverride = null,
+  modelPurpose = 'text',
 } = {}) {
   if (signal?.aborted) throw makeAbortError(signal.reason);
+  const model = typeof modelOverride === 'string' && modelOverride.length >= 1 && modelOverride.length <= 128
+    ? modelOverride
+    : resolveModelId(env, modelTier);
+  assertWorkersAiFreePolicy(env, model, modelPurpose);
   await assertControlTaskRunnable(env, taskId);
   const memoryText = includeMemoryContext ? await loadServerMemoryContext(env) : '';
   const augmentedUserPrompt = memoryText
@@ -354,9 +400,6 @@ export async function runModelWithControls(env, taskId, {
     await releaseModelBudget(env, reservation).catch(() => {});
     throw error;
   }
-  const model = typeof modelOverride === 'string' && modelOverride.length >= 1 && modelOverride.length <= 128
-    ? modelOverride
-    : resolveModelId(env, modelTier);
   let providerAttemptStarted = false;
   try {
     const result = await runWithCircuitBreaker(env, 'workers-ai', () => {

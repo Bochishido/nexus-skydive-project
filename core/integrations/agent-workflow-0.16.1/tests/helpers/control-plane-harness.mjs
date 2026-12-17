@@ -54,7 +54,11 @@ export function createSqliteControlPlaneHarness(env = {}) {
     storage,
     blockConcurrencyWhile(callback) { return callback(); },
   };
-  const testEnv = { NEXUS_CHECKPOINT_HMAC_SECRET: 'nexus-test-only-checkpoint-hmac-secret-32-bytes-minimum', ...env };
+  const testEnv = {
+    NEXUS_CLOUDFLARE_FREE_PLAN_CONFIRMED: 'true',
+    NEXUS_CHECKPOINT_HMAC_SECRET: 'nexus-test-only-checkpoint-hmac-secret-32-bytes-minimum',
+    ...env,
+  };
   const instance = new NexusControlPlane(ctx, testEnv);
   const binding = {
     idFromName(name) { return name; },
@@ -356,5 +360,15 @@ export function createControlPlaneHarness(env = {}) {
     },
   };
   const binding = { idFromName: name => name, get: () => stub };
-  return { binding, tasks, circuits, reservations, aiCallReservations, aiDailyCalls, idempotency, durableTasks, durableOperations, executionEvents, artifacts, selfHealingRuns, env: { ...env, NEXUS_CHECKPOINT_HMAC_SECRET: 'nexus-test-only-checkpoint-hmac-secret-32-bytes-minimum', ...env, NEXUS_CONTROL_PLANE: binding } };
+  return {
+    binding, tasks, circuits, reservations, aiCallReservations, aiDailyCalls,
+    idempotency, durableTasks, durableOperations, executionEvents, artifacts,
+    selfHealingRuns,
+    env: {
+      NEXUS_CLOUDFLARE_FREE_PLAN_CONFIRMED: 'true',
+      NEXUS_CHECKPOINT_HMAC_SECRET: 'nexus-test-only-checkpoint-hmac-secret-32-bytes-minimum',
+      ...env,
+      NEXUS_CONTROL_PLANE: binding,
+    },
+  };
 }

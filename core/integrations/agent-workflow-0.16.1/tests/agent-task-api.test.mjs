@@ -77,7 +77,14 @@ function env(binding = makeWorkflowBinding()) {
     controlPlane = createControlPlaneHarness({ NEXUS_ACCESS_TOKEN: TOKEN });
     controlPlanes.set(binding, controlPlane);
   }
-  return { NEXUS_ACCESS_TOKEN: TOKEN, NEXUS_ALLOWED_ORIGINS: 'https://nexus.example', AI: { run: async () => ({}) }, NEXUS_AGENT_WORKFLOW: binding, NEXUS_CONTROL_PLANE: controlPlane.binding };
+  return {
+    NEXUS_ACCESS_TOKEN: TOKEN,
+    NEXUS_ALLOWED_ORIGINS: 'https://nexus.example',
+    NEXUS_CLOUDFLARE_FREE_PLAN_CONFIRMED: 'true',
+    AI: { run: async () => ({}) },
+    NEXUS_AGENT_WORKFLOW: binding,
+    NEXUS_CONTROL_PLANE: controlPlane.binding,
+  };
 }
 
 async function json(response) { return { status: response.status, body: await response.json() }; }
