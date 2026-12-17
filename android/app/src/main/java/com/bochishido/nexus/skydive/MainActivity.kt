@@ -21,6 +21,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.ViewModelProvider
 import androidx.activity.compose.setContent
+import androidx.camera.core.CameraSelector
 import androidx.camera.view.PreviewView
 import androidx.exifinterface.media.ExifInterface
 import androidx.core.net.toUri
@@ -107,6 +108,7 @@ class MainActivity : ComponentActivity() {
     private var audioChunker: AudioPcmWavChunker? = null
 
     private var cameraStatus by mutableStateOf("Camera is off. No image is captured unless you explicitly start the camera.")
+    private var cameraLensFacing by mutableStateOf(CameraSelector.LENS_FACING_BACK)
     private var isCameraActive by mutableStateOf(false)
     private var isCapturingCameraImage by mutableStateOf(false)
     private var isAnalyzingCameraImage by mutableStateOf(false)
@@ -236,6 +238,7 @@ class MainActivity : ComponentActivity() {
                 onStartMicrophoneCapture = ::startMicrophoneCapture,
                 onStopMicrophoneCapture = ::stopMicrophoneCapture,
                 cameraStatus = cameraStatus,
+                cameraFacingLabel = if (cameraLensFacing == CameraSelector.LENS_FACING_FRONT) "FRONT" else "BACK",
                 isCameraActive = isCameraActive,
                 isCapturingCameraImage = isCapturingCameraImage,
                 isAnalyzingCameraImage = isAnalyzingCameraImage,
@@ -243,6 +246,7 @@ class MainActivity : ComponentActivity() {
                 cameraAnalysisOutput = cameraAnalysisOutput,
                 onCameraPreviewViewChanged = ::onCameraPreviewViewChanged,
                 onStartCamera = ::startCameraCapture,
+                onToggleCameraFacing = ::toggleCameraFacing,
                 onStopCamera = ::stopCameraCapture,
                 onCaptureAndAnalyzeCameraImage = ::captureAndAnalyzeCameraImage,
                 onCancelCameraAnalysis = ::cancelCameraAnalysis,
@@ -604,7 +608,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         isCameraActive = true
-        cameraStatus = "Opening the back camera preview…"
+        cameraStatus = "Opening the ${cameraFacingName()} camera preview…"
         bindCameraPreviewIfReady()
     }
 
@@ -638,9 +642,10 @@ class MainActivity : ComponentActivity() {
             context = applicationContext,
             lifecycleOwner = this,
             previewView = view,
+            lensFacing = cameraLensFacing,
             onReady = {
                 if (cameraSession === session && isCameraActive) {
-                    cameraStatus = "Back camera active. Capture a still image only when you press Capture & analyze."
+                    cameraStatus = "${cameraFacingName()} camera active. Capture a still image only when you press Capture & analyze."
                 } else {
                     session.close()
                 }
@@ -657,6 +662,36 @@ class MainActivity : ComponentActivity() {
         cameraSession = session
         session.start()
     }
+
+    private fun toggleCameraFacing() {
+        if (!isCameraActive) {
+            cameraStatus = "Start the camera preview before switching between front and back cameras."
+            return
+        }
+        if (isCapturingCameraImage || isAnalyzingCameraImage || cameraImageJob?.isActive == true) {
+            cameraStatus = "Finish or cancel the current image analysis before switching cameras."
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            stopCameraCapture("Camera permission was revoked. Camera remains off.")
+            return
+        }
+
+        val nextFacing = if (cameraLensFacing == CameraSelector.LENS_FACING_BACK) {
+            CameraSelector.LENS_FACING_FRONT
+        } else {
+            CameraSelector.LENS_FACING_BACK
+        }
+        val previousSession = cameraSession
+        cameraSession = null
+        previousSession?.close()
+        cameraLensFacing = nextFacing
+        cameraStatus = "Switching to the ${cameraFacingName()} camera…"
+        bindCameraPreviewIfReady()
+    }
+
+    private fun cameraFacingName(): String =
+        if (cameraLensFacing == CameraSelector.LENS_FACING_FRONT) "front" else "back"
 
     private fun stopCameraCapture(
         message: String = "Camera stopped. No video was recorded.",
