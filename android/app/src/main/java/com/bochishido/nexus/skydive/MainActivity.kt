@@ -35,6 +35,7 @@ import com.bochishido.nexus.skydive.character.CompanionIdentity
 import com.bochishido.nexus.skydive.camera.CameraCapturePolicy
 import com.bochishido.nexus.skydive.camera.CameraXStillCaptureSession
 import com.bochishido.nexus.skydive.chat.ChatHistoryPolicy
+import com.bochishido.nexus.skydive.chat.ChatImageAttachmentPolicy
 import com.bochishido.nexus.skydive.chat.SkydiveChatHistoryStore
 import com.bochishido.nexus.skydive.chat.SkydiveChatMessage
 import com.bochishido.nexus.skydive.chat.SkydiveChatRole
@@ -76,6 +77,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.runInterruptible
@@ -101,6 +104,8 @@ class MainActivity : ComponentActivity() {
     private var isRunningInference by mutableStateOf(false)
     private var companionName by mutableStateOf(CompanionIdentity.DEFAULT_NAME)
     private var chatDraft by mutableStateOf("")
+    private var selectedChatImageUri: Uri? = null
+    private var selectedChatImageName by mutableStateOf<String?>(null)
     private var chatStatus by mutableStateOf("Local chat is ready when a compatible model is initialized.")
     private var isSendingChat by mutableStateOf(false)
     private var ttsVoiceId by mutableStateOf("shoon")
@@ -281,6 +286,9 @@ class MainActivity : ComponentActivity() {
                 chatDraft = chatDraft,
                 chatStatus = chatStatus,
                 isSendingChat = isSendingChat,
+                chatImageName = selectedChatImageName,
+                onChatImageSelected = ::selectChatImage,
+                onClearChatImage = ::clearChatImage,
                 onChatDraftChange = { chatDraft = ChatHistoryPolicy.boundedText(it, 4_000) },
                 onSendChat = ::sendChatMessage,
                 onCancelChat = ::cancelChatMessage,
@@ -1148,7 +1156,12 @@ class MainActivity : ComponentActivity() {
     private fun cleanupStaleCameraFiles() {
         activityScope.launch(Dispatchers.IO) {
             cacheDir.listFiles()
-                ?.filter { it.name.startsWith("nexus-camera-source-") || it.name.startsWith("nexus-camera-input-") }
+                ?.filter {
+                    it.name.startsWith("nexus-camera-source-") ||
+                        it.name.startsWith("nexus-camera-input-") ||
+                        it.name.startsWith("nexus-chat-source-") ||
+                        it.name.startsWith("nexus-chat-input-")
+                }
                 ?.forEach { it.delete() }
         }
     }
@@ -1688,9 +1701,85 @@ class MainActivity : ComponentActivity() {
             .apply()
     }
 
+    private fun selectChatImage(uri: Uri) {
+        if (isSendingChat) {
+            chatStatus = "Wait for the active response to finish before changing its photo."
+            return
+        }
+        selectedChatImageUri = null
+        selectedChatImageName = null
+        val mimeType = runCatching { contentResolver.getType(uri) }.getOrNull()
+        if (!ChatImageAttachmentPolicy.isSupportedMimeType(mimeType)) {
+            chatStatus = "Choose a JPEG, PNG or WebP image. This file type is not supported."
+            return
+        }
+        val displayName = runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (column >= 0) cursor.getString(column) else null
+                } else null
+            }
+        }.getOrNull()
+        selectedChatImageUri = uri
+        selectedChatImageName = ChatImageAttachmentPolicy.safeDisplayName(displayName)
+        chatStatus = "Photo selected. It will be resized and analyzed locally; no cloud upload."
+    }
+
+    private fun clearChatImage() {
+        if (isSendingChat) return
+        selectedChatImageUri = null
+        selectedChatImageName = null
+        chatStatus = "Photo removed. No image was copied or analyzed."
+    }
+
+    private suspend fun prepareChatImageForLocalModel(uri: Uri): File {
+        val sourceFile = File(cacheDir, "nexus-chat-source-" + UUID.randomUUID() + ".image")
+        val modelInputFile = File(cacheDir, "nexus-chat-input-" + UUID.randomUUID() + ".jpg")
+        try {
+            withContext(Dispatchers.IO) {
+                val mimeType = contentResolver.getType(uri)
+                check(ChatImageAttachmentPolicy.isSupportedMimeType(mimeType)) {
+                    "The selected file is not a supported JPEG, PNG or WebP image."
+                }
+                val source = contentResolver.openInputStream(uri)
+                    ?: error("Android could not open the selected photo.")
+                source.use { input ->
+                    FileOutputStream(sourceFile).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var copiedBytes = 0L
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            if (read == 0) continue
+                            copiedBytes += read.toLong()
+                            check(ChatImageAttachmentPolicy.isSourceSizeAllowed(copiedBytes)) {
+                                "The selected image exceeds the 24 MiB source limit."
+                            }
+                            output.write(buffer, 0, read)
+                        }
+                        output.flush()
+                    }
+                }
+                check(ChatImageAttachmentPolicy.isSourceSizeAllowed(sourceFile.length())) {
+                    "The selected image is empty or exceeds the 24 MiB source limit."
+                }
+                prepareCameraImageForLocalModel(sourceFile, modelInputFile)
+            }
+            return modelInputFile
+        } catch (failure: Throwable) {
+            modelInputFile.delete()
+            throw failure
+        } finally {
+            sourceFile.delete()
+        }
+    }
+
     private fun sendChatMessage() {
-        val prompt = ChatHistoryPolicy.boundedText(chatDraft.trim(), 4_000)
-        if (prompt.isBlank() || isSendingChat) return
+        val typedPrompt = ChatHistoryPolicy.boundedText(chatDraft.trim(), 4_000)
+        val imageUri = selectedChatImageUri
+        if ((typedPrompt.isBlank() && imageUri == null) || isSendingChat) return
         if (localModelState.isImporting || isInitializingModel) {
             chatStatus = "Wait for model setup to finish before sending a message."
             return
@@ -1704,13 +1793,15 @@ class MainActivity : ComponentActivity() {
             return
         }
 
+        val prompt = typedPrompt.ifBlank { "Please describe the attached photo." }
+        val transcriptPrompt = if (imageUri != null) prompt + "\n[Photo attached]" else prompt
         val userId = UUID.randomUUID().toString()
         val responseId = UUID.randomUUID().toString()
         runtimeViewModel.appendChatMessage(
             SkydiveChatMessage(
                 id = userId,
                 role = SkydiveChatRole.USER,
-                text = prompt,
+                text = transcriptPrompt,
                 createdAtEpochMillis = System.currentTimeMillis(),
             ),
         )
@@ -1724,15 +1815,31 @@ class MainActivity : ComponentActivity() {
         )
         chatDraft = ""
         isSendingChat = true
-        chatStatus = "Thinking on this phone · local LiteRT-LM only · no automatic cloud fallback."
+        chatStatus = if (imageUri != null) {
+            "Preparing your photo on this phone · no upload · local LiteRT-LM only."
+        } else {
+            "Thinking on this phone · local LiteRT-LM only · no automatic cloud fallback."
+        }
         val runtime = checkNotNull(modelRuntime)
         val runtimePrompt = runtimeViewModel.promptWithRestoredContext(prompt)
         val accumulator = LocalInferenceResponseAccumulator()
 
         chatJob = activityScope.launch {
             var completedNormally = false
+            var modelImageFile: File? = null
             try {
-                runtime.streamText(runtimePrompt).collect { message ->
+                val preparedImage = if (imageUri != null) {
+                    prepareChatImageForLocalModel(imageUri).also { modelImageFile = it }
+                } else null
+                if (preparedImage != null) {
+                    chatStatus = "Analyzing the selected photo locally · temporary input · no network request."
+                }
+                val responseFlow = if (preparedImage != null) {
+                    runtime.streamMultimodal(prompt = runtimePrompt, imageFile = preparedImage)
+                } else {
+                    runtime.streamText(runtimePrompt)
+                }
+                responseFlow.collect { message ->
                     accumulator.accept(message)
                     if (accumulator.text.isNotBlank()) {
                         runtimeViewModel.updateChatMessage(responseId, accumulator.text)
@@ -1742,22 +1849,23 @@ class MainActivity : ComponentActivity() {
                 runtimeViewModel.markChatContextHydrated()
                 val outcome = accumulator.outcomeAfterNormalCompletion()
                 when (outcome) {
-                    LocalInferenceResponseOutcome.COMPLETE -> {
+                    LocalInferenceResponseOutcome.COMPLETE ->
                         chatStatus = "Response complete · generated locally on this device."
-                    }
-                    LocalInferenceResponseOutcome.DISPLAY_TRUNCATED -> {
+                    LocalInferenceResponseOutcome.DISPLAY_TRUNCATED ->
                         chatStatus = "Response complete · displayed text reached the local transcript limit."
-                    }
                     LocalInferenceResponseOutcome.EMPTY_RESPONSE -> {
                         runtimeViewModel.updateChatMessage(
                             responseId,
                             "The local model finished but returned no readable text for this message.",
                         )
-                        chatStatus = "The local model returned an empty response. This is not counted as a successful turn."
+                        chatStatus = "The local model returned no readable text. This is not counted as a successful turn."
                     }
-                    LocalInferenceResponseOutcome.INTERRUPTED -> {
+                    LocalInferenceResponseOutcome.INTERRUPTED ->
                         chatStatus = "The local response was interrupted."
-                    }
+                }
+                if (imageUri != null && selectedChatImageUri == imageUri) {
+                    selectedChatImageUri = null
+                    selectedChatImageName = null
                 }
                 if (NaraTtsAutoSpeakPolicy.shouldSpeakReply(autoSpeakReplies, ttsVoiceInstalled, outcome)) {
                     speakChatMessage(responseId, accumulator.text)
@@ -1779,11 +1887,16 @@ class MainActivity : ComponentActivity() {
                     responseId,
                     "The local model could not complete this response.",
                 )
-                chatStatus = "Local response failed · no cloud fallback was attempted."
+                chatStatus = if (imageUri != null) {
+                    "Local photo analysis failed · the selected photo remains available for retry · no cloud fallback."
+                } else {
+                    "Local response failed · no cloud fallback was attempted."
+                }
             } finally {
                 if (!completedNormally) runtimeViewModel.markChatContextNeedsRestore()
                 val transcriptSnapshot = runtimeViewModel.chatMessages.toList()
                 withContext(NonCancellable + Dispatchers.IO) {
+                    modelImageFile?.delete()
                     runCatching { chatHistoryStore.write(transcriptSnapshot) }
                 }
                 isSendingChat = false
