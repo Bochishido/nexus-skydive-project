@@ -34,6 +34,7 @@ import com.bochishido.nexus.skydive.model.LiteRtMultimodalRuntime
 import com.bochishido.nexus.skydive.model.LocalInferenceResponseAccumulator
 import com.bochishido.nexus.skydive.model.LocalInferenceResponseOutcome
 import com.bochishido.nexus.skydive.model.LocalModelStore
+import com.bochishido.nexus.skydive.model.LocalModelMemoryPolicy
 import com.bochishido.nexus.skydive.model.LocalModelUiState
 import com.bochishido.nexus.skydive.model.ModelInputProvider
 import com.bochishido.nexus.skydive.runtime.ExecutionGate
@@ -633,6 +634,39 @@ class MainActivity : ComponentActivity() {
                     active
                 }
                 integrityVerified = true
+
+                // Re-read Android's current memory state after the SHA-256 pass.
+                // The initial Activity snapshot may be stale by the time the
+                // native LiteRT-LM Engine is about to allocate its working set.
+                val memoryManager = getSystemService(ActivityManager::class.java)
+                    ?: error("Android memory information is unavailable.")
+                val memoryInfo = ActivityManager.MemoryInfo()
+                memoryManager.getMemoryInfo(memoryInfo)
+                val admissionError = LocalModelMemoryPolicy.validate(
+                    modelSizeBytes = stored.sizeBytes,
+                    availableMemoryBytes = memoryInfo.availMem,
+                    systemLowMemory = memoryInfo.lowMemory,
+                )
+                if (admissionError != null) {
+                    val detail = when (admissionError) {
+                        LocalModelMemoryPolicy.SYSTEM_LOW_MEMORY ->
+                            "Android reports low system memory. Close other apps and retry."
+                        LocalModelMemoryPolicy.MEMORY_UNAVAILABLE ->
+                            "Android did not provide a valid available-memory measurement."
+                        LocalModelMemoryPolicy.INSUFFICIENT_AVAILABLE_MEMORY -> {
+                            val required = stored.sizeBytes +
+                                LocalModelMemoryPolicy.MIN_ENGINE_HEADROOM_BYTES
+                            val requiredGb = required.toDouble() / 1_000_000_000.0
+                            val availableGb = memoryInfo.availMem.toDouble() / 1_000_000_000.0
+                            "Model preflight requires at least %.2f GB available RAM " +
+                                "(model file plus a 1 GiB reserve); Android reports %.2f GB."
+                                .format(Locale.US, requiredGb, availableGb)
+                        }
+                        else -> "The selected model size is outside the supported import range."
+                    }
+                    error(detail)
+                }
+
                 localModelState = LocalModelUiState(
                     displayName = stored.displayName,
                     sizeBytes = stored.sizeBytes,
