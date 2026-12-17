@@ -469,7 +469,14 @@ private fun SettingsPage(
             Text(modelStatus, color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
 
             if (localModel.isImporting) {
-                Text("Import progress · \${localModel.progressPercent}%", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (localModel.totalBytes > 0L) {
+                        "Import progress · ${localModel.progressPercent}%"
+                    } else {
+                        "Import progress · ${formatBytes(localModel.copiedBytes)} copied · source size unknown"
+                    },
+                    color = Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                )
                 Button(
                     onClick = onCancelModelImport, modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Paper),
