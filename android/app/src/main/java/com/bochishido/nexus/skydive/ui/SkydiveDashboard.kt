@@ -142,6 +142,7 @@ fun SkydiveDashboard(
     onStartMicrophoneCapture: () -> Unit,
     onStopMicrophoneCapture: () -> Unit,
     cameraStatus: String,
+    cameraFacingLabel: String,
     isCameraActive: Boolean,
     isCapturingCameraImage: Boolean,
     isAnalyzingCameraImage: Boolean,
@@ -149,6 +150,7 @@ fun SkydiveDashboard(
     cameraAnalysisOutput: String,
     onCameraPreviewViewChanged: (PreviewView?) -> Unit,
     onStartCamera: () -> Unit,
+    onToggleCameraFacing: () -> Unit,
     onStopCamera: () -> Unit,
     onCaptureAndAnalyzeCameraImage: () -> Unit,
     onCancelCameraAnalysis: () -> Unit,
@@ -309,6 +311,7 @@ fun SkydiveDashboard(
                         audioTranscriptOutput, audioChunksDropped, onSetCloudAudioTranscriptionEnabled,
                         onStartMicrophoneCapture, onStopMicrophoneCapture,
                         cameraStatus = cameraStatus,
+                        cameraFacingLabel = cameraFacingLabel,
                         isCameraActive = isCameraActive,
                         isCapturingCameraImage = isCapturingCameraImage,
                         isAnalyzingCameraImage = isAnalyzingCameraImage,
@@ -316,6 +319,7 @@ fun SkydiveDashboard(
                         cameraAnalysisOutput = cameraAnalysisOutput,
                         onCameraPreviewViewChanged = onCameraPreviewViewChanged,
                         onStartCamera = onStartCamera,
+                        onToggleCameraFacing = onToggleCameraFacing,
                         onStopCamera = onStopCamera,
                         onCaptureAndAnalyzeCameraImage = onCaptureAndAnalyzeCameraImage,
                         onCancelCameraAnalysis = onCancelCameraAnalysis,
@@ -802,6 +806,7 @@ private fun DashboardPage(
     onStartMicrophoneCapture: () -> Unit,
     onStopMicrophoneCapture: () -> Unit,
     cameraStatus: String,
+    cameraFacingLabel: String,
     isCameraActive: Boolean,
     isCapturingCameraImage: Boolean,
     isAnalyzingCameraImage: Boolean,
@@ -809,6 +814,7 @@ private fun DashboardPage(
     cameraAnalysisOutput: String,
     onCameraPreviewViewChanged: (PreviewView?) -> Unit,
     onStartCamera: () -> Unit,
+    onToggleCameraFacing: () -> Unit,
     onStopCamera: () -> Unit,
     onCaptureAndAnalyzeCameraImage: () -> Unit,
     onCancelCameraAnalysis: () -> Unit,
@@ -920,7 +926,7 @@ private fun DashboardPage(
                     Text("One still image · local LiteRT-LM only", color = Muted, fontSize = 11.sp)
                 }
                 StatusPill(
-                    if (isCameraActive) "CAMERA ACTIVE" else "CAMERA OFF",
+                    if (isCameraActive) "$cameraFacingLabel CAMERA ACTIVE" else "CAMERA OFF",
                     if (isCameraActive) Mint else Muted,
                 )
             }
@@ -932,6 +938,13 @@ private fun DashboardPage(
                 CameraPreviewSurface(onCameraPreviewViewChanged)
             }
             Text(cameraStatus, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+            OutlinedButton(
+                onClick = onToggleCameraFacing,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = isCameraActive && !isCapturingCameraImage && !isAnalyzingCameraImage,
+            ) {
+                Text("Switch to ${if (cameraFacingLabel == "FRONT") "back" else "front"} camera")
+            }
             if (cameraAnalysisOutput.isNotBlank()) {
                 Surface(Modifier.fillMaxWidth(), color = Ink, shape = RoundedCornerShape(14.dp)) {
                     Text(
