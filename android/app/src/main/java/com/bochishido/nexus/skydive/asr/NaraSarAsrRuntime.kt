@@ -67,6 +67,7 @@ class NaraSarAsrRuntime(modelDirectory: File) : Closeable {
         var input: OnnxTensor? = null
 
         try {
+            if (!normalized.any { kotlin.math.abs(it) > SILENCE_EPSILON }) return ""
             val inputBuffer = ByteBuffer.allocateDirect(normalized.size * Float.SIZE_BYTES)
                 .order(ByteOrder.nativeOrder())
                 .asFloatBuffer()
@@ -210,6 +211,7 @@ class NaraSarAsrRuntime(modelDirectory: File) : Closeable {
         String(bytes, offset, length, Charsets.US_ASCII)
 
     companion object {
+        private const val SILENCE_EPSILON = 1e-5f
         private const val PCM_FORMAT_CHUNK_BYTES = 16
         private const val PCM_FORMAT_CODE = 1
         private const val BITS_PER_SAMPLE = 16

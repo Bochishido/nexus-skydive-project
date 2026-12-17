@@ -105,7 +105,7 @@ internal class NaraSarSyllableConstraint {
     }
 
     private fun isPoliced(character: Char): Boolean =
-        isOnset(character) || character.code in 0x102B..0x103E
+        isOnset(character) || character in MARK_CHARACTERS
 
     private fun isOnset(character: Char): Boolean =
         character in 'က'..'အ' ||
@@ -128,6 +128,7 @@ internal class NaraSarSyllableConstraint {
         private const val ONSET_PATTERN = "က-အဣ-ဪ၌၍၎၏ဿၐ-ၙ"
         private const val MEDIAL_CHARACTERS = "ျြွှ"
         private val SYMBOL_CHARACTERS = SYMBOLS.toSet()
+        private val MARK_CHARACTERS = MARKS.toSet()
         private val WORD_RESET = setOf(' ', '\t', '\n', '\r', '\u00a0', '\u200b', '။', '၊')
 
         fun normalize(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFC)

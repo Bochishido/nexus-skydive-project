@@ -52,4 +52,13 @@ class NaraSarSyllableConstraintTest {
         assertNotNull(state)
         assertTrue(gate.canFinish(state))
     }
+
+    @Test
+    fun treatsCharactersOutsideTheModelMarkInventoryAsBoundaries() {
+        var state = gate.startState()
+        state = gate.step(state, 'က') ?: error("onset should be feasible")
+        state = gate.step(state, '\u1033')
+            ?: error("unlisted Myanmar code point should be a non-Burmese boundary")
+        assertTrue(gate.canFinish(state))
+    }
 }
