@@ -301,8 +301,6 @@ export function createControlPlaneHarness(env = {}) {
         const utcDay = new Date(now).toISOString().slice(0, 10);
         const dailyLimit = Math.max(1, Math.min(10, Number(env.NEXUS_AI_MAX_CALLS_PER_UTC_DAY) || 8));
         const concurrentLimit = Math.max(1, Math.min(2, Number(env.NEXUS_AI_MAX_CONCURRENT_CALLS) || 2));
-        const existing = [...aiCallReservations.values()].find(r => r.taskId === body.taskId);
-        if (existing) return ok({ ok: false, error: existing.status === 'reserved' ? 'AI_CALL_ALREADY_RESERVED' : 'AI_CALL_ALREADY_CONSUMED' }, 409);
         const committed = aiDailyCalls.get(utcDay) || 0;
         const reserved = [...aiCallReservations.values()].filter(r => r.utcDay === utcDay && r.status === 'reserved').length;
         if (committed + reserved >= dailyLimit) return ok({ ok: false, error: 'AI_DAILY_ADMISSION_LIMIT', utcDay, dailyLimit, usedCalls: committed, reservedCalls: reserved }, 429);
