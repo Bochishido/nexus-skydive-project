@@ -426,12 +426,13 @@ async function handleAudioTranscriptionCore(request, env, execution = {}) {
   try {
     const result = await runModelWithControls(env, requestId, {
       modelTier: 'primary',
+      modelOverride: AUDIO_TRANSCRIPTION_MODEL_ID,
       systemPrompt: 'Transcribe the supplied audio faithfully. Preserve the language spoken. Return the transcript only; do not translate, summarize or add commentary.',
       userPrompt: `Transcribe this ${checked.value.durationMs} ms audio chunk. Preserve the original language and wording.`,
       maxTokens: 1,
       signal: execution.signal,
       includeMemoryContext: false,
-      modelCall: () => env.AI.run(AUDIO_TRANSCRIPTION_MODEL_ID, checked.value.wavBytes),
+      modelCall: ({ model }) => env.AI.run(model, checked.value.wavBytes),
     });
     const transcript = typeof result?.text === 'string' ? result.text.trim() : '';
     if (!transcript) {
