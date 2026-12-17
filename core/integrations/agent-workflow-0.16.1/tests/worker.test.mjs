@@ -340,19 +340,23 @@ test('audio transcription verifies the actual format and calls only the fixed Wh
   assert.equal(String.fromCharCode(...observedAudio.subarray(0, 4)), 'RIFF');
 });
 
-test('audio transcription rejects oversized WAV chunks before provider invocation', async () => {
+test('audio transcription rejects WAV chunks over 10 seconds before provider invocation', async () => {
   let calls = 0;
   const env = withControlPlane({
     NEXUS_ACCESS_TOKEN: TOKEN,
     NEXUS_CLOUDFLARE_FREE_PLAN_CONFIRMED: 'true',
     AI: { run: async () => { calls += 1; return { text: 'must not run' }; } },
   });
+  // 10.5 seconds exceeds the WAV policy but remains below the independent
+  // 460 KB JSON request ceiling, so the WAV validator must reject it.
   const response = await worker.fetch(req('/api/audio/transcribe', {
     method: 'POST',
     token: TOKEN,
-    body: { audioBase64: base64Audio(11_000), durationMs: 11_000 },
+    body: { audioBase64: base64Audio(10_500), durationMs: 10_500 },
   }), env);
+  const data = await response.json();
   assert.equal(response.status, 400);
+  assert.equal(data.error.code, 'AUDIO_SIZE_OUT_OF_RANGE');
   assert.equal(calls, 0);
 });
 
