@@ -82,6 +82,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bochishido.nexus.skydive.chat.ChatHistoryPolicy
 import com.bochishido.nexus.skydive.chat.SkydiveChatMessage
 import com.bochishido.nexus.skydive.chat.SkydiveChatRole
 import com.bochishido.nexus.skydive.character.CompanionIdentity
@@ -649,7 +650,15 @@ private fun ChatPage(
 ) {
     val listState = rememberLazyListState()
     LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size)
+    }
+    LaunchedEffect(messages.lastOrNull()?.text) {
+        if (messages.isNotEmpty()) {
+            val lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            if (ChatHistoryPolicy.shouldAutoFollowStreamingMessage(lastVisibleIndex, messages.lastIndex)) {
+                listState.scrollToItem(messages.size)
+            }
+        }
     }
 
     Column(
@@ -699,6 +708,9 @@ private fun ChatPage(
             ) {
                 items(items = messages, key = { it.id }) { message ->
                     ChatMessageBubble(message)
+                }
+                item(key = "chat-bottom-anchor") {
+                    Spacer(Modifier.height(1.dp))
                 }
             }
         }
