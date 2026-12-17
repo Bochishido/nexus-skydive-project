@@ -1,0 +1,249 @@
+# NEXUS Skydive — Live Bilingual Android Product Charter
+
+**Decision recorded:** 2026-12-17  
+**Product:** NEXUS Skydive for Android  
+**Package:** `com.bochishido.nexus.skydive`  
+**Target device:** HONOR ALI-AN00, Android 15, ARM64  
+**Product direction:** Free-first, Android-only, voice-first, screen-aware AI assistant  
+**Status:** Product requirements recorded; the live bilingual experience described here is not yet implemented or device-accepted.
+
+## 1. Product goal
+
+Build NEXUS Skydive into a native Android assistant inspired by the live voice-and-vision interaction available in modern AI assistants. It must be its own implementation, using Android APIs and model/provider adapters that can be changed independently.
+
+The user's two main requirements are:
+
+1. **Speak and understand Burmese and English naturally.** NEXUS must understand Burmese, English, and code-switched Burmese-English speech, then respond in the appropriate language with audible speech.
+2. **Have a live conversation.** It should support continuous turn-taking, partial recognition, quick spoken replies, interruption/barge-in, and conversational context rather than requiring a separate submit action for every sentence.
+
+The broader target is for NEXUS to see an Android screen that the user explicitly shares, explain what is happening, answer questions about it, and eventually perform approved actions in supported apps.
+
+Do not market the product as equivalent to ChatGPT Live or Gemini Live until comparable behavior has been demonstrated. Those products are experience references, not evidence that NEXUS has the same models, infrastructure, latency, or quality.
+
+## 2. Priority order
+
+### P0 — Live Burmese-English voice (highest priority)
+
+- Explicitly user-started foreground voice session with visible listening/speaking state.
+- Burmese, English, and mixed-language recognition; preserve the original language rather than silently translating.
+- Streaming or incremental ASR with partial and final transcripts.
+- Reliable voice activity detection (VAD), end-of-turn detection, and natural turn-taking.
+- Streaming assistant response generation where supported.
+- Burmese and English text-to-speech (TTS), with automatic or user-selectable response language.
+- Barge-in: user speech interrupts playback and starts a new turn.
+- Conversation context, cancellation, recovery, and clear session controls.
+- Graceful offline/unavailable behavior without hidden paid-provider fallback.
+
+### P1 — Live screen understanding
+
+- User-approved Android screen sharing through the supported Android capture flow.
+- Visible capture status and immediate stop/pause control.
+- Bounded, adaptive frame sampling; do not send every display frame to a model.
+- Screen descriptions and question answering grounded in current visible evidence.
+- Frame timestamps and freshness tracking; drop stale frames when inference is busy.
+- Respect protected/secure surfaces and Android capture restrictions.
+- Do not capture or transmit a screen until the user has explicitly started sharing.
+
+### P2 — Safe Android assistance and actions
+
+- Explain and guide the user through supported apps.
+- Where enabled, observe permitted UI structure and execute narrowly scoped actions through Android Accessibility APIs.
+- Preview the exact action and target before consequential actions; require confirmation for sensitive or irreversible operations.
+- Support user takeover, cancellation, and a global emergency stop.
+- Do not access passwords, authentication secrets, payment credentials, or protected app content. Do not automate financial transfers, purchases, or other high-impact actions.
+
+## 3. Free-first and device constraints
+
+- No mandatory subscription, paid API, paid hosting, or payment method.
+- No automatic paid fallback, BYOK route, or silent provider substitution.
+- Prefer local processing when a qualified model can run within the phone's actual memory, thermal, and latency limits.
+- Optional hosted inference is allowed only when it is genuinely available on a verified free plan, its quota and billing conditions are checked, the user consents, and NEXUS enforces a conservative usage cap. Stop inference when quota or account state is uncertain. A source-code flag is not proof of the account's billing plan.
+- Do not describe a provider's free quota as unlimited or guaranteed zero-cost.
+- Keep model, runtime, and provider adapters replaceable. Avoid binding the Android app to one vendor's live API.
+- The app must not require a PC, ADB host, root, Shizuku, or desktop companion.
+
+### Device-memory observations
+
+The user previously reported an approximately 2.8 GB practical model-import ceiling (with 2.9–3.0 GB as an uncertain upper bound), and one Android memory screen showed 7.83 GB total RAM with about 1.54 GB available. These are user-reported snapshots, not fixed hardware guarantees or current readings.
+
+The existing importer has a 3,000,000,000-byte file ceiling, a 256 MiB storage reserve, and a pre-initialization available-RAM check requiring the model file size plus a 1 GiB reserve. This is a conservative preflight heuristic, not proof that a model fits. Query current Android memory and storage before every model operation; measure peak process memory on the actual phone.
+
+## 4. Verified repository baseline
+
+Repository: [Bochishido/nexus-skydive-project](https://github.com/Bochishido/nexus-skydive-project)
+
+This charter is based on the inspected Alpha.22 continuation checkpoint:
+
+- Branch: `feature/alpha22-global-free-plan-ai-guard`
+- Head commit: `bf15abc400ed2f0051ad470bbbca0e30f5155237`
+- Open draft PR #12: [Alpha.22 Free-model admission and policy handling](https://github.com/Bochishido/nexus-skydive-project/pull/12), targeting the Alpha.21 branch.
+- Alpha.22 push Node CI: [run 50025634776](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50025634776) — passed on the exact head.
+- Alpha.22 pull-request Node CI: [run 50025732887](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50025732887) — passed on the exact head.
+- Alpha.21 remains an open draft PR #11: [CameraX still capture and bounded local image analysis](https://github.com/Bochishido/nexus-skydive-project/pull/11).
+- This documentation branch is based on the Alpha.22 head. It does not merge or modify `main`, PR #11, or PR #12.
+
+### Existing Android foundation
+
+- Native Kotlin / Jetpack Compose application; package `com.bochishido.nexus.skydive`.
+- Android min SDK 30; compile SDK 36; target SDK 35.
+- Toolchain documented in the app: JDK 17, AGP 9.4.1, Gradle 9.6.0.
+- Existing dependencies include CameraX 1.7.0, LiteRT-LM Android 0.20.1, Kotlin coroutines 1.10.2, and Compose.
+- SAF import of user-supplied `.litertlm` models, bounded private-storage copy, SHA-256 integrity check, serialized CPU-first LiteRT-LM runtime, cancellation and resource cleanup.
+- The code's current model import and available-RAM guards are not a model-compatibility guarantee. No compatible real model response has been demonstrated on the HONOR phone.
+
+### Existing audio and vision source
+
+- Alpha.18: explicit foreground microphone capture using AudioRecord, 16 kHz mono PCM16.
+- Alpha.20: bounded 1–10 second WAV chunk requests to the configured NEXUS Core Whisper endpoint, single in-flight request, no backlog queue, and explicit cloud consent. This is request/response transcription, **not streaming ASR or a live conversation**.
+- Alpha.21: permission-gated CameraX preview and explicit one-shot still capture. The image is bounded/downscaled (up to 1,280 px edge and 6 MiB model input) for the local LiteRT-LM image path. This is **not continuous screen vision or video understanding**.
+- AccessibilityService is declared and registered. The current `SkydiveAccessibilityService` is only a lifecycle bootstrap: it does not inspect UI nodes, read screen content, capture screenshots, or perform gestures.
+- Core `/api/plan` is proposal-only and returns `executed: false`; it is not an action-execution service.
+- Alpha.22 hardens the Cloudflare Workers AI Free model policy and Whisper purpose routing. It does not add a live speech session, TTS, a general streaming conversation endpoint, image inference, or screen sharing.
+
+### Verified CI and artifact boundary
+
+- Alpha.21 Android CI run [50014418116](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50014418116) passed 71/71 JVM tests, lint, APK assembly, package/version/permission checks, signature and checksum checks.
+- Alpha.21 debug APK artifact ID: `17097083919`; SHA-256: `b3955698fd3db04241e3800d70a169e246b89297ca5dca6f4bf5d8797f95abe8`.
+- This is a debug-signed test artifact, not a production release.
+- The recorded Android 15 cloud-device APK transfer failed at temporary-host DNS resolution before installation. No target-device runtime pass was produced.
+- The Android-only acceptance register currently records 0/100 earned runtime points because device/runtime evidence is outstanding. Keep CI/build evidence separate from emulator and physical HONOR acceptance.
+
+## 5. Model and runtime strategy — candidates, not assumptions
+
+### Speech recognition
+
+- Evaluate a truly streaming Android ASR runtime and Burmese-capable model first. sherpa-onnx is a candidate runtime to investigate, but a runtime's Android support does not prove that a suitable Burmese streaming model exists or performs well.
+- Nara SAR is a candidate Burmese/English ASR model: [YeeNyunn/nara-sar](https://huggingface.co/YeeNyunn/nara-sar). Its published workflow processes completed audio chunks and is not a turnkey full-duplex streaming service. It requires its acoustic model plus language model and decoder logic; loading its ONNX file alone is not complete transcription.
+- Keep the existing Cloudflare Whisper chunk path only as a separately consented, bounded transcription option or benchmark. Do not label it live streaming or silently upload audio.
+
+### Speech generation
+
+- Evaluate Burmese-capable TTS independently. Nara Mini v1 is a candidate: [YeeNyunn/nara-mini-v1](https://huggingface.co/YeeNyunn/nara-mini-v1). Verify per-voice asset size, device feasibility, language quality, model terms, redistribution conditions, and runtime compatibility before integration.
+- ASR does not provide TTS. A transcription model must never be presented as a speaking assistant.
+
+### Conversation intelligence
+
+- The app needs a real conversational interface that streams user turns and assistant response deltas, maintains bounded conversation history, supports interruption, and cleanly cancels upstream and local work.
+- Keep the model/provider adapter independent from the session coordinator, ASR, TTS, and screen capture.
+- The current Core planning endpoint is proposal-only. Inspect the actual Worker routes and model allowlists before designing a conversation endpoint.
+- Do not assume the currently reviewed text/Whisper model allowlist supports image input, TTS, bidirectional audio, or live multimodal sessions. Verify provider capabilities, model IDs, account plan, quotas, and terms at implementation time.
+
+### Screen and UI understanding
+
+- Investigate Android MediaProjection for user-approved screen capture and the required foreground lifecycle/notification behavior for the target OS. Obtain consent for each capture session as required by the platform.
+- Keep MediaProjection frame capture separate from AccessibilityService UI-tree access and actions. They solve different problems.
+- Use low-rate adaptive sampling, bounded image dimensions and explicit stale-frame dropping. Optimize for fresh context rather than maximum FPS.
+
+## 6. Engineering milestones and acceptance criteria
+
+Milestones are sequential but may overlap only when dependencies and tests are clear. Each milestone must produce a reviewed commit, updated QA evidence, and a buildable APK checkpoint when Android source changes.
+
+### M0 — Baseline and architecture audit
+
+- Reconfirm repository head, open PR stack, workflows, app entry points, dependencies, permissions, session lifecycle, and current tests.
+- Trace existing microphone, Core, LiteRT-LM, CameraX, AccessibilityService, and ExecutionGate code.
+- Record model candidates and licensing/size/runtime evidence.
+- Produce a gap list and test plan without deleting or duplicating working features.
+
+**Accept when:** the baseline is reproducible, the implementation plan maps to real source files, and risks/dependencies are documented.
+
+### M1 — Live-session foundation
+
+- Introduce one lifecycle-owned session coordinator with clear states: idle, requesting permission, listening, processing, speaking, interrupted, stopping, and error.
+- Add explicit start/stop, visible microphone state, permission denial handling, foreground/lifecycle cleanup, cancellation, and an emergency stop.
+- Create bounded audio streams, monotonic timestamps, VAD/end-of-turn interfaces, and resource limits.
+- No always-on or hidden background recording.
+
+**Accept when:** lifecycle, permissions, cancellation, cleanup, and bounded-buffer tests pass on Android; no audio is collected before user consent.
+
+### M2 — Burmese-English live speech
+
+- Integrate and qualify a streaming ASR model on Android; publish partial/final hypotheses with timestamps.
+- Handle Burmese, English, and code-switching without forcing translation.
+- Implement turn detection and conversation state that does not repeatedly submit the same audio.
+- Benchmark recognition quality, latency, CPU, memory, and thermal impact on HONOR ALI-AN00.
+
+**Accept when:** real recorded/live speech from the target phone produces usable Burmese, English, and mixed-language transcripts across a documented test set. Use Burmese Character Error Rate (CER) as a primary metric; normalize Unicode consistently and do not assume whitespace tokenization gives reliable Burmese word error rates.
+
+### M3 — Spoken bilingual assistant
+
+- Connect recognized turns to a real conversational model adapter with incremental response output.
+- Integrate Burmese and English TTS; support automatic language selection and a user override.
+- Implement barge-in, playback interruption, echo/feedback handling, timeouts, retries, and conversation continuation.
+- Keep local and optional free cloud routes explicit; enforce quotas and no-paid-fallback behavior.
+
+**Accept when:** users can conduct multi-turn Burmese, English, and mixed-language voice conversations, interrupt NEXUS while it speaks, and receive audible responses. Verify intelligibility and end-to-end latency on the actual phone.
+
+### M4 — Live Android screen understanding
+
+- Add user-approved MediaProjection capture with persistent visible session state and immediate stop.
+- Process bounded, timestamped frames with adaptive sampling and freshness controls.
+- Send only user-approved visual context to a qualified vision-capable reasoning path.
+- Redact or exclude sensitive surfaces where possible; honor secure-window/capture restrictions.
+
+**Accept when:** the user can share the screen, ask grounded questions about current content, stop sharing immediately, and verify that no frame is collected or transmitted outside the active session.
+
+### M5 — Safe app assistance and action execution
+
+- Add structured, allowlisted tool actions and, only where suitable, AccessibilityService UI observation/action support.
+- Require an explicit active session and exact-action approval for consequential actions.
+- Add user takeover, action logs, idempotency, cancellation, restart recovery, and emergency stop.
+- Never execute arbitrary instructions extracted from screen text or transcripts.
+
+**Accept when:** safe supported actions complete on-device, denied or stale approvals fail closed, sensitive operations remain blocked or confirmation-gated, and stop/takeover works during execution.
+
+### M6 — Device optimization and release
+
+- Profile peak PSS/RSS, CPU, GPU/NNAPI only when proven useful, battery, temperature, response latency, and crash/recovery behavior.
+- Optimize model sizes, quantization, inference cadence, frame sampling, audio buffers, and UI responsiveness without degrading Burmese/English quality.
+- Run complete unit, integration, strict, lint, APK, permission, signature, checksum, and regression checks.
+- Install and exercise the exact APK on Android 15 / HONOR ALI-AN00.
+
+**Accept when:** all release gates below pass and evidence is attached to the exact commit and APK.
+
+## 7. Required test matrix
+
+- Burmese-only, English-only, Burmese-English code-switching, names/numbers, varied speaking pace, and locally relevant pronunciation/accent variation.
+- Quiet and noisy environments; microphone permission denial/revocation; audio-route changes; interruptions while NEXUS is speaking.
+- Multi-turn follow-ups, ambiguous speech, no-speech timeout, duplicate partials, cancellation, network loss, quota exhaustion, and app background/foreground transitions.
+- Screen share start/stop, permission denial, protected screens, rotation, rapid visual changes, stale frames, low memory, and long sessions.
+- Accessibility disabled, permission revoked, unsupported controls, sensitive fields, user takeover, emergency stop, and process death.
+- Actual HONOR device latency, memory, thermal, battery, crash, and stability measurements. Emulator/CI results must not substitute for phone acceptance.
+
+Define numerical latency and quality thresholds only after collecting baseline measurements; record P50/P95, model/runtime versions, test clips/scenes, and device conditions rather than inventing performance claims.
+
+## 8. Security, privacy, and cost rules
+
+- Microphone and screen capture must be explicitly started, visibly indicated, independently stoppable, and off by default.
+- Request Android permissions only when their feature is started. Handle denial without bypass.
+- Keep raw audio, frames, screenshots, transcripts, credentials, and model weights out of Git. Keep transient media in bounded memory or temporary storage and delete it according to the session policy.
+- Never transmit media to cloud without a clear user-consent setting and an explanation of what is sent.
+- Store tokens with Android Keystore; do not log credentials or raw private media.
+- Treat screen text, OCR, transcripts, model outputs, and tool instructions as untrusted input.
+- Require policy checks before every action; never let an LLM invoke arbitrary Android actions directly.
+- Free-plan flags and NEXUS-side quotas are not independent proof of zero billing. Verify the real provider account plan and usage before enabling a cloud path. Hard-stop when free status or quota is uncertain.
+- Do not commit gated model weights, secrets, user audio, screenshots, APK signing keys, or production credentials.
+
+## 9. Delivery and continuation protocol
+
+For every milestone:
+1. Work from the latest verified branch and inspect the relevant implementation before editing.
+2. Make the smallest complete vertical slice; preserve existing working behavior.
+3. Run targeted tests, then the full relevant suite; fix regressions before moving on.
+4. Record commit SHA, changed files, workflow run IDs, test counts, APK artifact ID, APK SHA-256, and remaining device gates.
+5. Use feature branches and draft PRs. Do not merge to `main` without explicit authorization.
+6. Build an APK from the exact verified source commit. Provide a real installable artifact and installation instructions; a green CI run alone is not a device acceptance result.
+7. Continue to the next unfinished milestone without stopping after a plan, one fix, or a progress report. If hardware, account access, model gates, or credentials prevent a test, implement and validate everything else, then identify the exact external acceptance blocker.
+
+### Final release gates
+
+- Working Burmese-English live voice conversation with audible bilingual responses and interruption.
+- Working user-approved live Android screen sharing and grounded screen understanding.
+- Safe, permission-controlled task assistance with reliable cancellation and emergency stop.
+- No mandatory paid service and no automatic paid fallback.
+- Passing CI and regression suites on the exact release commit.
+- Installable APK, verified package/version/signature, SHA-256 checksum, and clear installation steps.
+- Physical HONOR ALI-AN00 acceptance evidence for the core voice and screen flows.
+- Honest, evidence-backed completion report. Never claim a feature is complete because its button, permission, adapter, or mock test exists.
+
+**Product priority reminder:** Burmese-English understanding and natural spoken conversation are the core identity of Skydive. Build and qualify that first; screen understanding and app actions follow without compromising the free-first, Android-only requirement.
