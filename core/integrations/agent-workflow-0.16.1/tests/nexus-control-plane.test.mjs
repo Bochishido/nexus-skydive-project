@@ -306,7 +306,7 @@ test('AI concurrency counts an active provider reservation across UTC midnight',
   assert.equal(admitted.status, 200);
 });
 
-test('runModelWithControls reserves admission before provider call and consumes failed provider attempts', async t => {
+test('runModelWithControls conservatively accounts token budget after uncertain provider dispatch', async t => {
   const h = withSqlite(t, { NEXUS_AI_MAX_CALLS_PER_UTC_DAY: '1', NEXUS_AI_MAX_CONCURRENT_CALLS: '1' });
   if (!h) return;
   const firstTask = makeId(708);
@@ -317,6 +317,18 @@ test('runModelWithControls reserves admission before provider call and consumes 
     modelCall: async () => { attempts += 1; throw new Error('provider failed after dispatch'); },
   }), /provider failed after dispatch/);
   assert.equal(attempts, 1);
+
+  // The provider may have consumed billable tokens before its failure reached
+  // the Worker. Keep the original max-token reservation charged conservatively.
+  const failedUsage = h.instance.sql.exec(
+    'SELECT total_tokens FROM nexus_tasks WHERE task_id=?',
+    firstTask,
+  ).toArray()[0];
+  assert.equal(failedUsage.total_tokens, 35); // ceil((6 + 1 + 4) / 4) + 32
+  const tokenReservations = h.instance.sql.exec(
+    'SELECT COUNT(*) AS count FROM nexus_reservations',
+  ).toArray()[0].count;
+  assert.equal(tokenReservations, 0);
 
   const secondTask = makeId(709);
   await ensureControlTask(h.env, { taskId: secondTask });
