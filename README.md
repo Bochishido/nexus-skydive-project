@@ -2,8 +2,8 @@
 
 **Primary product:** NEXUS Skydive for Android  
 **Integrated legacy component:** NEXUS Core 0.33.2 and the existing Skydive Node/desktop history  
-**Current Android development line:** 0.1.0-alpha.17  
-**Current continuation branch:** `feature/alpha17-free-ai-admission-gate`  
+**Current Android development line:** 0.1.0-alpha.18  
+**Current continuation branch:** `feature/alpha18-foreground-audio-capture`  
 **Current scope:** Android-first, cloud-first, free-first, optional local inference
 
 NEXUS Skydive is being continued as a native Android application. A PC, desktop companion, ADB host, root or Shizuku is not required. NEXUS Core on a user-deployed Cloudflare Workers Free account is the primary inference path; LiteRT-LM is the optional on-device path. Paid model APIs, subscriptions, paid hosting and automatic paid fallbacks are excluded. Existing Core/Node and desktop/X11 source is preserved as project history and integration material; it is not a required runtime dependency for the Android app.
@@ -26,7 +26,7 @@ Alpha.15 established the following implementation: the existing Kotlin/Jetpack C
 
 ## Current capability boundary
 
-The Alpha.17 Android source includes a configurable, authenticated Core Worker connection and a plan-proposal screen. This code requires a user-deployed Worker, a user-supplied access token and a live internet connection; none are bundled or deployed on the user's behalf. The Core endpoint must be deployed under Cloudflare Workers Free and configured without paid inference fallbacks. NEXUS's server-side admission gate defaults to eight provider attempts per UTC day and at most two concurrent attempts; this is a request cap, not a Neuron meter. The provider's own Free allocation is still authoritative and its actual reset timing must be checked in the account dashboard. The local text inference path remains an optional offline mode, but real model inference and on-device performance still require validation. CameraX capture, microphone capture, offline speech recognition, video-file decoding, timestamped audio/video fusion and continuous live multimodal reasoning are not yet implemented or accepted.
+The Alpha.18 Android source includes the Alpha.17 configurable, authenticated Core Worker proposal client and a new explicitly started, foreground-only microphone capture path. AudioRecord produces transient 16 kHz mono PCM16 frames with a visible status, frame count, signal level and Stop control. This is capture infrastructure only: it does not transcribe, classify, interpret, save or upload audio. This code requires a user-deployed Worker, a user-supplied access token and a live internet connection; none are bundled or deployed on the user's behalf. The Core endpoint must be deployed under Cloudflare Workers Free and configured without paid inference fallbacks. NEXUS's server-side admission gate defaults to eight provider attempts per UTC day and at most two concurrent attempts; this is a request cap, not a Neuron meter. The provider's own Free allocation is still authoritative and its actual reset timing must be checked in the account dashboard. The local text inference path remains an optional offline mode, but real model inference and on-device performance still require validation. Streaming ASR/VAD, transcription and sound-event classification, CameraX capture, local video decoding, timestamped A/V fusion and continuous multimodal reasoning remain unimplemented or unaccepted.
 
 The Android-only acceptance score remains **0/100** until end-to-end Android runtime and device evidence is captured. See [the acceptance register](docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md).
 
@@ -49,11 +49,11 @@ Pinned toolchain: JDK 17, AGP 9.4.1, Gradle 9.6.0, compile SDK 36, target SDK 35
 gradle -p android testDebugUnitTest lintDebug assembleDebug --no-daemon
 ```
 
-GitHub Actions performs Android unit tests, lint, APK build, package/version checks, INTERNET permission checks, APK signature verification and checksum generation. Download the debug APK from the matching successful workflow artifact. It is a test build, not production-signed.
+GitHub Actions performs Android unit tests, lint, APK build, package/version checks, INTERNET and RECORD_AUDIO permission checks, APK signature verification and checksum generation. Download the debug APK from the matching successful workflow artifact. It is a test build, not production-signed.
 
 ## Free-only and privacy boundary
 
-Alpha.17 declares `INTERNET` for the user-configured Core HTTPS Worker. It does not permit cleartext traffic. The app does not automatically fall back to paid providers. Model files remain in private app storage and are not committed to the repository. Gemma model assets are separate gated downloads subject to their own terms; the app does not bundle or silently redistribute them. No media is captured or uploaded by the current app. A task description is transmitted to `/api/plan` only after user submission; the Worker returns a proposal and `executed: false`.
+Alpha.17 declares `INTERNET` for the user-configured Core HTTPS Worker. It does not permit cleartext traffic. The app does not automatically fall back to paid providers. Model files remain in private app storage and are not committed to the repository. Gemma model assets are separate gated downloads subject to their own terms; the app does not bundle or silently redistribute them. Microphone capture begins only after the user explicitly presses Start and grants Android RECORD_AUDIO permission. It stops when the Activity leaves the foreground. Alpha.18 audio frames remain transient in memory and are not saved or uploaded. A task description is transmitted to `/api/plan` only after user submission; the Worker returns a proposal and `executed: false`.
 
 ## History and QA
 
