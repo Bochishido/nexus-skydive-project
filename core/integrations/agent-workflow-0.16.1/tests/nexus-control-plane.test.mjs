@@ -294,6 +294,37 @@ test('runModelWithControls reserves admission before provider call and consumes 
   assert.equal(active, 0);
 });
 
+
+test('one task may reserve multiple distinct inference attempts within the daily and concurrency caps', async t => {
+  const h = withSqlite(t, {
+    NEXUS_AI_MAX_CALLS_PER_UTC_DAY: '3',
+    NEXUS_AI_MAX_CONCURRENT_CALLS: '2',
+  });
+  if (!h) return;
+  const taskId = makeId(710);
+  await ensureControlTask(h.env, { taskId });
+  const first = await controlRequest(h, '/v1/ai/admission/reserve', 'POST', { taskId });
+  const second = await controlRequest(h, '/v1/ai/admission/reserve', 'POST', { taskId });
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 200);
+  const one = await first.json();
+  const two = await second.json();
+  assert.notEqual(one.reservationId, two.reservationId);
+  const third = await controlRequest(h, '/v1/ai/admission/reserve', 'POST', { taskId });
+  assert.equal(third.status, 429);
+  assert.equal((await third.json()).error, 'AI_CONCURRENCY_LIMIT');
+
+  await controlRequest(h, '/v1/ai/admission/settle', 'POST', { reservationId: one.reservationId });
+  await controlRequest(h, '/v1/ai/admission/settle', 'POST', { reservationId: two.reservationId });
+  const after = await controlRequest(h, '/v1/ai/admission/reserve', 'POST', { taskId });
+  assert.equal(after.status, 200);
+  const value = await after.json();
+  await controlRequest(h, '/v1/ai/admission/settle', 'POST', { reservationId: value.reservationId });
+  const capped = await controlRequest(h, '/v1/ai/admission/reserve', 'POST', { taskId });
+  assert.equal(capped.status, 429);
+  assert.equal((await capped.json()).error, 'AI_DAILY_ADMISSION_LIMIT');
+});
+
 function controlRequest(h, path, method = 'GET', value = undefined) {
   return h.instance.fetch(new Request(`https://control${path}`, {
     method,
