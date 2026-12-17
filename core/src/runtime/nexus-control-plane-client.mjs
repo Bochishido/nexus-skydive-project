@@ -40,6 +40,25 @@ export function assertWorkersAiFreePolicy(env, modelId, purpose = 'text') {
   return modelId;
 }
 
+export function getWorkersAiFreePolicyFailure(error) {
+  const code = typeof error?.code === 'string' ? error.code : '';
+  if (code === 'CLOUDFLARE_FREE_PLAN_CONFIRMATION_REQUIRED') {
+    return {
+      code,
+      status: 503,
+      message: 'Workers AI is disabled until the Worker owner confirms the Cloudflare Workers Free account. No inference was sent.',
+    };
+  }
+  if (code === 'WORKERS_AI_MODEL_NOT_FREE_ALLOWLISTED') {
+    return {
+      code,
+      status: 503,
+      message: 'The selected model is not in NEXUS’s reviewed Free-eligible allowlist. No inference was sent.',
+    };
+  }
+  return null;
+}
+
 export function controlPlaneStub(env) {
   const binding = env?.NEXUS_CONTROL_PLANE;
   if (!binding || typeof binding.get !== 'function' || typeof binding.idFromName !== 'function') {

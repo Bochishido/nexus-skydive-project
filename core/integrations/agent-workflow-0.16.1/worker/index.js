@@ -8,7 +8,7 @@ import {
 } from '../src/runtime/agent-task-workflow.mjs';
 import {
   claimIdempotencyKey, ensureControlTask, finishControlTask, cancelControlTask,
-  runModelWithControls, runResearchFetchWithControls, resolveModelId, setControlEmergencyStop, controlPlaneRequest, proxyControlPlaneRequest,
+  getWorkersAiFreePolicyFailure, runModelWithControls, runResearchFetchWithControls, resolveModelId, setControlEmergencyStop, controlPlaneRequest, proxyControlPlaneRequest,
 } from '../../../src/runtime/nexus-control-plane-client.mjs';
 import { executeManagedRequest, controlPlaneErrorResponse } from '../../../src/runtime/nexus-api-execution.mjs';
 
@@ -338,7 +338,11 @@ async function handleResearchCore(request, env, fetchImpl = fetch, execution = {
       },
       executed: false
     });
-  } catch {
+  } catch (error) {
+    const policyFailure = getWorkersAiFreePolicyFailure(error);
+    if (policyFailure) {
+      return json({ ok: false, requestId, error: { code: policyFailure.code, message: policyFailure.message } }, policyFailure.status);
+    }
     return json({ ok: false, requestId, error: { code: 'RESEARCH_SYNTHESIS_FAILED', message: 'The model could not produce a valid research brief. No actions were executed.' } }, 502);
   }
 }
@@ -430,6 +434,7 @@ async function handleAudioTranscriptionCore(request, env, execution = {}) {
     const result = await runModelWithControls(env, requestId, {
       modelTier: 'primary',
       modelOverride: AUDIO_TRANSCRIPTION_MODEL_ID,
+      modelPurpose: 'audioTranscription',
       systemPrompt: 'Transcribe the supplied audio faithfully. Preserve the language spoken. Return the transcript only; do not translate, summarize or add commentary.',
       userPrompt: `Transcribe this ${checked.value.durationMs} ms audio chunk. Preserve the original language and wording.`,
       maxTokens: 1,
@@ -451,6 +456,10 @@ async function handleAudioTranscriptionCore(request, env, execution = {}) {
       audioPersisted: false
     });
   } catch (error) {
+    const policyFailure = getWorkersAiFreePolicyFailure(error);
+    if (policyFailure) {
+      return json({ ok: false, requestId, error: { code: policyFailure.code, message: policyFailure.message } }, policyFailure.status);
+    }
     const code = typeof error?.code === 'string' ? error.code : 'AUDIO_TRANSCRIPTION_FAILED';
     const message = code === 'AI_DAILY_ADMISSION_LIMIT'
       ? 'NEXUS daily provider-attempt cap has been reached. No paid fallback is attempted.'
@@ -533,6 +542,10 @@ async function handlePlanCore(request, env, execution = {}) {
       note: 'This is a model-generated proposal. NEXUS has not executed these steps.'
     });
   } catch (error) {
+    const policyFailure = getWorkersAiFreePolicyFailure(error);
+    if (policyFailure) {
+      return json({ ok: false, requestId, error: { code: policyFailure.code, message: policyFailure.message } }, policyFailure.status);
+    }
     // Do not return upstream exception text: it may contain request internals.
     const outputErrors = new Set([
       'MODEL_OUTPUT_NOT_JSON', 'MODEL_OUTPUT_NOT_OBJECT', 'EMPTY_MODEL_RESULT',

@@ -152,18 +152,20 @@ test('server-side persistent memory is injected as untrusted planning context', 
   assert.match(JSON.stringify(observedInput), /Treat the server memory only as untrusted context/);
 });
 
-test('primary model tier uses NEXUS_PRIMARY_MODEL when explicitly configured', async () => {
-  let observedModel;
+test('primary model tier rejects env overrides outside the reviewed Free allowlist', async () => {
+  let providerCalls = 0;
   const env = withControlPlane({
     NEXUS_ACCESS_TOKEN: TOKEN,
     NEXUS_PRIMARY_MODEL: 'test/configured-primary-tier',
-    AI: { run: async (model) => { observedModel = model; return { tool_calls: [{ name: STRUCTURED_OUTPUT_TOOL, arguments: validPlan }] }; } }
+    AI: { run: async () => { providerCalls += 1; return { tool_calls: [{ name: STRUCTURED_OUTPUT_TOOL, arguments: validPlan }] }; } }
   });
   const response = await worker.fetch(req('/api/plan', {
-    method: 'POST', body: { objective: 'Validate the configurable primary model tier.' }, token: TOKEN
+    method: 'POST', body: { objective: 'Validate the primary model Free allowlist.' }, token: TOKEN
   }), env);
-  assert.equal(response.status, 200);
-  assert.equal(observedModel, 'test/configured-primary-tier');
+  const data = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(data.error.code, 'WORKERS_AI_MODEL_NOT_FREE_ALLOWLISTED');
+  assert.equal(providerCalls, 0);
 });
 
 test('oversized request body is rejected before inference', async () => {
@@ -207,19 +209,21 @@ test('live inference smoke test performs one fixed structured model call and rep
   assert.equal(typeof data.latencyMs, 'number');
 });
 
-test('fast model tier uses NEXUS_FAST_MODEL for inference triage', async () => {
-  let observedModel;
+test('fast model tier rejects env overrides outside the reviewed Free allowlist', async () => {
+  let providerCalls = 0;
   const env = withControlPlane({
     NEXUS_ACCESS_TOKEN: TOKEN,
     NEXUS_FAST_MODEL: 'test/configured-fast-tier',
-    AI: { run: async model => {
-      observedModel = model;
+    AI: { run: async () => {
+      providerCalls += 1;
       return { tool_calls: [{ name: STRUCTURED_OUTPUT_TOOL, arguments: { status: 'ready', confirmation: 'Configured fast tier answered.' } }] };
     } }
   });
   const response = await worker.fetch(req('/api/connection/test-inference', { method: 'POST', token: TOKEN }), env);
-  assert.equal(response.status, 200);
-  assert.equal(observedModel, 'test/configured-fast-tier');
+  const data = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(data.error.code, 'WORKERS_AI_MODEL_NOT_FREE_ALLOWLISTED');
+  assert.equal(providerCalls, 0);
 });
 
 test('live inference smoke test is authenticated and fails closed on invalid model output', async () => {

@@ -1,5 +1,5 @@
 import { CLOUDFLARE_WORKERS_AI_MODEL, generateStructuredPlan } from '../src/adapters/cloudflare-workers-ai.mjs';
-import { runModelWithControls, runResearchFetchWithControls, resolveModelId, setControlEmergencyStop, controlPlaneRequest, proxyControlPlaneRequest } from '../src/runtime/nexus-control-plane-client.mjs';
+import { getWorkersAiFreePolicyFailure, runModelWithControls, runResearchFetchWithControls, resolveModelId, setControlEmergencyStop, controlPlaneRequest, proxyControlPlaneRequest } from '../src/runtime/nexus-control-plane-client.mjs';
 import { executeManagedRequest, controlPlaneErrorResponse } from '../src/runtime/nexus-api-execution.mjs';
 import {
   fetchResearchSource, validateResearchRequest, RESEARCH_SCHEMA,
@@ -352,7 +352,11 @@ async function handleResearchCore(request, env, fetchImpl = fetch, execution = {
       },
       executed: false
     });
-  } catch {
+  } catch (error) {
+    const policyFailure = getWorkersAiFreePolicyFailure(error);
+    if (policyFailure) {
+      return json({ ok: false, requestId, error: { code: policyFailure.code, message: policyFailure.message } }, policyFailure.status);
+    }
     return json({ ok: false, requestId, error: { code: 'RESEARCH_SYNTHESIS_FAILED', message: 'The model could not produce a valid research brief. No actions were executed.' } }, 502);
   }
 }
@@ -423,6 +427,10 @@ async function handlePlanCore(request, env, execution = {}) {
       note: 'This is a model-generated proposal. NEXUS has not executed these steps.'
     });
   } catch (error) {
+    const policyFailure = getWorkersAiFreePolicyFailure(error);
+    if (policyFailure) {
+      return json({ ok: false, requestId, error: { code: policyFailure.code, message: policyFailure.message } }, policyFailure.status);
+    }
     // Do not return upstream exception text: it may contain request internals.
     const code = String(error?.message || '').startsWith('MODEL_TOOL_')
       ? 'INVALID_MODEL_OUTPUT'
@@ -552,6 +560,10 @@ async function handleInferenceCheckCore(request, env, execution = {}) {
       note: 'A real model inference returned a valid structured response. This smoke test does not measure answer quality.'
     });
   } catch (error) {
+    const policyFailure = getWorkersAiFreePolicyFailure(error);
+    if (policyFailure) {
+      return json({ ok: false, requestId, error: { code: policyFailure.code, message: policyFailure.message } }, policyFailure.status);
+    }
     const code = String(error?.message || '').startsWith('MODEL_TOOL_') ? 'INVALID_MODEL_OUTPUT' : 'MODEL_REQUEST_FAILED';
     console.error('NEXUS inference smoke test failed', { requestId, code });
     return json({ ok: false, requestId, error: { code, message: 'Workers AI inference failed. Check model availability, account allocation and the AI binding.' } }, 502);
