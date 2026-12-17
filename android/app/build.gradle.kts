@@ -14,8 +14,8 @@ android {
         applicationId = "com.bochishido.nexus.skydive"
         minSdk = 30
         targetSdk = 35
-        versionCode = 21
-        versionName = "0.1.0-alpha.21"
+        versionCode = 23
+        versionName = "0.1.0-alpha.23"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
