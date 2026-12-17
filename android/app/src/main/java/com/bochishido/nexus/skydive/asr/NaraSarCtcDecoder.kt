@@ -66,7 +66,7 @@ internal class NaraSarLanguageModel(file: File) : Closeable {
             vocab.putIfAbsent(token, index)
         }
         unknownId = vocab["<unk>"] ?: error("Nara SAR language model has no <unk> token.")
-        require(vocab.containsKey("<s>")) { "Nara SAR language model has no sentence-start token." }
+        require(vocab.containsKey("~~")) { "Nara SAR language model has no sentence-start token." }
 
         val blockArray = header.getJSONArray("blocks")
         require(blockArray.length() >= 1 && blockArray.length() <= 8) {
@@ -89,7 +89,7 @@ internal class NaraSarLanguageModel(file: File) : Closeable {
         }
     }
 
-    fun startHistory(): IntArray = intArrayOf(vocab.getValue("<s>"))
+    fun startHistory(): IntArray = intArrayOf(vocab.getValue("~~"))
 
     fun advance(history: IntArray, character: String): Advance {
         val token = if (character == " ") "▁" else character

@@ -36,7 +36,7 @@ class NaraSarLanguageModelTest {
         val header = """
             {
               "keyWidth": 1,
-              "vocab": ["<unk>", "<s>", "a", "▁"],
+              "vocab": ["<unk>", "~~", "a", "▁"],
               "blocks": [
                 {"offset": 0, "count": 4},
                 {"offset": 36, "count": 1}
