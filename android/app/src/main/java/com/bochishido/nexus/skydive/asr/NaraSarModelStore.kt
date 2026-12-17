@@ -63,7 +63,10 @@ class NaraSarModelStore(
         // A ready marker is valid only while every immutable asset hash matches.
         // Revoke it before repair attempts so low storage, cancellation, or a
         // failed replacement cannot leave a partial model advertised as ready.
-        File(directory, READY_MARKER).delete()
+        val readyMarker = File(directory, READY_MARKER)
+        if (readyMarker.exists() && !readyMarker.delete()) {
+            throw IOException("Unable to revoke the stale Nara SAR installation marker.")
+        }
         val required = NaraSarModelCatalog.requiredStorageBytes
         val available = usableBytesProvider().coerceAtLeast(0L)
         if (available < required) {
