@@ -72,12 +72,14 @@ class AudioPcmWavChunkerTest {
     @Test
     fun rejectsOutOfOrderOrDuplicatedFrames() {
         val chunker = AudioPcmWavChunker()
-        chunker.append(frame(0L, 0L))
-        val sequenceFailure = runCatching { chunker.append(frame(2L, 100_000_000L)) }.exceptionOrNull()
+        // Keep the accepted baseline timestamp positive so the later
+        // sequence-valid frame can genuinely be out of time order.
+        chunker.append(frame(0L, 100_000_000L))
+        val sequenceFailure = runCatching { chunker.append(frame(2L, 200_000_000L)) }.exceptionOrNull()
         assertNotNull(sequenceFailure)
         assertTrue(sequenceFailure?.message?.contains("NON_CONTIGUOUS_FRAME_SEQUENCE") == true)
 
-        val timestampFailure = runCatching { chunker.append(frame(1L, 0L)) }.exceptionOrNull()
+        val timestampFailure = runCatching { chunker.append(frame(1L, 99_000_000L)) }.exceptionOrNull()
         assertNotNull(timestampFailure)
         assertTrue(timestampFailure?.message?.contains("NON_MONOTONIC_FRAME_TIMESTAMP") == true)
     }
