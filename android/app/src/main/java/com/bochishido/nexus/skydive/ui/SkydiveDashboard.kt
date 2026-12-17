@@ -854,6 +854,10 @@ private fun ChatPage(
     onSend: () -> Unit,
     onCancel: () -> Unit,
     onOpenSettings: () -> Unit,
+    isCapturingAudio: Boolean,
+    onStartMicrophoneCapture: () -> Unit,
+    onStopMicrophoneCapture: () -> Unit,
+    onOpenCamera: () -> Unit,
     ttsVoiceId: String,
     ttsVoiceInstalled: Boolean,
     autoSpeakReplies: Boolean,
@@ -880,56 +884,78 @@ private fun ChatPage(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().imePadding().padding(horizontal = 15.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp),
+        modifier = Modifier.fillMaxSize()
+            .imePadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("CONVERSATION", color = Mint, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
-                Text("Burmese, English or mixed-language text chat.", color = Muted, fontSize = 11.sp)
+                Text(
+                    "01 / CONVERSATION",
+                    color = Copper,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.3.sp,
+                )
+                Text(
+                    "A quieter place to think.",
+                    color = Paper,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                )
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                StatusPill(if (modelReady) "ON-DEVICE" else "MODEL SETUP", if (modelReady) Mint else Gold)
-                TextButton(onClick = onOpenTtsSetup, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
-                    Text("Voice", color = Mint, fontSize = 10.sp)
-                }
-            }
+            StatusPill(
+                if (modelReady) "LOCAL READY" else "MODEL NEEDED",
+                if (modelReady) SeaGlass else Copper,
+            )
         }
+
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                if (ttsVoiceInstalled) "${NaraTtsVoiceCatalog.find(ttsVoiceId)?.label ?: ttsVoiceId} · OFFLINE VOICE READY"
-                else "OFFLINE SPEECH NOT SET UP",
-                color = if (ttsVoiceInstalled) Mint else Muted,
-                fontSize = 9.sp,
-                letterSpacing = 0.5.sp,
-            )
-            if (isDownloadingTtsVoice) Text("DOWNLOADING", color = Gold, fontSize = 9.sp)
-            else if (ttsActiveMessageId != null) Text("SPEAKING", color = Blue, fontSize = 9.sp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(if (ttsVoiceInstalled) SeaGlass else Muted))
+                Text(
+                    if (ttsVoiceInstalled) (NaraTtsVoiceCatalog.find(ttsVoiceId)?.label ?: ttsVoiceId) + " · OFFLINE VOICE"
+                    else "VOICE NOT INSTALLED",
+                    color = if (ttsVoiceInstalled) SeaGlass else Muted,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.4.sp,
+                )
+            }
+            TextButton(
+                onClick = onOpenTtsSetup,
+                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp),
+            ) {
+                Text(if (isDownloadingTtsVoice) "Downloading…" else "Voice settings", color = SeaGlass, fontSize = 10.sp)
+            }
         }
         if (ttsDownloadProgress.isNotBlank()) {
-            Text(ttsDownloadProgress, modifier = Modifier.fillMaxWidth(), color = Muted, fontSize = 9.sp)
+            Text(ttsDownloadProgress, color = Copper, fontSize = 10.sp, maxLines = 2)
         }
-        if (isDownloadingTtsVoice || ttsActiveMessageId != null || !ttsVoiceInstalled) {
+        if (isDownloadingTtsVoice || !ttsVoiceInstalled) {
             Text(
                 ttsDownloadStatus,
-                modifier = Modifier.fillMaxWidth(),
                 color = Muted,
-                fontSize = 9.sp,
-                lineHeight = 13.sp,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
                 maxLines = 2,
             )
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Start,
         ) {
@@ -941,28 +967,41 @@ private fun ChatPage(
             Text(
                 "Read completed replies aloud",
                 color = if (ttsVoiceInstalled) Paper else Muted,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
             )
         }
 
         if (messages.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.CenterStart,
+            ) {
                 Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    PortalCharacter("RESTING", false, Modifier.size(100.dp))
-                    Text("A little space to think.", color = Paper, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                    Text("N O C T U R N E", color = Copper, fontSize = 9.sp, letterSpacing = 2.1.sp)
                     Text(
-                        "Your conversation stays on this phone when you use the local model. Burmese, English and mixed-language messages can be entered here.",
+                        "Begin anywhere.",
+                        color = Paper,
+                        fontSize = 30.sp,
+                        lineHeight = 35.sp,
+                        fontWeight = FontWeight.Normal,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                    )
+                    Text(
+                        "Write in Burmese, English, or both. The conversation will use your initialized local model; no response is fabricated while the model is unavailable.",
                         color = Muted,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                        textAlign = TextAlign.Center,
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
                     )
                     if (!modelReady) {
-                        TextButton(onClick = onOpenSettings) {
-                            Text("Set up a compatible local model", color = Mint)
+                        OutlinedButton(
+                            onClick = onOpenSettings,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = SeaGlass),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, SeaGlass.copy(alpha = 0.42f)),
+                        ) {
+                            Text("Set up a local model", fontSize = 12.sp)
                         }
                     }
                 }
@@ -971,8 +1010,8 @@ private fun ChatPage(
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 state = listState,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
             ) {
                 items(items = messages, key = { it.id }) { message ->
                     ChatMessageBubble(
@@ -991,15 +1030,55 @@ private fun ChatPage(
             }
         }
 
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedButton(
+                onClick = if (isCapturingAudio) onStopMicrophoneCapture else onStartMicrophoneCapture,
+                modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                enabled = !isSending || isCapturingAudio,
+                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = if (isCapturingAudio) Copper else SeaGlass,
+                ),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    if (isCapturingAudio) Copper.copy(alpha = 0.65f) else Line,
+                ),
+            ) {
+                Text(if (isCapturingAudio) "Stop listening" else "Listen", fontSize = 10.sp, maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = onOpenCamera,
+                modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Paper),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+            ) {
+                Text("Camera", fontSize = 10.sp, maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = onOpenTtsSetup,
+                modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Paper),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+            ) {
+                Text("Voice", fontSize = 10.sp, maxLines = 1)
+            }
+        }
+
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = Panel,
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(18.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, Line),
             tonalElevation = 0.dp,
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(9.dp),
+                modifier = Modifier.fillMaxWidth().padding(7.dp),
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1009,7 +1088,7 @@ private fun ChatPage(
                     modifier = Modifier.weight(1f),
                     enabled = !isSending,
                     maxLines = 4,
-                    placeholder = { Text("Message NEXUS…", color = Muted) },
+                    placeholder = { Text("Message NEXUS…", color = Muted, fontSize = 13.sp) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(
                         onSend = { if (modelReady && draft.isNotBlank() && !isSending) onSend() },
@@ -1019,19 +1098,27 @@ private fun ChatPage(
                     onClick = if (isSending) onCancel else onSend,
                     enabled = isSending || (modelReady && draft.isNotBlank()),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isSending) Danger else Mint,
+                        containerColor = if (isSending) Danger else SeaGlass,
                         contentColor = Ink,
                         disabledContainerColor = PanelRaised,
                         disabledContentColor = Muted,
                     ),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(13.dp),
                     modifier = Modifier.height(54.dp),
+                    contentPadding = PaddingValues(horizontal = 13.dp),
                 ) {
-                    Text(if (isSending) "Stop" else "Send", fontWeight = FontWeight.SemiBold)
+                    Text(if (isSending) "Stop" else "Send", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 }
             }
         }
-        Text(status, modifier = Modifier.fillMaxWidth(), color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+        Text(
+            status,
+            modifier = Modifier.fillMaxWidth(),
+            color = Muted,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+            maxLines = 2,
+        )
     }
 }
 
@@ -1046,31 +1133,44 @@ private fun ChatMessageBubble(
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Top,
     ) {
+        if (!fromUser) {
+            OrbitalMark(Modifier.padding(top = 5.dp).size(19.dp))
+            Spacer(Modifier.width(7.dp))
+        }
         Surface(
-            modifier = Modifier.widthIn(max = 310.dp),
-            color = if (fromUser) Color(0xFF233A43) else Panel,
+            modifier = Modifier.widthIn(max = 316.dp),
+            color = if (fromUser) Color(0xFF1D3032) else Panel,
             shape = RoundedCornerShape(
-                topStart = 17.dp,
-                topEnd = 17.dp,
-                bottomEnd = if (fromUser) 5.dp else 17.dp,
-                bottomStart = if (fromUser) 17.dp else 5.dp,
+                topStart = 16.dp,
+                topEnd = 16.dp,
+                bottomEnd = if (fromUser) 5.dp else 16.dp,
+                bottomStart = if (fromUser) 16.dp else 5.dp,
             ),
-            border = androidx.compose.foundation.BorderStroke(1.dp, if (fromUser) Mint.copy(alpha = 0.17f) else Line),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                if (fromUser) SeaGlass.copy(alpha = 0.24f) else Line,
+            ),
             tonalElevation = 0.dp,
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     if (fromUser) "YOU" else "NEXUS",
-                    color = if (fromUser) Mint else Blue,
-                    fontSize = 8.sp,
+                    color = if (fromUser) SeaGlass else Copper,
+                    fontSize = 9.sp,
                     letterSpacing = 1.1.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                 )
-                Text(message.text.ifBlank { "…" }, color = Paper, fontSize = 14.sp, lineHeight = 21.sp)
+                Text(
+                    message.text.ifBlank { "…" },
+                    color = Paper,
+                    fontSize = 14.sp,
+                    lineHeight = 22.sp,
+                )
                 if (!fromUser) {
                     TextButton(
                         onClick = if (isSpeaking) onStopSpeech else onSpeak,
@@ -1078,8 +1178,8 @@ private fun ChatMessageBubble(
                         contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
                     ) {
                         Text(
-                            if (isSpeaking) "Stop speech" else "Speak",
-                            color = if (isSpeaking) Danger else Blue,
+                            if (isSpeaking) "Stop voice" else "Speak",
+                            color = if (isSpeaking) Copper else SeaGlass,
                             fontSize = 10.sp,
                         )
                     }
