@@ -5,9 +5,10 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.app.ActivityManager
-import com.bochishido.nexus.skydive.tts.nara.core.NaraEngine
-import com.bochishido.nexus.skydive.tts.nara.core.NaraRules
+import dev.amkyaw.nara.core.NaraEngine
+import dev.amkyaw.nara.core.NaraRules
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -126,7 +127,7 @@ class NaraTtsRuntime(
                 check(!stopRequested.get()) { "Speech was stopped." }
                 track.play()
                 activeEngine.forEachAudioChunk(text, speed) { samples ->
-                    check(!stopRequested.get()) { "Speech was stopped." }
+                    if (stopRequested.get()) throw CancellationException("Speech interrupted by the user.")
                     writtenFrames += writePcmChunk(track, samples)
                     if (CHUNK_GAP_MS > 0 && !stopRequested.get()) {
                         writtenFrames += writeSilence(track, activeEngine.sampleRate, CHUNK_GAP_MS)
