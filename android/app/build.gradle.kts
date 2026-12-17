@@ -54,6 +54,7 @@ kotlin {
 
 dependencies {
     implementation("androidx.activity:activity-compose:1.12.4")
+    implementation("androidx.fragment:fragment:1.9.2")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
