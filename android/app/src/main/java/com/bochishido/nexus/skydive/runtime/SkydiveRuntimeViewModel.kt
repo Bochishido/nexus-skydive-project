@@ -29,7 +29,7 @@ class SkydiveRuntimeViewModel : ViewModel() {
         if (chatMessages.isNotEmpty()) return
         val restored = ChatHistoryPolicy.bounded(messages)
         chatMessages.addAll(restored)
-        chatContextHydrated = restored.isEmpty()
+        chatContextHydrated = false
     }
 
     /**
@@ -41,8 +41,6 @@ class SkydiveRuntimeViewModel : ViewModel() {
     fun promptWithRestoredContext(currentPrompt: String): String {
         if (chatContextHydrated) return currentPrompt
         val previous = chatMessages.dropLast(2).takeLast(MAX_CONTEXT_MESSAGES)
-        if (previous.isEmpty()) return currentPrompt
-
         val context = buildString {
             previous.forEach { message ->
                 val speaker = if (message.role == com.bochishido.nexus.skydive.chat.SkydiveChatRole.USER) {
@@ -55,12 +53,16 @@ class SkydiveRuntimeViewModel : ViewModel() {
         }
         val boundedContext = ChatHistoryPolicy.boundedTailText(context, MAX_CONTEXT_CHARACTERS)
         return buildString {
-            append("Continue this existing conversation naturally. Understand Burmese, English, and mixed Burmese-English. ")
-            append("Reply in the user's language or language mix; do not translate unless requested. ")
-            append("Use the previous messages only as conversation context.\n\n")
-            append("Previous conversation:\n")
-            append(boundedContext)
-            append("\nCurrent user message:\n")
+            append("You are NEXUS, a helpful conversational Android assistant. ")
+            append("Understand Burmese, English, and mixed Burmese-English. ")
+            append("Reply naturally in the user's language or language mix; do not translate unless requested. ")
+            append("Be honest about your capabilities, and do not claim a device action was performed unless it was verified.\n\n")
+            if (boundedContext.isNotBlank()) {
+                append("Previous conversation context:\n")
+                append(boundedContext)
+                append("\n")
+            }
+            append("Current user message:\n")
             append(currentPrompt)
         }
     }
