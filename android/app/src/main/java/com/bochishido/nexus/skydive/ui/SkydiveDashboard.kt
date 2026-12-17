@@ -474,8 +474,31 @@ fun SkydiveDashboard(
                     )
                     SkydiveDestination.ACTIVITY -> ActivityPage(gate, localModel, inferenceStatus)
                     SkydiveDestination.SETTINGS -> SettingsPage(
-                        gate, localModel, modelStatus, availableModelStorage, availableModelMemory,
-                        isInitializingModel, isRunningInference,
+                        gate = gate,
+                        localModel = localModel,
+                        modelStatus = modelStatus,
+                        availableModelStorage = availableModelStorage,
+                        availableModelMemory = availableModelMemory,
+                        isInitializingModel = isInitializingModel,
+                        isRunningInference = isRunningInference,
+                        onModelSelected = { modelPickerLauncher.launch(arrayOf("*/*")) },
+                        onCancelModelImport = onCancelModelImport,
+                        onInitializeModel = onInitializeModel,
+                        onOpenAccessibilitySettings = onOpenAccessibilitySettings,
+                        onArmGate = onArmGate,
+                        onEmergencyStop = onEmergencyStop,
+                        onOpenGemmaModel = onOpenGemmaModel,
+                        onOpenGemmaTerms = onOpenGemmaTerms,
+                        coreEndpoint = coreEndpoint,
+                        coreTokenInput = coreTokenInput,
+                        hasSavedCoreCredentials = hasSavedCoreCredentials,
+                        coreConnectionStatus = coreConnectionStatus,
+                        isTestingCoreConnection = isTestingCoreConnection,
+                        onCoreEndpointChange = onCoreEndpointChange,
+                        onCoreTokenChange = onCoreTokenChange,
+                        onSaveCoreSettings = onSaveCoreSettings,
+                        onTestCoreConnection = onTestCoreConnection,
+                        onClearCoreSettings = onClearCoreSettings,
                         ttsVoiceId = ttsVoiceId,
                         ttsVoiceInstalled = ttsVoiceInstalled,
                         autoSpeakReplies = autoSpeakReplies,
@@ -487,12 +510,6 @@ fun SkydiveDashboard(
                             ttsDialogVoiceId = ttsVoiceId
                             showTtsSetupDialog = true
                         },
-                        onModelSelected = { modelPickerLauncher.launch(arrayOf("*/*")) },
-                        onCancelModelImport, onInitializeModel, onOpenAccessibilitySettings,
-                        onArmGate, onEmergencyStop, onOpenGemmaModel, onOpenGemmaTerms,
-                        coreEndpoint, coreTokenInput, hasSavedCoreCredentials, coreConnectionStatus,
-                        isTestingCoreConnection, onCoreEndpointChange, onCoreTokenChange,
-                        onSaveCoreSettings, onTestCoreConnection, onClearCoreSettings,
                     )
                 }
             }
