@@ -14,8 +14,8 @@ android {
         applicationId = "com.bochishido.nexus.skydive"
         minSdk = 30
         targetSdk = 35
-        versionCode = 24
-        versionName = "0.1.0-alpha.24"
+        versionCode = 25
+        versionName = "0.1.0-alpha.25"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -60,6 +60,7 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("androidx.fragment:fragment:1.9.2")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.31.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
     val composeBom = platform("androidx.compose:compose-bom:2026.06.01")
