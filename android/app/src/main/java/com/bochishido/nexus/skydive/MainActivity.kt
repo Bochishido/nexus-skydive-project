@@ -21,6 +21,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.ViewModelProvider
 import androidx.activity.compose.setContent
+import androidx.camera.core.CameraSelector
 import androidx.camera.view.PreviewView
 import androidx.exifinterface.media.ExifInterface
 import androidx.core.net.toUri
@@ -30,8 +31,14 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.bochishido.nexus.skydive.accessibility.SkydiveAccessibilityService
+import com.bochishido.nexus.skydive.character.CompanionIdentity
 import com.bochishido.nexus.skydive.camera.CameraCapturePolicy
 import com.bochishido.nexus.skydive.camera.CameraXStillCaptureSession
+import com.bochishido.nexus.skydive.chat.ChatHistoryPolicy
+import com.bochishido.nexus.skydive.chat.ChatImageAttachmentPolicy
+import com.bochishido.nexus.skydive.chat.SkydiveChatHistoryStore
+import com.bochishido.nexus.skydive.chat.SkydiveChatMessage
+import com.bochishido.nexus.skydive.chat.SkydiveChatRole
 import com.bochishido.nexus.skydive.audio.AndroidMicrophoneCapture
 import com.bochishido.nexus.skydive.audio.AudioCapturePolicy
 import com.bochishido.nexus.skydive.audio.AudioPcmWavChunk
@@ -60,6 +67,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.runInterruptible
@@ -83,6 +92,12 @@ class MainActivity : ComponentActivity() {
     private var inferenceStatus by mutableStateOf("No local inference test has run.")
     private var inferenceOutput by mutableStateOf("")
     private var isRunningInference by mutableStateOf(false)
+    private var companionName by mutableStateOf(CompanionIdentity.DEFAULT_NAME)
+    private var chatDraft by mutableStateOf("")
+    private var selectedChatImageUri: Uri? = null
+    private var selectedChatImageName by mutableStateOf<String?>(null)
+    private var chatStatus by mutableStateOf("Local chat is ready when a compatible model is initialized.")
+    private var isSendingChat by mutableStateOf(false)
 
     private var audioCaptureStatus by mutableStateOf("Microphone is off. Audio is never captured unless you explicitly start it.")
     private var isCapturingAudio by mutableStateOf(false)
@@ -98,6 +113,7 @@ class MainActivity : ComponentActivity() {
     private var audioChunker: AudioPcmWavChunker? = null
 
     private var cameraStatus by mutableStateOf("Camera is off. No image is captured unless you explicitly start the camera.")
+    private var cameraLensFacing by mutableStateOf(CameraSelector.LENS_FACING_BACK)
     private var isCameraActive by mutableStateOf(false)
     private var isCapturingCameraImage by mutableStateOf(false)
     private var isAnalyzingCameraImage by mutableStateOf(false)
@@ -106,6 +122,8 @@ class MainActivity : ComponentActivity() {
     private var cameraPreviewView: PreviewView? = null
     private var cameraSession: CameraXStillCaptureSession? = null
     private var cameraImageJob: Job? = null
+    private var chatJob: Job? = null
+    private lateinit var chatHistoryStore: SkydiveChatHistoryStore
 
     private var coreEndpointInput by mutableStateOf("")
     private var coreTokenInput by mutableStateOf("")
@@ -161,6 +179,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         runtimeViewModel = ViewModelProvider(this)[SkydiveRuntimeViewModel::class.java]
         modelRuntime = runtimeViewModel.runtime
+        companionName = getSharedPreferences(COMPANION_PREFERENCES, MODE_PRIVATE)
+            .getString(COMPANION_NAME_KEY, CompanionIdentity.DEFAULT_NAME)
+            ?.takeIf(CompanionIdentity::isValidName)
+            ?: CompanionIdentity.DEFAULT_NAME
+        chatHistoryStore = SkydiveChatHistoryStore(File(filesDir, "chat/history.v1"))
+        runtimeViewModel.restoreChatMessages(chatHistoryStore.read())
+        if (runtimeViewModel.chatMessages.isNotEmpty()) {
+            chatStatus = "Previous chat restored. The local model will use recent transcript context for this session."
+        }
         coreCredentialStore = NexusCoreCredentialStore(applicationContext)
         restoreCoreCredentials()
         modelStore = LocalModelStore(
@@ -185,6 +212,18 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             SkydiveDashboard(
+                companionName = companionName,
+                onCompanionNameChange = ::updateCompanionName,
+                chatMessages = runtimeViewModel.chatMessages,
+                chatDraft = chatDraft,
+                chatStatus = chatStatus,
+                isSendingChat = isSendingChat,
+                chatImageName = selectedChatImageName,
+                onChatImageSelected = ::selectChatImage,
+                onClearChatImage = ::clearChatImage,
+                onChatDraftChange = { chatDraft = ChatHistoryPolicy.boundedText(it, 4_000) },
+                onSendChat = ::sendChatMessage,
+                onCancelChat = ::cancelChatMessage,
                 gate = gateState,
                 localModel = localModelState,
                 modelStatus = modelStatus,
@@ -207,6 +246,7 @@ class MainActivity : ComponentActivity() {
                 onStartMicrophoneCapture = ::startMicrophoneCapture,
                 onStopMicrophoneCapture = ::stopMicrophoneCapture,
                 cameraStatus = cameraStatus,
+                cameraFacingLabel = if (cameraLensFacing == CameraSelector.LENS_FACING_FRONT) "FRONT" else "BACK",
                 isCameraActive = isCameraActive,
                 isCapturingCameraImage = isCapturingCameraImage,
                 isAnalyzingCameraImage = isAnalyzingCameraImage,
@@ -214,6 +254,7 @@ class MainActivity : ComponentActivity() {
                 cameraAnalysisOutput = cameraAnalysisOutput,
                 onCameraPreviewViewChanged = ::onCameraPreviewViewChanged,
                 onStartCamera = ::startCameraCapture,
+                onToggleCameraFacing = ::toggleCameraFacing,
                 onStopCamera = ::stopCameraCapture,
                 onCaptureAndAnalyzeCameraImage = ::captureAndAnalyzeCameraImage,
                 onCancelCameraAnalysis = ::cancelCameraAnalysis,
@@ -575,7 +616,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         isCameraActive = true
-        cameraStatus = "Opening the back camera preview…"
+        cameraStatus = "Opening the ${cameraFacingName()} camera preview…"
         bindCameraPreviewIfReady()
     }
 
@@ -609,9 +650,10 @@ class MainActivity : ComponentActivity() {
             context = applicationContext,
             lifecycleOwner = this,
             previewView = view,
+            lensFacing = cameraLensFacing,
             onReady = {
                 if (cameraSession === session && isCameraActive) {
-                    cameraStatus = "Back camera active. Capture a still image only when you press Capture & analyze."
+                    cameraStatus = "${cameraFacingName()} camera active. Capture a still image only when you press Capture & analyze."
                 } else {
                     session.close()
                 }
@@ -628,6 +670,36 @@ class MainActivity : ComponentActivity() {
         cameraSession = session
         session.start()
     }
+
+    private fun toggleCameraFacing() {
+        if (!isCameraActive) {
+            cameraStatus = "Start the camera preview before switching between front and back cameras."
+            return
+        }
+        if (isCapturingCameraImage || isAnalyzingCameraImage || cameraImageJob?.isActive == true) {
+            cameraStatus = "Finish or cancel the current image analysis before switching cameras."
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            stopCameraCapture("Camera permission was revoked. Camera remains off.")
+            return
+        }
+
+        val nextFacing = if (cameraLensFacing == CameraSelector.LENS_FACING_BACK) {
+            CameraSelector.LENS_FACING_FRONT
+        } else {
+            CameraSelector.LENS_FACING_BACK
+        }
+        val previousSession = cameraSession
+        cameraSession = null
+        previousSession?.close()
+        cameraLensFacing = nextFacing
+        cameraStatus = "Switching to the ${cameraFacingName()} camera…"
+        bindCameraPreviewIfReady()
+    }
+
+    private fun cameraFacingName(): String =
+        if (cameraLensFacing == CameraSelector.LENS_FACING_FRONT) "front" else "back"
 
     private fun stopCameraCapture(
         message: String = "Camera stopped. No video was recorded.",
@@ -651,7 +723,7 @@ class MainActivity : ComponentActivity() {
             cameraAnalysisStatus = "Import and initialize a compatible local LiteRT-LM model before local image analysis. No image was uploaded."
             return
         }
-        if (isRunningInference || cameraImageJob?.isActive == true) {
+        if (isRunningInference || isSendingChat || cameraImageJob?.isActive == true) {
             cameraAnalysisStatus = "Another local model request is active. Stop it before analyzing a camera image."
             return
         }
@@ -813,7 +885,12 @@ class MainActivity : ComponentActivity() {
     private fun cleanupStaleCameraFiles() {
         activityScope.launch(Dispatchers.IO) {
             cacheDir.listFiles()
-                ?.filter { it.name.startsWith("nexus-camera-source-") || it.name.startsWith("nexus-camera-input-") }
+                ?.filter {
+                    it.name.startsWith("nexus-camera-source-") ||
+                        it.name.startsWith("nexus-camera-input-") ||
+                        it.name.startsWith("nexus-chat-source-") ||
+                        it.name.startsWith("nexus-chat-input-")
+                }
                 ?.forEach { it.delete() }
         }
     }
@@ -893,6 +970,7 @@ class MainActivity : ComponentActivity() {
         importJob?.cancel()
         initializationJob?.cancel()
         inferenceJob?.cancel()
+        chatJob?.cancel()
         coreConnectionJob?.cancel()
         planJob?.cancel()
         audioCaptureJob?.cancel()
@@ -1075,7 +1153,7 @@ class MainActivity : ComponentActivity() {
 
     private fun initializeLocalModel() {
         if (
-            localModelState.isImporting || isInitializingModel || isRunningInference ||
+            localModelState.isImporting || isInitializingModel || isRunningInference || isSendingChat ||
             cameraImageJob?.isActive == true
         ) {
             modelStatus = "Stop camera analysis before initializing or replacing the local model."
@@ -1162,6 +1240,7 @@ class MainActivity : ComponentActivity() {
                     previousRuntime?.close()
                 }
 
+                runtimeViewModel.markChatContextNeedsRestore()
                 localModelState = localModelState.copy(engineReady = true)
                 modelStatus = "LiteRT-LM Engine and Conversation initialized. Run the local text smoke test below to verify actual streamed model output."
             } catch (cancelled: CancellationException) {
@@ -1199,9 +1278,220 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun updateCompanionName(name: String) {
+        if (!CompanionIdentity.isValidName(name)) return
+        companionName = name
+        getSharedPreferences(COMPANION_PREFERENCES, MODE_PRIVATE)
+            .edit()
+            .putString(COMPANION_NAME_KEY, name)
+            .apply()
+    }
+
+    private fun selectChatImage(uri: Uri) {
+        if (isSendingChat) {
+            chatStatus = "Wait for the active response to finish before changing its photo."
+            return
+        }
+        selectedChatImageUri = null
+        selectedChatImageName = null
+        val mimeType = runCatching { contentResolver.getType(uri) }.getOrNull()
+        if (!ChatImageAttachmentPolicy.isSupportedMimeType(mimeType)) {
+            chatStatus = "Choose a JPEG, PNG or WebP image. The selected file type is not supported."
+            return
+        }
+        val displayName = runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (column >= 0) cursor.getString(column) else null
+                } else null
+            }
+        }.getOrNull()
+        selectedChatImageUri = uri
+        selectedChatImageName = ChatImageAttachmentPolicy.safeDisplayName(displayName)
+        chatStatus = "Photo selected. It will be resized and analyzed on this phone only."
+    }
+
+    private fun clearChatImage() {
+        selectedChatImageUri = null
+        selectedChatImageName = null
+        chatStatus = "Photo removed. No image was copied or sent."
+    }
+
+    private suspend fun prepareChatImageForLocalModel(uri: Uri): File {
+        val sourceFile = File(cacheDir, "nexus-chat-source-${UUID.randomUUID()}.image")
+        val modelInputFile = File(cacheDir, "nexus-chat-input-${UUID.randomUUID()}.jpg")
+        try {
+            withContext(Dispatchers.IO) {
+                val mimeType = contentResolver.getType(uri)
+                check(ChatImageAttachmentPolicy.isSupportedMimeType(mimeType)) {
+                    "The selected file is not a supported JPEG, PNG or WebP image."
+                }
+                val source = contentResolver.openInputStream(uri)
+                    ?: error("Android could not open the selected photo.")
+                source.use { input ->
+                    FileOutputStream(sourceFile).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var copiedBytes = 0L
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            if (read == 0) continue
+                            copiedBytes += read.toLong()
+                            check(ChatImageAttachmentPolicy.isSourceSizeAllowed(copiedBytes)) {
+                                "The selected image exceeds the 24 MiB source limit."
+                            }
+                            output.write(buffer, 0, read)
+                        }
+                        output.flush()
+                    }
+                }
+                check(ChatImageAttachmentPolicy.isSourceSizeAllowed(sourceFile.length())) {
+                    "The selected image is empty or exceeds the 24 MiB source limit."
+                }
+                prepareCameraImageForLocalModel(sourceFile, modelInputFile)
+            }
+            return modelInputFile
+        } catch (failure: Throwable) {
+            modelInputFile.delete()
+            throw failure
+        } finally {
+            sourceFile.delete()
+        }
+    }
+
+    private fun sendChatMessage() {
+        val typedPrompt = ChatHistoryPolicy.boundedText(chatDraft.trim(), 4_000)
+        val imageUri = selectedChatImageUri
+        if ((typedPrompt.isBlank() && imageUri == null) || isSendingChat) return
+        if (localModelState.isImporting || isInitializingModel) {
+            chatStatus = "Wait for model setup to finish before sending a message."
+            return
+        }
+        if (!localModelState.canStartLiveSession || modelRuntime?.isReady != true) {
+            chatStatus = "Import a compatible .litertlm model, verify it and initialize LiteRT-LM in Settings first."
+            return
+        }
+        if (isRunningInference || inferenceJob?.isActive == true || cameraImageJob?.isActive == true) {
+            chatStatus = "Another local model request is active. Finish or stop it before sending a chat message."
+            return
+        }
+
+        val prompt = typedPrompt.ifBlank { "Please describe the attached photo." }
+        val transcriptPrompt = if (imageUri != null) "$prompt\n[Photo attached]" else prompt
+        val userId = UUID.randomUUID().toString()
+        val responseId = UUID.randomUUID().toString()
+        runtimeViewModel.appendChatMessage(
+            SkydiveChatMessage(
+                id = userId,
+                role = SkydiveChatRole.USER,
+                text = transcriptPrompt,
+                createdAtEpochMillis = System.currentTimeMillis(),
+            ),
+        )
+        runtimeViewModel.appendChatMessage(
+            SkydiveChatMessage(
+                id = responseId,
+                role = SkydiveChatRole.ASSISTANT,
+                text = "Thinking…",
+                createdAtEpochMillis = System.currentTimeMillis(),
+            ),
+        )
+        chatDraft = ""
+        isSendingChat = true
+        chatStatus = if (imageUri != null) {
+            "Preparing your photo on this phone · no upload · local LiteRT-LM only."
+        } else {
+            "Thinking on this phone · local LiteRT-LM only · no automatic cloud fallback."
+        }
+        val runtime = checkNotNull(modelRuntime)
+        val runtimePrompt = runtimeViewModel.promptWithRestoredContext(prompt)
+        val accumulator = LocalInferenceResponseAccumulator()
+
+        chatJob = activityScope.launch {
+            var completedNormally = false
+            var modelImageFile: File? = null
+            try {
+                val preparedImage = if (imageUri != null) {
+                    prepareChatImageForLocalModel(imageUri).also { modelImageFile = it }
+                } else null
+                if (preparedImage != null) {
+                    chatStatus = "Analyzing the selected photo locally · temporary input · no network request."
+                }
+                val responseFlow = if (preparedImage != null) {
+                    runtime.streamMultimodal(prompt = runtimePrompt, imageFile = preparedImage)
+                } else {
+                    runtime.streamText(runtimePrompt)
+                }
+                responseFlow.collect { message ->
+                    accumulator.accept(message)
+                    if (accumulator.text.isNotBlank()) {
+                        runtimeViewModel.updateChatMessage(responseId, accumulator.text)
+                    }
+                }
+                completedNormally = true
+                runtimeViewModel.markChatContextHydrated()
+                when (accumulator.outcomeAfterNormalCompletion()) {
+                    LocalInferenceResponseOutcome.COMPLETE ->
+                        chatStatus = "Response complete · generated locally on this device."
+                    LocalInferenceResponseOutcome.DISPLAY_TRUNCATED ->
+                        chatStatus = "Response complete · displayed text reached the local transcript limit."
+                    LocalInferenceResponseOutcome.EMPTY_RESPONSE -> {
+                        runtimeViewModel.updateChatMessage(
+                            responseId,
+                            "The local model finished but returned no readable text for this message.",
+                        )
+                        chatStatus = "The local model returned no readable text. This is not counted as a successful turn."
+                    }
+                    LocalInferenceResponseOutcome.INTERRUPTED ->
+                        chatStatus = "The local response was interrupted."
+                }
+                if (imageUri != null && selectedChatImageUri == imageUri) {
+                    selectedChatImageUri = null
+                    selectedChatImageName = null
+                }
+            } catch (cancelled: CancellationException) {
+                if (accumulator.text.isBlank()) runtimeViewModel.updateChatMessage(responseId, "Response cancelled.")
+                chatStatus = "Response cancelled. The local model session is recovering."
+                throw cancelled
+            } catch (failure: OutOfMemoryError) {
+                runtimeViewModel.updateChatMessage(
+                    responseId,
+                    "Android ran out of memory during this response. Free memory before trying again.",
+                )
+                chatStatus = "Local inference stopped after an out-of-memory condition."
+            } catch (failure: Exception) {
+                runtimeViewModel.updateChatMessage(responseId, "The local model could not complete this response.")
+                chatStatus = if (imageUri != null) {
+                    "Local photo analysis failed · the selected photo remains available for retry · no cloud fallback."
+                } else {
+                    "Local response failed · no cloud fallback was attempted."
+                }
+            } finally {
+                if (!completedNormally) runtimeViewModel.markChatContextNeedsRestore()
+                val transcriptSnapshot = runtimeViewModel.chatMessages.toList()
+                withContext(NonCancellable + Dispatchers.IO) {
+                    modelImageFile?.delete()
+                    runCatching { chatHistoryStore.write(transcriptSnapshot) }
+                }
+                isSendingChat = false
+                chatJob = null
+                if (!completedNormally && chatStatus.startsWith("Thinking")) chatStatus = "Local response stopped."
+            }
+        }
+    }
+
+    private fun cancelChatMessage() {
+        if (chatJob?.isActive == true) {
+            chatStatus = "Stopping the local response…"
+            chatJob?.cancel()
+        }
+    }
+
     private fun runLocalInferenceSmokeTest() {
-        if (cameraImageJob?.isActive == true) {
-            inferenceStatus = "Wait for or cancel local camera analysis before starting another model request."
+        if (isSendingChat || cameraImageJob?.isActive == true) {
+            inferenceStatus = "Wait for or cancel the active chat or camera request before starting another local model request."
             return
         }
         if (isRunningInference || inferenceJob?.isActive == true) return
@@ -1328,6 +1618,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
+        const val COMPANION_PREFERENCES = "nexus_companion_identity"
+        const val COMPANION_NAME_KEY = "display_name"
         const val PROGRESS_UPDATE_BYTES = 8L * 1024L * 1024L
         const val MAX_AUDIO_TRANSCRIPT_CHARS = 3_000
         const val MAX_CAMERA_OUTPUT_CHARS = 3_000

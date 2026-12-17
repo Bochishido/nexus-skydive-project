@@ -115,6 +115,7 @@ class LocalModelStore(
         }
 
         val hasDeclaredSize = declaredSizeBytes != LocalModelFilePolicy.UNKNOWN_SIZE_BYTES
+        var lastStorageCheckBytes = 0L
         val safeDisplayName = displayName!!.trim()
         val previousActiveModel = currentModel()
         var temporaryModelFile: File? = null
@@ -173,21 +174,33 @@ class LocalModelStore(
                                 throw ImportFailure(ModelImportError.INVALID_FILE_SIZE)
                             }
 
-                            // For known lengths, reserve the remaining declared file
-                            // bytes plus headroom. For unknown lengths, reserve this
-                            // chunk plus headroom and fail cleanly if the source grows
-                            // beyond actual available storage.
-                            val bytesNeededBeforeNextWrite =
-                                if (hasDeclaredSize) declaredSizeBytes - copiedBytes else bytesRead
-                            val availableNow = try {
-                                usableBytesProvider()
-                            } catch (_: Exception) {
-                                throw ImportFailure(ModelImportError.STORAGE_WRITE_FAILED)
-                            }
-                            val requiredNow =
-                                bytesNeededBeforeNextWrite + LocalModelFilePolicy.MIN_FREE_HEADROOM_BYTES
-                            if (availableNow < requiredNow) {
-                                throw ImportFailure(ModelImportError.INSUFFICIENT_STORAGE)
+                            // Recheck on a bounded byte interval rather than once per
+                            // copy buffer. The initial preflight already established the
+                            // declared-size reserve; periodic checks catch storage changes
+                            // while avoiding thousands of StorageManager calls on large files.
+                            if (
+                                ModelImportStoragePolicy.shouldRecheckStorage(
+                                    copiedBytes = copiedBytes,
+                                    lastCheckedBytes = lastStorageCheckBytes,
+                                    hasDeclaredSize = hasDeclaredSize,
+                                )
+                            ) {
+                                // For known lengths, reserve the remaining declared file
+                                // bytes plus headroom. For unknown lengths, reserve this
+                                // chunk plus headroom and fail cleanly if the source grows.
+                                val bytesNeededBeforeNextWrite =
+                                    if (hasDeclaredSize) declaredSizeBytes - copiedBytes else bytesRead
+                                val availableNow = try {
+                                    usableBytesProvider()
+                                } catch (_: Exception) {
+                                    throw ImportFailure(ModelImportError.STORAGE_WRITE_FAILED)
+                                }
+                                val requiredNow =
+                                    bytesNeededBeforeNextWrite + LocalModelFilePolicy.MIN_FREE_HEADROOM_BYTES
+                                if (availableNow < requiredNow) {
+                                    throw ImportFailure(ModelImportError.INSUFFICIENT_STORAGE)
+                                }
+                                lastStorageCheckBytes = copiedBytes
                             }
 
                             try {
@@ -414,7 +427,7 @@ class LocalModelStore(
         private const val MODEL_TEMP_PREFIX = ".nexus-model-"
         private const val METADATA_TEMP_PREFIX = ".nexus-active-"
         private const val MODEL_TEMP_SUFFIX = ".part"
-        private const val COPY_BUFFER_BYTES = 128 * 1024
+        private const val COPY_BUFFER_BYTES = 512 * 1024
         private const val SHA_256 = "SHA-256"
         private val SHA_256_PATTERN = Regex("[a-f0-9]{64}")
 

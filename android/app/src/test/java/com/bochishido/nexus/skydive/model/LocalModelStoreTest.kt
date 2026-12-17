@@ -333,7 +333,7 @@ class LocalModelStoreTest {
 
     @Test
     fun unknownSizeImportStopsBeforeConsumingReservedStorageHeadroom() {
-        val data = payload()
+        val data = ByteArray((ModelImportStoragePolicy.UNKNOWN_SIZE_RECHECK_INTERVAL_BYTES + 257L).toInt())
         val root = temporaryFolder.newFolder("low-headroom-unknown-model")
         var storageChecks = 0
         val store = LocalModelStore(
@@ -358,6 +358,30 @@ class LocalModelStoreTest {
         assertEquals(ModelImportError.INSUFFICIENT_STORAGE, result.error)
         assertNull(store.currentModel())
         assertFalse(root.listFiles().orEmpty().any { it.name.endsWith(".part") })
+    }
+
+    @Test
+    fun knownSizeImportDoesNotQueryStorageForEveryCopyBuffer() {
+        val data = ByteArray(2 * 1024 * 1024 + 257)
+        val root = temporaryFolder.newFolder("bounded-storage-checks")
+        var storageChecks = 0
+        val store = LocalModelStore(
+            modelDirectory = root,
+            inputProvider = ModelInputProvider { ByteArrayInputStream(data) },
+            usableBytesProvider = {
+                storageChecks += 1
+                data.size.toLong() + LocalModelFilePolicy.MIN_FREE_HEADROOM_BYTES
+            },
+        )
+
+        val result = store.importModel(
+            sourceUri = "content://picker/model/bounded-storage-checks",
+            displayName = "bounded-storage-checks.litertlm",
+            declaredSizeBytes = data.size.toLong(),
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals(1, storageChecks)
     }
 
 }

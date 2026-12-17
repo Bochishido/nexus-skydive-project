@@ -1,11 +1,11 @@
 # NEXUS Skydive — Android application
 
-**Development version:** 0.1.0-alpha.21  
+**Development version:** 0.1.0-alpha.24  
 **Package:** `com.bochishido.nexus.skydive`  
 **Minimum Android:** API 30  
 **Compile / target SDK:** 36 / 35  
 **Device target:** HONOR ALI-AN00, Android 15  
-**Runtime policy:** phone-only, cloud-first via user-configured Core Worker, optional local inference, no paid fallback
+**Runtime policy:** Android-only, local-first, optional user-consented verified free cloud, no paid fallback
 
 ## Implemented foundation
 
@@ -101,3 +101,16 @@ Cloudflare's current Workers AI pricing page states 10,000 Neurons/day on Worker
 
 - [Alpha.20 bounded cloud audio transcription QA](ALPHA20_CLOUD_AUDIO_TRANSCRIPTION_QA.md)
 - [Alpha.21 CameraX local image capture QA](ALPHA21_CAMERAX_LOCAL_IMAGE_CAPTURE_QA.md)
+
+
+## Alpha.23 / Alpha.24 Chat and companion UI foundation
+
+Alpha.23 introduces a real local text-chat screen backed by the existing LiteRT-LM streaming Conversation. Assistant deltas are displayed as they arrive; sending can be cancelled; chat history is bounded and persisted in app-private storage with UTF-8/Base64URL encoding and atomic replacement. Recent transcript context is supplied to a newly initialized model Conversation after process restart. This is text chat, not live speech.
+
+Alpha.23 adds the top-centre in-app portal capsule, persistent Compose-drawn companion illustration, a compact chibi silhouette, and a user-selectable companion name stored locally. The visible state labels distinguish microphone capture from live conversational listening; there is no TTS or speaking state yet.
+
+Alpha.24 extends the companion with lightweight Compose breathing/blink motion and a simple upper-body/hand silhouette. The CameraX session now accepts front- or back-facing selectors and the dashboard exposes a safe camera-switch control. Switching is blocked while a still capture or image analysis is active. This is an app-internal portal; it is not a native HONOR Magic Capsule integration or a system-wide floating overlay.
+
+Alpha.23 exact-head Android CI passed on commit `6482ab6b79a5f9c163ed9e6e1c68a826e3166037`: 78/78 JVM tests, lint, APK package/version/permission, v2 signature and SHA-256 checks passed; debug APK SHA-256 `2d67a8529027dd38a5a33032468de27d0c8d0e436049b942cc893a129c7e8da8`, artifact ID `17111076010`. Alpha.24 adds the selectable-name policy tests and camera/character UI refinements; exact-head CI is pending final qualification in the current PR.
+
+**Not implemented:** live ASR, VAD, Burmese/English TTS, barge-in, voice turn-taking, audio/video fusion, MediaProjection screen share, camera video/continuous frame analysis, native HONOR capsule integration, attachment pickers, and universal app action execution. The AccessibilityService remains a bootstrap, not an operator. No emulator or physical HONOR acceptance is claimed.

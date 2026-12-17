@@ -14,8 +14,8 @@ android {
         applicationId = "com.bochishido.nexus.skydive"
         minSdk = 30
         targetSdk = 35
-        versionCode = 21
-        versionName = "0.1.0-alpha.21"
+        versionCode = 26
+        versionName = "0.1.0-alpha.26"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -66,6 +66,7 @@ dependencies {
     implementation(composeBom)
     androidTestImplementation(composeBom)
 
+    implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
