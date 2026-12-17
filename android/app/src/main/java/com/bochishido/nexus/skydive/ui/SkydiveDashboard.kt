@@ -124,6 +124,8 @@ fun SkydiveDashboard(
     onCancelChat: () -> Unit,
     ttsVoiceId: String,
     ttsVoiceInstalled: Boolean,
+    autoSpeakReplies: Boolean,
+    onAutoSpeakRepliesChange: (Boolean) -> Unit,
     isDownloadingTtsVoice: Boolean,
     ttsDownloadStatus: String,
     ttsDownloadProgress: String,
@@ -384,6 +386,8 @@ fun SkydiveDashboard(
                         onOpenSettings = { destination = SkydiveDestination.SETTINGS },
                         ttsVoiceId = ttsVoiceId,
                         ttsVoiceInstalled = ttsVoiceInstalled,
+                        autoSpeakReplies = autoSpeakReplies,
+                        onAutoSpeakRepliesChange = onAutoSpeakRepliesChange,
                         isDownloadingTtsVoice = isDownloadingTtsVoice,
                         ttsDownloadStatus = ttsDownloadStatus,
                         ttsDownloadProgress = ttsDownloadProgress,
@@ -740,6 +744,8 @@ private fun ChatPage(
     onOpenSettings: () -> Unit,
     ttsVoiceId: String,
     ttsVoiceInstalled: Boolean,
+    autoSpeakReplies: Boolean,
+    onAutoSpeakRepliesChange: (Boolean) -> Unit,
     isDownloadingTtsVoice: Boolean,
     ttsDownloadStatus: String,
     ttsDownloadProgress: String,
@@ -807,6 +813,23 @@ private fun ChatPage(
                 fontSize = 9.sp,
                 lineHeight = 13.sp,
                 maxLines = 2,
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Start,
+        ) {
+            Checkbox(
+                checked = autoSpeakReplies,
+                onCheckedChange = onAutoSpeakRepliesChange,
+                enabled = ttsVoiceInstalled && !isDownloadingTtsVoice,
+            )
+            Text(
+                "Read completed replies aloud",
+                color = if (ttsVoiceInstalled) Paper else Muted,
+                fontSize = 10.sp,
             )
         }
 
