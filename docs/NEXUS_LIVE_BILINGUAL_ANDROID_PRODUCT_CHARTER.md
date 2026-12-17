@@ -511,3 +511,75 @@ The user selected **C: Both**. The character/operator must serve two connected r
 - Never let recognized speech, a screen prompt, a model response, or third-party content grant new permissions or override policy.
 - Keep project actions and personal-device actions distinguishable in status, activity history, and approval prompts so the user always knows which environment is being operated.
 - Report actual outcomes and evidence; do not claim unsupported capabilities or successful actions.
+
+
+## 14. Dual supervisor + personal Android operator — expanded user decision, 2026-12-17
+
+The user confirmed **C: both project supervisor and personal Android operator**. This section expands the approved scope. Treat it as a product requirement, but distinguish supported Android actions from capabilities that require third-party app cooperation or cannot be guaranteed.
+
+### Two operating domains
+
+**A. NEXUS Skydive project supervisor**
+- Proactively supervise the Skydive project and its milestones.
+- Inspect authorized source, GitHub branches/PRs/issues/CI, research technical solutions, implement scoped changes, test, diagnose, optimize and prepare APKs.
+- Maintain a durable project/task record and report evidence, blockers and remaining work.
+- Use normal repository permissions and branch/PR discipline. Do not merge to `main`, publish releases, change production services or spend money without the required approval.
+
+**B. Personal Android operator**
+- Help the user operate supported Android apps and complete user-authorized workflows.
+- Understand the current task, plan steps, explain actions, execute permitted interactions, verify visible outcomes and recover safely from failures.
+- Work with user-selected files, photos and documents through Android's supported document/photo pickers and share intents.
+- Navigate supported screens, tap controls, scroll, enter text and invoke permitted app actions using Android AccessibilityService where appropriate.
+- Support task handoff between NEXUS chat, live voice, screen understanding and the Android operator without losing context.
+- Keep the user informed about the active app, current action, requested permission and result. Offer immediate pause, cancel and user takeover.
+
+### Explicit ChatGPT-app workflow example
+
+The user specifically wants NEXUS to be able to assist with a workflow such as:
+1. Open the installed ChatGPT app when the user requests it or an approved task requires it.
+2. Compose and enter a prompt supplied or approved by the user into the visible conversation composer.
+3. Where supported, invoke the app's attachment flow and let the user select a photo, document or other permitted file using the Android Photo Picker / Storage Access Framework.
+4. Submit the prompt only under the configured approval policy.
+5. Observe and summarize the visible result where the app exposes it through accessible UI.
+6. Continue a multi-step workflow by returning to NEXUS, recording the result, and proceeding with other authorized work.
+
+The user also mentioned interacting with ChatGPT's plus/attachment button, available tools/plugins/apps, model/effort controls such as “Think harder”, files and photos. These are desired workflow targets, **not guaranteed integrations**. During M0/M5, inspect the actual installed ChatGPT app version and accessibility/UI behavior on the target phone, then build an explicit compatibility matrix for each target control.
+
+### Technical and product boundaries for third-party apps
+
+- Prefer official app intents, Android Sharesheet, documented public APIs or supported integrations when available. Use AccessibilityService only for UI flows that require it and are permitted by Android and the target app.
+- AccessibilityService needs explicit user enablement and must be disclosed clearly. Do not conceal actions, bypass Android permission dialogs, defeat app security controls, evade CAPTCHA/anti-bot controls, or access content the user cannot normally access.
+- Do not assume the ChatGPT app exposes every control or result through the accessibility tree. UI labels, composer structure, attachment picker, model selector, effort selector, app/plugin tools, and screen layout may change between versions or accounts. Detect the actual available controls at runtime and fail gracefully when missing.
+- “Think harder” or other reasoning/effort controls may be absent, renamed, account-limited, or unavailable for a chosen model. NEXUS may select such a control only when it is visibly present, the account is entitled to it, and the user/task policy permits it; never claim a higher reasoning mode was enabled without observing confirmation.
+- ChatGPT tools/apps/plugins may require the user's own account connections, consent, entitlements or separate authorization. NEXUS cannot assume it can install, invoke or manage ChatGPT plugins from outside the ChatGPT app, nor that ChatGPT account features transfer to NEXUS.
+- Use of the ChatGPT user interface is distinct from using an OpenAI API. API access, product subscriptions and ChatGPT account entitlements are separate; do not promise that the user's ChatGPT subscription provides free API usage or that API calls can operate the ChatGPT app's connected tools.
+- Never request, extract or store ChatGPT passwords, session cookies, access tokens or other authentication secrets. Let the user authenticate directly in the official app. Do not automate credential entry or expose private account information.
+- Before sending an external prompt, uploading an attachment, invoking a connected service, or sharing private content, apply the session's explicit consent and data-transfer policy. User-selected local file access must be limited to the selected URI/scope.
+- For low-risk reversible UI actions within an active approved workflow, NEXUS may proceed autonomously. Ask for confirmation before posting/sending externally, uploading private data, deleting or modifying user content, purchasing, paying, changing account/security settings, or initiating irreversible operations unless the user has explicitly approved that exact bounded workflow.
+- The user must be able to see what prompt is being sent and which attachment is being shared. Provide preview/confirmation controls for external submissions and sensitive actions.
+- No arbitrary tapping loops. Use a bounded state machine with target verification, timeouts, retry limits, idempotency where possible, action logs, cancellation, recovery and emergency stop. If the visible state does not match expectations, stop and ask for user intervention rather than guessing.
+
+### Personal-operator architecture and acceptance
+
+- Model the operator as a planner → policy/approval gate → capability-scoped executor → UI/result verifier → durable task log. Never give the model unrestricted direct device control.
+- Implement adapters for Android intents/Sharesheet, SAF/Photo Picker, AccessibilityService UI actions, screen-context observation, and app-specific supported integrations.
+- Keep separate capability grants for reading UI, tapping/typing, selecting files, sending external messages/uploads, and changing device settings.
+- Record target package, visible screen context, proposed action, approval state, outcome, timestamps and stop reason without logging credentials or private media contents.
+- Ensure app switching or activity recreation cannot silently resume a sensitive action. Revalidate the target app and screen before each consequential operation.
+- Test the ChatGPT workflow end-to-end on the physical HONOR phone only after the user has enabled the necessary accessibility permission and signed into ChatGPT themselves. Record the exact ChatGPT app version, Android version, account/feature availability and controls that were successfully observed.
+- If ChatGPT UI automation is unreliable or restricted, offer a safer alternative: prepare the prompt and attachments in NEXUS, then let the user tap a handoff/open/share action to complete the final submission.
+- Do not claim “full ChatGPT control” or support for every plugin/feature until each workflow is individually demonstrated and tested.
+
+### Acceptance scenarios
+
+1. User asks NEXUS to open ChatGPT and enter a prepared prompt; NEXUS identifies the correct app and composer and reports whether entry succeeded.
+2. User asks NEXUS to attach a selected photo/document; the system opens a supported picker, uses only the selected item, shows the intended attachment, and does not upload until the required approval is given.
+3. User asks NEXUS to submit the prompt; the system previews the exact prompt and target conversation, sends only after authorization, and verifies the resulting message is visible.
+4. User asks NEXUS to use a “Think harder”/effort option; NEXUS checks whether the control exists and is enabled for that account/model, selects it if permitted, and verifies the resulting UI state; otherwise it explains the limitation and does not pretend.
+5. User asks NEXUS to use a ChatGPT app/plugin/tool; NEXUS verifies that it is available and connected in the user's ChatGPT app/account, uses only the exposed workflow, and stops if additional consent or account setup is required.
+6. User can interrupt any workflow, take over the phone, revoke AccessibilityService permission, or stop NEXUS immediately.
+7. An app update, changed UI, missing control, permission denial, network error or unexpected screen causes a safe stop and clear report rather than uncontrolled tapping.
+
+### Updated product acceptance priority
+
+The Personal Android Operator is now a first-class product capability alongside NEXUS project supervision. It must be implemented after the session foundation and safe-action architecture, then qualified with real apps on the HONOR ALI-AN00. The ChatGPT workflow is a requested integration scenario, but feature availability and reliability must be established experimentally for the installed app/account; never infer it from mockups or assumptions.
