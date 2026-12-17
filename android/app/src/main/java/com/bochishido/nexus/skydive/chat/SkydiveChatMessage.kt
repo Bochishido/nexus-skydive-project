@@ -30,11 +30,26 @@ object ChatHistoryPolicy {
     const val MAX_MESSAGE_CHARACTERS = 16_384
     const val MAX_TOTAL_CHARACTERS = 64_000
 
+    fun boundedText(text: String, maxCharacters: Int = MAX_MESSAGE_CHARACTERS): String {
+        require(maxCharacters > 0)
+        if (text.length <= maxCharacters) return text
+        var endIndex = maxCharacters
+        if (
+            endIndex > 0 &&
+            Character.isHighSurrogate(text[endIndex - 1]) &&
+            endIndex < text.length &&
+            Character.isLowSurrogate(text[endIndex])
+        ) {
+            endIndex -= 1
+        }
+        return text.substring(0, endIndex)
+    }
+
     fun bounded(messages: List<SkydiveChatMessage>): List<SkydiveChatMessage> {
         val result = messages
             .asSequence()
             .filter { it.id.isNotBlank() && it.text.isNotBlank() }
-            .map { it.copy(text = it.text.take(MAX_MESSAGE_CHARACTERS)) }
+            .map { it.copy(text = boundedText(it.text)) }
             .toList()
             .takeLast(MAX_MESSAGES)
             .toMutableList()
