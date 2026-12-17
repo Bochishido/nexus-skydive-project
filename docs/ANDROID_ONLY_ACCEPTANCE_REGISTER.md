@@ -1,6 +1,6 @@
 # NEXUS Skydive — Android-only acceptance register
 
-**Register version:** 1.7  
+**Register version:** 1.8  
 **Date:** 2026-12-17  
 **Target:** HONOR ALI-AN00 / Android 15  
 **Scope:** Native phone-only app; no PC connectivity or desktop dependency  
@@ -10,14 +10,14 @@ This register remains evidence-gated. A source implementation or CI build does n
 
 | ID | Weight | Acceptance area | Alpha.21 state | Earned |
 |---|---:|---|---|---:|
-| A1 | 10 | Native Android app shell, navigation, package identity and repeatable APK | PARTIAL / IMPLEMENTED-NOT-VERIFIED: Kotlin/Compose app; Alpha.21 exact-head Android CI run `50012940675` passed on `8871fdc`; version 21, INTERNET/RECORD_AUDIO/CAMERA permissions, APK signature and SHA-256 checks passed; debug artifact ID `17096517443` uploaded. Cloud-emulator upload was blocked by DNS and no install was completed. Android 15 launch/visual review and physical HONOR validation remain pending. | 0 |
+| A1 | 10 | Native Android app shell, navigation, package identity and repeatable APK | PARTIAL / IMPLEMENTED-NOT-VERIFIED: Kotlin/Compose app; final-head Alpha.21 Android CI run `50014418116` passed on `f16c334`; version 21, INTERNET/RECORD_AUDIO/CAMERA permissions, APK signature and SHA-256 checks passed; final debug artifact ID `17097083919` uploaded. Android 15 cloud-device APK upload failed due temporary upload-host DNS resolution; no installation was completed. Physical HONOR validation remains pending. | 0 |
 | A2 | 15 | Accessibility onboarding, actual enabled/connected state, lifecycle/process restart and fail-closed service | Gate and observer logic/tests exist; real Android AccessibilityService lifecycle, process restart and OEM behavior not accepted | 0 |
 | A3 | 15 | Bounded UI-tree observation, screenshot capture, redaction, freshness and target binding | Not implemented/verified | 0 |
 | A4 | 20 | Exact-action approvals, policy validation, cancellation, emergency stop and user takeover | Not implemented/verified | 0 |
 | A5 | 15 | Native task journal, checkpoints, idempotency, crash recovery and Android Keystore | Not implemented/verified | 0 |
-| A6 | 10 | Free local multimodal AI, actual model inference, speech/audio, video frames, timestamped A/V fusion, streaming output and model lifecycle | PARTIAL / IMPLEMENTED-NOT-VERIFIED: SAF model storage/integrity and LiteRT-LM adapter exist; actual local model response remains unproven. Alpha.18 adds foreground AudioRecord capture; Alpha.20 adds explicit-consent bounded cloud Whisper transcription. Alpha.21 adds explicit CAMERA permission, CameraX preview, one-shot still capture, EXIF-normalized/downsampled image preparation and local LiteRT-LM image input. Exact-head Android/Node CI passes; physical camera and real image reasoning remain unverified. Continuous CameraX ImageAnalysis, VAD, on-device ASR, video-file decoding and timestamped A/V fusion remain unimplemented. | 0 |
+| A6 | 10 | Free local multimodal AI, actual model inference, speech/audio, video frames, timestamped A/V fusion, streaming output and model lifecycle | PARTIAL / IMPLEMENTED-NOT-VERIFIED: SAF model storage/integrity and LiteRT-LM adapter exist; actual local model response remains unproven. Alpha.18 adds foreground AudioRecord capture; Alpha.20 adds explicit-consent bounded cloud Whisper transcription. Alpha.21 adds explicit CAMERA permission, CameraX preview, one-shot still capture, EXIF-normalized/downsampled image preparation and local LiteRT-LM image input. Final-head Android/Node CI passes; physical camera and real image reasoning remain unverified. Continuous CameraX ImageAnalysis, VAD, on-device ASR, video-file decoding and timestamped A/V fusion remain unimplemented. | 0 |
 | A7 | 5 | Battery, thermal, memory, foreground restrictions and long-run stability | RAM/storage diagnostics, low-memory guard, 3 GB model-file ceiling and 1 GiB preflight reserve are implemented; the reserve is a conservative heuristic and actual model memory/thermal/battery benchmarking is pending | 0 |
-| A8 | 10 | Android unit/instrumentation, emulator, HONOR device, screenshots/logs and signed APK evidence | PARTIAL / VERIFIED CI ONLY: Alpha.21 Android CI run `50012940675` passed on `8871fdc`: 71/71 unit tests across 12 suites, zero failures/errors/skips; lint, APK assembly, identity, INTERNET/RECORD_AUDIO/CAMERA permissions, signature, SHA-256 and artifact upload passed. Node CI runs `50012940917` and `50013332016` also passed. Cloud-emulator install failed before upload because the upload host could not be resolved; no runtime result. Physical HONOR install, live Worker authentication, Whisper inference, camera and screenshots remain pending. | 0 |
+| A8 | 10 | Android unit/instrumentation, emulator, HONOR device, screenshots/logs and signed APK evidence | PARTIAL / VERIFIED CI ONLY: final-head Alpha.21 Android CI run `50014418116` passed on `f16c334`: 71/71 unit tests across 12 suites, zero failures/errors/skips; lint, APK assembly, identity, INTERNET/RECORD_AUDIO/CAMERA permissions, signature, SHA-256 and artifact upload passed. Node CI `50014418147` also passed. Android 15 cloud device started but APK upload failed before installation because the temporary host could not be resolved; no runtime result. Physical HONOR install, live Worker authentication, Whisper inference, camera and screenshots remain pending. | 0 |
 |  | **100** | **Total** | **No runtime acceptance points awarded yet** | **0** |
 
 ## Additional multimodal acceptance gates
@@ -104,3 +104,13 @@ For every accepted area, record commit SHA, workflow run, device/API level, test
 - APK artifact ID `17096517443`; SHA-256 `a82efc08dd4ab8e5ff77e4e7cb502f04cf7398f4b0e675dd7559f533035b2a2f`; signing certificate SHA-256 `ed47f07d70781b13890180b87c681bec45e6a31cc327c52b25a0161bf4d7fd03`.
 - Android 15 cloud device started; APK upload was blocked by DNS resolution failure for the temporary upload host. No install or app-runtime pass is recorded.
 - A1, A6 and A8 remain partial because physical Android/HONOR and real model inference are release hard gates. Earned Android runtime score remains 0/100.
+
+
+## Alpha.21 final-head verification
+
+- Android CI: [run 50014418116](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50014418116), commit `f16c3348132fcb75e413343015ac1f6508a6e58a`.
+- JVM tests: **71 passed, 0 failed, 0 errors, 0 skipped**, across 12 XML test suites including the four CameraCapturePolicy tests.
+- Node CI: [run 50014418147](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50014418147), same commit, success.
+- APK artifact ID `17097083919`; SHA-256 `b3955698fd3db04241e3800d70a169e246b89297ca5dca6f4bf5d8797f95abe8`; signing certificate SHA-256 `97423d0fef9b1ae5519ab27180ac07f0b0ccce0d3508d69d5c5221057d98a2d7`.
+- Android 15 cloud device startup succeeded; upload from the execution environment failed because the temporary host could not be resolved. No install or app-runtime pass is recorded.
+- A1, A6 and A8 remain partial because device runtime and real model behavior are release hard gates. Earned Android runtime score remains 0/100.
