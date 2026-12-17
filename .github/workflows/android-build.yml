@@ -69,7 +69,7 @@ jobs:
           apk="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$apk"
           badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk")"
-          echo "$badging" | grep -F "package: name='com.bochishido.nexus.skydive' versionCode='20' versionName='0.1.0-alpha.20'"
+          echo "$badging" | grep -F "package: name='com.bochishido.nexus.skydive' versionCode='21' versionName='0.1.0-alpha.21'"
           permissions="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions "$apk")"
           if ! echo "$permissions" | grep -q "android.permission.INTERNET"; then
             echo "Missing INTERNET permission required for the explicit NEXUS Core HTTPS client."
@@ -79,18 +79,22 @@ jobs:
             echo "Missing RECORD_AUDIO permission for the user-initiated microphone capture path."
             exit 1
           fi
+          if ! echo "$permissions" | grep -q "android.permission.CAMERA"; then
+            echo "Missing CAMERA permission for the user-initiated CameraX still-image path."
+            exit 1
+          fi
           if ! echo "$badging" >/dev/null; then
             echo "APK manifest inspection failed."
             exit 1
           fi
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
           mkdir -p android/app/build/outputs/apk/debug/distribution
-          cp "$apk" android/app/build/outputs/apk/debug/distribution/NEXUS_Skydive_Android_Alpha20_debug.apk
+          cp "$apk" android/app/build/outputs/apk/debug/distribution/NEXUS_Skydive_Android_Alpha21_debug.apk
           cd android/app/build/outputs/apk/debug/distribution
-          sha256sum NEXUS_Skydive_Android_Alpha20_debug.apk > SHA256SUMS.txt
+          sha256sum NEXUS_Skydive_Android_Alpha21_debug.apk > SHA256SUMS.txt
           {
             echo "Project: NEXUS Skydive"
-            echo "Version: 0.1.0-alpha.20"
+            echo "Version: 0.1.0-alpha.21"
             echo "Package: com.bochishido.nexus.skydive"
             echo "Variant: debug (test-only)"
             echo "Commit: $GITHUB_SHA"
@@ -107,7 +111,7 @@ jobs:
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v5
         with:
-          name: nexus-skydive-android-alpha-20-debug
+          name: nexus-skydive-android-alpha-21-debug
           path: android/app/build/outputs/apk/debug/distribution/
           if-no-files-found: error
           retention-days: 30
@@ -116,7 +120,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v5
         with:
-          name: nexus-skydive-android-alpha-20-test-reports
+          name: nexus-skydive-android-alpha-21-test-reports
           path: |
             android/app/build/test-results/testDebugUnitTest/
             android/app/build/reports/tests/testDebugUnitTest/

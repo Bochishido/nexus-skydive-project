@@ -5,18 +5,24 @@ import android.app.ActivityManager
 import android.content.pm.PackageManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.os.storage.StorageManager
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.view.Surface
 import android.view.accessibility.AccessibilityManager
 import android.accessibilityservice.AccessibilityServiceInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.ViewModelProvider
 import androidx.activity.compose.setContent
+import androidx.camera.view.PreviewView
+import androidx.exifinterface.media.ExifInterface
 import androidx.core.net.toUri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -24,6 +30,8 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.bochishido.nexus.skydive.accessibility.SkydiveAccessibilityService
+import com.bochishido.nexus.skydive.camera.CameraCapturePolicy
+import com.bochishido.nexus.skydive.camera.CameraXStillCaptureSession
 import com.bochishido.nexus.skydive.audio.AndroidMicrophoneCapture
 import com.bochishido.nexus.skydive.audio.AudioCapturePolicy
 import com.bochishido.nexus.skydive.audio.AudioPcmWavChunk
@@ -55,9 +63,14 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
 import java.util.Locale
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 class MainActivity : ComponentActivity() {
     private var gateState by mutableStateOf(ExecutionGate.snapshot())
@@ -84,6 +97,16 @@ class MainActivity : ComponentActivity() {
     private var audioChunksDropped by mutableLongStateOf(0L)
     private var audioChunker: AudioPcmWavChunker? = null
 
+    private var cameraStatus by mutableStateOf("Camera is off. No image is captured unless you explicitly start the camera.")
+    private var isCameraActive by mutableStateOf(false)
+    private var isCapturingCameraImage by mutableStateOf(false)
+    private var isAnalyzingCameraImage by mutableStateOf(false)
+    private var cameraAnalysisStatus by mutableStateOf("Local camera analysis is idle.")
+    private var cameraAnalysisOutput by mutableStateOf("")
+    private var cameraPreviewView: PreviewView? = null
+    private var cameraSession: CameraXStillCaptureSession? = null
+    private var cameraImageJob: Job? = null
+
     private var coreEndpointInput by mutableStateOf("")
     private var coreTokenInput by mutableStateOf("")
     private var hasSavedCoreCredentials by mutableStateOf(false)
@@ -104,6 +127,18 @@ class MainActivity : ComponentActivity() {
             } else {
                 isCapturingAudio = false
                 audioCaptureStatus = "Microphone permission denied. No audio is captured."
+            }
+        }
+
+    private val cameraPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                isCameraActive = true
+                cameraStatus = "Camera permission granted. Opening the back camera…"
+                bindCameraPreviewIfReady()
+            } else {
+                isCameraActive = false
+                cameraStatus = "Camera permission denied. No image was captured."
             }
         }
 
@@ -139,6 +174,7 @@ class MainActivity : ComponentActivity() {
         refreshDeviceMemory()
         restoreModelMetadata()
         restoreRetainedRuntimeState()
+        cleanupStaleCameraFiles()
         refreshAccessibilityState()
 
         gateSubscription = ExecutionGate.observe { snapshot ->
@@ -170,6 +206,17 @@ class MainActivity : ComponentActivity() {
                 onSetCloudAudioTranscriptionEnabled = ::updateCloudAudioTranscriptionEnabled,
                 onStartMicrophoneCapture = ::startMicrophoneCapture,
                 onStopMicrophoneCapture = ::stopMicrophoneCapture,
+                cameraStatus = cameraStatus,
+                isCameraActive = isCameraActive,
+                isCapturingCameraImage = isCapturingCameraImage,
+                isAnalyzingCameraImage = isAnalyzingCameraImage,
+                cameraAnalysisStatus = cameraAnalysisStatus,
+                cameraAnalysisOutput = cameraAnalysisOutput,
+                onCameraPreviewViewChanged = ::onCameraPreviewViewChanged,
+                onStartCamera = ::startCameraCapture,
+                onStopCamera = ::stopCameraCapture,
+                onCaptureAndAnalyzeCameraImage = ::captureAndAnalyzeCameraImage,
+                onCancelCameraAnalysis = ::cancelCameraAnalysis,
                 onOpenAccessibilitySettings = {
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 },
@@ -518,6 +565,259 @@ class MainActivity : ComponentActivity() {
         job.cancel()
     }
 
+    private fun startCameraCapture() {
+        if (isCameraActive || cameraSession != null) return
+        val permissionGranted =
+            checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (!CameraCapturePolicy.canStart(permissionGranted, alreadyActive = false)) {
+            cameraStatus = "Android camera permission is required. The camera remains off until you grant it."
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            return
+        }
+        isCameraActive = true
+        cameraStatus = "Opening the back camera preview…"
+        bindCameraPreviewIfReady()
+    }
+
+    private fun onCameraPreviewViewChanged(view: PreviewView?) {
+        if (cameraPreviewView === view) return
+        cameraPreviewView = view
+        if (view == null) {
+            if (isCameraActive || cameraSession != null) {
+                stopCameraCapture("Camera preview closed. Camera has stopped.")
+            }
+        } else if (isCameraActive) {
+            bindCameraPreviewIfReady()
+        }
+    }
+
+    private fun bindCameraPreviewIfReady() {
+        if (!isCameraActive || cameraSession != null) return
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            isCameraActive = false
+            cameraStatus = "Camera permission is unavailable. Camera remains off."
+            return
+        }
+        val view = cameraPreviewView
+        if (view == null) {
+            cameraStatus = "Preparing the camera preview surface…"
+            return
+        }
+
+        lateinit var session: CameraXStillCaptureSession
+        session = CameraXStillCaptureSession(
+            context = applicationContext,
+            lifecycleOwner = this,
+            previewView = view,
+            onReady = {
+                if (cameraSession === session && isCameraActive) {
+                    cameraStatus = "Back camera active. Capture a still image only when you press Capture & analyze."
+                } else {
+                    session.close()
+                }
+            },
+            onFailure = { message ->
+                if (cameraSession === session) {
+                    cameraSession = null
+                    isCameraActive = false
+                    cameraStatus = message
+                    session.close()
+                }
+            },
+        )
+        cameraSession = session
+        session.start()
+    }
+
+    private fun stopCameraCapture(
+        message: String = "Camera stopped. No video was recorded.",
+    ) {
+        val previous = cameraSession
+        cameraSession = null
+        isCameraActive = false
+        previous?.close()
+        cameraImageJob?.cancel()
+        cameraStatus = message
+    }
+
+    private fun captureAndAnalyzeCameraImage() {
+        val session = cameraSession
+        if (!isCameraActive || session == null) {
+            cameraAnalysisStatus = "Start the camera preview before capturing an image."
+            return
+        }
+        val runtime = modelRuntime
+        if (!localModelState.canStartLiveSession || runtime?.isReady != true) {
+            cameraAnalysisStatus = "Import and initialize a compatible local LiteRT-LM model before local image analysis. No image was uploaded."
+            return
+        }
+        if (isRunningInference || cameraImageJob?.isActive == true) {
+            cameraAnalysisStatus = "Another local model request is active. Stop it before analyzing a camera image."
+            return
+        }
+
+        val capturedFile = File(cacheDir, "nexus-camera-source-${UUID.randomUUID()}.jpg")
+        val modelInputFile = File(cacheDir, "nexus-camera-input-${UUID.randomUUID()}.jpg")
+        cameraAnalysisOutput = ""
+        isCapturingCameraImage = true
+        isAnalyzingCameraImage = false
+        cameraAnalysisStatus = "Capturing one camera still. No video is recorded and no image is sent to the cloud."
+
+        cameraImageJob = activityScope.launch {
+            try {
+                suspendCancellableCoroutine<File> { continuation ->
+                    session.captureStill(
+                        targetFile = capturedFile,
+                        onSaved = { file ->
+                            if (continuation.isActive) continuation.resume(file) else file.delete()
+                        },
+                        onError = { message ->
+                            capturedFile.delete()
+                            if (continuation.isActive) {
+                                continuation.resumeWithException(IllegalStateException(message))
+                            }
+                        },
+                    )
+                }
+
+                isCapturingCameraImage = false
+                cameraAnalysisStatus = "Preparing a bounded 1,280-pixel local image input…"
+                val inputBytes = withContext(Dispatchers.IO) {
+                    prepareCameraImageForLocalModel(capturedFile, modelInputFile)
+                }
+                isAnalyzingCameraImage = true
+                cameraAnalysisStatus = "Analyzing the captured still with the local LiteRT-LM model. No network request is made."
+                val accumulator = LocalInferenceResponseAccumulator()
+                runtime.streamMultimodal(
+                    prompt = CAMERA_IMAGE_PROMPT,
+                    imageFile = modelInputFile,
+                ).collect { message ->
+                    accumulator.accept(message)
+                    cameraAnalysisOutput = accumulator.text.takeLast(MAX_CAMERA_OUTPUT_CHARS)
+                }
+
+                cameraAnalysisStatus = when (accumulator.outcomeAfterNormalCompletion()) {
+                    LocalInferenceResponseOutcome.COMPLETE ->
+                        "Local image analysis completed · ${inputBytes} bytes · temporary image deleted."
+                    LocalInferenceResponseOutcome.DISPLAY_TRUNCATED ->
+                        "Local image analysis completed; displayed text was capped. Temporary image deleted."
+                    LocalInferenceResponseOutcome.EMPTY_RESPONSE ->
+                        "The local model returned no text for this image. This is not counted as a successful analysis."
+                    LocalInferenceResponseOutcome.INTERRUPTED ->
+                        "Local image analysis was interrupted."
+                }
+            } catch (cancelled: CancellationException) {
+                cameraAnalysisStatus = "Local camera analysis cancelled. Temporary image will be deleted."
+                throw cancelled
+            } catch (failure: OutOfMemoryError) {
+                cameraAnalysisStatus = "Android ran out of memory while preparing or analyzing this image. The temporary image will be deleted."
+            } catch (failure: Exception) {
+                cameraAnalysisStatus =
+                    "Local camera analysis failed: ${failure.message ?: failure.javaClass.simpleName}. No cloud fallback was attempted."
+            } finally {
+                isCapturingCameraImage = false
+                isAnalyzingCameraImage = false
+                withContext(NonCancellable + Dispatchers.IO) {
+                    capturedFile.delete()
+                    modelInputFile.delete()
+                }
+                cameraImageJob = null
+            }
+        }
+    }
+
+    private fun cancelCameraAnalysis() {
+        if (cameraImageJob?.isActive == true) {
+            cameraAnalysisStatus = "Cancelling local camera analysis…"
+            cameraImageJob?.cancel()
+        }
+    }
+
+    private fun prepareCameraImageForLocalModel(source: File, destination: File): Long {
+        check(CameraCapturePolicy.isSourceCaptureSizeAllowed(source.length())) {
+            "The captured JPEG is empty or larger than the 24 MiB source bound."
+        }
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(source.absolutePath, bounds)
+        val sourceWidth = bounds.outWidth
+        val sourceHeight = bounds.outHeight
+        check(sourceWidth > 0 && sourceHeight > 0) {
+            "The camera returned an invalid JPEG image."
+        }
+
+        // CameraX writes orientation metadata into JPEG EXIF. Normalize it before
+        // resizing so the model receives upright pixels, not a rotated bitmap.
+        val exif = ExifInterface(source)
+        val rotationDegrees = exif.rotationDegrees
+        val flipHorizontal = exif.isFlipped
+        check(rotationDegrees in setOf(0, 90, 180, 270)) {
+            "The camera JPEG contains an unsupported EXIF rotation."
+        }
+        val swapsDimensions = rotationDegrees == 90 || rotationDegrees == 270
+        val orientedWidth = if (swapsDimensions) sourceHeight else sourceWidth
+        val orientedHeight = if (swapsDimensions) sourceWidth else sourceHeight
+        val dimensions = CameraCapturePolicy.boundedDimensions(orientedWidth, orientedHeight)
+            ?: error("The camera returned an unsupported image size.")
+        val sampleSize = CameraCapturePolicy.decodeSampleSize(sourceWidth, sourceHeight)
+        val decoded = BitmapFactory.decodeFile(
+            source.absolutePath,
+            BitmapFactory.Options().apply { inSampleSize = sampleSize },
+        ) ?: error("The captured JPEG could not be decoded.")
+
+        var oriented: Bitmap = decoded
+        try {
+            if (rotationDegrees != 0 || flipHorizontal) {
+                val transform = Matrix().apply {
+                    setRotate(rotationDegrees.toFloat())
+                    if (flipHorizontal) {
+                        // ExifInterface defines orientation as flip first, then rotate.
+                        preScale(-1f, 1f)
+                    }
+                }
+                oriented = Bitmap.createBitmap(
+                    decoded, 0, 0, decoded.width, decoded.height, transform, true,
+                )
+            }
+
+            val normalized = if (
+                oriented.width != dimensions.width || oriented.height != dimensions.height
+            ) {
+                Bitmap.createScaledBitmap(oriented, dimensions.width, dimensions.height, true)
+            } else {
+                oriented
+            }
+            try {
+                FileOutputStream(destination).use { output ->
+                    check(normalized.compress(Bitmap.CompressFormat.JPEG, CAMERA_JPEG_QUALITY, output)) {
+                        "The local camera image could not be encoded."
+                    }
+                    output.flush()
+                }
+            } finally {
+                if (normalized !== oriented && normalized !== decoded) normalized.recycle()
+            }
+        } finally {
+            if (oriented !== decoded) oriented.recycle()
+            decoded.recycle()
+        }
+
+        val outputBytes = destination.length()
+        if (!CameraCapturePolicy.isModelInputSizeAllowed(outputBytes)) {
+            destination.delete()
+            error("The resized model image exceeds the 6 MiB inference input bound.")
+        }
+        return outputBytes
+    }
+
+    private fun cleanupStaleCameraFiles() {
+        activityScope.launch(Dispatchers.IO) {
+            cacheDir.listFiles()
+                ?.filter { it.name.startsWith("nexus-camera-source-") || it.name.startsWith("nexus-camera-input-") }
+                ?.forEach { it.delete() }
+        }
+    }
+
     private fun clearCoreSettings() {
         if (isTestingCoreConnection) return
         activityScope.launch {
@@ -581,10 +881,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        // Live capture and cloud media work never continue after the app leaves foreground.
+        // Live capture never continues after the app leaves the foreground.
         stopMicrophoneCapture(flushPartial = false)
         audioTranscriptionJob?.cancel()
         audioTranscriptionCheckJob?.cancel()
+        stopCameraCapture("Camera stopped because NEXUS left the foreground.")
         super.onStop()
     }
 
@@ -595,6 +896,10 @@ class MainActivity : ComponentActivity() {
         coreConnectionJob?.cancel()
         planJob?.cancel()
         audioCaptureJob?.cancel()
+        cameraImageJob?.cancel()
+        cameraSession?.close()
+        cameraSession = null
+        cameraPreviewView = null
         audioTranscriptionJob?.cancel()
         audioTranscriptionCheckJob?.cancel()
         audioChunker?.clear()
@@ -650,7 +955,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun importModel(uri: Uri) {
-        if (importJob?.isActive == true || isInitializingModel || isRunningInference) return
+        if (
+            importJob?.isActive == true || isInitializingModel || isRunningInference ||
+            cameraImageJob?.isActive == true
+        ) {
+            modelStatus = "Stop camera analysis before replacing the local model."
+            return
+        }
 
         val metadata = try {
             readDocumentMetadata(uri)
@@ -763,7 +1074,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun initializeLocalModel() {
-        if (localModelState.isImporting || isInitializingModel || isRunningInference) return
+        if (
+            localModelState.isImporting || isInitializingModel || isRunningInference ||
+            cameraImageJob?.isActive == true
+        ) {
+            modelStatus = "Stop camera analysis before initializing or replacing the local model."
+            return
+        }
         if (systemLowMemory) {
             modelStatus = "Android reports low available memory. Close other apps and retry model initialization."
             return
@@ -883,6 +1200,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun runLocalInferenceSmokeTest() {
+        if (cameraImageJob?.isActive == true) {
+            inferenceStatus = "Wait for or cancel local camera analysis before starting another model request."
+            return
+        }
         if (isRunningInference || inferenceJob?.isActive == true) return
 
         val runtime = modelRuntime
@@ -1009,6 +1330,10 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val PROGRESS_UPDATE_BYTES = 8L * 1024L * 1024L
         const val MAX_AUDIO_TRANSCRIPT_CHARS = 3_000
+        const val MAX_CAMERA_OUTPUT_CHARS = 3_000
+        const val CAMERA_JPEG_QUALITY = 80
+        const val CAMERA_IMAGE_PROMPT =
+            "Describe only what is visibly present in this image. Distinguish direct visual evidence from uncertainty. Do not infer identity, sensitive attributes, location or intent. If details are unclear, say so."
         const val PROGRESS_UPDATE_INTERVAL_MS = 250L
         const val SMOKE_TEST_PROMPT = "Reply with exactly this text and nothing else: NEXUS local inference OK"
         const val GEMMA_MODEL_URL = "https://huggingface.co/google/gemma-3n-E2B-it-litert-lm"

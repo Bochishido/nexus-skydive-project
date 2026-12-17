@@ -14,8 +14,8 @@ android {
         applicationId = "com.bochishido.nexus.skydive"
         minSdk = 30
         targetSdk = 35
-        versionCode = 20
-        versionName = "0.1.0-alpha.20"
+        versionCode = 21
+        versionName = "0.1.0-alpha.21"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -54,6 +54,10 @@ kotlin {
 
 dependencies {
     implementation("androidx.activity:activity-compose:1.12.4")
+    implementation("androidx.camera:camera-camera2:1.7.0")
+    implementation("androidx.camera:camera-lifecycle:1.7.0")
+    implementation("androidx.camera:camera-view:1.7.0")
+    implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("androidx.fragment:fragment:1.9.2")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")

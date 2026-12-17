@@ -2,8 +2,8 @@
 
 **Primary product:** NEXUS Skydive for Android  
 **Integrated legacy component:** NEXUS Core 0.33.2 and the existing Skydive Node/desktop history  
-**Current Android development line:** 0.1.0-alpha.20  
-**Current continuation branch:** `feature/alpha20-bounded-cloud-audio-transcription`  
+**Current Android development line:** 0.1.0-alpha.21  
+**Current continuation branch:** `feature/alpha21-camerax-local-image-capture`  
 **Current scope:** Android-first, cloud-first, free-first, optional local inference
 
 NEXUS Skydive is being continued as a native Android application. A PC, desktop companion, ADB host, root or Shizuku is not required. NEXUS Core on a user-deployed Cloudflare Workers Free account is the primary inference path; LiteRT-LM is the optional on-device path. Paid model APIs, subscriptions, paid hosting and automatic paid fallbacks are excluded. Existing Core/Node and desktop/X11 source is preserved as project history and integration material; it is not a required runtime dependency for the Android app.
@@ -28,9 +28,9 @@ Alpha.15 established the following implementation: the existing Kotlin/Jetpack C
 
 The Alpha.20 Android source includes the Alpha.17 authenticated Core Worker client, Alpha.18 foreground microphone capture, Alpha.19 model admission and Alpha.20 bounded cloud Whisper transcription. After explicit consent and a Worker readiness check, 16 kHz mono PCM16 frames are assembled into 1–10 second WAV chunks and submitted to `/api/audio/transcribe`; the UI displays transcript text. The client uses one in-flight request and no backlog queue; new chunks are dropped while a transcription is active. Revoking consent stops further chunk accumulation, clears the in-memory buffer and cancels pending client work; already transmitted audio cannot be recalled. The WAV chunker now preserves PCM samples when a partial AudioRecord read crosses a chunk boundary. The Worker validates canonical WAV headers and request bounds, requires an administrator-set Free-plan attestation flag, uses only `@cf/openai/whisper`, and does not persist audio in this endpoint. This is bounded cloud request/response transcription, not continuous streaming ASR or local speech understanding.
 
-Cloudflare documents a separate 10,000 Workers AI Neurons/day Free allocation and 100,000 Worker requests/day. Whisper is listed at 41.14 Neurons/audio minute (about 6.86 per 10-second chunk). NEXUS's default eight-attempt daily cap and two-call concurrency ceiling are separate request controls, not a Neuron meter or a guarantee of zero charges on a Paid account. Actual billing plan and usage must be checked in Cloudflare's dashboard. No real local model inference or HONOR device operation is accepted yet. The model importer rejects files above 3,000,000,000 bytes, and initialization requires currently available RAM at least equal to the model file size plus 1 GiB; this is a conservative heuristic, not a model-fit guarantee. VAD, on-device ASR, sound-event classification, CameraX, local video decoding, timestamped A/V fusion and continuous multimodal reasoning remain unimplemented or unaccepted.
+Cloudflare documents a separate 10,000 Workers AI Neurons/day Free allocation and 100,000 Worker requests/day. Whisper is listed at 41.14 Neurons/audio minute (about 6.86 per 10-second chunk). NEXUS's default eight-attempt daily cap and two-call concurrency ceiling are separate request controls, not a Neuron meter or a guarantee of zero charges on a Paid account. Actual billing plan and usage must be checked in Cloudflare's dashboard. No real local model inference or HONOR device operation is accepted yet. The model importer rejects files above 3,000,000,000 bytes, and initialization requires currently available RAM at least equal to the model file size plus 1 GiB; this is a conservative heuristic, not a model-fit guarantee. VAD, on-device ASR, sound-event classification, continuous CameraX ImageAnalysis, local video decoding, timestamped A/V fusion and continuous multimodal reasoning remain unimplemented or unaccepted. Alpha.21 implements only explicit single-image CameraX capture and local model image input; physical camera and actual local model response remain unverified.
 
-The Android-only acceptance score remains **0/100** until end-to-end Android runtime and device evidence is captured. Alpha.20 Android CI passes 67/67 unit tests and uploads a checksum-verified debug APK, but the target-device install and real model/account behavior remain unverified. See [the acceptance register](docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md).
+The Android-only acceptance score remains **0/100** until end-to-end Android runtime and device evidence is captured. Alpha.21 final-head Android CI run `50014418116` passes 71/71 JVM tests across 12 suites and uploads APK artifact `17097083919` with verified SHA-256 and CAMERA permission checks. Node CI `50014418147` passes. The cloud-emulator upload failed at DNS resolution, so target-device installation, camera behavior, live account inference and real model response remain unverified. See [the acceptance register](docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md).
 
 ## Repository structure
 
@@ -45,7 +45,7 @@ The Android-only acceptance score remains **0/100** until end-to-end Android run
 
 ## Android build
 
-Pinned toolchain: JDK 17, AGP 9.4.1, Gradle 9.6.0, compile SDK 36, target SDK 35, minimum API 30. Alpha.20 uses package version `0.1.0-alpha.20` / versionCode 20.
+Pinned toolchain: JDK 17, AGP 9.4.1, Gradle 9.6.0, compile SDK 36, target SDK 35, minimum API 30. Alpha.21 uses package version `0.1.0-alpha.21` / versionCode 21.
 
 ```bash
 gradle -p android testDebugUnitTest lintDebug assembleDebug --no-daemon
@@ -68,6 +68,7 @@ The recovered NEXUS Core 0.33.2 / Skydive alpha.12 source and prior Node/Linux t
 - [Alpha.18 foreground audio capture QA](android/ALPHA18_AUDIO_CAPTURE_QA.md)
 - [Alpha.19 model memory admission QA](android/ALPHA19_MODEL_MEMORY_QA.md)
 - [Alpha.20 bounded cloud audio transcription QA](android/ALPHA20_CLOUD_AUDIO_TRANSCRIPTION_QA.md)
+- [Alpha.21 CameraX local image capture QA](android/ALPHA21_CAMERAX_LOCAL_IMAGE_CAPTURE_QA.md)
 - [Alpha.15 Android foundation PR #3](https://github.com/Bochishido/nexus-skydive-project/pull/3) · [Alpha.16 model import PR #5](https://github.com/Bochishido/nexus-skydive-project/pull/5) · [Alpha.17 Core admission/client work](https://github.com/Bochishido/nexus-skydive-project/tree/feature/alpha17-free-ai-admission-gate)
 
 
@@ -82,3 +83,8 @@ The recovered NEXUS Core 0.33.2 / Skydive alpha.12 source and prior Node/Linux t
 ## Alpha.20 implementation boundary
 
 Alpha.20 adds bounded cloud request/response transcription, not a complete live multimodal assistant. Android source contains foreground capture, explicit cloud consent, bounded WAV assembly, single-flight upload and transcript display; Worker validation and fixed-model dispatch are covered by Node tests. The PCM chunker retains partial frame tails across boundaries. Exact-head CI on `bfe5d5f` passed Node and Android; 67/67 Android unit tests passed and a debug APK was uploaded with a verified SHA-256. These tests do not prove a live user-account call, actual Whisper transcription or microphone behavior on HONOR ALI-AN00. The Android acceptance score remains 0/100 pending physical runtime evidence.
+
+
+## Alpha.21 CameraX boundary
+
+Alpha.21 adds a foreground, permission-gated CameraX preview and explicit still capture. Still-image processing normalizes JPEG EXIF orientation, then uses the local LiteRT-LM `streamMultimodal(imageFile=...)` path, downsamples to at most 1,280 px, caps model JPEG input at 6 MiB and deletes temporary files after analysis. No image upload is performed by this code. This is not continuous live vision/video or timestamped A/V fusion. CameraX reference: [Android CameraX release notes](https://developer.android.com/jetpack/androidx/releases/camera) and [CameraX PreviewView guide](https://developer.android.com/media/camera/camerax/preview).

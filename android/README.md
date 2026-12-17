@@ -1,6 +1,6 @@
 # NEXUS Skydive — Android application
 
-**Development version:** 0.1.0-alpha.20  
+**Development version:** 0.1.0-alpha.21  
 **Package:** `com.bochishido.nexus.skydive`  
 **Minimum Android:** API 30  
 **Compile / target SDK:** 36 / 35  
@@ -29,6 +29,14 @@ The current Android source contains:
 - INTERNET permission is used for explicit Core HTTPS requests. RECORD_AUDIO is requested only after the user starts microphone capture; the Activity cancels capture when it leaves the foreground. Cleartext remains disabled.
 - Android backup and device-transfer exclusions for app-private files.
 
+## Alpha.21 CameraX source boundary
+
+Alpha.21 adds a permission-gated CameraX back-camera preview and explicit one-shot still-image capture. JPEG EXIF orientation is normalized, then a captured image is resized to a maximum 1,280-pixel edge, bounded to 6 MiB for LiteRT-LM, processed through the existing local `streamMultimodal(imageFile=...)` API, and deleted from app cache after analysis. No cloud image upload is implemented. This remains unverified on the HONOR device; see [Alpha.21 CameraX QA](ALPHA21_CAMERAX_LOCAL_IMAGE_CAPTURE_QA.md).
+
+## Alpha.21 Android CI and artifact proof
+
+Final-head Android CI [run 50014418116](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50014418116) passed on `f16c334`: 71/71 JVM tests across 12 suites, zero failures/errors/skips; lint, Alpha.21 APK assembly, package identity, INTERNET/RECORD_AUDIO/CAMERA permission checks, APK signature, SHA-256 and artifact upload all passed. Node CI [run 50014418147](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50014418147) also passed. Final APK artifact ID `17097083919`; APK size 98,238,889 bytes; SHA-256 `b3955698fd3db04241e3800d70a169e246b89297ca5dca6f4bf5d8797f95abe8`. Signing certificate SHA-256 `97423d0fef9b1ae5519ab27180ac07f0b0ccce0d3508d69d5c5221057d98a2d7`. This is a debug-signed test APK. An Android 15 cloud device started, but the temporary APK upload host could not be resolved; no emulator install/runtime result was obtained.
+
 ## Current proof boundary
 
 Alpha.20 adds an explicit cloud-transcription consent path on top of Alpha.18 foreground AudioRecord capture and Alpha.19 model admission. When enabled, 16 kHz mono PCM16 frames are assembled into bounded 1–10 second WAV chunks and sent to the authenticated Core Worker Whisper endpoint. The UI exposes the transcript; at most one request is active and there is no audio queue. Withdrawing consent clears the chunk buffer, stops further accumulation and cancels pending client work. An already transmitted request cannot be recalled by the app.
@@ -45,7 +53,7 @@ Gemma 3n E2B int4 remains a candidate only. Its model weights are gated, separat
 
 ## Not implemented / not accepted
 
-- CameraX live camera capture, image analysis or local image reasoning.
+- Continuous CameraX ImageAnalysis/video understanding and timestamped A/V fusion remain unimplemented. Alpha.21 adds explicit one-shot CameraX still capture into the local LiteRT-LM image-input path; actual camera and model behavior on the HONOR device are not accepted yet.
 - On-device/continuous streaming ASR, VAD, partial local transcription and sound-event classification remain unimplemented. Alpha.20 cloud transcription is chunk-based request/response, not a continuous streaming ASR session. Model sizes above 3.0 GB are rejected, and the Alpha.19 memory preflight may reject a model until the handset has enough currently available RAM.
 - Local video-file decoding, frame sampling or audio-track processing.
 - Timestamped A/V event fusion or live multimodal reasoning.
@@ -92,3 +100,4 @@ Cloudflare's current Workers AI pricing page states 10,000 Neurons/day on Worker
 
 
 - [Alpha.20 bounded cloud audio transcription QA](ALPHA20_CLOUD_AUDIO_TRANSCRIPTION_QA.md)
+- [Alpha.21 CameraX local image capture QA](ALPHA21_CAMERAX_LOCAL_IMAGE_CAPTURE_QA.md)

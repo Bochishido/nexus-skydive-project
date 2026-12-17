@@ -1,6 +1,7 @@
 package com.bochishido.nexus.skydive.ui
 
 import android.net.Uri
+import androidx.camera.view.PreviewView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -36,8 +37,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +54,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bochishido.nexus.skydive.model.LocalModelUiState
@@ -98,6 +104,17 @@ fun SkydiveDashboard(
     onSetCloudAudioTranscriptionEnabled: (Boolean) -> Unit,
     onStartMicrophoneCapture: () -> Unit,
     onStopMicrophoneCapture: () -> Unit,
+    cameraStatus: String,
+    isCameraActive: Boolean,
+    isCapturingCameraImage: Boolean,
+    isAnalyzingCameraImage: Boolean,
+    cameraAnalysisStatus: String,
+    cameraAnalysisOutput: String,
+    onCameraPreviewViewChanged: (PreviewView?) -> Unit,
+    onStartCamera: () -> Unit,
+    onStopCamera: () -> Unit,
+    onCaptureAndAnalyzeCameraImage: () -> Unit,
+    onCancelCameraAnalysis: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     onArmGate: () -> Unit,
     onEmergencyStop: () -> Unit,
@@ -187,6 +204,17 @@ fun SkydiveDashboard(
                         cloudAudioTranscriptionEnabled, isCheckingAudioTranscription, audioTranscriptionStatus,
                         audioTranscriptOutput, audioChunksDropped, onSetCloudAudioTranscriptionEnabled,
                         onStartMicrophoneCapture, onStopMicrophoneCapture,
+                        cameraStatus = cameraStatus,
+                        isCameraActive = isCameraActive,
+                        isCapturingCameraImage = isCapturingCameraImage,
+                        isAnalyzingCameraImage = isAnalyzingCameraImage,
+                        cameraAnalysisStatus = cameraAnalysisStatus,
+                        cameraAnalysisOutput = cameraAnalysisOutput,
+                        onCameraPreviewViewChanged = onCameraPreviewViewChanged,
+                        onStartCamera = onStartCamera,
+                        onStopCamera = onStopCamera,
+                        onCaptureAndAnalyzeCameraImage = onCaptureAndAnalyzeCameraImage,
+                        onCancelCameraAnalysis = onCancelCameraAnalysis,
                         onOpenSettings = { destination = SkydiveDestination.SETTINGS },
                         onRunInferenceSmokeTest, onCancelInference,
                     )
@@ -221,6 +249,32 @@ fun SkydiveDashboard(
 }
 
 @Composable
+private fun CameraPreviewSurface(onPreviewViewChanged: (PreviewView?) -> Unit) {
+    val context = LocalContext.current
+    val currentCallback by rememberUpdatedState(onPreviewViewChanged)
+    val previewView = remember(context) {
+        PreviewView(context).apply {
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        }
+    }
+
+    DisposableEffect(previewView) {
+        currentCallback(previewView)
+        onDispose { currentCallback(null) }
+    }
+
+    AndroidView(
+        factory = { previewView },
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(248.dp)
+            .clip(RoundedCornerShape(16.dp)),
+        update = { currentCallback(it) },
+    )
+}
+
+@Composable
 private fun AppHeader(destination: SkydiveDestination) {
     Row(
         modifier = Modifier.fillMaxWidth().background(Ink).padding(horizontal = 21.dp, vertical = 16.dp),
@@ -236,7 +290,7 @@ private fun AppHeader(destination: SkydiveDestination) {
             }
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            StatusPill("ALPHA 0.20", Gold)
+            StatusPill("ALPHA 0.21", Gold)
             Text("ANDROID  /  CORE + LOCAL", color = Muted, fontSize = 8.sp, letterSpacing = 1.1.sp)
         }
     }
@@ -284,6 +338,17 @@ private fun DashboardPage(
     onSetCloudAudioTranscriptionEnabled: (Boolean) -> Unit,
     onStartMicrophoneCapture: () -> Unit,
     onStopMicrophoneCapture: () -> Unit,
+    cameraStatus: String,
+    isCameraActive: Boolean,
+    isCapturingCameraImage: Boolean,
+    isAnalyzingCameraImage: Boolean,
+    cameraAnalysisStatus: String,
+    cameraAnalysisOutput: String,
+    onCameraPreviewViewChanged: (PreviewView?) -> Unit,
+    onStartCamera: () -> Unit,
+    onStopCamera: () -> Unit,
+    onCaptureAndAnalyzeCameraImage: () -> Unit,
+    onCancelCameraAnalysis: () -> Unit,
     onOpenSettings: () -> Unit,
     onRunInferenceSmokeTest: () -> Unit,
     onCancelInference: () -> Unit,
@@ -380,6 +445,82 @@ private fun DashboardPage(
             ) { Text("Stop microphone") }
         }
 
+        SectionHeading("LIVE CAMERA INPUT", "Foreground CameraX preview · explicit still capture")
+        PanelCard {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Camera perception", color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("One still image · local LiteRT-LM only", color = Muted, fontSize = 11.sp)
+                }
+                StatusPill(
+                    if (isCameraActive) "CAMERA ACTIVE" else "CAMERA OFF",
+                    if (isCameraActive) Mint else Muted,
+                )
+            }
+            Text(
+                "Camera permission is requested only after Start camera. Press Capture & analyze to take one still and send it to the installed local model. No continuous recording, cloud upload or automatic photo saving is used. The temporary image is deleted after analysis.",
+                color = Muted, fontSize = 11.sp, lineHeight = 17.sp,
+            )
+            if (isCameraActive) {
+                CameraPreviewSurface(onCameraPreviewViewChanged)
+            }
+            Text(cameraStatus, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+            if (cameraAnalysisOutput.isNotBlank()) {
+                Surface(Modifier.fillMaxWidth(), color = Ink, shape = RoundedCornerShape(14.dp)) {
+                    Text(
+                        cameraAnalysisOutput,
+                        Modifier.padding(12.dp),
+                        color = Paper,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
+                }
+            }
+            Text(cameraAnalysisStatus, color = if (isAnalyzingCameraImage) Blue else Muted, fontSize = 11.sp, lineHeight = 16.sp)
+            Button(
+                onClick = onStartCamera,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isCameraActive && !isCapturingCameraImage,
+                colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink),
+                shape = RoundedCornerShape(14.dp),
+            ) { Text("Start camera", fontWeight = FontWeight.SemiBold) }
+            OutlinedButton(
+                onClick = onStopCamera,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = isCameraActive,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+            ) { Text("Stop camera") }
+            Button(
+                onClick = onCaptureAndAnalyzeCameraImage,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = isCameraActive && localModel.engineReady && !isCapturingCameraImage && !isAnalyzingCameraImage,
+                colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Ink),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text(
+                    when {
+                        isCapturingCameraImage -> "Capturing…"
+                        isAnalyzingCameraImage -> "Analyzing locally…"
+                        else -> "Capture & analyze locally"
+                    },
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            if (isCapturingCameraImage || isAnalyzingCameraImage) {
+                OutlinedButton(
+                    onClick = onCancelCameraAnalysis,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Cancel image analysis") }
+            }
+            if (!localModel.engineReady) {
+                Text("Initialize a compatible local model in Settings to enable image reasoning. Camera capture remains separate and does not upload images.", color = Gold, fontSize = 10.sp, lineHeight = 15.sp)
+            }
+        }
+
         SectionHeading("INTELLIGENCE", "Cloud Core first · optional local fallback")
         PanelCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -435,7 +576,7 @@ private fun DashboardPage(
         PanelCard {
             CapabilityRow("TEXT", "Runtime path implemented; real model response pending", Mint)
             DividerLine()
-            CapabilityRow("IMAGE", "Multimodal input not wired into the app yet", Muted)
+            CapabilityRow("IMAGE", "Alpha.21: explicit camera still → local model; device acceptance pending", Gold)
             DividerLine()
             CapabilityRow("AUDIO", "Foreground PCM capture implemented; ASR/VAD not connected", Mint)
             DividerLine()
