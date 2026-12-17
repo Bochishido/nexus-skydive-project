@@ -86,6 +86,7 @@ import com.bochishido.nexus.skydive.chat.ChatHistoryPolicy
 import com.bochishido.nexus.skydive.chat.SkydiveChatMessage
 import com.bochishido.nexus.skydive.chat.SkydiveChatRole
 import com.bochishido.nexus.skydive.character.CompanionIdentity
+import com.bochishido.nexus.skydive.tts.NaraTtsVoiceCatalog
 import com.bochishido.nexus.skydive.model.LocalModelUiState
 import com.bochishido.nexus.skydive.runtime.ExecutionGateSnapshot
 import java.util.Locale
@@ -121,6 +122,16 @@ fun SkydiveDashboard(
     onChatDraftChange: (String) -> Unit,
     onSendChat: () -> Unit,
     onCancelChat: () -> Unit,
+    ttsVoiceId: String,
+    ttsVoiceInstalled: Boolean,
+    isDownloadingTtsVoice: Boolean,
+    ttsDownloadStatus: String,
+    ttsDownloadProgress: String,
+    ttsActiveMessageId: String?,
+    onTtsVoiceSelected: (String) -> Unit,
+    onDownloadTtsVoice: (String) -> Unit,
+    onSpeakMessage: (String, String) -> Unit,
+    onStopSpeech: () -> Unit,
     gate: ExecutionGateSnapshot,
     localModel: LocalModelUiState,
     modelStatus: String,
@@ -186,6 +197,8 @@ fun SkydiveDashboard(
     var destination by rememberSaveable { mutableStateOf(SkydiveDestination.CHAT) }
     var companionMinimal by rememberSaveable { mutableStateOf(false) }
     var showCompanionNamePicker by rememberSaveable { mutableStateOf(false) }
+    var showTtsSetupDialog by rememberSaveable { mutableStateOf(false) }
+    var ttsDialogVoiceId by rememberSaveable { mutableStateOf(ttsVoiceId) }
     val companionState = when {
         isCapturingAudio -> "CAPTURING"
         isSendingChat || isRunningInference -> "THINKING"
@@ -251,6 +264,74 @@ fun SkydiveDashboard(
                     onToggleCompanion = { companionMinimal = !companionMinimal },
                     onRequestNamePicker = { showCompanionNamePicker = true },
                 )
+                if (showTtsSetupDialog) {
+                    AlertDialog(
+                        onDismissRequest = {
+                            if (!isDownloadingTtsVoice) showTtsSetupDialog = false
+                        },
+                        title = { Text("Offline Burmese + English voice", color = Paper) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    "Choose a voice she can use to read assistant replies aloud. The selected ONNX voice pack is about 181 MiB and is downloaded once to private app storage.",
+                                    color = Muted,
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp,
+                                )
+                                Text(
+                                    "Speech synthesis is performed on this phone. Chat text and generated audio are not uploaded by this feature. Microphone permission is not required.",
+                                    color = Paper,
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp,
+                                )
+                                NaraTtsVoiceCatalog.voices.forEach { voice ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().clickable(enabled = !isDownloadingTtsVoice) {
+                                            ttsDialogVoiceId = voice.id
+                                        },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        RadioButton(
+                                            selected = ttsDialogVoiceId == voice.id,
+                                            onClick = { ttsDialogVoiceId = voice.id },
+                                            enabled = !isDownloadingTtsVoice,
+                                        )
+                                        Text(voice.label, color = Paper, fontSize = 14.sp)
+                                    }
+                                }
+                                if (ttsDownloadStatus.isNotBlank()) {
+                                    Text(ttsDownloadStatus, color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                                }
+                                if (ttsDownloadProgress.isNotBlank()) {
+                                    Text(ttsDownloadProgress, color = Mint, fontSize = 10.sp)
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(
+                                enabled = !isDownloadingTtsVoice,
+                                onClick = {
+                                    onTtsVoiceSelected(ttsDialogVoiceId)
+                                    onDownloadTtsVoice(ttsDialogVoiceId)
+                                },
+                            ) {
+                                Text(
+                                    if (isDownloadingTtsVoice) "Downloading…" else "Download / verify voice",
+                                    color = Mint,
+                                )
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                enabled = !isDownloadingTtsVoice,
+                                onClick = { showTtsSetupDialog = false },
+                            ) {
+                                Text("Close", color = Muted)
+                            }
+                        },
+                        containerColor = Panel,
+                    )
+                }
                 if (showCompanionNamePicker) {
                     AlertDialog(
                         onDismissRequest = { showCompanionNamePicker = false },
@@ -303,6 +384,18 @@ fun SkydiveDashboard(
                         onSend = onSendChat,
                         onCancel = onCancelChat,
                         onOpenSettings = { destination = SkydiveDestination.SETTINGS },
+                        ttsVoiceId = ttsVoiceId,
+                        ttsVoiceInstalled = ttsVoiceInstalled,
+                        isDownloadingTtsVoice = isDownloadingTtsVoice,
+                        ttsDownloadStatus = ttsDownloadStatus,
+                        ttsDownloadProgress = ttsDownloadProgress,
+                        ttsActiveMessageId = ttsActiveMessageId,
+                        onOpenTtsSetup = {
+                            ttsDialogVoiceId = ttsVoiceId
+                            showTtsSetupDialog = true
+                        },
+                        onSpeakMessage = onSpeakMessage,
+                        onStopSpeech = onStopSpeech,
                     )
                     SkydiveDestination.DASHBOARD -> DashboardPage(
                         gate, localModel, modelStatus, coreConnectionReady, inferenceStatus, inferenceOutput,
