@@ -182,7 +182,7 @@ export class NexusControlPlane {
         );
         CREATE TABLE IF NOT EXISTS nexus_ai_call_reservations (
           reservation_id TEXT PRIMARY KEY,
-          task_id TEXT NOT NULL UNIQUE,
+          task_id TEXT NOT NULL,
           utc_day TEXT NOT NULL,
           status TEXT NOT NULL,
           created_at INTEGER NOT NULL,
@@ -615,15 +615,6 @@ export class NexusControlPlane {
           now, utcDay,
         );
       }
-
-      const existing = sqlRows(this.sql.exec(
-        'SELECT status FROM nexus_ai_call_reservations WHERE task_id=?',
-        taskId,
-      ))[0];
-      if (existing) return json({
-        ok: false,
-        error: existing.status === 'reserved' ? 'AI_CALL_ALREADY_RESERVED' : 'AI_CALL_ALREADY_CONSUMED',
-      }, 409);
 
       const committed = sqlNumber(sqlRows(this.sql.exec(
         'SELECT committed_calls FROM nexus_ai_daily_admission WHERE utc_day=?',
