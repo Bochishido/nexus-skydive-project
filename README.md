@@ -63,6 +63,8 @@ The recovered NEXUS Core 0.33.2 / Skydive alpha.12 source and prior Node/Linux t
 - [Free-first multimodal architecture](docs/ANDROID_MULTIMODAL_FREE_FIRST_ARCHITECTURE.md)
 - [Android-only acceptance register](docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md)
 - [Alpha.15 runtime hardening QA](qa/android/ALPHA15_LOCAL_INFERENCE_HARDENING_2026-12-16.md)
+- [Alpha.18 foreground audio capture QA](android/ALPHA18_AUDIO_CAPTURE_QA.md)
+- [Alpha.19 model memory admission QA](android/ALPHA19_MODEL_MEMORY_QA.md)
 - [Alpha.15 Android foundation PR #3](https://github.com/Bochishido/nexus-skydive-project/pull/3) · [Alpha.16 model import PR #5](https://github.com/Bochishido/nexus-skydive-project/pull/5) · [Alpha.17 Core admission/client work](https://github.com/Bochishido/nexus-skydive-project/tree/feature/alpha17-free-ai-admission-gate)
 
 
