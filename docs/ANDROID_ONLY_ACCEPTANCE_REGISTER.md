@@ -1,6 +1,6 @@
 # NEXUS Skydive — Android-only acceptance register
 
-**Register version:** 1.5  
+**Register version:** 1.6  
 **Date:** 2026-12-17  
 **Target:** HONOR ALI-AN00 / Android 15  
 **Scope:** Native phone-only app; no PC connectivity or desktop dependency  
@@ -10,7 +10,7 @@ This register remains evidence-gated. A source implementation or CI build does n
 
 | ID | Weight | Acceptance area | Alpha.20 state | Earned |
 |---|---:|---|---|---:|
-| A1 | 10 | Native Android app shell, navigation, package identity and repeatable APK | PARTIAL / IMPLEMENTED-NOT-VERIFIED: Kotlin/Compose app; Alpha.20 exact-head Android CI run `50009248563` passed on `bfe5d5f`; APK package/version 20, permission, signature and checksum checks passed; installable debug artifact ID `17095595009` uploaded. Android 15 install/launch/visual review and physical HONOR validation remain pending. | 0 |
+| A1 | 10 | Native Android app shell, navigation, package identity and repeatable APK | PARTIAL / IMPLEMENTED-NOT-VERIFIED: Kotlin/Compose app; Alpha.20 exact-head Android CI passed. Alpha.21 adds CameraX 1.7.0 dependencies, optional camera feature declaration, runtime CAMERA permission, lifecycle-bound preview and bounded local still-image path. Alpha.21 CI and APK qualification pending; Android 15 install/launch/visual review and physical HONOR validation remain pending. | 0 |
 | A2 | 15 | Accessibility onboarding, actual enabled/connected state, lifecycle/process restart and fail-closed service | Gate and observer logic/tests exist; real Android AccessibilityService lifecycle, process restart and OEM behavior not accepted | 0 |
 | A3 | 15 | Bounded UI-tree observation, screenshot capture, redaction, freshness and target binding | Not implemented/verified | 0 |
 | A4 | 20 | Exact-action approvals, policy validation, cancellation, emergency stop and user takeover | Not implemented/verified | 0 |
@@ -23,7 +23,7 @@ This register remains evidence-gated. A source implementation or CI build does n
 ## Additional multimodal acceptance gates
 
 - Audio/video file analysis must run locally on supported formats.
-- Live microphone sessions must be explicit, visibly indicated, stoppable and denied safely without runtime permission. Alpha.18 source implements a foreground-only PCM capture control path; Android runtime behavior remains unverified. Alpha.19 model admission checks are source-level only and require Android memory/engine qualification. Alpha.20 cloud transcription source and Worker tests do not yet prove a live account or HONOR-device round trip. Camera acceptance remains outstanding.
+- Live microphone sessions must be explicit, visibly indicated, stoppable and denied safely without runtime permission. Alpha.18 source implements a foreground-only PCM capture control path; Android runtime behavior remains unverified. Alpha.19 model admission checks are source-level only and require Android memory/engine qualification. Alpha.20 cloud transcription source and Worker tests do not yet prove a live account or HONOR-device round trip. Alpha.21 implements a still-image camera source path; HONOR preview/capture acceptance remains outstanding.
 - Partial transcripts, sound events, sampled visual observations and assistant output must be timestamped with bounded queues.
 - A/V fusion must preserve timestamp ordering; raw media must not persist unless explicitly saved by the user.
 - Model license, access gate, exact download size, checksum, storage requirements and removal behavior must be documented.
@@ -83,3 +83,14 @@ For every accepted area, record commit SHA, workflow run, device/API level, test
 - Android CI: [run 50009248563](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50009248563), commit `bfe5d5f`; 67/67 unit tests pass.
 - APK artifact ID `17095595009`; SHA-256 `f7a65d9908cf2257c7d8922f8b40304f749e2dbd3a2ff9bf5804a5d34bfd17d1`.
 - Android runtime score remains 0/100 until the device-level release gates are met. Source implementation and CI progress are tracked separately from physical runtime acceptance.
+
+
+## Alpha.21 CameraX acceptance gates
+
+- CAMERA is optional at install; runtime permission is requested only after the user presses Start camera.
+- Preview is Activity-lifecycle-bound and stops when the app leaves foreground or the preview view is removed.
+- Still capture requires an explicit Capture & analyze action and executes only through the local LiteRT-LM image path.
+- Source JPEG cap: 24 MiB; model image cap: 6 MiB; maximum model input edge: 1,280 px; resize preserves aspect ratio and does not upscale.
+- Temporary source and model-input files are deleted after processing/error/cancellation; stale cache files are cleaned on app start.
+- The Alpha.21 camera path does not invoke a network endpoint.
+- Continuous frame streaming, video-file analysis, timestamped A/V fusion and physical HONOR camera behavior remain unaccepted.
