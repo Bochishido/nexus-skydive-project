@@ -56,7 +56,9 @@ data class ModelImportResult(
  * replaced. Therefore, an interrupted copy or failed pointer commit cannot
  * switch away from the previously active model.
  *
- * A successful import verifies byte length and SHA-256. LiteRT-LM model parsing,
+ * A successful import verifies a declared byte length when available, enforces
+ * the actual streamed size bounds for unknown-length sources, and records SHA-256.
+ * LiteRT-LM model parsing,
  * backend initialization and hardware compatibility are intentionally separate
  * checks performed by the runtime adapter after import.
  */
@@ -112,6 +114,7 @@ class LocalModelStore(
             null -> Unit
         }
 
+        val hasDeclaredSize = declaredSizeBytes != LocalModelFilePolicy.UNKNOWN_SIZE_BYTES
         val safeDisplayName = displayName!!.trim()
         val previousActiveModel = currentModel()
         var temporaryModelFile: File? = null
@@ -163,20 +166,26 @@ class LocalModelStore(
                             if (read == 0) continue
 
                             val bytesRead = read.toLong()
-                            if (copiedBytes > declaredSizeBytes - bytesRead) {
+                            if (hasDeclaredSize && copiedBytes > declaredSizeBytes - bytesRead) {
                                 throw ImportFailure(ModelImportError.SIZE_MISMATCH)
                             }
                             if (copiedBytes > LocalModelFilePolicy.MAX_MODEL_BYTES - bytesRead) {
                                 throw ImportFailure(ModelImportError.INVALID_FILE_SIZE)
                             }
 
-                            val remainingBytes = declaredSizeBytes - copiedBytes
+                            // For known lengths, reserve the remaining declared file
+                            // bytes plus headroom. For unknown lengths, reserve this
+                            // chunk plus headroom and fail cleanly if the source grows
+                            // beyond actual available storage.
+                            val bytesNeededBeforeNextWrite =
+                                if (hasDeclaredSize) declaredSizeBytes - copiedBytes else bytesRead
                             val availableNow = try {
                                 usableBytesProvider()
                             } catch (_: Exception) {
                                 throw ImportFailure(ModelImportError.STORAGE_WRITE_FAILED)
                             }
-                            val requiredNow = remainingBytes + LocalModelFilePolicy.MIN_FREE_HEADROOM_BYTES
+                            val requiredNow =
+                                bytesNeededBeforeNextWrite + LocalModelFilePolicy.MIN_FREE_HEADROOM_BYTES
                             if (availableNow < requiredNow) {
                                 throw ImportFailure(ModelImportError.INSUFFICIENT_STORAGE)
                             }
@@ -190,7 +199,10 @@ class LocalModelStore(
                             digest.update(buffer, 0, read)
                             copiedBytes += bytesRead
                             try {
-                                onProgress?.invoke(copiedBytes, declaredSizeBytes)
+                                onProgress?.invoke(
+                                    copiedBytes,
+                                    if (hasDeclaredSize) declaredSizeBytes else LocalModelFilePolicy.UNKNOWN_SIZE_BYTES,
+                                )
                             } catch (_: RuntimeException) {
                                 // Observers cannot invalidate an otherwise safe copy.
                             }
@@ -209,8 +221,13 @@ class LocalModelStore(
                 return ModelImportResult.failure(ModelImportError.SOURCE_READ_FAILED)
             }
 
-            if (copiedBytes != declaredSizeBytes) {
+            if (hasDeclaredSize && copiedBytes != declaredSizeBytes) {
                 return ModelImportResult.failure(ModelImportError.SIZE_MISMATCH)
+            }
+            if (copiedBytes < LocalModelFilePolicy.MIN_MODEL_BYTES ||
+                copiedBytes > LocalModelFilePolicy.MAX_MODEL_BYTES
+            ) {
+                return ModelImportResult.failure(ModelImportError.INVALID_FILE_SIZE)
             }
 
             val sha256 = digest.digest().toHex()
