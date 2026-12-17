@@ -154,3 +154,19 @@ For every accepted area, record commit SHA, workflow run, device/API level, test
 - Physical camera switching, drawing performance, visual fit, and HONOR camera compatibility remain unverified.
 
 A1/A8 remain CI-only/partial until the Android APK is installed and exercised. A6 remains source/test-only for local text-chat plumbing; no model response, bilingual speech, ASR, TTS or live A/V result has been accepted. The Android runtime score remains **0/100**.
+
+## Alpha.24 chat-stream follow checkpoint
+
+**Source branch:** `feature/m1-chat-portal-foundation`  
+**Source commit:** `5f1bf4b0ec91af235430ec9d295da1189e01298c`  
+**Draft PR:** [#14 — Alpha.24: chat portal foundation and streaming transcript UX](https://github.com/Bochishido/nexus-skydive-project/pull/14)
+
+- The existing Alpha.23 local chat and companion portal are continued on the Alpha.24 app version (`0.1.0-alpha.24`, versionCode 24).
+- Chat transcript scrolling now follows text appended to the active assistant message while the newest message remains visible; it does not force-follow when the user has scrolled back into older messages.
+- The follow decision is isolated in `ChatHistoryPolicy.shouldAutoFollowStreamingMessage` and has a JVM test covering latest-visible, not-visible, empty-list and invalid-index cases.
+- CameraX front/back lens switching is present in the same M1 branch; capture and analysis must be idle before switching.
+- Exact-head Node CI passed: push run [50046255413](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50046255413) and PR run [50046265746](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50046265746). Both completed Skydive normal/strict, Durable, Core root, Core Agent Workflow and Core–Skydive integration suites successfully.
+- Android CI run [50046255349](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50046255349) was cancelled twice: first during Android SDK setup, then after Gradle started. The Gradle test/lint/APK task did not finish. **No Alpha.24 APK or final-head Android test result is claimed.**
+- The earlier Alpha.23 artifact (ID `17111076010`, SHA-256 `2d67a8529027dd38a5a33032468de27d0c8d0e436049b942cc893a129c7e8da8`) is not an artifact of this Alpha.24 head and must not be substituted as the latest build.
+- No emulator installation, physical HONOR installation, real model response, streaming ASR, VAD, Burmese/English TTS, screen sharing or universal app actions are accepted by this checkpoint.
+- Earned Android runtime score remains **0/100**. Source implementation, Node CI, Android CI and physical-device acceptance remain separate evidence categories.
