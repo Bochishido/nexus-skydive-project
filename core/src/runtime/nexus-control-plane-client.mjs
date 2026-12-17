@@ -338,6 +338,7 @@ export async function runModelWithControls(env, taskId, {
   maxTokens = 850,
   signal = null,
   includeMemoryContext = true,
+  modelOverride = null,
 } = {}) {
   if (signal?.aborted) throw makeAbortError(signal.reason);
   await assertControlTaskRunnable(env, taskId);
@@ -353,7 +354,9 @@ export async function runModelWithControls(env, taskId, {
     await releaseModelBudget(env, reservation).catch(() => {});
     throw error;
   }
-  const model = resolveModelId(env, modelTier);
+  const model = typeof modelOverride === 'string' && modelOverride.length in [1, 128]
+    ? modelOverride
+    : resolveModelId(env, modelTier);
   let providerAttemptStarted = false;
   try {
     const result = await runWithCircuitBreaker(env, 'workers-ai', () => {
