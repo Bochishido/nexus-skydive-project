@@ -139,3 +139,18 @@ For every accepted area, record commit SHA, workflow run, device/API level, test
 - The companion portal, selectable name and compact character mode are source/build verified only; visual fidelity, accessibility, interaction and performance are not device-accepted.
 - The app still has no working universal Android action executor; AccessibilityService remains a lifecycle bootstrap, not general app control.
 - **Earned Android runtime score remains 0/100.** Source implementation and CI evidence do not satisfy physical-device runtime acceptance.
+
+## Alpha.24 M1 companion and camera refinement — exact-head qualification pending
+
+**Branch:** `feature/m1-chat-portal-foundation`  
+**Development version:** `0.1.0-alpha.24`  
+**Source checkpoint at record creation:** `74f37d339b634dd652398cc6ad256bccca663ec4`  
+**Draft PR:** [#14 — local chat foundation and companion portal](https://github.com/Bochishido/nexus-skydive-project/pull/14)
+
+- Adds lightweight Compose breathing/blink animation and upper-body arm/hand silhouettes to the persistent companion drawing.
+- Adds explicit front/back CameraX selection and safe in-session switching; the switch is blocked during still capture/image analysis.
+- Adds the missing BOM-managed Compose Animation dependency after the Alpha.24 first build exposed an unresolved `rememberInfiniteTransition` symbol. The failed run is [50045498543](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50045498543) on predecessor head `4e7378191a64794e72bcdfdcba64bbe116341e57`; it is a confirmed compile failure, not a green build.
+- Requalification after the dependency correction is running on exact commit `74f37d339b634dd652398cc6ad256bccca663ec4`. Do not mark Alpha.24 APK or lint as passed until the latest head's Android job completes.
+- Physical camera switching, drawing performance, visual fit, and HONOR camera compatibility remain unverified.
+
+A1/A8 remain CI-only/partial until the Android APK is installed and exercised. A6 remains source/test-only for local text-chat plumbing; no model response, bilingual speech, ASR, TTS or live A/V result has been accepted. The Android runtime score remains **0/100**.
