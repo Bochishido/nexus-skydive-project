@@ -91,16 +91,19 @@ import com.bochishido.nexus.skydive.model.LocalModelUiState
 import com.bochishido.nexus.skydive.runtime.ExecutionGateSnapshot
 import java.util.Locale
 
-private val Ink = Color(0xFF080C13)
-private val Panel = Color(0xFF111925)
-private val PanelRaised = Color(0xFF172230)
-private val Line = Color(0xFF273445)
-private val Paper = Color(0xFFF1F5F7)
-private val Muted = Color(0xFF91A0B1)
-private val Mint = Color(0xFF83E0C2)
-private val Gold = Color(0xFFE4B878)
-private val Blue = Color(0xFF83BDE8)
-private val Danger = Color(0xFFFF8E8E)
+private val Ink = Color(0xFF0A0D12)
+private val Panel = Color(0xFF111720)
+private val PanelRaised = Color(0xFF1A242C)
+private val Line = Color(0xFF29343B)
+private val Paper = Color(0xFFF0ECE4)
+private val Muted = Color(0xFF9AA6A8)
+private val Copper = Color(0xFFD99B70)
+private val SeaGlass = Color(0xFF91CFC0)
+private val Iris = Color(0xFFB3A4E5)
+private val Danger = Color(0xFFE58F88)
+private val Blue = Color(0xFF91B9C3)
+private val Mint = SeaGlass
+private val Gold = Copper
 
 private enum class SkydiveDestination(val title: String, val glyph: String) {
     CHAT("Chat", "◉"),
@@ -108,7 +111,11 @@ private enum class SkydiveDestination(val title: String, val glyph: String) {
     TASKS("Tasks", "▤"),
     APPROVALS("Approvals", "◇"),
     ACTIVITY("Activity", "≋"),
-    SETTINGS("Settings", "⚙"),
+    SETTINGS("Settings", "⚙");
+
+    companion object {
+        val primary = listOf(CHAT, DASHBOARD, TASKS, ACTIVITY, SETTINGS)
+    }
 }
 
 @Composable
@@ -208,9 +215,10 @@ fun SkydiveDashboard(
     var showTtsSetupDialog by rememberSaveable { mutableStateOf(false) }
     var ttsDialogVoiceId by rememberSaveable { mutableStateOf(ttsVoiceId) }
     val companionState = when {
-        isCapturingAudio -> "CAPTURING"
+        isCapturingAudio -> "LISTENING"
         isSendingChat || isRunningInference -> "THINKING"
         isAnalyzingCameraImage -> "OBSERVING"
+        ttsActiveMessageId != null -> "SPEAKING"
         else -> "RESTING"
     }
     val modelPickerLauncher = rememberLauncherForActivityResult(
@@ -243,14 +251,14 @@ fun SkydiveDashboard(
                     contentColor = Paper,
                     tonalElevation = 0.dp,
                 ) {
-                    SkydiveDestination.values().forEach { item ->
+                    SkydiveDestination.primary.forEach { item ->
                         val selected = destination == item
                         NavigationBarItem(
                             selected = selected,
                             onClick = { destination = item },
-                            icon = { Text(item.glyph, fontSize = 19.sp, fontWeight = FontWeight.Medium) },
-                            label = { Text(item.title, fontSize = 9.sp, maxLines = 1) },
-                            alwaysShowLabel = false,
+                            icon = { Text(item.glyph, fontSize = 18.sp, fontWeight = FontWeight.Medium) },
+                            label = { Text(item.title, fontSize = 10.sp, maxLines = 1, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
+                            alwaysShowLabel = true,
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = Ink,
                                 selectedTextColor = Mint,
@@ -271,6 +279,7 @@ fun SkydiveDashboard(
                     companionMinimal = companionMinimal,
                     onToggleCompanion = { companionMinimal = !companionMinimal },
                     onRequestNamePicker = { showCompanionNamePicker = true },
+                    onOpenSafety = { destination = SkydiveDestination.APPROVALS },
                 )
                 if (showTtsSetupDialog) {
                     AlertDialog(
@@ -391,6 +400,10 @@ fun SkydiveDashboard(
                         onSend = onSendChat,
                         onCancel = onCancelChat,
                         onOpenSettings = { destination = SkydiveDestination.SETTINGS },
+                        isCapturingAudio = isCapturingAudio,
+                        onStartMicrophoneCapture = onStartMicrophoneCapture,
+                        onStopMicrophoneCapture = onStopMicrophoneCapture,
+                        onOpenOverview = { destination = SkydiveDestination.DASHBOARD },
                         ttsVoiceId = ttsVoiceId,
                         ttsVoiceInstalled = ttsVoiceInstalled,
                         autoSpeakReplies = autoSpeakReplies,
@@ -496,61 +509,112 @@ private fun AppHeader(
     companionMinimal: Boolean,
     onToggleCompanion: () -> Unit,
     onRequestNamePicker: () -> Unit,
+    onOpenSafety: () -> Unit,
 ) {
-    Box(Modifier.fillMaxWidth().height(108.dp).background(Ink)) {
+    Box(
+        Modifier.fillMaxWidth()
+            .height(88.dp)
+            .background(Ink),
+    ) {
         Row(
-            modifier = Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 15.dp),
+            modifier = Modifier.align(Alignment.CenterStart).padding(start = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OrbitalMark(Modifier.size(31.dp))
-            Spacer(Modifier.width(7.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            OrbitalMark(Modifier.size(27.dp))
+            Spacer(Modifier.width(9.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    "NEXUS",
+                    color = SeaGlass,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.8.sp,
+                )
+                Text(
+                    destination.title,
+                    color = Paper,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
                 Text(
                     companionName,
                     modifier = Modifier.clickable(onClick = onRequestNamePicker),
-                    color = Mint,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
+                    color = Muted,
+                    fontSize = 9.sp,
+                    maxLines = 1,
                 )
-                Text(destination.title, color = Paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        Surface(
-            modifier = Modifier.align(Alignment.TopCenter).width(126.dp).height(39.dp)
-                .clickable(onClick = onToggleCompanion),
-            color = PanelRaised,
-            shape = RoundedCornerShape(bottomStart = 25.dp, bottomEnd = 25.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Mint.copy(alpha = 0.28f)),
-            tonalElevation = 0.dp,
+
+        // An open arch marks the in-app portal; it is deliberately not a fake OS capsule.
+        Canvas(
+            Modifier.align(Alignment.TopCenter)
+                .width(118.dp)
+                .height(54.dp),
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text("◈  PORTAL", color = Mint, fontSize = 8.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Bold)
-            }
+            val stroke = 1.2.dp.toPx()
+            drawArc(
+                color = SeaGlass.copy(alpha = 0.72f),
+                startAngle = 180f,
+                sweepAngle = 180f,
+                useCenter = false,
+                topLeft = Offset(size.width * 0.12f, size.height * 0.05f),
+                size = androidx.compose.ui.geometry.Size(size.width * 0.76f, size.height * 1.34f),
+                style = Stroke(width = stroke),
+            )
+            drawArc(
+                color = Copper.copy(alpha = 0.45f),
+                startAngle = 198f,
+                sweepAngle = 144f,
+                useCenter = false,
+                topLeft = Offset(size.width * 0.20f, size.height * 0.14f),
+                size = androidx.compose.ui.geometry.Size(size.width * 0.60f, size.height * 1.10f),
+                style = Stroke(width = 0.7.dp.toPx()),
+            )
         }
         PortalCharacter(
             mood = companionState,
             minimal = companionMinimal,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 25.dp)
-                .size(if (companionMinimal) 57.dp else 78.dp)
+            modifier = Modifier.align(Alignment.TopCenter)
+                .padding(top = 20.dp)
+                .size(if (companionMinimal) 48.dp else 62.dp)
                 .clickable(onClick = onToggleCompanion),
         )
         Column(
-            modifier = Modifier.align(Alignment.TopEnd).padding(end = 13.dp, top = 16.dp),
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 15.dp),
             horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            StatusPill(companionState, when (companionState) {
-                "CAPTURING" -> Gold
-                "THINKING" -> Blue
-                "OBSERVING" -> Gold
-                else -> Muted
-            })
+            Surface(
+                modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onOpenSafety),
+                color = if (companionState == "LISTENING") SeaGlass.copy(alpha = 0.13f) else Panel,
+                shape = RoundedCornerShape(12.dp),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    if (companionState == "LISTENING") SeaGlass.copy(alpha = 0.42f) else Line,
+                ),
+            ) {
+                Text(
+                    "◇  SAFETY",
+                    Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    color = if (companionState == "LISTENING") SeaGlass else Muted,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.7.sp,
+                )
+            }
             Text(
-                if (companionMinimal) "CHIBI" else "PORTRAIT",
-                modifier = Modifier.clickable(onClick = onRequestNamePicker),
-                color = Muted,
-                fontSize = 7.sp,
-                letterSpacing = 0.8.sp,
+                companionState.lowercase(Locale.US),
+                color = when (companionState) {
+                    "LISTENING" -> SeaGlass
+                    "THINKING" -> Iris
+                    "SPEAKING" -> Copper
+                    "OBSERVING" -> Blue
+                    else -> Muted
+                },
+                fontSize = 9.sp,
+                maxLines = 1,
             )
         }
     }
@@ -562,28 +626,30 @@ private fun PortalCharacter(
     minimal: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val motion = rememberInfiniteTransition()
+    val motion = rememberInfiniteTransition(label = "nocturne-companion")
     val breathing by motion.animateFloat(
         initialValue = 1f,
-        targetValue = 1.022f,
+        targetValue = 1.018f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2_400, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 2_800, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         ),
+        label = "breathing",
     )
     val blink by motion.animateFloat(
         initialValue = 1f,
-        targetValue = 0.12f,
+        targetValue = 0.10f,
         animationSpec = infiniteRepeatable(
             animation = keyframes {
-                durationMillis = 4_200
+                durationMillis = 4_700
                 1f at 0
-                1f at 3_900
-                0.12f at 3_960
-                1f at 4_030
-                1f at 4_200
+                1f at 4_350
+                0.10f at 4_410
+                1f at 4_480
+                1f at 4_700
             },
         ),
+        label = "blink",
     )
 
     Canvas(modifier.graphicsLayer {
@@ -592,12 +658,14 @@ private fun PortalCharacter(
     }) {
         val scale = size.minDimension / if (minimal) 69f else 78f
         val cx = size.width / 2f
-        val hair = Color(0xFF302742)
-        val skin = Color(0xFFFFD6C4)
-        val cloth = Color(0xFF8EA7D8)
-        val eye = Color(0xFF35283E)
+        val hair = Color(0xFF28232D)
+        val skin = Color(0xFFF1CFBC)
+        val cloth = Color(0xFF568A82)
+        val clothLight = SeaGlass
+        val eye = Color(0xFF342B3D)
+        val cheek = Color(0xFFD98F82)
 
-        drawCircle(Mint.copy(alpha = 0.09f), 35f * scale, Offset(cx, 38f * scale))
+        drawCircle(Copper.copy(alpha = 0.10f), 35f * scale, Offset(cx, 38f * scale))
         if (!minimal) {
             drawRoundRect(
                 color = cloth,
@@ -606,8 +674,8 @@ private fun PortalCharacter(
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(13f * scale),
             )
             drawRoundRect(
-                color = Color(0xFFB6C8EE),
-                topLeft = Offset(cx - 3f * scale, 56f * scale),
+                color = clothLight.copy(alpha = 0.72f),
+                topLeft = Offset(cx - 3f * scale, 55f * scale),
                 size = androidx.compose.ui.geometry.Size(6f * scale, 19f * scale),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f * scale),
             )
@@ -627,8 +695,8 @@ private fun PortalCharacter(
             )
             drawCircle(skin, 3.1f * scale, Offset(cx - 24f * scale, 69f * scale))
             drawCircle(skin, 3.1f * scale, Offset(cx + 23f * scale, 62f * scale))
+            drawCircle(Copper, 1.7f * scale, Offset(cx, 59f * scale))
         } else {
-            // Compact chibi silhouette: oversized head with a short, rounded body.
             drawOval(
                 color = cloth,
                 topLeft = Offset(cx - 15f * scale, 49f * scale),
@@ -636,7 +704,9 @@ private fun PortalCharacter(
             )
             drawCircle(skin, 3f * scale, Offset(cx - 15f * scale, 55f * scale))
             drawCircle(skin, 3f * scale, Offset(cx + 15f * scale, 55f * scale))
+            drawCircle(Copper, 1.5f * scale, Offset(cx, 57f * scale))
         }
+
         drawOval(
             color = hair,
             topLeft = Offset(cx - 20f * scale, 7f * scale),
@@ -669,9 +739,14 @@ private fun PortalCharacter(
         }
         drawPath(fringe, hair)
 
+        val gazeOffset = when (mood) {
+            "THINKING" -> -1.3f * scale
+            "OBSERVING" -> -1.7f * scale
+            "LISTENING" -> 0.7f * scale
+            else -> 0f
+        }
         val eyeY = if (mood == "THINKING") 34f * scale else 36f * scale
-        val pupilY = if (mood == "THINKING") eyeY - 1.2f * scale else eyeY
-        val eyeHeight = 6.5f * scale * blink.coerceAtLeast(0.12f)
+        val eyeHeight = 6.5f * scale * blink.coerceAtLeast(0.10f)
         drawOval(
             Color.White,
             Offset(cx - 10.5f * scale, eyeY - eyeHeight / 2f),
@@ -683,10 +758,10 @@ private fun PortalCharacter(
             androidx.compose.ui.geometry.Size(7f * scale, eyeHeight),
         )
         if (blink > 0.34f) {
-            drawCircle(eye, 2.1f * scale, Offset(cx - 7f * scale, pupilY))
-            drawCircle(eye, 2.1f * scale, Offset(cx + 7f * scale, pupilY))
-            drawCircle(Color.White, 0.8f * scale, Offset(cx - 7.8f * scale, pupilY - 0.8f * scale))
-            drawCircle(Color.White, 0.8f * scale, Offset(cx + 6.2f * scale, pupilY - 0.8f * scale))
+            drawCircle(eye, 2.1f * scale, Offset(cx - 7f * scale + gazeOffset, eyeY))
+            drawCircle(eye, 2.1f * scale, Offset(cx + 7f * scale + gazeOffset, eyeY))
+            drawCircle(Color.White, 0.8f * scale, Offset(cx - 7.8f * scale + gazeOffset, eyeY - 0.8f * scale))
+            drawCircle(Color.White, 0.8f * scale, Offset(cx + 6.2f * scale + gazeOffset, eyeY - 0.8f * scale))
         } else {
             drawLine(
                 eye,
@@ -703,12 +778,29 @@ private fun PortalCharacter(
                 cap = StrokeCap.Round,
             )
         }
+        drawCircle(cheek.copy(alpha = 0.22f), 2.1f * scale, Offset(cx - 11f * scale, 42f * scale))
+        drawCircle(cheek.copy(alpha = 0.22f), 2.1f * scale, Offset(cx + 11f * scale, 42f * scale))
 
-        if (mood == "CAPTURING") {
-            drawOval(Color(0xFF9C5669), Offset(cx - 2.2f * scale, 45f * scale), androidx.compose.ui.geometry.Size(4.4f * scale, 5.2f * scale))
-        } else {
-            drawArc(
-                color = Color(0xFF9C5669),
+        when (mood) {
+            "LISTENING" -> drawOval(
+                color = cheek,
+                topLeft = Offset(cx - 2.2f * scale, 43f * scale),
+                size = androidx.compose.ui.geometry.Size(4.4f * scale, 4.8f * scale),
+            )
+            "SPEAKING" -> drawOval(
+                color = cheek,
+                topLeft = Offset(cx - 2.5f * scale, 43f * scale),
+                size = androidx.compose.ui.geometry.Size(5f * scale, 5.8f * scale),
+            )
+            "THINKING" -> drawLine(
+                cheek,
+                Offset(cx - 2.8f * scale, 46f * scale),
+                Offset(cx + 2.5f * scale, 45.6f * scale),
+                strokeWidth = 1.3f * scale,
+                cap = StrokeCap.Round,
+            )
+            else -> drawArc(
+                color = cheek,
                 startAngle = 12f,
                 sweepAngle = 156f,
                 useCenter = false,
@@ -717,7 +809,17 @@ private fun PortalCharacter(
                 style = Stroke(width = 1.1f * scale),
             )
         }
-        if (mood == "OBSERVING") drawCircle(Gold, 1.4f * scale, Offset(cx + 22f * scale, 26f * scale))
+        if (mood == "OBSERVING") drawCircle(Copper, 1.6f * scale, Offset(cx + 22f * scale, 26f * scale))
+        if (mood == "THINKING") drawCircle(Iris, 1.4f * scale, Offset(cx - 22f * scale, 23f * scale))
+        if (mood == "SPEAKING") drawArc(
+            SeaGlass,
+            200f,
+            140f,
+            false,
+            topLeft = Offset(cx - 24f * scale, 9f * scale),
+            size = androidx.compose.ui.geometry.Size(48f * scale, 48f * scale),
+            style = Stroke(width = 1.0f * scale),
+        )
     }
 }
 
