@@ -348,9 +348,12 @@ function validateAudioTranscriptionInput(body) {
     return { ok: false, code: 'INVALID_AUDIO_REQUEST', message: 'Provide a WAV audio chunk in JSON.' };
   }
   const encoded = body.audioBase64;
-  if (typeof encoded !== 'string' || encoded.length < 1 || encoded.length > MAX_AUDIO_BASE64_CHARS ||
+  if (typeof encoded !== 'string' || encoded.length < 1 ||
       !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
-    return { ok: false, code: 'INVALID_AUDIO_ENCODING', message: 'Audio must be a bounded base64-encoded WAV chunk.' };
+    return { ok: false, code: 'INVALID_AUDIO_ENCODING', message: 'Audio must be a valid base64-encoded WAV chunk.' };
+  }
+  if (encoded.length > MAX_AUDIO_BASE64_CHARS) {
+    return { ok: false, code: 'AUDIO_SIZE_OUT_OF_RANGE', message: 'Audio chunks must contain between 1 and 10 seconds of PCM16 audio.' };
   }
 
   let binary;
