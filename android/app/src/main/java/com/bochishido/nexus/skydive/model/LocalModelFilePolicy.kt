@@ -9,7 +9,8 @@ package com.bochishido.nexus.skydive.model
  */
 object LocalModelFilePolicy {
     const val MIN_MODEL_BYTES = 1_024L
-    const val MAX_MODEL_BYTES = 6L * 1_024L * 1_024L * 1_024L
+    /** Hard import ceiling for the target handset; this is not an inference-memory guarantee. */
+    const val MAX_MODEL_BYTES = 3_000_000_000L
     const val MIN_FREE_HEADROOM_BYTES = 256L * 1_024L * 1_024L
     /** Sentinel used when a content provider does not disclose the file length. */
     const val UNKNOWN_SIZE_BYTES = -1L
