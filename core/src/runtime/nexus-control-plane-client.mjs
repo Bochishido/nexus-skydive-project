@@ -368,7 +368,15 @@ export async function runModelWithControls(env, taskId, {
       utcDay: admission.utcDay, remainingCalls: admission.remainingCalls, dailyLimit: admission.dailyLimit,
     } };
   } catch (error) {
-    await releaseModelBudget(env, reservation).catch(() => {});
+    if (providerAttemptStarted) {
+      // Provider dispatch may have incurred usage even when no valid response
+      // or usage record returns. Commit the original reservation estimate
+      // instead of refunding capacity that may already have been consumed.
+      await commitModelBudget(env, reservation, error?.usage ?? error?.response?.usage ?? null);
+    } else {
+      // No provider dispatch occurred, so the reserved token/cost budget is safe to release.
+      await releaseModelBudget(env, reservation).catch(() => {});
+    }
     throw error;
   } finally {
     // Once dispatch starts, consume the slot even if the provider errors:
