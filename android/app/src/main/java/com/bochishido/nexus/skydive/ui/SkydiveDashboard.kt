@@ -1538,16 +1538,31 @@ private fun TasksPage(
     onOpenSettings: () -> Unit,
 ) {
     ScrollPage {
-        HeroPanel(
-            "NEXUS CORE / 02",
-            "Think first.\nAct only with approval.",
-            "Create a structured plan through your connected NEXUS Core Worker. This first Android integration returns a proposal only; it does not execute task steps.",
-            if (coreConnectionReady) "CORE READY" else "CONNECT CORE",
-            if (coreConnectionReady) Mint else Gold,
+        PageIntro(
+            "02 / PLANNER",
+            "Task proposals",
+            "Describe the objective. Review the proposal. Nothing is executed from this screen.",
         )
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("NEXUS CORE", color = Muted, fontSize = 10.sp, letterSpacing = 1.1.sp)
+            StatusPill(
+                if (coreConnectionReady) "CONNECTED" else "NOT CONNECTED",
+                if (coreConnectionReady) SeaGlass else Copper,
+            )
+        }
         PanelCard {
-            Text("NEW TASK PLAN", color = Mint, fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
-            Text("What should NEXUS work on?", color = Paper, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text("NEW PROPOSAL", color = Copper, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "What should NEXUS work on?",
+                color = Paper,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+            )
             OutlinedTextField(
                 value = planObjective,
                 onValueChange = onPlanObjectiveChange,
@@ -1555,40 +1570,55 @@ private fun TasksPage(
                 enabled = !isSubmittingPlan,
                 minLines = 3,
                 maxLines = 7,
-                placeholder = { Text("Describe a research, engineering, science or general task…", color = Muted) },
-                supportingText = { Text("${planObjective.trim().length} / 4,000 characters", color = Muted) },
+                placeholder = { Text("Research, engineering, science…", color = Muted) },
+                supportingText = { Text(planObjective.trim().length.toString() + " / 4,000", color = Muted) },
             )
             Text(
-                "NEXUS sends this task description to the HTTPS Worker you configured. Do not include passwords, access tokens or other secrets.",
-                color = Muted, fontSize = 11.sp, lineHeight = 17.sp,
+                "The objective is sent to your configured HTTPS Worker. Do not include credentials or private tokens.",
+                color = Muted,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
             )
             Button(
                 onClick = onCreatePlan,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 enabled = coreConnectionReady && !isSubmittingPlan && planObjective.trim().length in 8..4_000,
-                colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink),
-                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
+                shape = RoundedCornerShape(13.dp),
             ) {
-                Text(if (isSubmittingPlan) "Creating proposal…" else "Create task proposal", fontWeight = FontWeight.SemiBold)
+                Text(if (isSubmittingPlan) "Preparing proposal…" else "Create task proposal", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
             if (!coreConnectionReady) {
-                OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
-                    Text("Configure NEXUS Core connection")
-                }
+                OutlinedButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = SeaGlass),
+                ) { Text("Configure NEXUS Core", fontSize = 11.sp) }
             }
-            Text(planStatus, color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+            Text(planStatus, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
             if (planOutput.isNotBlank()) {
-                Surface(Modifier.fillMaxWidth(), color = Ink, shape = RoundedCornerShape(14.dp)) {
-                    Text(planOutput, Modifier.padding(14.dp), color = Paper, fontSize = 12.sp, lineHeight = 18.sp)
+                DividerLine()
+                SectionHeading("WORKER RESPONSE", "Returned content · proposal only")
+                Surface(Modifier.fillMaxWidth(), color = Ink, shape = RoundedCornerShape(12.dp)) {
+                    Text(planOutput, Modifier.padding(13.dp), color = Paper, fontSize = 12.sp, lineHeight = 19.sp)
                 }
             }
         }
         PanelCard {
-            StatusPill("PROPOSAL ONLY", Gold)
-            Text("Execution is not enabled in this Android build.", color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("EXECUTION", color = Copper, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
+                StatusPill("NOT ENABLED", Copper)
+            }
+            Text("A proposal is not a running task.", color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                "The Core Worker can draft and validate a plan. Persistent Android task orchestration, per-step approvals, execution and recovery are separate capabilities and are not represented as complete here.",
-                color = Muted, fontSize = 12.sp, lineHeight = 18.sp,
+                "This Android build does not have persistent task execution, per-step approvals or recovery dispatch. The proposal must not be mistaken for completed work.",
+                color = Muted,
+                fontSize = 11.sp,
+                lineHeight = 17.sp,
             )
         }
     }
@@ -1602,43 +1632,87 @@ private fun ApprovalsPage(
     onEmergencyStop: () -> Unit,
 ) {
     ScrollPage {
-        HeroPanel(
-            "SAFETY / 03",
-            "Nothing moves\nwithout consent.",
-            "The execution gate is deliberately fail-closed. This build does not yet expose a device-action dispatcher.",
-            if (gate.emergencyStopped) "STOPPED" else if (gate.canDispatch) "TEST GATE ARMED" else "DISARMED",
-            if (gate.emergencyStopped) Danger else if (gate.canDispatch) Gold else Mint,
+        PageIntro(
+            "03 / SAFETY",
+            "Control stays yours",
+            "The gate is fail-closed. This app build has no device-action dispatcher.",
         )
         PanelCard {
-            SectionHeading("DEVICE ACCESS", "Current Android service state")
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("SESSION CONTROL", color = Copper, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        when {
+                            gate.emergencyStopped -> "Emergency stop is active"
+                            gate.canDispatch -> "Test gate is armed"
+                            else -> "Session is disarmed"
+                        },
+                        color = Paper,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                StatusPill(
+                    if (gate.emergencyStopped) "STOPPED" else if (gate.canDispatch) "TEST ONLY" else "SAFE",
+                    if (gate.emergencyStopped) Danger else if (gate.canDispatch) Copper else SeaGlass,
+                )
+            }
+            Text(
+                "Emergency stop is always available. Arming this test gate does not authorize or dispatch device actions.",
+                color = Muted,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+            )
+            OutlinedButton(
+                onClick = onEmergencyStop,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Danger.copy(alpha = 0.6f)),
+            ) {
+                Text("Emergency stop", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Button(
+                onClick = onArmGate,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = gate.canArm,
+                colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Paper),
+            ) { Text("Arm test session gate", fontSize = 12.sp) }
+        }
+        SectionHeading("DEVICE ACCESS", "Android system permission state")
+        PanelCard {
             StateLine("Accessibility enabled", if (gate.accessibilityEnabled) "Yes" else "No")
             StateLine("Service connection", if (gate.serviceConnected) "Connected" else "Disconnected")
-            StateLine("Session gate", when {
-                gate.emergencyStopped -> "Emergency stop active"
-                gate.canDispatch -> "Armed — test gate only"
-                else -> "Disarmed"
-            })
             Button(
-                onClick = onOpenAccessibilitySettings, modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink),
-                shape = RoundedCornerShape(14.dp),
-            ) { Text("Open Android access settings", fontWeight = FontWeight.SemiBold) }
-            Button(
-                onClick = onArmGate, modifier = Modifier.fillMaxWidth(), enabled = gate.canArm,
-                colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Paper),
-                shape = RoundedCornerShape(14.dp),
-            ) { Text("Arm test session gate") }
-            OutlinedButton(
-                onClick = onEmergencyStop, modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
-            ) { Text("Emergency stop") }
+                onClick = onOpenAccessibilitySettings,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
+            ) { Text("Open Android access settings", fontSize = 12.sp) }
+            Text(
+                "The current service does not read screen content or perform general device actions.",
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
         }
         PanelCard {
-            StatusPill("APPROVAL QUEUE NOT IMPLEMENTED", Gold)
-            Text("No pending approvals", color = Paper, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("APPROVAL QUEUE", color = Copper, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
+                StatusPill("NOT CONNECTED", Muted)
+            }
+            Text("No pending approvals", color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                "Exact-action approval cards, fresh screen observations and an action policy engine are not connected yet. The armed state shown above is only a test gate; it cannot authorize or dispatch device actions.",
-                color = Muted, fontSize = 12.sp, lineHeight = 19.sp,
+                "Exact-action approval cards and a policy engine are not implemented. This screen does not invent approval requests.",
+                color = Muted,
+                fontSize = 11.sp,
+                lineHeight = 17.sp,
             )
         }
     }
@@ -1651,27 +1725,45 @@ private fun ActivityPage(
     inferenceStatus: String,
 ) {
     ScrollPage {
-        HeroPanel(
-            "OBSERVABILITY / 04",
-            "Know what\nactually happened.",
-            "A transparent local event stream is planned for model activity, observations, approvals, stops and recovery.",
-            "JOURNAL OFFLINE",
-            Gold,
+        PageIntro(
+            "04 / RECORD",
+            "Activity",
+            "A read-only snapshot is shown until a durable activity journal exists.",
         )
         PanelCard {
-            EmptyStateMark("≋", Blue)
-            Text("No event history is available yet.", color = Paper, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("EVENT JOURNAL", color = Copper, fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.SemiBold)
+                StatusPill("OFFLINE", Copper)
+            }
             Text(
-                "The durable activity journal has not been implemented. This screen does not invent events or claim to record actions that the app does not perform.",
-                color = Muted, fontSize = 13.sp, lineHeight = 20.sp,
+                "Nothing to report yet.",
+                color = Paper,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+            )
+            Text(
+                "The durable journal for model runs, observations, approvals, stops and recovery is not implemented. No events are fabricated here.",
+                color = Muted,
+                fontSize = 11.sp,
+                lineHeight = 17.sp,
             )
         }
-        SectionHeading("LIVE STATUS SNAPSHOT", "Read-only state, not event history")
+        SectionHeading("CURRENT STATE", "Live values · not historical events")
         PanelCard {
             StateLine("Local model", if (localModel.engineReady) "Engine initialized" else "Not initialized")
             StateLine("Device service", if (gate.serviceConnected) "Connected" else "Disconnected")
-            StateLine("Session gate", if (gate.canDispatch) "Armed (test only)" else "Disarmed")
-            StateLine("Last inference status", inferenceStatus)
+            StateLine("Accessibility", if (gate.accessibilityEnabled) "Enabled" else "Not enabled")
+            StateLine("Session gate", when {
+                gate.emergencyStopped -> "Emergency stop active"
+                gate.canDispatch -> "Armed · test only"
+                else -> "Disarmed"
+            })
+            StateLine("Last inference", inferenceStatus)
         }
     }
 }
@@ -1704,18 +1796,48 @@ private fun SettingsPage(
     onTestCoreConnection: () -> Unit,
     onClearCoreSettings: () -> Unit,
 ) {
-    ScrollPage {
-        HeroPanel(
-            "PREFERENCES / 05",
-            "Your phone.\nYour connection.",
-            "Connect the free-first NEXUS Core Worker securely. Keep the local LiteRT-LM model available as an optional offline fallback.",
-            "CLOUD FIRST",
-            Blue,
-        )
+    var coreExpanded by rememberSaveable { mutableStateOf(false) }
+    var modelExpanded by rememberSaveable { mutableStateOf(true) }
+    var accessExpanded by rememberSaveable { mutableStateOf(false) }
+    var safetyExpanded by rememberSaveable { mutableStateOf(false) }
+    var buildExpanded by rememberSaveable { mutableStateOf(false) }
 
-        SectionHeading("NEXUS CORE CONNECTION", "HTTPS Worker URL and private bearer token")
-        PanelCard {
-            StateLine("Connection", coreConnectionStatus)
+    ScrollPage {
+        PageIntro(
+            "05 / PREFERENCES",
+            "Settings",
+            "Local models, private connections, voice and system access.",
+        )
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            MetricPanel(
+                Modifier.weight(1f),
+                "LOCAL ENGINE",
+                if (localModel.engineReady) "Ready" else "Not ready",
+                if (localModel.engineReady) SeaGlass else Copper,
+            )
+            MetricPanel(
+                Modifier.weight(1f),
+                "CORE LINK",
+                if (hasSavedCoreCredentials) "Configured" else "Not set",
+                if (hasSavedCoreCredentials) Blue else Muted,
+            )
+            MetricPanel(
+                Modifier.weight(1f),
+                "SAFETY",
+                if (gate.emergencyStopped) "Stopped" else "Fail-closed",
+                if (gate.emergencyStopped) Danger else SeaGlass,
+            )
+        }
+
+        SettingGroup(
+            title = "NEXUS CORE CONNECTION",
+            summary = if (hasSavedCoreCredentials) coreConnectionStatus else "HTTPS Worker · not configured",
+            expanded = coreExpanded,
+            onToggle = { coreExpanded = !coreExpanded },
+        ) {
             OutlinedTextField(
                 value = coreEndpoint,
                 onValueChange = onCoreEndpointChange,
@@ -1731,131 +1853,176 @@ private fun SettingsPage(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = { Text(if (hasSavedCoreCredentials) "Replace access token (optional)" else "Access token") },
-                placeholder = { Text(if (hasSavedCoreCredentials) "Saved token is encrypted on this phone" else "Paste the Worker bearer token") },
+                placeholder = { Text(if (hasSavedCoreCredentials) "Saved token is encrypted on this phone" else "Paste Worker bearer token") },
                 visualTransformation = PasswordVisualTransformation(),
                 enabled = !isTestingCoreConnection,
             )
             Text(
-                "The URL and token are encrypted using Android Keystore (AES-GCM). Redirects and cleartext HTTP are blocked. No credential is bundled in the APK or sent to GitHub.",
-                color = Muted, fontSize = 11.sp, lineHeight = 17.sp,
+                "Credentials are encrypted with Android Keystore. Cleartext HTTP and redirects are blocked.",
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
             )
             Text(
-                "Free-tier safety: use a Cloudflare Workers Free account and a Free-eligible Workers AI model. This app cannot verify your account billing plan or Neuron balance. Do not upgrade to a paid plan or configure paid/BYOK fallbacks; check actual usage in the Cloudflare dashboard.",
-                color = Gold, fontSize = 11.sp, lineHeight = 17.sp,
+                "Free-first reminder: confirm your Cloudflare plan and model eligibility in your account. This app cannot verify billing or guarantee unlimited free usage.",
+                color = Copper,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
             )
             Button(
                 onClick = onSaveCoreSettings,
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !isTestingCoreConnection && coreEndpoint.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink),
-            ) { Text("Save connection securely", fontWeight = FontWeight.SemiBold) }
-            OutlinedButton(
-                onClick = onTestCoreConnection,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = hasSavedCoreCredentials && !isTestingCoreConnection,
-            ) { Text(if (isTestingCoreConnection) "Checking Worker…" else "Test Core connection") }
-            OutlinedButton(
-                onClick = onClearCoreSettings,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = hasSavedCoreCredentials && !isTestingCoreConnection,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
-            ) { Text("Forget Core credentials") }
+                colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
+            ) { Text("Save securely", fontSize = 12.sp) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onTestCoreConnection,
+                    modifier = Modifier.weight(1f),
+                    enabled = hasSavedCoreCredentials && !isTestingCoreConnection,
+                ) { Text(if (isTestingCoreConnection) "Testing…" else "Test link", fontSize = 11.sp) }
+                OutlinedButton(
+                    onClick = onClearCoreSettings,
+                    modifier = Modifier.weight(1f),
+                    enabled = hasSavedCoreCredentials && !isTestingCoreConnection,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+                ) { Text("Forget", fontSize = 11.sp) }
+            }
+            StateLine("Connection state", coreConnectionStatus)
         }
 
-        SectionHeading("LOCAL MODEL", "Optional on-device fallback · import a compatible .litertlm file")
-        PanelCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(localModel.displayName ?: "No model selected", color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        SettingGroup(
+            title = "LOCAL MODEL",
+            summary = localModel.displayName ?: "No .litertlm model imported",
+            expanded = modelExpanded,
+            onToggle = { modelExpanded = !modelExpanded },
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(localModel.displayName ?: "No model selected", color = Paper, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (localModel.sizeBytes > 0L) formatBytes(localModel.sizeBytes) else "Model weights are downloaded separately",
-                        color = Muted, fontSize = 11.sp,
+                        if (localModel.sizeBytes > 0L) formatBytes(localModel.sizeBytes) else "Model weights are separate from the APK",
+                        color = Muted,
+                        fontSize = 10.sp,
                     )
                 }
                 StatusPill(
                     if (localModel.engineReady) "READY" else if (localModel.integrityVerified) "VERIFIED" else "EMPTY",
-                    if (localModel.engineReady) Mint else Gold,
+                    if (localModel.engineReady) SeaGlass else Copper,
                 )
             }
             StateLine("SHA-256", if (localModel.integrityVerified) "Verified" else "Not verified")
             StateLine("LiteRT-LM engine", if (isInitializingModel) "Initializing…" else if (localModel.engineReady) "Initialized" else "Not initialized")
             StateLine("Available app storage", availableModelStorage)
             StateLine("Available / total RAM", availableModelMemory)
-            Text(modelStatus, color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+            Text(modelStatus, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
 
             if (localModel.isImporting) {
                 Text(
-                    if (localModel.totalBytes > 0L) {
-                        "Import progress · ${localModel.progressPercent}%"
-                    } else {
-                        "Import progress · ${formatBytes(localModel.copiedBytes)} copied · source size unknown"
-                    },
-                    color = Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    if (localModel.totalBytes > 0L) "Import progress · " + localModel.progressPercent + "%"
+                    else "Import progress · " + formatBytes(localModel.copiedBytes) + " copied · source size unknown",
+                    color = SeaGlass,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
                 )
-                Button(
-                    onClick = onCancelModelImport, modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Paper),
-                ) { Text("Cancel import") }
+                OutlinedButton(
+                    onClick = onCancelModelImport,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+                ) { Text("Cancel import", fontSize = 11.sp) }
             }
-
             Button(
-                onClick = onModelSelected, modifier = Modifier.fillMaxWidth(),
+                onClick = onModelSelected,
+                modifier = Modifier.fillMaxWidth(),
                 enabled = !localModel.isImporting && !isInitializingModel && !isRunningInference,
-                colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink),
-                shape = RoundedCornerShape(14.dp),
-            ) { Text(if (localModel.displayName == null) "Choose model file" else "Replace model file", fontWeight = FontWeight.SemiBold) }
+                colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
+            ) {
+                Text(if (localModel.displayName == null) "Choose model file" else "Replace model file", fontSize = 12.sp)
+            }
             OutlinedButton(
-                onClick = onInitializeModel, modifier = Modifier.fillMaxWidth(),
+                onClick = onInitializeModel,
+                modifier = Modifier.fillMaxWidth(),
                 enabled = localModel.displayName != null && !localModel.isImporting && !isInitializingModel && !isRunningInference && !localModel.engineReady,
-            ) { Text("Verify and initialize engine") }
+            ) {
+                Text(if (isInitializingModel) "Initializing…" else "Verify and initialize", fontSize = 11.sp)
+            }
             Text(
-                "Model weights are not included in the APK. A successful file import or engine initialization does not prove that generation works on this phone.",
-                color = Muted, fontSize = 11.sp, lineHeight = 17.sp,
+                "Import and initialization do not prove that the model can generate on this phone. Measure real inference separately.",
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onOpenGemmaModel, modifier = Modifier.weight(1f)) { Text("Model source") }
-                OutlinedButton(onClick = onOpenGemmaTerms, modifier = Modifier.weight(1f)) { Text("Gemma terms") }
+                OutlinedButton(onClick = onOpenGemmaModel, modifier = Modifier.weight(1f)) { Text("Model source", fontSize = 11.sp) }
+                OutlinedButton(onClick = onOpenGemmaTerms, modifier = Modifier.weight(1f)) { Text("Terms", fontSize = 11.sp) }
             }
         }
 
-        SectionHeading("DEVICE PERMISSIONS", "User-controlled Android access")
-        PanelCard {
+        SettingGroup(
+            title = "DEVICE PERMISSIONS",
+            summary = if (gate.accessibilityEnabled) "Accessibility enabled" else "No accessibility access",
+            expanded = accessExpanded,
+            onToggle = { accessExpanded = !accessExpanded },
+        ) {
             StateLine("Accessibility", if (gate.accessibilityEnabled) "Enabled" else "Not enabled")
             StateLine("Service connection", if (gate.serviceConnected) "Connected" else "Disconnected")
             Button(
-                onClick = onOpenAccessibilitySettings, modifier = Modifier.fillMaxWidth(),
+                onClick = onOpenAccessibilitySettings,
+                modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Paper),
-            ) { Text("Open accessibility settings") }
+            ) { Text("Open Android access settings", fontSize = 11.sp) }
             Text(
-                "This build only reports the service connection. It does not read screen content, capture screenshots or perform device actions.",
-                color = Muted, fontSize = 11.sp, lineHeight = 17.sp,
+                "The current service reports its connection state only. It does not read screen contents or perform device actions.",
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
             )
         }
 
-        SectionHeading("SAFETY", "Fail-closed session controls")
-        PanelCard {
+        SettingGroup(
+            title = "SAFETY CONTROLS",
+            summary = when {
+                gate.emergencyStopped -> "Emergency stop active"
+                gate.canDispatch -> "Test gate armed · no dispatcher"
+                else -> "Fail-closed · disarmed"
+            },
+            expanded = safetyExpanded,
+            onToggle = { safetyExpanded = !safetyExpanded },
+        ) {
             StateLine("Session gate", when {
                 gate.emergencyStopped -> "Emergency stop active"
-                gate.canDispatch -> "Armed — test only"
+                gate.canDispatch -> "Armed · test only"
                 else -> "Disarmed"
             })
             Button(
-                onClick = onArmGate, modifier = Modifier.fillMaxWidth(), enabled = gate.canArm,
+                onClick = onArmGate,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = gate.canArm,
                 colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Paper),
-            ) { Text("Arm test gate") }
+            ) { Text("Arm test gate", fontSize = 11.sp) }
             OutlinedButton(
-                onClick = onEmergencyStop, modifier = Modifier.fillMaxWidth(),
+                onClick = onEmergencyStop,
+                modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
-            ) { Text("Emergency stop") }
+                border = androidx.compose.foundation.BorderStroke(1.dp, Danger.copy(alpha = 0.55f)),
+            ) { Text("Emergency stop", fontSize = 12.sp) }
         }
 
-        SectionHeading("BUILD INFORMATION", "Development channel")
-        PanelCard {
+        SettingGroup(
+            title = "BUILD INFORMATION",
+            summary = "Development channel · ARM64",
+            expanded = buildExpanded,
+            onToggle = { buildExpanded = !buildExpanded },
+        ) {
             StateLine("Application", "NEXUS Skydive")
             StateLine("Version", "0.1.0-alpha.28")
             StateLine("Package", "com.bochishido.nexus.skydive")
             StateLine("Inference", "NEXUS Core HTTPS · optional local CPU")
-            StateLine("Network security", "HTTPS only · Keystore credentials")
+            StateLine("Network", "HTTPS only · Keystore credentials")
             StateLine("Signing", "Debug certificate")
         }
     }
