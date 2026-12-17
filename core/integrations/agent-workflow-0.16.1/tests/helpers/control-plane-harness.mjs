@@ -71,6 +71,8 @@ export function createControlPlaneHarness(env = {}) {
   const tasks = new Map();
   const circuits = new Map();
   const reservations = new Map();
+  const aiCallReservations = new Map();
+  const aiDailyCalls = new Map();
   const idempotency = new Map();
   const durableTasks = new Map();
   const durableOperations = new Map();
@@ -291,6 +293,39 @@ export function createControlPlaneHarness(env = {}) {
         if (action === 'success') { circuit.state = 'closed'; circuit.failures = 0; circuit.open_until = 0; circuit.probeToken = null; circuits.set(name, circuit); return ok({ ok: true, state: 'closed' }); }
         if (action === 'failure') { circuit.failures += 1; const threshold = Number(body.failureThreshold) || 3; if (circuit.state === 'half_open' || circuit.failures >= threshold) { circuit.state = 'open'; circuit.open_until = Date.now() + (Number(body.cooldownMs) || 30_000); } circuits.set(name, circuit); return ok({ ok: true, state: circuit.state, failures: circuit.failures }); }
       }
+
+      if (path === '/v1/ai/admission/reserve') {
+        const task = tasks.get(body.taskId);
+        if (!task || task.status !== 'running') return ok({ ok: false, error: 'TASK_NOT_RUNNING' }, 409);
+        const now = Date.now();
+        const utcDay = new Date(now).toISOString().slice(0, 10);
+        const dailyLimit = Math.max(1, Math.min(10, Number(env.NEXUS_AI_MAX_CALLS_PER_UTC_DAY) || 8));
+        const concurrentLimit = Math.max(1, Math.min(2, Number(env.NEXUS_AI_MAX_CONCURRENT_CALLS) || 2));
+        const committed = aiDailyCalls.get(utcDay) || 0;
+        const reserved = [...aiCallReservations.values()].filter(r => r.utcDay === utcDay && r.status === 'reserved').length;
+        if (committed + reserved >= dailyLimit) return ok({ ok: false, error: 'AI_DAILY_ADMISSION_LIMIT', utcDay, dailyLimit, usedCalls: committed, reservedCalls: reserved }, 429);
+        if (reserved >= concurrentLimit) return ok({ ok: false, error: 'AI_CONCURRENCY_LIMIT', concurrentLimit, reservedCalls: reserved }, 429);
+        const reservationId = crypto.randomUUID();
+        aiCallReservations.set(reservationId, { taskId: body.taskId, utcDay, status: 'reserved', createdAt: now });
+        return ok({ ok: true, reservationId, utcDay, dailyLimit, usedCalls: committed, reservedCalls: reserved + 1, remainingCalls: Math.max(0, dailyLimit - committed - reserved - 1), concurrentLimit });
+      }
+      if (path === '/v1/ai/admission/settle') {
+        const r = aiCallReservations.get(body.reservationId);
+        if (!r) return ok({ ok: false, error: 'AI_RESERVATION_NOT_FOUND' }, 404);
+        if (r.status === 'committed') return ok({ ok: true, settled: true, alreadySettled: true, utcDay: r.utcDay });
+        if (r.status !== 'reserved') return ok({ ok: false, error: 'AI_RESERVATION_NOT_ACTIVE' }, 409);
+        r.status = 'committed';
+        aiDailyCalls.set(r.utcDay, (aiDailyCalls.get(r.utcDay) || 0) + 1);
+        return ok({ ok: true, settled: true, alreadySettled: false, utcDay: r.utcDay, usedCalls: aiDailyCalls.get(r.utcDay) });
+      }
+      if (path === '/v1/ai/admission/release') {
+        const r = aiCallReservations.get(body.reservationId);
+        if (!r) return ok({ ok: true, released: false, missing: true });
+        if (r.status === 'committed') return ok({ ok: true, released: false, alreadyCommitted: true });
+        if (r.status === 'released') return ok({ ok: true, released: false, alreadyReleased: true });
+        r.status = 'released';
+        return ok({ ok: true, released: true });
+      }
       if (path === '/v1/budget/reserve') {
         const t = tasks.get(body.taskId); if (!t || t.status !== 'running') return ok({ ok: false, error: 'TASK_NOT_RUNNING' }, 409);
         const reserved = [...reservations.values()].filter(r => r.taskId === body.taskId).reduce((n,r)=>n+r.tokens,0);
@@ -321,5 +356,5 @@ export function createControlPlaneHarness(env = {}) {
     },
   };
   const binding = { idFromName: name => name, get: () => stub };
-  return { binding, tasks, circuits, reservations, idempotency, durableTasks, durableOperations, executionEvents, artifacts, selfHealingRuns, env: { ...env, NEXUS_CHECKPOINT_HMAC_SECRET: 'nexus-test-only-checkpoint-hmac-secret-32-bytes-minimum', ...env, NEXUS_CONTROL_PLANE: binding } };
+  return { binding, tasks, circuits, reservations, aiCallReservations, aiDailyCalls, idempotency, durableTasks, durableOperations, executionEvents, artifacts, selfHealingRuns, env: { ...env, NEXUS_CHECKPOINT_HMAC_SECRET: 'nexus-test-only-checkpoint-hmac-secret-32-bytes-minimum', ...env, NEXUS_CONTROL_PLANE: binding } };
 }

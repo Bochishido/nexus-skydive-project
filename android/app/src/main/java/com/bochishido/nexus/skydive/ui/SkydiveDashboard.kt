@@ -29,6 +29,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,6 +95,23 @@ fun SkydiveDashboard(
     onCancelInference: () -> Unit,
     onOpenGemmaModel: () -> Unit,
     onOpenGemmaTerms: () -> Unit,
+    coreEndpoint: String,
+    coreTokenInput: String,
+    hasSavedCoreCredentials: Boolean,
+    coreConnectionStatus: String,
+    coreConnectionReady: Boolean,
+    isTestingCoreConnection: Boolean,
+    onCoreEndpointChange: (String) -> Unit,
+    onCoreTokenChange: (String) -> Unit,
+    onSaveCoreSettings: () -> Unit,
+    onTestCoreConnection: () -> Unit,
+    onClearCoreSettings: () -> Unit,
+    planObjective: String,
+    planStatus: String,
+    planOutput: String,
+    isSubmittingPlan: Boolean,
+    onPlanObjectiveChange: (String) -> Unit,
+    onCreatePlan: () -> Unit,
 ) {
     var destination by rememberSaveable { mutableStateOf(SkydiveDestination.DASHBOARD) }
     val modelPickerLauncher = rememberLauncherForActivityResult(
@@ -149,12 +168,21 @@ fun SkydiveDashboard(
                 AppHeader(destination)
                 when (destination) {
                     SkydiveDestination.DASHBOARD -> DashboardPage(
-                        gate, localModel, modelStatus, inferenceStatus, inferenceOutput,
+                        gate, localModel, modelStatus, coreConnectionReady, inferenceStatus, inferenceOutput,
                         isInitializingModel, isRunningInference,
                         onOpenSettings = { destination = SkydiveDestination.SETTINGS },
                         onRunInferenceSmokeTest, onCancelInference,
                     )
-                    SkydiveDestination.TASKS -> TasksPage()
+                    SkydiveDestination.TASKS -> TasksPage(
+                        coreConnectionReady = coreConnectionReady,
+                        planObjective = planObjective,
+                        planStatus = planStatus,
+                        planOutput = planOutput,
+                        isSubmittingPlan = isSubmittingPlan,
+                        onPlanObjectiveChange = onPlanObjectiveChange,
+                        onCreatePlan = onCreatePlan,
+                        onOpenSettings = { destination = SkydiveDestination.SETTINGS },
+                    )
                     SkydiveDestination.APPROVALS -> ApprovalsPage(
                         gate, onOpenAccessibilitySettings, onArmGate, onEmergencyStop,
                     )
@@ -165,6 +193,9 @@ fun SkydiveDashboard(
                         onModelSelected = { modelPickerLauncher.launch(arrayOf("*/*")) },
                         onCancelModelImport, onInitializeModel, onOpenAccessibilitySettings,
                         onArmGate, onEmergencyStop, onOpenGemmaModel, onOpenGemmaTerms,
+                        coreEndpoint, coreTokenInput, hasSavedCoreCredentials, coreConnectionStatus,
+                        isTestingCoreConnection, onCoreEndpointChange, onCoreTokenChange,
+                        onSaveCoreSettings, onTestCoreConnection, onClearCoreSettings,
                     )
                 }
             }
@@ -188,8 +219,8 @@ private fun AppHeader(destination: SkydiveDestination) {
             }
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            StatusPill("ALPHA 0.15", Gold)
-            Text("ANDROID  /  LOCAL", color = Muted, fontSize = 8.sp, letterSpacing = 1.1.sp)
+            StatusPill("ALPHA 0.17", Gold)
+            Text("ANDROID  /  CORE + LOCAL", color = Muted, fontSize = 8.sp, letterSpacing = 1.1.sp)
         }
     }
 }
@@ -219,6 +250,7 @@ private fun DashboardPage(
     gate: ExecutionGateSnapshot,
     localModel: LocalModelUiState,
     modelStatus: String,
+    coreConnectionReady: Boolean,
     inferenceStatus: String,
     inferenceOutput: String,
     isInitializingModel: Boolean,
@@ -229,21 +261,21 @@ private fun DashboardPage(
 ) {
     ScrollPage {
         HeroPanel(
-            "PRIVATE INTELLIGENCE / MOBILE",
-            "Your world.\nUnderstood locally.",
-            "A personal intelligence workspace designed to run on this phone, with no required cloud inference.",
-            if (localModel.engineReady) "ENGINE READY" else "MODEL NOT LOADED",
-            if (localModel.engineReady) Mint else Gold,
+            "NEXUS CORE / ANDROID CLIENT",
+            "Cloud reasoning.\nLocal when needed.",
+            "Connect to your NEXUS Core Worker for free-tier planning and research. The on-device LiteRT-LM model remains an optional offline lane. No paid fallback is configured.",
+            if (coreConnectionReady) "CORE CONNECTED" else "CORE NOT CONNECTED",
+            if (coreConnectionReady) Mint else Gold,
         )
 
         SectionHeading("SYSTEM OVERVIEW", "Live state from this app")
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            MetricPanel(Modifier.weight(1f), "LOCAL MODEL", if (localModel.engineReady) "Ready" else "Offline", if (localModel.engineReady) Mint else Gold)
+            MetricPanel(Modifier.weight(1f), "CORE", if (coreConnectionReady) "Connected" else "Offline", if (coreConnectionReady) Mint else Gold)
+            MetricPanel(Modifier.weight(1f), "LOCAL MODEL", if (localModel.engineReady) "Ready" else "Optional", if (localModel.engineReady) Mint else Muted)
             MetricPanel(Modifier.weight(1f), "DEVICE GATE", if (gate.canDispatch) "Armed" else "Disarmed", if (gate.canDispatch) Gold else Muted)
-            MetricPanel(Modifier.weight(1f), "SERVICE", if (gate.serviceConnected) "Linked" else "Idle", if (gate.serviceConnected) Mint else Muted)
         }
 
-        SectionHeading("LOCAL INTELLIGENCE", "Model setup and inference")
+        SectionHeading("INTELLIGENCE", "Cloud Core first · optional local fallback")
         PanelCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -308,32 +340,69 @@ private fun DashboardPage(
 }
 
 @Composable
-private fun TasksPage() {
+private fun TasksPage(
+    coreConnectionReady: Boolean,
+    planObjective: String,
+    planStatus: String,
+    planOutput: String,
+    isSubmittingPlan: Boolean,
+    onPlanObjectiveChange: (String) -> Unit,
+    onCreatePlan: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     ScrollPage {
         HeroPanel(
-            "WORKSPACE / 02",
-            "Tasks, with\nclear provenance.",
-            "A future task journal will show what Skydive is doing, what it observed and how each task can be resumed.",
-            "NOT CONNECTED",
-            Gold,
+            "NEXUS CORE / 02",
+            "Think first.\nAct only with approval.",
+            "Create a structured plan through your connected NEXUS Core Worker. This first Android integration returns a proposal only; it does not execute task steps.",
+            if (coreConnectionReady) "CORE READY" else "CONNECT CORE",
+            if (coreConnectionReady) Mint else Gold,
         )
         PanelCard {
-            EmptyStateMark("▤", Gold)
-            Text("Task journal is not active in this build.", color = Paper, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                "Persistent tasks, checkpoints, resumable execution and task history have not been implemented in the Android app. Nothing is being run in the background.",
-                color = Muted, fontSize = 13.sp, lineHeight = 20.sp,
+            Text("NEW TASK PLAN", color = Mint, fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
+            Text("What should NEXUS work on?", color = Paper, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(
+                value = planObjective,
+                onValueChange = onPlanObjectiveChange,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isSubmittingPlan,
+                minLines = 3,
+                maxLines = 7,
+                placeholder = { Text("Describe a research, engineering, science or general task…", color = Muted) },
+                supportingText = { Text("${planObjective.trim().length} / 4,000 characters", color = Muted) },
             )
+            Text(
+                "NEXUS sends this task description to the HTTPS Worker you configured. Do not include passwords, access tokens or other secrets.",
+                color = Muted, fontSize = 11.sp, lineHeight = 17.sp,
+            )
+            Button(
+                onClick = onCreatePlan,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = coreConnectionReady && !isSubmittingPlan && planObjective.trim().length in 8..4_000,
+                colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text(if (isSubmittingPlan) "Creating proposal…" else "Create task proposal", fontWeight = FontWeight.SemiBold)
+            }
+            if (!coreConnectionReady) {
+                OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
+                    Text("Configure NEXUS Core connection")
+                }
+            }
+            Text(planStatus, color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+            if (planOutput.isNotBlank()) {
+                Surface(Modifier.fillMaxWidth(), color = Ink, shape = RoundedCornerShape(14.dp)) {
+                    Text(planOutput, Modifier.padding(14.dp), color = Paper, fontSize = 12.sp, lineHeight = 18.sp)
+                }
+            }
         }
-        SectionHeading("PLANNED TASK RECORD", "The intended task lifecycle")
         PanelCard {
-            CapabilityRow("01", "Request received and scoped", Blue)
-            DividerLine()
-            CapabilityRow("02", "Observation and context captured", Blue)
-            DividerLine()
-            CapabilityRow("03", "Approval required for consequential actions", Gold)
-            DividerLine()
-            CapabilityRow("04", "Execution, checkpoint and final report", Mint)
+            StatusPill("PROPOSAL ONLY", Gold)
+            Text("Execution is not enabled in this Android build.", color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "The Core Worker can draft and validate a plan. Persistent Android task orchestration, per-step approvals, execution and recovery are separate capabilities and are not represented as complete here.",
+                color = Muted, fontSize = 12.sp, lineHeight = 18.sp,
+            )
         }
     }
 }
@@ -437,17 +506,76 @@ private fun SettingsPage(
     onEmergencyStop: () -> Unit,
     onOpenGemmaModel: () -> Unit,
     onOpenGemmaTerms: () -> Unit,
+    coreEndpoint: String,
+    coreTokenInput: String,
+    hasSavedCoreCredentials: Boolean,
+    coreConnectionStatus: String,
+    isTestingCoreConnection: Boolean,
+    onCoreEndpointChange: (String) -> Unit,
+    onCoreTokenChange: (String) -> Unit,
+    onSaveCoreSettings: () -> Unit,
+    onTestCoreConnection: () -> Unit,
+    onClearCoreSettings: () -> Unit,
 ) {
     ScrollPage {
         HeroPanel(
             "PREFERENCES / 05",
-            "Your device.\nYour controls.",
-            "Manage the local model, permissions and safety state. Model files stay inside app-private storage.",
-            "ON-DEVICE",
-            Mint,
+            "Your phone.\nYour connection.",
+            "Connect the free-first NEXUS Core Worker securely. Keep the local LiteRT-LM model available as an optional offline fallback.",
+            "CLOUD FIRST",
+            Blue,
         )
 
-        SectionHeading("LOCAL MODEL", "Import and verify a compatible .litertlm file")
+        SectionHeading("NEXUS CORE CONNECTION", "HTTPS Worker URL and private bearer token")
+        PanelCard {
+            StateLine("Connection", coreConnectionStatus)
+            OutlinedTextField(
+                value = coreEndpoint,
+                onValueChange = onCoreEndpointChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Core Worker URL") },
+                placeholder = { Text("https://your-worker.workers.dev") },
+                enabled = !isTestingCoreConnection,
+            )
+            OutlinedTextField(
+                value = coreTokenInput,
+                onValueChange = onCoreTokenChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(if (hasSavedCoreCredentials) "Replace access token (optional)" else "Access token") },
+                placeholder = { Text(if (hasSavedCoreCredentials) "Saved token is encrypted on this phone" else "Paste the Worker bearer token") },
+                visualTransformation = PasswordVisualTransformation(),
+                enabled = !isTestingCoreConnection,
+            )
+            Text(
+                "The URL and token are encrypted using Android Keystore (AES-GCM). Redirects and cleartext HTTP are blocked. No credential is bundled in the APK or sent to GitHub.",
+                color = Muted, fontSize = 11.sp, lineHeight = 17.sp,
+            )
+            Text(
+                "Free-tier safety: use a Cloudflare Workers Free account and a Free-eligible Workers AI model. This app cannot verify your account billing plan or Neuron balance. Do not upgrade to a paid plan or configure paid/BYOK fallbacks; check actual usage in the Cloudflare dashboard.",
+                color = Gold, fontSize = 11.sp, lineHeight = 17.sp,
+            )
+            Button(
+                onClick = onSaveCoreSettings,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isTestingCoreConnection && coreEndpoint.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink),
+            ) { Text("Save connection securely", fontWeight = FontWeight.SemiBold) }
+            OutlinedButton(
+                onClick = onTestCoreConnection,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = hasSavedCoreCredentials && !isTestingCoreConnection,
+            ) { Text(if (isTestingCoreConnection) "Checking Worker…" else "Test Core connection") }
+            OutlinedButton(
+                onClick = onClearCoreSettings,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = hasSavedCoreCredentials && !isTestingCoreConnection,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+            ) { Text("Forget Core credentials") }
+        }
+
+        SectionHeading("LOCAL MODEL", "Optional on-device fallback · import a compatible .litertlm file")
         PanelCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -537,10 +665,10 @@ private fun SettingsPage(
         SectionHeading("BUILD INFORMATION", "Development channel")
         PanelCard {
             StateLine("Application", "NEXUS Skydive")
-            StateLine("Version", "0.1.0-alpha.15")
+            StateLine("Version", "0.1.0-alpha.17")
             StateLine("Package", "com.bochishido.nexus.skydive")
-            StateLine("Inference", "Local-only / CPU-first")
-            StateLine("Network permission", "Not declared")
+            StateLine("Inference", "NEXUS Core HTTPS · optional local CPU")
+            StateLine("Network security", "HTTPS only · Keystore credentials")
             StateLine("Signing", "Debug certificate")
         }
     }

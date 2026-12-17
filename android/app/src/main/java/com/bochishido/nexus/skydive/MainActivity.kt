@@ -19,6 +19,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.bochishido.nexus.skydive.accessibility.SkydiveAccessibilityService
+import com.bochishido.nexus.skydive.core.CoreApiException
+import com.bochishido.nexus.skydive.core.CoreConnectionConfig
+import com.bochishido.nexus.skydive.core.CoreEndpointPolicy
+import com.bochishido.nexus.skydive.core.NexusCoreApiClient
+import com.bochishido.nexus.skydive.core.NexusCoreCredentialStore
 import com.bochishido.nexus.skydive.live.LiveSessionPolicy
 import com.bochishido.nexus.skydive.model.LiteRtMultimodalRuntime
 import com.bochishido.nexus.skydive.model.LocalInferenceResponseAccumulator
@@ -55,14 +60,29 @@ class MainActivity : ComponentActivity() {
     private var inferenceStatus by mutableStateOf("No local inference test has run.")
     private var inferenceOutput by mutableStateOf("")
     private var isRunningInference by mutableStateOf(false)
+
+    private var coreEndpointInput by mutableStateOf("")
+    private var coreTokenInput by mutableStateOf("")
+    private var hasSavedCoreCredentials by mutableStateOf(false)
+    private var coreConnectionStatus by mutableStateOf("Not configured")
+    private var coreConnectionReady by mutableStateOf(false)
+    private var isTestingCoreConnection by mutableStateOf(false)
+    private var planObjective by mutableStateOf("")
+    private var planStatus by mutableStateOf("Connect NEXUS Core to create a cloud task proposal.")
+    private var planOutput by mutableStateOf("")
+    private var isSubmittingPlan by mutableStateOf(false)
+    private var savedCoreConfig: CoreConnectionConfig? = null
     private var gateSubscription: AutoCloseable? = null
 
     private lateinit var modelStore: LocalModelStore
     private lateinit var runtimeViewModel: SkydiveRuntimeViewModel
+    private lateinit var coreCredentialStore: NexusCoreCredentialStore
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var importJob: Job? = null
     private var initializationJob: Job? = null
     private var inferenceJob: Job? = null
+    private var coreConnectionJob: Job? = null
+    private var planJob: Job? = null
     private var modelRuntime: LiteRtMultimodalRuntime? = null
 
 
@@ -70,6 +90,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         runtimeViewModel = ViewModelProvider(this)[SkydiveRuntimeViewModel::class.java]
         modelRuntime = runtimeViewModel.runtime
+        coreCredentialStore = NexusCoreCredentialStore(applicationContext)
+        restoreCoreCredentials()
         modelStore = LocalModelStore(
             modelDirectory = File(filesDir, "models"),
             inputProvider = ModelInputProvider { sourceUri ->
@@ -125,6 +147,23 @@ class MainActivity : ComponentActivity() {
                 onOpenGemmaTerms = {
                     openExternalUrl(GEMMA_TERMS_URL)
                 },
+                coreEndpoint = coreEndpointInput,
+                coreTokenInput = coreTokenInput,
+                hasSavedCoreCredentials = hasSavedCoreCredentials,
+                coreConnectionStatus = coreConnectionStatus,
+                coreConnectionReady = coreConnectionReady,
+                isTestingCoreConnection = isTestingCoreConnection,
+                onCoreEndpointChange = { coreEndpointInput = it },
+                onCoreTokenChange = { coreTokenInput = it },
+                onSaveCoreSettings = ::saveCoreSettings,
+                onTestCoreConnection = ::testCoreConnection,
+                onClearCoreSettings = ::clearCoreSettings,
+                planObjective = planObjective,
+                planStatus = planStatus,
+                planOutput = planOutput,
+                isSubmittingPlan = isSubmittingPlan,
+                onPlanObjectiveChange = { planObjective = it.take(4_000) },
+                onCreatePlan = ::createCorePlan,
             )
         }
     }
@@ -136,10 +175,165 @@ class MainActivity : ComponentActivity() {
         refreshAccessibilityState()
     }
 
+
+    private fun restoreCoreCredentials() {
+        val restored = runCatching { coreCredentialStore.load() }.getOrNull()
+        savedCoreConfig = restored
+        hasSavedCoreCredentials = restored != null
+        coreEndpointInput = restored?.baseUrl.orEmpty()
+        coreTokenInput = ""
+        coreConnectionReady = false
+        coreConnectionStatus = if (restored != null) {
+            "Encrypted credentials found. Test the Worker connection before use."
+        } else {
+            "Not configured"
+        }
+    }
+
+    private fun saveCoreSettings() {
+        val normalizedUrl = CoreEndpointPolicy.normalizeBaseUrl(coreEndpointInput)
+        if (normalizedUrl == null) {
+            coreConnectionStatus = "Invalid Worker URL. Use an HTTPS Worker origin without a path."
+            coreConnectionReady = false
+            return
+        }
+        val existing = savedCoreConfig?.takeIf { it.baseUrl == normalizedUrl }
+        val token = coreTokenInput.trim().ifBlank { existing?.accessToken.orEmpty() }
+        if (!CoreEndpointPolicy.isValidAccessToken(token)) {
+            coreConnectionStatus = "Enter a valid Core bearer token (at least 24 characters)."
+            coreConnectionReady = false
+            return
+        }
+
+        val config = CoreConnectionConfig(normalizedUrl, token)
+        activityScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    coreCredentialStore.save(config)
+                }
+                savedCoreConfig = config
+                hasSavedCoreCredentials = true
+                coreEndpointInput = normalizedUrl
+                coreTokenInput = ""
+                coreConnectionReady = false
+                coreConnectionStatus = "Credentials encrypted on this phone. Test the connection next."
+                planStatus = "Core settings saved. Test the Worker before creating a plan."
+            } catch (_: Exception) {
+                coreConnectionReady = false
+                coreConnectionStatus = "Could not save encrypted Core credentials. No plaintext fallback was used."
+            }
+        }
+    }
+
+    private fun testCoreConnection() {
+        val config = savedCoreConfig
+        if (config == null || isTestingCoreConnection) {
+            coreConnectionStatus = "Save a valid HTTPS Worker URL and bearer token first."
+            return
+        }
+        isTestingCoreConnection = true
+        coreConnectionReady = false
+        coreConnectionStatus = "Checking HTTPS connection and Core authentication…"
+        coreConnectionJob = activityScope.launch {
+            try {
+                val status = withContext(Dispatchers.IO) {
+                    NexusCoreApiClient(config).testConnection()
+                }
+                coreConnectionReady = status.authenticated && status.status == "AI_BINDING_READY"
+                coreConnectionStatus = when {
+                    coreConnectionReady -> "Connected · ${status.provider} · ${status.model}"
+                    status.status == "AI_BINDING_MISSING" ->
+                        "Authenticated, but the Worker's Workers AI binding is missing."
+                    else -> "Worker responded, but AI is not ready (${status.status})."
+                }
+                planStatus = if (coreConnectionReady) {
+                    "Core is ready. New requests are proposals only and consume the configured free inference allowance."
+                } else {
+                    "Core is not ready for inference. No plan request was sent."
+                }
+            } catch (failure: CoreApiException) {
+                coreConnectionReady = false
+                coreConnectionStatus = failure.message ?: "Core connection failed (${failure.code})."
+                planStatus = "Core connection failed. No task proposal was sent."
+            } catch (_: Exception) {
+                coreConnectionReady = false
+                coreConnectionStatus = "Could not reach NEXUS Core. Check internet access, Worker URL and token."
+                planStatus = "Core connection failed. No task proposal was sent."
+            } finally {
+                isTestingCoreConnection = false
+                coreConnectionJob = null
+            }
+        }
+    }
+
+    private fun clearCoreSettings() {
+        if (isTestingCoreConnection) return
+        activityScope.launch {
+            try {
+                withContext(Dispatchers.IO) { coreCredentialStore.clear() }
+                savedCoreConfig = null
+                hasSavedCoreCredentials = false
+                coreEndpointInput = ""
+                coreTokenInput = ""
+                coreConnectionReady = false
+                coreConnectionStatus = "Core credentials removed from this phone."
+                planOutput = ""
+                planStatus = "Connect NEXUS Core to create a cloud task proposal."
+            } catch (_: Exception) {
+                coreConnectionStatus = "Could not completely clear Core settings."
+                coreConnectionReady = false
+            }
+        }
+    }
+
+    private fun createCorePlan() {
+        if (isSubmittingPlan || planJob?.isActive == true) return
+        val config = savedCoreConfig
+        val objective = planObjective.trim()
+        if (!coreConnectionReady || config == null) {
+            planStatus = "Test and connect NEXUS Core before sending a task proposal."
+            return
+        }
+        if (objective.length !in 8..4_000) {
+            planStatus = "Describe the objective using 8 to 4,000 characters."
+            return
+        }
+
+        isSubmittingPlan = true
+        planOutput = ""
+        planStatus = "Sending a bounded planning request to NEXUS Core. No task steps will execute."
+        planJob = activityScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    NexusCoreApiClient(config).createPlan(objective = objective, taskType = "general")
+                }
+                if (result.executed) {
+                    throw CoreApiException(
+                        "UNEXPECTED_EXECUTION_FLAG",
+                        "The Worker returned an unexpected execution flag. The response was not accepted.",
+                    )
+                }
+                planOutput = result.toDisplayText()
+                val usageText = result.usageTotalTokens?.let { " · $it tokens" }.orEmpty()
+                val latencyText = result.latencyMs?.let { " · ${it}ms" }.orEmpty()
+                planStatus = "Proposal received · not executed${usageText}${latencyText}"
+            } catch (failure: CoreApiException) {
+                planStatus = failure.message ?: "Core planning failed (${failure.code})."
+            } catch (_: Exception) {
+                planStatus = "Core planning failed. The request was not marked as completed."
+            } finally {
+                isSubmittingPlan = false
+                planJob = null
+            }
+        }
+    }
+
     override fun onDestroy() {
         importJob?.cancel()
         initializationJob?.cancel()
         inferenceJob?.cancel()
+        coreConnectionJob?.cancel()
+        planJob?.cancel()
         gateSubscription?.close()
         gateSubscription = null
 

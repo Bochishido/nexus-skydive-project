@@ -2,7 +2,7 @@ name: NEXUS Skydive Project — Node CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/**"]
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
@@ -10,13 +10,14 @@ on:
       - 'qa/**'
       - 'release/**'
   pull_request:
-    branches: [main]
+    branches: [main, "feature/**"]
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
       - 'provenance/**'
       - 'qa/**'
       - 'release/**'
+  workflow_dispatch:
 
 permissions:
   contents: read

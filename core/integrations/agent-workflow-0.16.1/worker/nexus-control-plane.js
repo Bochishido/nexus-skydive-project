@@ -175,6 +175,21 @@ export class NexusControlPlane {
           created_at INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS nexus_reservations_task_idx ON nexus_reservations(task_id);
+        CREATE TABLE IF NOT EXISTS nexus_ai_daily_admission (
+          utc_day TEXT PRIMARY KEY,
+          committed_calls INTEGER NOT NULL DEFAULT 0,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS nexus_ai_call_reservations (
+          reservation_id TEXT PRIMARY KEY,
+          task_id TEXT NOT NULL,
+          utc_day TEXT NOT NULL,
+          status TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS nexus_ai_call_reservations_day_idx
+          ON nexus_ai_call_reservations(utc_day,status,created_at);
         CREATE TABLE IF NOT EXISTS nexus_idempotency (
           key_hash TEXT PRIMARY KEY,
           request_hash TEXT NOT NULL,
@@ -562,6 +577,134 @@ export class NexusControlPlane {
       return json({ ok: true, state: 'open', retryAt, probeAbandoned: true });
     }
     return json({ ok: false, error: 'UNKNOWN_CIRCUIT_ACTION' }, 404);
+    });
+  }
+
+
+  /**
+   * Reserve one provider-call slot before Workers AI is invoked. This is a
+   * request admission cap, not a Neuron meter: Cloudflare's Free-plan daily
+   * Neuron enforcement remains the authoritative provider limit.
+   */
+  async reserveAiCall(body) {
+    return this.atomic(() => {
+      const taskId = body.taskId;
+      if (!safeTaskId(taskId)) return json({ ok: false, error: 'INVALID_TASK_ID' }, 400);
+      const now = Date.now();
+      const utcDay = new Date(now).toISOString().slice(0, 10);
+      const dailyLimit = numberEnv(this.env.NEXUS_AI_MAX_CALLS_PER_UTC_DAY, 8, { min: 1, max: 10 });
+      const concurrentLimit = numberEnv(this.env.NEXUS_AI_MAX_CONCURRENT_CALLS, 2, { min: 1, max: 2 });
+      this.sql.exec(
+        'INSERT OR IGNORE INTO nexus_ai_daily_admission(utc_day,committed_calls,updated_at) VALUES(?,0,?)',
+        utcDay, now,
+      );
+
+      // Expired reservations are counted as consumed because the Worker may
+      // have been terminated after dispatching a provider request.
+      const stale = sqlRows(this.sql.exec(
+        "SELECT reservation_id,utc_day FROM nexus_ai_call_reservations WHERE status='reserved' AND created_at<?",
+        now - 15 * 60_000,
+      ));
+      for (const row of stale) {
+        this.sql.exec(
+          "UPDATE nexus_ai_call_reservations SET status='committed',updated_at=? WHERE reservation_id=? AND status='reserved'",
+          now, row.reservation_id,
+        );
+        this.sql.exec(
+          'INSERT OR IGNORE INTO nexus_ai_daily_admission(utc_day,committed_calls,updated_at) VALUES(?,0,?)',
+          row.utc_day, now,
+        );
+        this.sql.exec(
+          'UPDATE nexus_ai_daily_admission SET committed_calls=committed_calls+1,updated_at=? WHERE utc_day=?',
+          now, row.utc_day,
+        );
+      }
+
+      const committed = sqlNumber(sqlRows(this.sql.exec(
+        'SELECT committed_calls FROM nexus_ai_daily_admission WHERE utc_day=?',
+        utcDay,
+      ))[0]?.committed_calls);
+      const reservedToday = sqlNumber(sqlRows(this.sql.exec(
+        "SELECT COUNT(*) AS total FROM nexus_ai_call_reservations WHERE utc_day=? AND status='reserved'",
+        utcDay,
+      ))[0]?.total);
+      const activeReservations = sqlNumber(sqlRows(this.sql.exec(
+        "SELECT COUNT(*) AS total FROM nexus_ai_call_reservations WHERE status='reserved'",
+      ))[0]?.total);
+      if (committed + reservedToday >= dailyLimit) return json({
+        ok: false,
+        error: 'AI_DAILY_ADMISSION_LIMIT',
+        utcDay,
+        dailyLimit,
+        usedCalls: committed,
+        reservedCalls: reservedToday,
+        retryAtUtc: new Date(now + (86_400_000 - (now % 86_400_000))).toISOString(),
+      }, 429);
+      if (activeReservations >= concurrentLimit) return json({
+        ok: false, error: 'AI_CONCURRENCY_LIMIT', concurrentLimit, reservedCalls: activeReservations,
+      }, 429);
+
+      const reservationId = crypto.randomUUID();
+      this.sql.exec(
+        "INSERT INTO nexus_ai_call_reservations(reservation_id,task_id,utc_day,status,created_at,updated_at) VALUES(?,?,?,'reserved',?,?)",
+        reservationId, taskId, utcDay, now, now,
+      );
+      return json({
+        ok: true, reservationId, utcDay, dailyLimit, usedCalls: committed,
+        reservedCalls: reservedToday + 1,
+        activeCalls: activeReservations + 1,
+        remainingCalls: Math.max(0, dailyLimit - committed - reservedToday - 1),
+        concurrentLimit,
+      });
+    });
+  }
+
+  async settleAiCall(body) {
+    return this.atomic(() => {
+      if (typeof body.reservationId !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.reservationId)) {
+        return json({ ok: false, error: 'INVALID_AI_RESERVATION' }, 400);
+      }
+      const row = sqlRows(this.sql.exec(
+        'SELECT utc_day,status FROM nexus_ai_call_reservations WHERE reservation_id=?',
+        body.reservationId,
+      ))[0];
+      if (!row) return json({ ok: false, error: 'AI_RESERVATION_NOT_FOUND' }, 404);
+      if (row.status === 'committed') return json({ ok: true, settled: true, alreadySettled: true, utcDay: row.utc_day });
+      if (row.status !== 'reserved') return json({ ok: false, error: 'AI_RESERVATION_NOT_ACTIVE' }, 409);
+      const now = Date.now();
+      this.sql.exec(
+        "UPDATE nexus_ai_call_reservations SET status='committed',updated_at=? WHERE reservation_id=? AND status='reserved'",
+        now, body.reservationId,
+      );
+      this.sql.exec(
+        'UPDATE nexus_ai_daily_admission SET committed_calls=committed_calls+1,updated_at=? WHERE utc_day=?',
+        now, row.utc_day,
+      );
+      const usedCalls = sqlNumber(sqlRows(this.sql.exec(
+        'SELECT committed_calls FROM nexus_ai_daily_admission WHERE utc_day=?',
+        row.utc_day,
+      ))[0]?.committed_calls);
+      return json({ ok: true, settled: true, alreadySettled: false, utcDay: row.utc_day, usedCalls });
+    });
+  }
+
+  async releaseAiCall(body) {
+    return this.atomic(() => {
+      if (typeof body.reservationId !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.reservationId)) {
+        return json({ ok: false, error: 'INVALID_AI_RESERVATION' }, 400);
+      }
+      const row = sqlRows(this.sql.exec(
+        'SELECT status FROM nexus_ai_call_reservations WHERE reservation_id=?',
+        body.reservationId,
+      ))[0];
+      if (!row) return json({ ok: true, released: false, missing: true });
+      if (row.status === 'committed') return json({ ok: true, released: false, alreadyCommitted: true });
+      if (row.status === 'released') return json({ ok: true, released: false, alreadyReleased: true });
+      this.sql.exec(
+        "UPDATE nexus_ai_call_reservations SET status='released',updated_at=? WHERE reservation_id=? AND status='reserved'",
+        Date.now(), body.reservationId,
+      );
+      return json({ ok: true, released: true });
     });
   }
 
@@ -2013,6 +2156,9 @@ export class NexusControlPlane {
     if (request.method === 'POST' && path === '/v1/emergency-stop') return this.setEmergencyStop(body);
     if (request.method === 'GET' && path === '/v1/emergency-stop') return json({ ok: true, emergencyStop: this.isEmergencyStopped() });
     if (request.method === 'POST' && path.startsWith('/v1/circuit/')) return this.circuit(body, path.slice('/v1/circuit/'.length));
+    if (request.method === 'POST' && path === '/v1/ai/admission/reserve') return this.reserveAiCall(body);
+    if (request.method === 'POST' && path === '/v1/ai/admission/settle') return this.settleAiCall(body);
+    if (request.method === 'POST' && path === '/v1/ai/admission/release') return this.releaseAiCall(body);
     if (request.method === 'POST' && path === '/v1/budget/reserve') return this.reserveUsage(body);
     if (request.method === 'POST' && path === '/v1/budget/commit') return this.commitUsage(body);
     if (request.method === 'POST' && path === '/v1/budget/release') {
