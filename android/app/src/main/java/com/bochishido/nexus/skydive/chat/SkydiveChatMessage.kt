@@ -45,6 +45,20 @@ object ChatHistoryPolicy {
         return text.substring(0, endIndex)
     }
 
+    fun boundedTailText(text: String, maxCharacters: Int): String {
+        require(maxCharacters > 0)
+        if (text.length <= maxCharacters) return text
+        var startIndex = text.length - maxCharacters
+        if (
+            startIndex > 0 &&
+            Character.isLowSurrogate(text[startIndex]) &&
+            Character.isHighSurrogate(text[startIndex - 1])
+        ) {
+            startIndex += 1
+        }
+        return text.substring(startIndex)
+    }
+
     fun bounded(messages: List<SkydiveChatMessage>): List<SkydiveChatMessage> {
         val result = messages
             .asSequence()
