@@ -6,10 +6,11 @@
 
 ## Provider limits verified from official documentation
 
-Cloudflare Workers AI provides **10,000 Neurons per day** on the Free plan. The daily allocation resets at **00:00 UTC**. Cloudflare states that operations fail after the included Free allocation is exceeded. Workers Paid usage above the free allocation is billed at **$0.011 per 1,000 Neurons**. Some catalog models require a paid billing method and must not be selected for NEXUS.
+Cloudflare Workers AI provides **10,000 Neurons per day** on the Free plan. The pricing page states that the allocation resets at **00:00 UTC** and that operations fail after the included Free allocation is exceeded. However, an open Cloudflare Docs issue reports accounts where the 10,000-Neuron allocation continued to reject requests after 00:00 UTC. Treat the provider reset timing as uncertain until verified in the specific account dashboard; do not promise the user that service will resume exactly at midnight. Workers Paid usage above the free allocation is billed at **$0.011 per 1,000 Neurons**. Some catalog models require a paid billing method and must not be selected for NEXUS.
 
 Sources:
 - [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) — last updated Dec 14, 2026.
+- [Cloudflare Docs issue #34137](https://github.com/cloudflare/cloudflare-docs/issues/34137) — open report that the stated 00:00 UTC reset did not restore Free allocation on two accounts.
 - [Workers Free limits](https://developers.cloudflare.com/workers/platform/limits/) — 100,000 requests/day and 10 ms CPU time per invocation on Free.
 - [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) — SQLite-backed Durable Objects are available on Free; 100,000 requests/day, 13,000 GB-s/day, 5 million SQL row reads/day, 100,000 row writes/day, and 5 GB total SQLite storage.
 - [Workflows pricing](https://developers.cloudflare.com/workflows/reference/pricing/) — 3,000 Workflow steps/day and 1 GB-month storage on Free; Workflow requests share the Workers request allowance.
@@ -30,7 +31,7 @@ The existing SQLite Durable Object now owns an atomic daily request-admission co
 - Duplicate model calls under the same task ID are rejected.
 - Quota and concurrency failures are explicit HTTP 429 responses. No paid model or provider fallback is attempted.
 
-The admission counter is an additional NEXUS safety limit. Cloudflare's own Free-plan Neuron enforcement remains the authoritative unit-based quota.
+The admission counter is an additional NEXUS safety limit using its own UTC calendar day. It is not synchronized to provider-side consumption or reset. Cloudflare's own Free-plan Neuron enforcement remains the authoritative unit-based quota, and its reset timing is not promised by NEXUS.
 
 ## Deployment requirements for zero spend
 
