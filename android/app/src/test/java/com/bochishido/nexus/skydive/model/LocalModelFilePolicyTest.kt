@@ -7,13 +7,25 @@ import org.junit.Test
 class LocalModelFilePolicyTest {
     @Test
     fun acceptsAReasonableLiteRtLmFileWithStorageHeadroom() {
-        val fileBytes = 3_660_000_000L
+        val fileBytes = 2_900_000_000L
 
         assertNull(
             LocalModelFilePolicy.validate(
                 displayName = "gemma-3n-e2b-it.litertlm",
                 fileBytes = fileBytes,
                 usableBytes = fileBytes + LocalModelFilePolicy.MIN_FREE_HEADROOM_BYTES,
+            ),
+        )
+    }
+
+    @Test
+    fun rejectsThePreviouslyAcceptedThreePointSixSixGigabyteModel() {
+        assertEquals(
+            LocalModelFilePolicy.INVALID_FILE_SIZE,
+            LocalModelFilePolicy.validate(
+                "gemma-3n-e2b-it.litertlm",
+                3_660_000_000L,
+                Long.MAX_VALUE,
             ),
         )
     }

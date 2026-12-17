@@ -1,6 +1,6 @@
 # NEXUS Skydive — Android-only acceptance register
 
-**Register version:** 1.2  
+**Register version:** 1.3  
 **Date:** 2026-12-17  
 **Target:** HONOR ALI-AN00 / Android 15  
 **Scope:** Native phone-only app; no PC connectivity or desktop dependency  
@@ -8,22 +8,22 @@
 
 This register remains evidence-gated. A source implementation or CI build does not establish runtime behavior on Android. Emulator and physical HONOR results are separate acceptance requirements.
 
-| ID | Weight | Acceptance area | Alpha.18 state | Earned |
+| ID | Weight | Acceptance area | Alpha.19 state | Earned |
 |---|---:|---|---|---:|
-| A1 | 10 | Native Android app shell, navigation, package identity and repeatable APK | Kotlin/Compose app; Alpha.17 Android CI and APK identity/signature/checksum passed on `75ebd3a`; Alpha.18 package/version 18 requires its own CI. Android 15 install/launch/visual review and physical HONOR validation remain pending | 0 |
+| A1 | 10 | Native Android app shell, navigation, package identity and repeatable APK | Kotlin/Compose app; Alpha.17 Android CI and APK identity/signature/checksum passed on `75ebd3a`; Alpha.19 package/version 19 requires its own CI; Alpha.18 Android CI is also tracked on its exact head. Android 15 install/launch/visual review and physical HONOR validation remain pending. Android 15 install/launch/visual review and physical HONOR validation remain pending | 0 |
 | A2 | 15 | Accessibility onboarding, actual enabled/connected state, lifecycle/process restart and fail-closed service | Gate and observer logic/tests exist; real Android AccessibilityService lifecycle, process restart and OEM behavior not accepted | 0 |
 | A3 | 15 | Bounded UI-tree observation, screenshot capture, redaction, freshness and target binding | Not implemented/verified | 0 |
 | A4 | 20 | Exact-action approvals, policy validation, cancellation, emergency stop and user takeover | Not implemented/verified | 0 |
 | A5 | 15 | Native task journal, checkpoints, idempotency, crash recovery and Android Keystore | Not implemented/verified | 0 |
-| A6 | 10 | Free local multimodal AI, actual model inference, speech/audio, video frames, timestamped A/V fusion, streaming output and model lifecycle | SAF model storage/integrity and LiteRT-LM adapter exist; actual model response remains unproven on-device. Alpha.18 adds permission-gated foreground AudioRecord capture at 16 kHz mono PCM16 with explicit Start/Stop and transient frames. ASR/VAD, transcription, sound events, camera/video and A/V fusion remain unimplemented; no microphone hardware test is accepted | 0 |
-| A7 | 5 | Battery, thermal, memory, foreground restrictions and long-run stability | RAM/storage diagnostics, low-memory guard and OOM messaging are implemented; actual model memory/thermal/battery benchmarking is pending | 0 |
-| A8 | 10 | Android unit/instrumentation, emulator, HONOR device, screenshots/logs and signed APK evidence | Alpha.17 Android CI passed on `75ebd3a` (unit tests, lint, APK identity/permission/signature/checksum and artifact upload); Alpha.18 CI is pending. Device installation, Worker authentication, screenshots and physical HONOR testing are pending | 0 |
+| A6 | 10 | Free local multimodal AI, actual model inference, speech/audio, video frames, timestamped A/V fusion, streaming output and model lifecycle | SAF model storage/integrity and LiteRT-LM adapter exist; actual model response remains unproven on-device. Alpha.18 adds permission-gated foreground AudioRecord capture at 16 kHz mono PCM16 with explicit Start/Stop and transient frames. Alpha.19 rejects model files above 3 GB and adds a current-RAM preflight requiring file size + 1 GiB before native engine initialization; runtime behavior and actual model fit remain unverified. ASR/VAD, transcription, sound events, camera/video and A/V fusion remain unimplemented; no microphone hardware test is accepted | 0 |
+| A7 | 5 | Battery, thermal, memory, foreground restrictions and long-run stability | RAM/storage diagnostics, low-memory guard, 3 GB model-file ceiling and 1 GiB preflight reserve are implemented; the reserve is a conservative heuristic and actual model memory/thermal/battery benchmarking is pending | 0 |
+| A8 | 10 | Android unit/instrumentation, emulator, HONOR device, screenshots/logs and signed APK evidence | Alpha.17 Android CI passed on `75ebd3a` (unit tests, lint, APK identity/permission/signature/checksum and artifact upload); Alpha.18 Android CI and Alpha.19 CI must pass on their exact source heads. Device installation, Worker authentication, screenshots and physical HONOR testing are pending | 0 |
 |  | **100** | **Total** | **No runtime acceptance points awarded yet** | **0** |
 
 ## Additional multimodal acceptance gates
 
 - Audio/video file analysis must run locally on supported formats.
-- Live microphone sessions must be explicit, visibly indicated, stoppable and denied safely without runtime permission. Alpha.18 source implements a foreground-only PCM capture control path; Android runtime behavior remains unverified. Camera acceptance remains outstanding.
+- Live microphone sessions must be explicit, visibly indicated, stoppable and denied safely without runtime permission. Alpha.18 source implements a foreground-only PCM capture control path; Android runtime behavior remains unverified. Alpha.19 model admission checks are source-level only and require Android memory/engine qualification. Camera acceptance remains outstanding.
 - Partial transcripts, sound events, sampled visual observations and assistant output must be timestamped with bounded queues.
 - A/V fusion must preserve timestamp ordering; raw media must not persist unless explicitly saved by the user.
 - Model license, access gate, exact download size, checksum, storage requirements and removal behavior must be documented.

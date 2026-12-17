@@ -227,7 +227,7 @@ private fun AppHeader(destination: SkydiveDestination) {
             }
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            StatusPill("ALPHA 0.18", Gold)
+            StatusPill("ALPHA 0.19", Gold)
             Text("ANDROID  /  CORE + LOCAL", color = Muted, fontSize = 8.sp, letterSpacing = 1.1.sp)
         }
     }
