@@ -233,6 +233,7 @@ class NexusCoreApiClient(
                 val errorObject = response.optJSONObject("error")
                 val code = errorObject?.optString("code")
                     ?.takeIf { it.isNotBlank() }
+                    ?: response.optString("status").takeIf { it.isNotBlank() }
                     ?: response.optString("error").takeIf { it.isNotBlank() }
                     ?: "CORE_HTTP_$status"
                 val message = errorObject?.optString("message")
@@ -256,6 +257,7 @@ class NexusCoreApiClient(
 
     private fun defaultErrorMessage(code: String, status: Int): String = when (code) {
         "AUTH_REQUIRED" -> "The NEXUS Core token was rejected."
+        "AI_BINDING_MISSING" -> "The Worker is reachable and authenticated, but its Workers AI binding is not configured."
         "AI_BINDING_MISSING" -> "The Core Worker is reachable, but its Workers AI binding is not configured."
         "AI_DAILY_ADMISSION_LIMIT" -> "NEXUS has reached its configured daily free-inference request cap."
         "AI_CONCURRENCY_LIMIT" -> "NEXUS is handling its maximum number of simultaneous inference requests."
