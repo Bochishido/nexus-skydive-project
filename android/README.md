@@ -1,6 +1,6 @@
 # NEXUS Skydive — Android application
 
-**Development version:** 0.1.0-alpha.15  
+**Development version:** 0.1.0-alpha.16  
 **Package:** `com.bochishido.nexus.skydive`  
 **Minimum Android:** API 30  
 **Compile / target SDK:** 36 / 35  
@@ -8,6 +8,8 @@
 **Runtime policy:** phone-only, local-first, no paid/cloud inference
 
 ## Implemented foundation
+
+Alpha.16 fixes imports from Android document providers that omit `OpenableColumns.SIZE`. Such files now stream into app-private storage with the existing 6 GiB actual-byte ceiling, 256 MiB free-space reserve, SHA-256 calculation and atomic activation. Known declared sizes remain strictly verified. Unknown totals display copied bytes rather than a fabricated percentage. The added JVM tests cover unknown-size success, undersized input and storage-headroom failure.
 
 The app is a native Kotlin/Jetpack Compose Android application. The existing NEXUS Core and Skydive Node/desktop source is preserved in the repository but is not required as a PC companion or runtime dependency.
 
@@ -22,7 +24,7 @@ The current Android source contains:
 - Bounded model-authored text extraction and a UI text-stream smoke-test control.
 - ViewModel retention of the native runtime across Activity configuration changes.
 - Android-reported available RAM and allocatable storage diagnostics, low-memory guard and OOM reporting.
-- No `INTERNET` permission. No paid/cloud client or automatic network fallback.
+- No `INTERNET` permission in the current implementation. No cloud client or automatic network fallback is implemented; the requested cloud-first product architecture is not yet delivered.
 - Android backup and device-transfer exclusions for app-private files.
 
 ## Current proof boundary
