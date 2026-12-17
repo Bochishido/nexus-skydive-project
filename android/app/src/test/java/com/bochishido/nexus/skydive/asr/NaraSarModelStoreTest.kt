@@ -60,4 +60,34 @@ class NaraSarModelStoreTest {
             root.deleteRecursively()
         }
     }
+
+    @Test
+    fun removesStaleReadyMarkerBeforeFailedRepairAttempt() = runBlocking {
+        val root = Files.createTempDirectory("nara-sar-stale-marker-").toFile()
+        try {
+            val directory = File(root, "model")
+            val store = NaraSarModelStore(
+                directory = directory,
+                usableBytesProvider = { NaraSarModelCatalog.requiredStorageBytes - 1L },
+            )
+            assertTrue(directory.mkdirs())
+            NaraSarModelCatalog.assets.forEach { asset ->
+                File(directory, asset.fileName).writeBytes(byteArrayOf(1, 2, 3))
+            }
+            File(directory, ".nara-sar-ready")
+                .writeText(NaraSarModelCatalog.REVISION, Charsets.UTF_8)
+
+            // Size-only discovery must not be allowed to preserve a stale
+            // ready marker after the complete SHA-256 verification fails.
+            assertTrue(store.isInstalled())
+            assertFalse(store.verifyInstalled())
+
+            val failure = runCatching { store.ensureDownloaded() }.exceptionOrNull()
+            assertTrue(failure is IOException)
+            assertFalse(store.isInstalled())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
 }

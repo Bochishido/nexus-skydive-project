@@ -60,6 +60,10 @@ class NaraSarModelStore(
         onProgress: (NaraSarDownloadProgress) -> Unit = {},
     ): File = withContext(Dispatchers.IO) {
         if (verifyInstalled()) return@withContext directory
+        // A ready marker is valid only while every immutable asset hash matches.
+        // Revoke it before repair attempts so low storage, cancellation, or a
+        // failed replacement cannot leave a partial model advertised as ready.
+        File(directory, READY_MARKER).delete()
         val required = NaraSarModelCatalog.requiredStorageBytes
         val available = usableBytesProvider().coerceAtLeast(0L)
         if (available < required) {
