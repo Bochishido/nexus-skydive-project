@@ -128,7 +128,6 @@ fun SkydiveDashboard(
     ttsDownloadStatus: String,
     ttsDownloadProgress: String,
     ttsActiveMessageId: String?,
-    onTtsVoiceSelected: (String) -> Unit,
     onDownloadTtsVoice: (String) -> Unit,
     onSpeakMessage: (String, String) -> Unit,
     onStopSpeech: () -> Unit,
@@ -311,7 +310,6 @@ fun SkydiveDashboard(
                             TextButton(
                                 enabled = !isDownloadingTtsVoice,
                                 onClick = {
-                                    onTtsVoiceSelected(ttsDialogVoiceId)
                                     onDownloadTtsVoice(ttsDialogVoiceId)
                                 },
                             ) {
@@ -800,6 +798,16 @@ private fun ChatPage(
         }
         if (ttsDownloadProgress.isNotBlank()) {
             Text(ttsDownloadProgress, modifier = Modifier.fillMaxWidth(), color = Muted, fontSize = 9.sp)
+        }
+        if (isDownloadingTtsVoice || ttsActiveMessageId != null || !ttsVoiceInstalled) {
+            Text(
+                ttsDownloadStatus,
+                modifier = Modifier.fillMaxWidth(),
+                color = Muted,
+                fontSize = 9.sp,
+                lineHeight = 13.sp,
+                maxLines = 2,
+            )
         }
 
         if (messages.isEmpty()) {
