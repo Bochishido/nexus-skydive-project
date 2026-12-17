@@ -2031,43 +2031,109 @@ private fun SettingsPage(
 @Composable
 private fun ScrollPage(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 19.dp, vertical = 17.dp),
-        verticalArrangement = Arrangement.spacedBy(15.dp),
+        modifier = Modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 17.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp),
         content = content,
     )
 }
 
 @Composable
-private fun HeroPanel(eyebrow: String, title: String, description: String, badge: String, badgeColor: Color) {
-    val shape = RoundedCornerShape(25.dp)
-    Box(
-        modifier = Modifier.fillMaxWidth().clip(shape).background(
-            Brush.linearGradient(
-                colors = listOf(Color(0xFF1B3540), Color(0xFF172637), Color(0xFF111B2A)),
-                start = Offset.Zero,
-                end = Offset(720f, 520f),
-            ),
-        ).border(1.dp, Color.White.copy(alpha = 0.08f), shape),
+private fun PageIntro(index: String, title: String, description: String) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val step = 38.dp.toPx()
-            var x = 0f
-            while (x < size.width) {
-                drawLine(Color.White.copy(alpha = 0.035f), Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
-                x += step
+        Text(
+            index,
+            color = Copper,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.5.sp,
+        )
+        Text(
+            title,
+            color = Paper,
+            fontSize = 27.sp,
+            lineHeight = 31.sp,
+            fontWeight = FontWeight.Normal,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+        )
+        Text(
+            description,
+            color = Muted,
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+        )
+        Box(
+            Modifier.fillMaxWidth()
+                .padding(top = 4.dp)
+                .height(1.dp)
+                .background(Line),
+        )
+    }
+}
+
+@Composable
+private fun SettingGroup(
+    title: String,
+    summary: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = Panel,
+        shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+        tonalElevation = 0.dp,
+    ) {
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .heightIn(min = 58.dp)
+                    .clickable(onClick = onToggle)
+                    .padding(horizontal = 15.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        title,
+                        color = Paper,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.4.sp,
+                    )
+                    Text(
+                        summary,
+                        color = Muted,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    if (expanded) "−" else "+",
+                    color = SeaGlass,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Light,
+                )
             }
-            var y = 0f
-            while (y < size.height) {
-                drawLine(Color.White.copy(alpha = 0.025f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
-                y += step
+            if (expanded) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    content = content,
+                )
             }
-            drawCircle(Mint.copy(alpha = 0.08f), size.minDimension * 0.42f, Offset(size.width * 0.92f, size.height * 0.12f))
-        }
-        Column(Modifier.padding(21.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-            Text(eyebrow, color = Mint, fontSize = 9.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
-            Text(title, color = Paper, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold)
-            Text(description, color = Color(0xFFB6C4D0), fontSize = 12.sp, lineHeight = 18.sp)
-            StatusPill(badge, badgeColor)
         }
     }
 }
@@ -2077,28 +2143,60 @@ private fun PanelCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = Panel,
-        shape = RoundedCornerShape(21.dp),
+        shape = RoundedCornerShape(16.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, Line),
         tonalElevation = 0.dp,
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp), content = content)
+        Column(
+            Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            content = content,
+        )
     }
 }
 
 @Composable
 private fun SectionHeading(title: String, detail: String) {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(title, color = Mint, fontSize = 9.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
-        Text(detail, color = Muted, fontSize = 11.sp)
+        Text(
+            title,
+            color = Copper,
+            fontSize = 9.sp,
+            letterSpacing = 1.3.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(detail, color = Muted, fontSize = 11.sp, lineHeight = 15.sp)
     }
 }
 
 @Composable
 private fun MetricPanel(modifier: Modifier, label: String, value: String, accent: Color) {
-    Surface(modifier, color = Panel, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Line)) {
-        Column(Modifier.padding(horizontal = 11.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(label, color = Muted, fontSize = 8.sp, letterSpacing = 0.7.sp, maxLines = 1)
-            Text(value, color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    Surface(
+        modifier = modifier.heightIn(min = 68.dp),
+        color = Panel,
+        shape = RoundedCornerShape(13.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+        tonalElevation = 0.dp,
+    ) {
+        Column(
+            Modifier.padding(horizontal = 10.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Text(
+                label,
+                color = Muted,
+                fontSize = 8.sp,
+                letterSpacing = 0.65.sp,
+                maxLines = 1,
+            )
+            Text(
+                value,
+                color = accent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                lineHeight = 15.sp,
+            )
         }
     }
 }
@@ -2106,38 +2204,73 @@ private fun MetricPanel(modifier: Modifier, label: String, value: String, accent
 @Composable
 private fun StatusPill(text: String, color: Color) {
     Surface(
-        color = color.copy(alpha = 0.11f),
+        color = color.copy(alpha = 0.10f),
         shape = CircleShape,
-        border = androidx.compose.foundation.BorderStroke(1.dp, color.copy(alpha = 0.28f)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, color.copy(alpha = 0.34f)),
+        tonalElevation = 0.dp,
     ) {
         Text(
-            text, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = color,
-            fontSize = 8.sp, letterSpacing = 0.7.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            text,
+            Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+            color = color,
+            fontSize = 9.sp,
+            letterSpacing = 0.45.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
         )
     }
 }
 
 @Composable
 private fun CapabilityRow(label: String, description: String, color: Color) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
         Box(
-            Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = 0.12f)),
+            Modifier.width(42.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(color.copy(alpha = 0.11f))
+                .padding(vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, color = color, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Text(label, color = color, fontSize = 8.sp, fontWeight = FontWeight.Bold)
         }
-        Text(description, Modifier.weight(1f), color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+        Text(
+            description,
+            Modifier.weight(1f),
+            color = Muted,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+        )
     }
 }
 
 @Composable
 private fun StateLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-        Text(label, Modifier.weight(0.9f), color = Muted, fontSize = 11.sp)
-        Spacer(Modifier.width(9.dp))
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
         Text(
-            value, Modifier.weight(1.1f), color = Paper, fontSize = 11.sp, fontWeight = FontWeight.Medium,
-            maxLines = 3, overflow = TextOverflow.Ellipsis,
+            label,
+            Modifier.weight(0.9f),
+            color = Muted,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+        )
+        Text(
+            value,
+            Modifier.weight(1.1f),
+            color = Paper,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 16.sp,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.End,
         )
     }
 }
