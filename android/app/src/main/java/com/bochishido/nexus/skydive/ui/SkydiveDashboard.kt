@@ -444,7 +444,7 @@ private fun PortalCharacter(
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier) {
-        val scale = size.minDimension / 78f
+        val scale = size.minDimension / if (minimal) 69f else 78f
         val cx = size.width / 2f
         val hair = Color(0xFF302742)
         val skin = Color(0xFFFFD6C4)
@@ -465,6 +465,15 @@ private fun PortalCharacter(
                 size = androidx.compose.ui.geometry.Size(6f * scale, 19f * scale),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f * scale),
             )
+        } else {
+            // Compact chibi silhouette: oversized head with a short, rounded body.
+            drawOval(
+                color = cloth,
+                topLeft = Offset(cx - 15f * scale, 49f * scale),
+                size = androidx.compose.ui.geometry.Size(30f * scale, 23f * scale),
+            )
+            drawCircle(skin, 3f * scale, Offset(cx - 15f * scale, 55f * scale))
+            drawCircle(skin, 3f * scale, Offset(cx + 15f * scale, 55f * scale))
         }
         drawOval(
             color = hair,
@@ -507,7 +516,7 @@ private fun PortalCharacter(
         drawCircle(Color.White, 0.8f * scale, Offset(cx - 7.8f * scale, pupilY - 0.8f * scale))
         drawCircle(Color.White, 0.8f * scale, Offset(cx + 6.2f * scale, pupilY - 0.8f * scale))
 
-        if (mood == "LISTENING") {
+        if (mood == "CAPTURING") {
             drawOval(Color(0xFF9C5669), Offset(cx - 2.2f * scale, 45f * scale), androidx.compose.ui.geometry.Size(4.4f * scale, 5.2f * scale))
         } else {
             drawArc(
