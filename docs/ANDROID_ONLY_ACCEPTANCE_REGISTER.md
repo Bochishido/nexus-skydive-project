@@ -1,6 +1,6 @@
 # NEXUS Skydive — Android-only acceptance register
 
-**Register version:** 1.4  
+**Register version:** 1.5  
 **Date:** 2026-12-17  
 **Target:** HONOR ALI-AN00 / Android 15  
 **Scope:** Native phone-only app; no PC connectivity or desktop dependency  
@@ -10,14 +10,14 @@ This register remains evidence-gated. A source implementation or CI build does n
 
 | ID | Weight | Acceptance area | Alpha.20 state | Earned |
 |---|---:|---|---|---:|
-| A1 | 10 | Native Android app shell, navigation, package identity and repeatable APK | Kotlin/Compose app; Alpha.17 Android CI and APK identity/signature/checksum passed on `75ebd3a`; Alpha.20 package/version 20 and APK naming are now aligned in source. A prior Alpha.20 Android run failed at Kotlin compile due missing WAV chunker imports, now corrected on the current source branch; exact-head Android CI and an installable artifact are still required. Android 15 install/launch/visual review and physical HONOR validation remain pending. Android 15 install/launch/visual review and physical HONOR validation remain pending | 0 |
+| A1 | 10 | Native Android app shell, navigation, package identity and repeatable APK | PARTIAL / IMPLEMENTED-NOT-VERIFIED: Kotlin/Compose app; Alpha.20 exact-head Android CI run `50009248563` passed on `bfe5d5f`; APK package/version 20, permission, signature and checksum checks passed; installable debug artifact ID `17095595009` uploaded. Android 15 install/launch/visual review and physical HONOR validation remain pending. | 0 |
 | A2 | 15 | Accessibility onboarding, actual enabled/connected state, lifecycle/process restart and fail-closed service | Gate and observer logic/tests exist; real Android AccessibilityService lifecycle, process restart and OEM behavior not accepted | 0 |
 | A3 | 15 | Bounded UI-tree observation, screenshot capture, redaction, freshness and target binding | Not implemented/verified | 0 |
 | A4 | 20 | Exact-action approvals, policy validation, cancellation, emergency stop and user takeover | Not implemented/verified | 0 |
 | A5 | 15 | Native task journal, checkpoints, idempotency, crash recovery and Android Keystore | Not implemented/verified | 0 |
-| A6 | 10 | Free local multimodal AI, actual model inference, speech/audio, video frames, timestamped A/V fusion, streaming output and model lifecycle | SAF model storage/integrity and LiteRT-LM adapter exist; actual model response remains unproven on-device. Alpha.18 adds permission-gated foreground AudioRecord capture at 16 kHz mono PCM16 with explicit Start/Stop and transient frames. Alpha.19 rejects model files above 3 GB and adds a current-RAM preflight requiring file size + 1 GiB before native engine initialization; actual model fit remains unverified. Alpha.20 adds explicit-consent, bounded 1–10 second cloud Whisper request/response transcription, a single in-flight request with no queue, transcript UI and opt-out buffer cancellation. Worker tests cover canonical WAV validation, fixed-model dispatch and Free-plan attestation gating; live account inference and actual HONOR microphone use remain unverified. Local/continuous streaming ASR, VAD, sound events, camera/video and A/V fusion remain unimplemented | 0 |
+| A6 | 10 | Free local multimodal AI, actual model inference, speech/audio, video frames, timestamped A/V fusion, streaming output and model lifecycle | PARTIAL / IMPLEMENTED-NOT-VERIFIED: SAF model storage/integrity and LiteRT-LM adapter exist; actual model response remains unproven on-device. Alpha.18 adds permission-gated foreground AudioRecord capture. Alpha.19 enforces a 3 GB model file ceiling and a 1 GiB available-RAM preflight reserve. Alpha.20 adds explicit-consent, bounded cloud Whisper request/response transcription, single-flight upload, transcript UI, opt-out cleanup, canonical WAV validation and partial-frame sample preservation. Exact-head Node/Android CI passed; actual HONOR microphone input and live account inference are unverified. Local/continuous streaming ASR, VAD, sound events, CameraX/image/video understanding and A/V fusion remain unimplemented | 0 |
 | A7 | 5 | Battery, thermal, memory, foreground restrictions and long-run stability | RAM/storage diagnostics, low-memory guard, 3 GB model-file ceiling and 1 GiB preflight reserve are implemented; the reserve is a conservative heuristic and actual model memory/thermal/battery benchmarking is pending | 0 |
-| A8 | 10 | Android unit/instrumentation, emulator, HONOR device, screenshots/logs and signed APK evidence | Alpha.17 Android CI passed on `75ebd3a` (unit tests, lint, APK identity/permission/signature/checksum and artifact upload); Alpha.20 previously failed Android compilation due missing imports, now corrected on the current source; a fresh exact-head Android workflow and APK artifact are required. Device installation, Worker authentication, screenshots and physical HONOR testing are pending | 0 |
+| A8 | 10 | Android unit/instrumentation, emulator, HONOR device, screenshots/logs and signed APK evidence | PARTIAL / VERIFIED CI ONLY: Alpha.20 Android CI run `50009248563` passed on `bfe5d5f`: 67/67 unit tests, lint, APK assembly, identity, INTERNET/RECORD_AUDIO permissions, signature, SHA-256 and artifact upload. Node CI run `50009248321` passed: Agent Workflow sequential 171/171; strict 116/118 with two skipped and zero failures; Durable 32/32. Physical install, live Worker authentication, Whisper inference, screenshots and HONOR device testing are pending | 0 |
 |  | **100** | **Total** | **No runtime acceptance points awarded yet** | **0** |
 
 ## Additional multimodal acceptance gates
@@ -72,3 +72,14 @@ For every accepted area, record commit SHA, workflow run, device/API level, test
 - The Worker calls only `@cf/openai/whisper` and does not persist audio in the transcription handler.
 - Current Cloudflare documentation lists Workers AI Free at 10,000 Neurons/day and Whisper at 41.14 Neurons/audio minute. The NEXUS attempt cap is not a Neuron meter; the account owner must verify the billing plan and usage dashboard.
 - Live account transcription, actual model output, Android microphone behavior, battery/thermal measurements and HONOR qualification remain BLOCKED pending account/device evidence.
+
+
+## Alpha.20 CI evidence and classification
+
+- `A1` is PARTIAL / IMPLEMENTED-NOT-VERIFIED: source and exact-head CI pass; physical Android 15 / HONOR install and visual review have not been captured.
+- `A6` is PARTIAL: bounded cloud audio source and mocked Worker contract tests pass; live microphone-to-Whisper output, local inference, camera/video and A/V fusion are not accepted.
+- `A8` is PARTIAL: exact-head unit/build/lint/APK artifact gates pass; emulator and physical HONOR runtime evidence remain missing.
+- Node CI: [run 50009248321](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50009248321), commit `bfe5d5f`.
+- Android CI: [run 50009248563](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50009248563), commit `bfe5d5f`; 67/67 unit tests pass.
+- APK artifact ID `17095595009`; SHA-256 `f7a65d9908cf2257c7d8922f8b40304f749e2dbd3a2ff9bf5804a5d34bfd17d1`.
+- Android runtime score remains 0/100 until the device-level release gates are met. Source implementation and CI progress are tracked separately from physical runtime acceptance.

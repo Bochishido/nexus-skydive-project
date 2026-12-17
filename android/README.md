@@ -33,7 +33,7 @@ The current Android source contains:
 
 Alpha.20 adds an explicit cloud-transcription consent path on top of Alpha.18 foreground AudioRecord capture and Alpha.19 model admission. When enabled, 16 kHz mono PCM16 frames are assembled into bounded 1–10 second WAV chunks and sent to the authenticated Core Worker Whisper endpoint. The UI exposes the transcript; at most one request is active and there is no audio queue. Withdrawing consent clears the chunk buffer, stops further accumulation and cancels pending client work. An already transmitted request cannot be recalled by the app.
 
-The previous Alpha.20 Android CI run failed during Kotlin compilation because `MainActivity.kt` omitted imports for `AudioPcmWavChunker` and `AudioPcmWavChunk`; those imports are now corrected and the app/workflow identity is aligned to Alpha.20. That failed run created no APK. A new exact-head Android workflow must pass before its APK is treated as a verified artifact. No Core Worker has been deployed to the user's Cloudflare account, and no authenticated Worker call, real Whisper transcription, or physical HONOR microphone behavior has been demonstrated.
+The Alpha.20 exact-head Android CI run [`50009248563`](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50009248563) passed on `bfe5d5fa187b341b6c010f600b8654a4f258c46e`: 67/67 unit tests passed with zero failures/errors/skips; lint and APK assembly passed; package/version identity, INTERNET and RECORD_AUDIO permissions, APK signature and SHA-256 checks passed. The installable debug artifact is `nexus-skydive-android-alpha-20-debug`, artifact ID `17095595009`; the extracted APK is 90,228,779 bytes with SHA-256 `f7a65d9908cf2257c7d8922f8b40304f749e2dbd3a2ff9bf5804a5d34bfd17d1`. Node CI run [`50009248321`](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50009248321) also passed on the same head: Agent Workflow sequential tests 171/171, strict mode 116/118 with two skipped and zero failures, and Durable tests 32/32. Alpha.20 also preserves partial PCM samples when an AudioRecord frame crosses a chunk boundary. No Core Worker has been deployed to the user's Cloudflare account, and no authenticated Worker call, real Whisper transcription, or physical HONOR microphone behavior has been demonstrated.
 
 Alpha.16 passed automated Android CI on source checkpoint `e9a3616b904817bfbcecec0c7db541b44572679f`: **46/46 unit tests passed**, zero failures/errors/skips; lint completed with four non-blocking findings; APK identity, no-INTERNET permission check, v2 signature and SHA-256 checks passed. That artifact is Alpha.16 and predates the Core client. Alpha.17's INTERNET permission, new Core client and package version 17 require their own successful CI and APK artifact.
 
@@ -45,7 +45,7 @@ Gemma 3n E2B int4 remains a candidate only. Its model weights are gated, separat
 
 ## Not implemented / not accepted
 
-- CameraX live camera capture or image analysis.
+- CameraX live camera capture, image analysis or local image reasoning.
 - On-device/continuous streaming ASR, VAD, partial local transcription and sound-event classification remain unimplemented. Alpha.20 cloud transcription is chunk-based request/response, not a continuous streaming ASR session. Model sizes above 3.0 GB are rejected, and the Alpha.19 memory preflight may reject a model until the handset has enough currently available RAM.
 - Local video-file decoding, frame sampling or audio-track processing.
 - Timestamped A/V event fusion or live multimodal reasoning.

@@ -3,12 +3,12 @@
 **Version:** `0.1.0-alpha.20` / versionCode 20  
 **Branch:** `feature/alpha20-bounded-cloud-audio-transcription`  
 **Target:** Android 15 / HONOR ALI-AN00 / ARM64  
-**Status:** Source implementation present; exact-head Android CI and real account/device acceptance required.
+**Status:** Android and Node CI verified on `bfe5d5fa`; Cloudflare account-backed inference and physical-device acceptance remain outstanding.
 
 ## Implemented in source
 
 - Alpha.18 microphone capture remains foreground-only, permission-gated and user-initiated; PCM frames are 16 kHz mono, signed PCM16, nominally 100 ms each.
-- Alpha.20 assembles ordered frames into canonical WAV chunks using a maximum ten-second PCM window and minimum one-second final flush.
+- Alpha.20 assembles ordered frames into canonical WAV chunks using a maximum ten-second PCM window and minimum one-second final flush. If an AudioRecord frame crosses a chunk boundary, the chunker preserves the unconsumed samples in the next buffer rather than dropping the frame tail.
 - Cloud transcription is disabled by default. Enabling it requires saved/tested Core settings and a Worker readiness response showing the administrator-configured Free-plan flag.
 - The Android client sends one bounded chunk to authenticated `POST /api/audio/transcribe`; it validates response ID, transcript, model and duration.
 - At most one request is active. New chunks while a transcription runs are dropped; there is no backlog queue.
@@ -20,11 +20,14 @@
 
 ## Automated verification
 
-- Previous Alpha.20 Node run on pre-fix head `8b5b1df` failed two of 28 Agent Workflow tests: oversized base64 classification and a test fixture that crossed the independent 460 KB JSON body ceiling before reaching WAV validation.
-- Fix commit `4cd47d4f5cf959f86b4fe86f3ee969ef9338dfdf` separates malformed Base64 from encoded-payload overflow.
-- Test commit `bb79784dff8bfd41d923de77c2bcccb670d0f5e0` uses a 10.5-second WAV fixture (over the WAV policy but below the JSON request cap) and asserts HTTP 400, `AUDIO_SIZE_OUT_OF_RANGE`, and zero provider calls.
-- GitHub Node CI run `50006491109` on `bb79784` completed successfully. Agent Workflow sequential suite reported 171/171 passed; strict mode reported 116/118 pass with two expected skips and zero failures; Durable suite reported 32/32. See [Node CI run](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50006491109).
-- The previous Alpha.20 Android run `50005947930` failed Kotlin compilation because `MainActivity.kt` omitted imports for `AudioPcmWavChunker` and `AudioPcmWavChunk`. The import correction, Alpha.20 package version and APK naming are included in the current source update. The failed run produced no APK; new exact-head Android CI is required.
+- The earlier Node regression was fixed by separating malformed base64 from valid-but-oversized audio payloads. The 10.5-second WAV test remains below the separate 460 KB JSON body ceiling and asserts HTTP 400, `AUDIO_SIZE_OUT_OF_RANGE`, and zero provider calls.
+- Android CI run [`50009248563`](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50009248563) passed on exact head `bfe5d5fa187b341b6c010f600b8654a4f258c46e`: **67/67 JVM unit tests passed**, zero failures/errors/skips across 11 XML suites; lint and `assembleDebug` succeeded; package/version identity, INTERNET and RECORD_AUDIO permissions, APK signature and SHA-256 verification succeeded; APK and report artifacts uploaded.
+- Node CI run [`50009248321`](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50009248321) passed on the same exact head. Agent Workflow sequential tests: **171/171 passed**; strict mode: 116/118 passed, two skipped, zero failures; Durable Object tests: **32/32 passed**; project suites completed without failed jobs.
+- The APK artifact is `nexus-skydive-android-alpha-20-debug` (artifact ID `17095595009`; ZIP size 37,474,357 bytes). Extracted APK: `NEXUS_Skydive_Android_Alpha20_debug.apk`, 90,228,779 bytes. SHA-256: `f7a65d9908cf2257c7d8922f8b40304f749e2dbd3a2ff9bf5804a5d34bfd17d1`. APK signing certificate SHA-256: `86c7190ead09c6824d147324647a55bbf6e90b97cba71a04df1a190be2c0e794`.
+- The Alpha.20 Android source compile failures (missing audio imports and Kotlin/JVM setter-name collision) and the WAV chunker timestamp-fixture failure were corrected before the passing run.
+- A new regression test exercises a 1,501 ms chunk duration where the 100 ms AudioRecord frame crosses the boundary; it verifies the 99 ms remainder survives with the expected start timestamp and first PCM sample.
+
+The passing tests establish source/build behavior only. No deployed Worker account, real Whisper response or physical HONOR microphone behavior has been demonstrated.
 
 ## Free-plan and cost boundary
 
@@ -42,7 +45,7 @@
 - Local/offline ASR, continuous streaming partial ASR, VAD or sound-event classification.
 - CameraX capture, local video decoding, timestamped A/V fusion or realtime cross-modal reasoning.
 - Persistent conversation/task state for transcripts or durable media event timelines.
-- Physical Android 15 install, mic permission UX, HONOR OEM lifecycle behavior, acoustic input, battery, thermal and memory benchmarks.
+- Physical Android 15 install/launch, mic permission UX, HONOR OEM lifecycle behavior, acoustic input, battery, thermal and memory benchmarks.
 - Production signing or Play Store release.
 
 ## Manual target-device acceptance
@@ -58,4 +61,4 @@
 9. Check Cloudflare billing plan and Neuron dashboard; do not use the NEXUS attempt counter as a substitute.
 10. Repeat on HONOR ALI-AN00; capture sanitized app logs, APK checksum, request result, memory, temperature and battery deltas.
 
-A passing Node suite or APK build does not prove the account/device behavior above.
+A passing Node suite or APK build does not prove the account/device behavior above. The debug APK has not yet been installed or exercised on the HONOR ALI-AN00.
