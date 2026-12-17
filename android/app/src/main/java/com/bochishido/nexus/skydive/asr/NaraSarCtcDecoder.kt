@@ -261,10 +261,14 @@ internal class NaraSarCtcDecoder(metadataFile: File, languageModelFile: File) : 
                     }
 
                     val character = idToCharacter[candidate.tokenId] ?: continue
-                    val nextStates = constraint.step(beam.syllableStates, character) ?: continue
-                    val advanced = languageModel.advance(beam.history, character)
+                    if (character.isEmpty()) continue
                     val nextPrefix = prefix + character
-                    if (character.isNotEmpty() && character.last() == lastCharacter) {
+                    val isCtcRepeat = character.last() == lastCharacter
+
+                    // CTC can repeat the same token without appending a new
+                    // character. That path must not be blocked by the
+                    // language/syllable constraints used for real extensions.
+                    if (isCtcRepeat) {
                         val repeated = beamFor(
                             prefix,
                             beam.history,
@@ -275,6 +279,12 @@ internal class NaraSarCtcDecoder(metadataFile: File, languageModelFile: File) : 
                             repeated.nonBlank,
                             beam.nonBlank + logProbability,
                         )
+                        if (beam.blank == NEGATIVE_INFINITY) continue
+                    }
+
+                    val nextStates = constraint.step(beam.syllableStates, character) ?: continue
+                    val advanced = languageModel.advance(beam.history, character)
+                    if (isCtcRepeat) {
                         val extended = beamFor(
                             nextPrefix,
                             advanced.history,
