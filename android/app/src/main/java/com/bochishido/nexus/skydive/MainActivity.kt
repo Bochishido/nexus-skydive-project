@@ -200,7 +200,7 @@ class MainActivity : ComponentActivity() {
             null
         }
         if (metadata == null) {
-            modelStatus = "Could not read the selected file name or size. Choose a local .litertlm file from Android Files."
+            modelStatus = "Could not read the selected file name. Choose a .litertlm file from Android Files."
             return
         }
 
@@ -224,7 +224,7 @@ class MainActivity : ComponentActivity() {
                         declaredSizeBytes = declaredSizeBytes,
                         onProgress = { copiedBytes, totalBytes ->
                             val nowMs = SystemClock.elapsedRealtime()
-                            val shouldPost = copiedBytes == totalBytes ||
+                            val shouldPost = (totalBytes > 0L && copiedBytes == totalBytes) ||
                                 copiedBytes - lastUiProgressBytes >= PROGRESS_UPDATE_BYTES ||
                                 nowMs - lastUiProgressAtMs >= PROGRESS_UPDATE_INTERVAL_MS
                             if (shouldPost) {
@@ -294,7 +294,12 @@ class MainActivity : ComponentActivity() {
                 } else {
                     -1L
                 }
-                if (name.isNullOrBlank() || size < 0L) null else name to size
+                if (name.isNullOrBlank()) {
+                    null
+                } else {
+                    name to if (size >= 0L) size else
+                        com.bochishido.nexus.skydive.model.LocalModelFilePolicy.UNKNOWN_SIZE_BYTES
+                }
             }
         }
     }
