@@ -306,6 +306,35 @@ test('AI concurrency counts an active provider reservation across UTC midnight',
   assert.equal(admitted.status, 200);
 });
 
+test('runModelWithControls refuses inference without Free-plan confirmation before control-plane work', async () => {
+  let providerCalls = 0;
+  await assert.rejects(
+    () => runModelWithControls(
+      { NEXUS_CLOUDFLARE_FREE_PLAN_CONFIRMED: 'false' },
+      makeId(799),
+      { modelCall: async () => { providerCalls += 1; return {}; } },
+    ),
+    error => error.code === 'CLOUDFLARE_FREE_PLAN_CONFIRMATION_REQUIRED' && error.status === 503,
+  );
+  assert.equal(providerCalls, 0);
+});
+
+test('runModelWithControls rejects unknown model overrides before task, budget or provider reservations', async () => {
+  let providerCalls = 0;
+  await assert.rejects(
+    () => runModelWithControls(
+      { NEXUS_CLOUDFLARE_FREE_PLAN_CONFIRMED: 'true' },
+      makeId(798),
+      {
+        modelOverride: '@cf/vendor/paid-model',
+        modelCall: async () => { providerCalls += 1; return {}; },
+      },
+    ),
+    error => error.code === 'WORKERS_AI_MODEL_NOT_FREE_ALLOWLISTED' && error.status === 503,
+  );
+  assert.equal(providerCalls, 0);
+});
+
 test('runModelWithControls reserves admission before provider call and consumes failed provider attempts', async t => {
   const h = withSqlite(t, { NEXUS_AI_MAX_CALLS_PER_UTC_DAY: '1', NEXUS_AI_MAX_CONCURRENT_CALLS: '1' });
   if (!h) return;
