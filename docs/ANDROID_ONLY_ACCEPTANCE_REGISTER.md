@@ -215,3 +215,51 @@ A1/A8 remain CI-only/partial until the Android APK is installed and exercised. A
 ### Debug-signing continuity warning
 
 The debug APK uses a runner-generated certificate. Alpha.25's signer differs from Alpha.24's, so in-place upgrades between these CI builds can be rejected by Android. Do not uninstall a previously installed build without exporting the app-private model and chat data. A stable user-owned signing key has not been configured.
+
+## Alpha.26 M1 local chat photo attachments — CI qualified
+
+**App source commit:** `3630b879618145600bb461b506c20751b3196bf8`  
+**Branch:** `feature/m1-chat-portal-foundation`  
+**Draft PR:** [#14 — Alpha.26: local photo chat attachments and model-import optimization](https://github.com/Bochishido/nexus-skydive-project/pull/14)  
+**App identity:** `com.bochishido.nexus.skydive`, `0.1.0-alpha.26`, versionCode 26  
+**Android CI:** [run 50051958268](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50051958268)
+
+### Verified source changes
+
+- Chat composer now opens Android's system content picker for JPEG, JPG, PNG and WebP photos.
+- Source images are limited to 24 MiB. The existing EXIF normalization/resize path produces a maximum 1,280-pixel image and the existing 6 MiB local model-input cap.
+- Photo analysis uses the existing LiteRT-LM `streamMultimodal` path; no photo upload, network transport or persistent original photo is added.
+- The selected image is copied to app-private cache only for the inference request. Copy observes coroutine cancellation, enforces the cap while streaming, deletes the source on every exit path, deletes the normalized image after the request, and cleans stale chat image cache files on next app startup.
+- Only a bounded display filename is shown in the composer; the saved transcript receives the generic `[Photo attached]` marker, not the URI, path or image bytes.
+- Added three JVM policy tests for supported MIME types, 24 MiB size bounds and safe display names.
+- Alpha.25's model import copy-buffer/storage-recheck optimization remains included.
+
+### Exact-source CI and artifact verification
+
+- Android run [50051958268](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50051958268) completed successfully: unit tests, lint, debug APK assembly, identity/permission/signature/checksum validation and artifact uploads.
+- JUnit: **88 tests across 16 classes; 0 failures, 0 errors, 0 skipped**. `ChatImageAttachmentPolicyTest` passed all 3 tests.
+- Lint: **8 warnings and 1 hint; no lint errors**. Findings concern target SDK, dependency update suggestions, state autoboxing and KTX recommendations.
+- Node push CI [50051958435](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50051958435) and PR CI [50051964581](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50051964581) both passed Skydive normal/strict, Durable, Core root, Agent Workflow and Core–Skydive integration suites.
+- APK SHA-256: `aa7c4107b61618e43a15dcae4e72c384e4f1ab7dce7621263a118c7443a53502`.
+- APK size: 98,402,847 bytes.
+- APK v2 signature verified; debug signer certificate SHA-256: `0bc4e13087aa35ab9f84dd9ba15f308c2efc797deac552f7c42c1f9beb3d0d80`.
+- APK artifact ID `17116677317`; test/lint report artifact ID `17114099281`.
+
+### Updated completion register
+
+| Milestone | Current state | Evidence boundary |
+| --- | --- | --- |
+| M0 — Repository/APK audit | **PARTIAL / VERIFIED SOURCE + CI** | Live repository, charter, PRs, source, CI, APK and reports inspected. No physical-device audit. |
+| M1 — Chat and portal UX | **PARTIAL / BUILD + UNIT TEST** | Local streaming text chat, transcript auto-follow, bounded history, persistent in-app portal, camera lens switch and local chat photo attachment implemented. No HONOR visual/interaction acceptance. |
+| M2 — Burmese-English live voice | **NOT ACCEPTED** | AudioRecord/PCM and optional bounded Core chunk transcription exist. No streaming ASR, VAD, TTS, barge-in or bilingual speech benchmarks. |
+| M3 — Live vision/screen | **PARTIAL** | User-started CameraX one-shot analysis and chat photo analysis exist. No continuous A/V or MediaProjection screen sharing. |
+| M4 — AI/Core orchestration | **PARTIAL** | Local LiteRT-LM runtime and optional Core connection exist; task endpoint remains proposal-only. No autonomous provider fallback. |
+| M5 — Universal Android operator | **NOT ACCEPTED** | Accessibility service bootstrap only; no general UI tree observation, action executor or verified cross-app workflow. |
+| M6 — Optimization/reliability | **PARTIAL / UNIT TESTED** | Model import query cadence and buffered copy improved, regression-tested; no HONOR throughput, model-init, RSS, battery or thermal benchmarks. |
+| M7 — Final qualification/APK | **PARTIAL / CI QUALIFIED** | Alpha.26 debug APK built, tested and cryptographically checked. No emulator installation, physical HONOR installation or runtime acceptance. |
+
+**Earned Android runtime/device score remains 0/100.** A successful CI build and JVM tests do not prove the local model actually produces text or image responses on the target HONOR phone.
+
+### Debug-signing continuity warning
+
+Alpha.26's runner-generated debug signing certificate differs from Alpha.25's and earlier CI builds. Android may reject an in-place update. Do not uninstall a previously installed app without exporting the local model and chat data. A stable user-owned signing key is not configured.
