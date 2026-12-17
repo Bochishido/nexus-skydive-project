@@ -354,7 +354,7 @@ export async function runModelWithControls(env, taskId, {
     await releaseModelBudget(env, reservation).catch(() => {});
     throw error;
   }
-  const model = typeof modelOverride === 'string' && modelOverride.length in [1, 128]
+  const model = typeof modelOverride === 'string' && modelOverride.length >= 1 && modelOverride.length <= 128
     ? modelOverride
     : resolveModelId(env, modelTier);
   let providerAttemptStarted = false;
