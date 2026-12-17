@@ -60,6 +60,12 @@ class ChatHistoryPolicyTest {
     }
 
     @Test
+    fun contextTailKeepsNewestCharactersAndDoesNotSplitSurrogates() {
+        assertEquals("def", ChatHistoryPolicy.boundedTailText("abcdef", 3))
+        assertEquals("bc", ChatHistoryPolicy.boundedTailText("a😀bc", 3))
+    }
+
+    @Test
     fun storeWritesAndReadsAtomically() {
         val directory = Files.createTempDirectory("nexus-chat-test").toFile()
         val file = File(directory, "history/chat.v1")
