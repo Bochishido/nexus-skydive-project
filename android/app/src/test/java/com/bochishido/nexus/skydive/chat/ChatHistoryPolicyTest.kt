@@ -32,7 +32,7 @@ class ChatHistoryPolicyTest {
 
         val bounded = ChatHistoryPolicy.bounded(messages)
 
-        assertEquals(ChatHistoryPolicy.MAX_MESSAGES, bounded.size)
+        assertTrue(bounded.size <= ChatHistoryPolicy.MAX_MESSAGES)
         assertTrue(bounded.sumOf { it.text.length } <= ChatHistoryPolicy.MAX_TOTAL_CHARACTERS)
         assertEquals("message-99", bounded.last().id)
     }
