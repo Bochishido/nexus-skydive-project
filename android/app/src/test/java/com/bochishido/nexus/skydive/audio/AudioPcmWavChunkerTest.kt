@@ -1,0 +1,123 @@
+package com.bochishido.nexus.skydive.audio
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AudioPcmWavChunkerTest {
+    @Test
+    fun emitsCanonicalTenSecondMonoPcm16Wav() {
+        val chunker = AudioPcmWavChunker()
+        var result: AudioPcmWavChunk? = null
+
+        repeat(100) { index ->
+            result = chunker.append(frame(index.toLong(), index * 100_000_000L))
+            if (index < 99) assertNull(result)
+        }
+
+        val chunk = assertNotNullAndReturn(result)
+        assertEquals(0L, chunk.chunkIndex)
+        assertEquals(10_000L, chunk.durationMs)
+        assertEquals(160_000, chunk.sampleCount)
+        assertEquals(320_044, chunk.wavPcm16Mono.size)
+        assertEquals("RIFF", String(chunk.wavPcm16Mono, 0, 4, Charsets.US_ASCII))
+        assertEquals("WAVE", String(chunk.wavPcm16Mono, 8, 4, Charsets.US_ASCII))
+        assertEquals("fmt ", String(chunk.wavPcm16Mono, 12, 4, Charsets.US_ASCII))
+        assertEquals("data", String(chunk.wavPcm16Mono, 36, 4, Charsets.US_ASCII))
+        val header = ByteBuffer.wrap(chunk.wavPcm16Mono).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(320_036, header.getInt(4))
+        assertEquals(1, header.getShort(20).toInt())
+        assertEquals(1, header.getShort(22).toInt())
+        assertEquals(16_000, header.getInt(24))
+        assertEquals(32_000, header.getInt(28))
+        assertEquals(16, header.getShort(34).toInt())
+        assertEquals(320_000, header.getInt(40))
+    }
+
+    @Test
+    fun emitsConsecutiveChunksWithoutGrowingTheInternalWindow() {
+        val chunker = AudioPcmWavChunker()
+        var first: AudioPcmWavChunk? = null
+        var second: AudioPcmWavChunk? = null
+
+        repeat(200) { index ->
+            val chunk = chunker.append(frame(index.toLong(), index * 100_000_000L))
+            if (chunk != null && first == null) first = chunk else if (chunk != null) second = chunk
+        }
+
+        assertEquals(0L, assertNotNullAndReturn(first).chunkIndex)
+        assertEquals(1L, assertNotNullAndReturn(second).chunkIndex)
+        assertEquals(10_000L, second?.durationMs)
+    }
+
+    @Test
+    fun flushEmitsOnlyPartialChunksAtLeastOneSecondLong() {
+        val shortChunker = AudioPcmWavChunker()
+        repeat(9) { shortChunker.append(frame(it.toLong(), it * 100_000_000L)) }
+        assertNull(shortChunker.flush())
+
+        val partialChunker = AudioPcmWavChunker()
+        repeat(15) { partialChunker.append(frame(it.toLong(), it * 100_000_000L)) }
+        val partial = assertNotNullAndReturn(partialChunker.flush())
+        assertEquals(1_500L, partial.durationMs)
+        assertEquals(48_044, partial.wavPcm16Mono.size)
+        assertNull(partialChunker.flush())
+    }
+
+    @Test
+    fun rejectsOutOfOrderOrDuplicatedFrames() {
+        val chunker = AudioPcmWavChunker()
+        chunker.append(frame(0L, 0L))
+        val sequenceFailure = runCatching { chunker.append(frame(2L, 100_000_000L)) }.exceptionOrNull()
+        assertNotNull(sequenceFailure)
+        assertTrue(sequenceFailure?.message?.contains("NON_CONTIGUOUS_FRAME_SEQUENCE") == true)
+
+        val timestampFailure = runCatching { chunker.append(frame(1L, 0L)) }.exceptionOrNull()
+        assertNotNull(timestampFailure)
+        assertTrue(timestampFailure?.message?.contains("NON_MONOTONIC_FRAME_TIMESTAMP") == true)
+    }
+
+    @Test
+    fun rejectsMalformedPcmFrameMetadata() {
+        val chunker = AudioPcmWavChunker()
+        val invalid = frame(0L, 0L).copy(sampleCount = 1_601)
+        val failure = runCatching { chunker.append(invalid) }.exceptionOrNull()
+        assertNotNull(failure)
+        assertFalse(chunker.flush() != null)
+    }
+
+    @Test
+    fun clearDiscardsPendingAudioAndResetsOrderingState() {
+        val chunker = AudioPcmWavChunker()
+        chunker.append(frame(0L, 0L))
+        chunker.clear()
+        assertNull(chunker.flush())
+        assertNull(chunker.append(frame(0L, 0L)))
+    }
+
+    private fun frame(sequence: Long, timestampNs: Long): AudioPcmFrame {
+        val samples = ShortArray(1_600) { index -> ((index % 100) * 100).toShort() }
+        val bytes = ByteBuffer.allocate(samples.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+            .apply { samples.forEach(::putShort) }
+            .array()
+        return AudioPcmFrame(
+            sequenceNumber = sequence,
+            frameStartedAtElapsedRealtimeNs = timestampNs,
+            sampleRateHz = 16_000,
+            sampleCount = samples.size,
+            durationMs = 100,
+            normalizedRms = 0.1f,
+            pcm16le = bytes,
+        )
+    }
+
+    private fun assertNotNullAndReturn(chunk: AudioPcmWavChunk?): AudioPcmWavChunk {
+        assertNotNull(chunk)
+        return chunk!!
+    }
+}
