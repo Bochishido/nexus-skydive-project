@@ -32,6 +32,10 @@ import androidx.compose.runtime.setValue
 import com.bochishido.nexus.skydive.accessibility.SkydiveAccessibilityService
 import com.bochishido.nexus.skydive.camera.CameraCapturePolicy
 import com.bochishido.nexus.skydive.camera.CameraXStillCaptureSession
+import com.bochishido.nexus.skydive.chat.ChatHistoryPolicy
+import com.bochishido.nexus.skydive.chat.SkydiveChatHistoryStore
+import com.bochishido.nexus.skydive.chat.SkydiveChatMessage
+import com.bochishido.nexus.skydive.chat.SkydiveChatRole
 import com.bochishido.nexus.skydive.audio.AndroidMicrophoneCapture
 import com.bochishido.nexus.skydive.audio.AudioCapturePolicy
 import com.bochishido.nexus.skydive.audio.AudioPcmWavChunk
@@ -83,6 +87,9 @@ class MainActivity : ComponentActivity() {
     private var inferenceStatus by mutableStateOf("No local inference test has run.")
     private var inferenceOutput by mutableStateOf("")
     private var isRunningInference by mutableStateOf(false)
+    private var chatDraft by mutableStateOf("")
+    private var chatStatus by mutableStateOf("Local chat is ready when a compatible model is initialized.")
+    private var isSendingChat by mutableStateOf(false)
 
     private var audioCaptureStatus by mutableStateOf("Microphone is off. Audio is never captured unless you explicitly start it.")
     private var isCapturingAudio by mutableStateOf(false)
@@ -106,6 +113,8 @@ class MainActivity : ComponentActivity() {
     private var cameraPreviewView: PreviewView? = null
     private var cameraSession: CameraXStillCaptureSession? = null
     private var cameraImageJob: Job? = null
+    private var chatJob: Job? = null
+    private lateinit var chatHistoryStore: SkydiveChatHistoryStore
 
     private var coreEndpointInput by mutableStateOf("")
     private var coreTokenInput by mutableStateOf("")
@@ -161,6 +170,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         runtimeViewModel = ViewModelProvider(this)[SkydiveRuntimeViewModel::class.java]
         modelRuntime = runtimeViewModel.runtime
+        chatHistoryStore = SkydiveChatHistoryStore(File(filesDir, "chat/history.v1"))
+        runtimeViewModel.restoreChatMessages(chatHistoryStore.read())
+        if (runtimeViewModel.chatMessages.isNotEmpty()) {
+            chatStatus = "Previous chat restored. The local model will use recent transcript context for this session."
+        }
         coreCredentialStore = NexusCoreCredentialStore(applicationContext)
         restoreCoreCredentials()
         modelStore = LocalModelStore(
@@ -185,6 +199,13 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             SkydiveDashboard(
+                chatMessages = runtimeViewModel.chatMessages,
+                chatDraft = chatDraft,
+                chatStatus = chatStatus,
+                isSendingChat = isSendingChat,
+                onChatDraftChange = { chatDraft = ChatHistoryPolicy.boundedText(it, 4_000) },
+                onSendChat = ::sendChatMessage,
+                onCancelChat = ::cancelChatMessage,
                 gate = gateState,
                 localModel = localModelState,
                 modelStatus = modelStatus,
@@ -651,7 +672,7 @@ class MainActivity : ComponentActivity() {
             cameraAnalysisStatus = "Import and initialize a compatible local LiteRT-LM model before local image analysis. No image was uploaded."
             return
         }
-        if (isRunningInference || cameraImageJob?.isActive == true) {
+        if (isRunningInference || isSendingChat || cameraImageJob?.isActive == true) {
             cameraAnalysisStatus = "Another local model request is active. Stop it before analyzing a camera image."
             return
         }
@@ -893,6 +914,7 @@ class MainActivity : ComponentActivity() {
         importJob?.cancel()
         initializationJob?.cancel()
         inferenceJob?.cancel()
+        chatJob?.cancel()
         coreConnectionJob?.cancel()
         planJob?.cancel()
         audioCaptureJob?.cancel()
@@ -1075,7 +1097,7 @@ class MainActivity : ComponentActivity() {
 
     private fun initializeLocalModel() {
         if (
-            localModelState.isImporting || isInitializingModel || isRunningInference ||
+            localModelState.isImporting || isInitializingModel || isRunningInference || isSendingChat ||
             cameraImageJob?.isActive == true
         ) {
             modelStatus = "Stop camera analysis before initializing or replacing the local model."
@@ -1199,9 +1221,115 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun sendChatMessage() {
+        val prompt = ChatHistoryPolicy.boundedText(chatDraft.trim(), 4_000)
+        if (prompt.isBlank() || isSendingChat) return
+        if (localModelState.isImporting || isInitializingModel) {
+            chatStatus = "Wait for model setup to finish before sending a message."
+            return
+        }
+        if (!localModelState.canStartLiveSession || modelRuntime?.isReady != true) {
+            chatStatus = "Import a compatible .litertlm model, verify it and initialize LiteRT-LM in Settings first."
+            return
+        }
+        if (isRunningInference || inferenceJob?.isActive == true || cameraImageJob?.isActive == true) {
+            chatStatus = "Another local model request is active. Finish or stop it before sending a chat message."
+            return
+        }
+
+        val userId = UUID.randomUUID().toString()
+        val responseId = UUID.randomUUID().toString()
+        runtimeViewModel.appendChatMessage(
+            SkydiveChatMessage(
+                id = userId,
+                role = SkydiveChatRole.USER,
+                text = prompt,
+                createdAtEpochMillis = System.currentTimeMillis(),
+            ),
+        )
+        runtimeViewModel.appendChatMessage(
+            SkydiveChatMessage(
+                id = responseId,
+                role = SkydiveChatRole.ASSISTANT,
+                text = "Thinking…",
+                createdAtEpochMillis = System.currentTimeMillis(),
+            ),
+        )
+        chatDraft = ""
+        isSendingChat = true
+        chatStatus = "Thinking on this phone · local LiteRT-LM only · no automatic cloud fallback."
+        val runtime = checkNotNull(modelRuntime)
+        val accumulator = LocalInferenceResponseAccumulator()
+
+        chatJob = activityScope.launch {
+            var completedNormally = false
+            try {
+                runtime.streamText(prompt).collect { message ->
+                    accumulator.accept(message)
+                    if (accumulator.text.isNotBlank()) {
+                        runtimeViewModel.updateChatMessage(responseId, accumulator.text)
+                    }
+                }
+                completedNormally = true
+                when (accumulator.outcomeAfterNormalCompletion()) {
+                    LocalInferenceResponseOutcome.COMPLETE -> {
+                        chatStatus = "Response complete · generated locally on this device."
+                    }
+                    LocalInferenceResponseOutcome.DISPLAY_TRUNCATED -> {
+                        chatStatus = "Response complete · displayed text reached the local transcript limit."
+                    }
+                    LocalInferenceResponseOutcome.EMPTY_RESPONSE -> {
+                        runtimeViewModel.updateChatMessage(
+                            responseId,
+                            "The local model finished but returned no readable text for this message.",
+                        )
+                        chatStatus = "The local model returned an empty response. This is not counted as a successful turn."
+                    }
+                    LocalInferenceResponseOutcome.INTERRUPTED -> {
+                        chatStatus = "The local response was interrupted."
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                if (accumulator.text.isBlank()) {
+                    runtimeViewModel.updateChatMessage(responseId, "Response cancelled.")
+                }
+                chatStatus = "Response cancelled. The local model session is recovering."
+                throw cancelled
+            } catch (failure: OutOfMemoryError) {
+                runtimeViewModel.updateChatMessage(
+                    responseId,
+                    "Android ran out of memory during this response. Free memory before trying again.",
+                )
+                chatStatus = "Local inference stopped after an out-of-memory condition."
+            } catch (failure: Exception) {
+                runtimeViewModel.updateChatMessage(
+                    responseId,
+                    "The local model could not complete this response.",
+                )
+                chatStatus = "Local response failed · no cloud fallback was attempted."
+            } finally {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    runCatching { chatHistoryStore.write(runtimeViewModel.chatMessages.toList()) }
+                }
+                isSendingChat = false
+                chatJob = null
+                if (!completedNormally && chatStatus.startsWith("Thinking")) {
+                    chatStatus = "Local response stopped."
+                }
+            }
+        }
+    }
+
+    private fun cancelChatMessage() {
+        if (chatJob?.isActive == true) {
+            chatStatus = "Stopping the local response…"
+            chatJob?.cancel()
+        }
+    }
+
     private fun runLocalInferenceSmokeTest() {
-        if (cameraImageJob?.isActive == true) {
-            inferenceStatus = "Wait for or cancel local camera analysis before starting another model request."
+        if (isSendingChat || cameraImageJob?.isActive == true) {
+            inferenceStatus = "Wait for or cancel the active chat or camera request before starting another local model request."
             return
         }
         if (isRunningInference || inferenceJob?.isActive == true) return
