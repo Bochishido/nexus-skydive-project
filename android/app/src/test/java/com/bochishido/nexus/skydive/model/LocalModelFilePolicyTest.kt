@@ -55,11 +55,30 @@ class LocalModelFilePolicyTest {
     }
 
     @Test
-    fun rejectsUnknownSizeAndStorageWithoutHeadroom() {
+    fun acceptsUnknownSizeWhenMinimumHeadroomIsAvailable() {
+        assertNull(
+            LocalModelFilePolicy.validate(
+                "model.litertlm",
+                LocalModelFilePolicy.UNKNOWN_SIZE_BYTES,
+                LocalModelFilePolicy.MIN_MODEL_BYTES + LocalModelFilePolicy.MIN_FREE_HEADROOM_BYTES,
+            ),
+        )
+        assertEquals(
+            LocalModelFilePolicy.INSUFFICIENT_STORAGE,
+            LocalModelFilePolicy.validate(
+                "model.litertlm",
+                LocalModelFilePolicy.UNKNOWN_SIZE_BYTES,
+                LocalModelFilePolicy.MIN_MODEL_BYTES + LocalModelFilePolicy.MIN_FREE_HEADROOM_BYTES - 1L,
+            ),
+        )
         assertEquals(
             LocalModelFilePolicy.INVALID_FILE_SIZE,
-            LocalModelFilePolicy.validate("model.litertlm", -1L, 1_000_000L),
+            LocalModelFilePolicy.validate("model.litertlm", -2L, Long.MAX_VALUE),
         )
+    }
+
+    @Test
+    fun rejectsKnownLengthWhenStorageDoesNotIncludeHeadroom() {
         assertEquals(
             LocalModelFilePolicy.INSUFFICIENT_STORAGE,
             LocalModelFilePolicy.validate(

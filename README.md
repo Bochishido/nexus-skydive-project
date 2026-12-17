@@ -2,7 +2,7 @@
 
 **Primary product:** NEXUS Skydive for Android  
 **Integrated legacy component:** NEXUS Core 0.33.2 and the existing Skydive Node/desktop history  
-**Current Android development line:** 0.1.0-alpha.15  
+**Current Android development line:** 0.1.0-alpha.16  
 **Canonical development branch:** `feature/android-live-alpha14`  
 **Current scope:** Android-only, free-only inference path, local-first
 
@@ -10,7 +10,9 @@ NEXUS Skydive is being continued as a native Android application. A PC, desktop 
 
 ## Android implementation status
 
-Alpha.15 hardens the existing Kotlin/Jetpack Compose application and LiteRT-LM Android 0.20.1 adapter:
+Alpha.16 continues Alpha.15 by fixing Android document-provider imports that omit a declared size. Unknown-length model sources are copied with the existing 6 GiB hard limit, 256 MiB free-space reserve, SHA-256 calculation and atomic activation. Known-length imports still require an exact byte count. This does not prove model origin or runtime compatibility.
+
+Alpha.15 established the following implementation: the existing Kotlin/Jetpack Compose application and LiteRT-LM Android 0.20.1 adapter:
 - SAF model selection and bounded import to app-private storage.
 - Byte-count and SHA-256 verification with atomic active-model metadata.
 - Separate imported, integrity-verified and engine-ready state.
@@ -61,4 +63,4 @@ The recovered NEXUS Core 0.33.2 / Skydive alpha.12 source and prior Node/Linux t
 - [Free-first multimodal architecture](docs/ANDROID_MULTIMODAL_FREE_FIRST_ARCHITECTURE.md)
 - [Android-only acceptance register](docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md)
 - [Alpha.15 runtime hardening QA](qa/android/ALPHA15_LOCAL_INFERENCE_HARDENING_2026-12-16.md)
-- [Open Android continuation PR #3](https://github.com/Bochishido/nexus-skydive-project/pull/3)
+- [Open Alpha.15 Android continuation PR #3](https://github.com/Bochishido/nexus-skydive-project/pull/3) · [Alpha.16 unknown-size import fix PR #5](https://github.com/Bochishido/nexus-skydive-project/pull/5)
