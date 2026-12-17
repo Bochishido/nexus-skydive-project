@@ -45,7 +45,7 @@ export function controlPlaneErrorResponse(error, json) {
     GLOBAL_TOKEN_BUDGET_EXCEEDED: 'NEXUS has reached its configured aggregate token budget for this budget window.',
     TASK_COST_BUDGET_EXCEEDED: 'This task would exceed its configured cost budget.',
     GLOBAL_COST_BUDGET_EXCEEDED: 'NEXUS has reached its configured aggregate cost budget.',
-    AI_DAILY_ADMISSION_LIMIT: 'NEXUS has reached its server-enforced daily free-inference request cap. It resets at 00:00 UTC.',
+    AI_DAILY_ADMISSION_LIMIT: 'NEXUS has reached its server-enforced daily provider-attempt cap. Provider quota reset timing can vary; check the Cloudflare account dashboard before retrying. No paid fallback is attempted.',
     AI_CONCURRENCY_LIMIT: 'NEXUS has reached its active inference limit. Retry when another request finishes.',
     TASK_DEADLINE_EXCEEDED: 'The task execution deadline has expired.',
     CIRCUIT_OPEN: 'The upstream service circuit breaker is open. Retry after its cooldown.',
