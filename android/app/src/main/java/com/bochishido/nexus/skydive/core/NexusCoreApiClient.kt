@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import android.util.Base64
 import javax.net.ssl.HttpsURLConnection
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,6 +24,14 @@ data class CoreConnectionStatus(
     val model: String,
     val authenticated: Boolean,
     val planExecutionEnabled: Boolean,
+)
+
+data class CoreAudioTranscriptionResult(
+    val requestId: String,
+    val transcript: String,
+    val model: String,
+    val durationMs: Long,
+    val latencyMs: Long?,
 )
 
 data class CorePlanStep(
@@ -186,11 +195,101 @@ class NexusCoreApiClient(
         )
     }
 
+    /**
+     * Sends one bounded WAV chunk to the authenticated Core transcription route.
+     * The payload is encoded in memory only; this client never writes audio to disk.
+     */
+    fun transcribeAudioChunk(wavPcm16Mono: ByteArray, durationMs: Long): CoreAudioTranscriptionResult {
+        if (wavPcm16Mono.size !in (MIN_AUDIO_WAV_BYTES..MAX_AUDIO_WAV_BYTES) ||
+            durationMs !in MIN_AUDIO_DURATION_MS..MAX_AUDIO_DURATION_MS
+        ) {
+            throw CoreApiException(
+                "INVALID_AUDIO_CHUNK",
+                "Audio chunks must be 1–10 seconds of 16 kHz mono PCM16 WAV.",
+            )
+        }
+        if (!isCanonicalAudioWav(wavPcm16Mono, durationMs)) {
+            throw CoreApiException("INVALID_AUDIO_WAV", "The audio chunk is not a valid 16 kHz mono PCM16 WAV.")
+        }
+
+        val body = JSONObject()
+            .put("audioBase64", Base64.encodeToString(wavPcm16Mono, Base64.NO_WRAP))
+            .put("durationMs", durationMs)
+        val json = request(
+            method = "POST",
+            path = "/api/audio/transcribe",
+            body = body,
+            timeoutMs = AUDIO_REQUEST_TIMEOUT_MS,
+            maxRequestBytes = MAX_AUDIO_REQUEST_BYTES,
+        )
+        if (!json.optBoolean("ok", false)) {
+            val error = json.optJSONObject("error")
+            val code = error?.optString("code")?.takeIf { it.isNotBlank() } ?: "INVALID_AUDIO_RESPONSE"
+            val message = error?.optString("message")?.takeIf { it.isNotBlank() }
+                ?: "NEXUS Core did not return a valid transcription."
+            throw CoreApiException(code, message)
+        }
+
+        val requestId = json.optString("requestId").takeIf { it.isNotBlank() }
+            ?: throw CoreApiException("INVALID_AUDIO_RESPONSE", "Core did not return a transcription request ID.")
+        val transcript = json.optString("transcript").trim()
+        if (transcript.isBlank() || transcript.length > MAX_TRANSCRIPT_CHARS) {
+            throw CoreApiException("INVALID_AUDIO_RESPONSE", "Core returned an empty or oversized transcription.")
+        }
+        val responseDuration = json.optLong("durationMs", -1L)
+        if (responseDuration != durationMs) {
+            throw CoreApiException("INVALID_AUDIO_RESPONSE", "Core returned mismatched audio duration metadata.")
+        }
+        val model = json.optString("model").takeIf { it.isNotBlank() }
+            ?: throw CoreApiException("INVALID_AUDIO_RESPONSE", "Core did not identify its transcription model.")
+        return CoreAudioTranscriptionResult(
+            requestId = requestId,
+            transcript = transcript,
+            model = model,
+            durationMs = responseDuration,
+            latencyMs = if (json.has("latencyMs")) json.optLong("latencyMs") else null,
+        )
+    }
+
+    private fun isCanonicalAudioWav(wav: ByteArray, durationMs: Long): Boolean {
+        if (wav.size < WAV_HEADER_BYTES) return false
+        fun ascii(offset: Int, value: String): Boolean {
+            if (offset + value.length > wav.size) return false
+            return value.indices.all { wav[offset + it].toInt().toChar() == value[it] }
+        }
+        fun uint16(offset: Int): Int =
+            (wav[offset].toInt() and 0xff) or ((wav[offset + 1].toInt() and 0xff) shl 8)
+        fun uint32(offset: Int): Long =
+            (wav[offset].toLong() and 0xff) or
+                ((wav[offset + 1].toLong() and 0xff) shl 8) or
+                ((wav[offset + 2].toLong() and 0xff) shl 16) or
+                ((wav[offset + 3].toLong() and 0xff) shl 24)
+
+        val dataBytes = uint32(40)
+        return ascii(0, "RIFF") &&
+            uint32(4) == wav.size.toLong() - 8L &&
+            ascii(8, "WAVE") &&
+            ascii(12, "fmt ") &&
+            uint32(16) == 16L &&
+            uint16(20) == 1 &&
+            uint16(22) == 1 &&
+            uint32(24) == 16_000L &&
+            uint32(28) == 32_000L &&
+            uint16(32) == 2 &&
+            uint16(34) == 16 &&
+            ascii(36, "data") &&
+            dataBytes == wav.size.toLong() - WAV_HEADER_BYTES &&
+            dataBytes in MIN_AUDIO_DATA_BYTES..MAX_AUDIO_DATA_BYTES &&
+            dataBytes % 2L == 0L &&
+            dataBytes / 32L == durationMs
+    }
+
     private fun request(
         method: String,
         path: String,
         body: JSONObject?,
         timeoutMs: Int,
+        maxRequestBytes: Int = MAX_REQUEST_BYTES,
     ): JSONObject {
         val endpoint = CoreEndpointPolicy.resolveEndpoint(config.baseUrl, path)
             ?: throw CoreApiException("INVALID_CORE_ENDPOINT", "The NEXUS Core Worker URL is invalid.")
@@ -222,7 +321,7 @@ class NexusCoreApiClient(
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 val payload = body.toString().toByteArray(Charsets.UTF_8)
-                if (payload.size > MAX_REQUEST_BYTES) {
+                if (payload.size > maxRequestBytes) {
                     throw CoreApiException("REQUEST_TOO_LARGE", "The request exceeds the NEXUS Core size limit.")
                 }
                 connection.outputStream.use { output -> output.write(payload) }
@@ -307,6 +406,16 @@ class NexusCoreApiClient(
 
     companion object {
         private const val MAX_REQUEST_BYTES = 16 * 1024
+        private const val MAX_AUDIO_REQUEST_BYTES = 460_000
+        private const val MAX_AUDIO_WAV_BYTES = 320_044
+        private const val MIN_AUDIO_WAV_BYTES = 32_044
+        private const val MIN_AUDIO_DATA_BYTES = 32_000L
+        private const val MAX_AUDIO_DATA_BYTES = 320_000L
+        private const val MIN_AUDIO_DURATION_MS = 1_000L
+        private const val MAX_AUDIO_DURATION_MS = 10_000L
+        private const val AUDIO_REQUEST_TIMEOUT_MS = 90_000
+        private const val MAX_TRANSCRIPT_CHARS = 8_000
+        private const val WAV_HEADER_BYTES = 44
         private const val MAX_RESPONSE_BYTES = 512 * 1024
         private const val MAX_ERROR_CHARS = 240
         private const val DEFAULT_BUFFER_BYTES = 8 * 1024
