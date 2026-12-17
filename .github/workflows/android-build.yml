@@ -83,7 +83,7 @@ jobs:
           mkdir -p android/app/build/outputs/apk/debug/distribution
           cp "$apk" android/app/build/outputs/apk/debug/distribution/NEXUS_Skydive_Android_Alpha17_debug.apk
           cd android/app/build/outputs/apk/debug/distribution
-          sha256sum NEXUS_Skydive_Android_Alpha16_debug.apk > SHA256SUMS.txt
+          sha256sum NEXUS_Skydive_Android_Alpha17_debug.apk > SHA256SUMS.txt
           {
             echo "Project: NEXUS Skydive"
             echo "Version: 0.1.0-alpha.17"
