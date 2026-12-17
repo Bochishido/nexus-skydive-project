@@ -1,15 +1,17 @@
 # NEXUS Skydive — Android application
 
-**Development version:** 0.1.0-alpha.16  
+**Development version:** 0.1.0-alpha.17  
 **Package:** `com.bochishido.nexus.skydive`  
 **Minimum Android:** API 30  
 **Compile / target SDK:** 36 / 35  
 **Device target:** HONOR ALI-AN00, Android 15  
-**Runtime policy:** phone-only, local-first, no paid/cloud inference
+**Runtime policy:** phone-only, cloud-first via user-configured Core Worker, optional local inference, no paid fallback
 
 ## Implemented foundation
 
-Alpha.16 fixes imports from Android document providers that omit `OpenableColumns.SIZE`. Such files now stream into app-private storage with the existing 6 GiB actual-byte ceiling, 256 MiB free-space reserve, SHA-256 calculation and atomic activation. Known declared sizes remain strictly verified. Unknown totals display copied bytes rather than a fabricated percentage. The added JVM tests cover unknown-size success, undersized input and storage-headroom failure.
+Alpha.16 fixes imports from Android document providers that omit `OpenableColumns.SIZE`. Alpha.17 adds a configurable NEXUS Core Worker client: Such files now stream into app-private storage with the existing 6 GiB actual-byte ceiling, 256 MiB free-space reserve, SHA-256 calculation and atomic activation. Known declared sizes remain strictly verified. Unknown totals display copied bytes rather than a fabricated percentage. The added JVM tests cover unknown-size success, undersized input and storage-headroom failure.
+
+The client validates HTTPS Worker origins, rejects URL paths/userinfo/query strings and non-standard ports, blocks redirects, applies bounded request/response sizes and timeouts, and sends a bearer token only to the configured origin. Core URL and token are stored as an AES-GCM encrypted record using a non-exportable Android Keystore key. The Tasks view submits `/api/plan` and validates 3–6 structured steps. The app treats the returned plan as a proposal and rejects an unexpected `executed=true` response.
 
 The app is a native Kotlin/Jetpack Compose Android application. The existing NEXUS Core and Skydive Node/desktop source is preserved in the repository but is not required as a PC companion or runtime dependency.
 
@@ -24,12 +26,14 @@ The current Android source contains:
 - Bounded model-authored text extraction and a UI text-stream smoke-test control.
 - ViewModel retention of the native runtime across Activity configuration changes.
 - Android-reported available RAM and allocatable storage diagnostics, low-memory guard and OOM reporting.
-- No `INTERNET` permission in the current implementation. No cloud client or automatic network fallback is implemented; the requested cloud-first product architecture is not yet delivered.
+- INTERNET permission required for explicit Core HTTPS only in the current implementation. No cloud client or automatic network fallback is implemented; the requested cloud-first product architecture is not yet delivered.
 - Android backup and device-transfer exclusions for app-private files.
 
 ## Current proof boundary
 
-Alpha.15 has passed automated Android CI on source checkpoint `81d3fac63572116330298ddd35498524ec33a433`: **42/42 unit tests passed**, zero failures/errors/skips; lint reported four findings; the debug APK identity, no-INTERNET permission check, v2 signature and SHA-256 checks passed.
+Alpha.17 source includes the Android Core client, Android Keystore credential store and proposal-only planning UI. The final Alpha.17 Android build/test/lint workflow and Core Node CI are pending; this feature is not considered CI-verified yet. No Core Worker has been deployed to the user's Cloudflare account and no real Worker authentication or live plan request has been demonstrated on the handset.
+
+Alpha.16 passed automated Android CI on source checkpoint `e9a3616b904817bfbcecec0c7db541b44572679f`: **46/46 unit tests passed**, zero failures/errors/skips; lint completed with four non-blocking findings; APK identity, no-INTERNET permission check, v2 signature and SHA-256 checks passed. That artifact is Alpha.16 and predates the Core client. Alpha.17's INTERNET permission, new Core client and package version 17 require their own successful CI and APK artifact.
 
 The source has a further native shutdown/cancellation race fix at `87c3e3b7419547bc90e98ea645bd058ae72c90e5`. Its Android CI rerun is required before treating the APK artifact as the final artifact for that source checkpoint.
 
@@ -56,7 +60,7 @@ Pinned toolchain: JDK 17, AGP 9.4.1, Gradle 9.6.0, compile SDK 36, target SDK 35
 gradle -p android testDebugUnitTest lintDebug assembleDebug --no-daemon
 ```
 
-GitHub Actions runs Android unit tests, lint and APK assembly, then checks package/version identity, absence of `INTERNET`, APK signature and SHA-256. Artifacts are uploaded for 30 days. The APK is debug-signed, not production-signed.
+GitHub Actions runs Android unit tests, lint and APK assembly, then checks package/version identity, presence of the required `INTERNET` permission, APK signature and SHA-256. Artifacts are uploaded for 30 days. The APK is debug-signed, not production-signed.
 
 ## Manual device acceptance procedure
 
@@ -76,3 +80,8 @@ Cloud Android 15 device QA has been attempted. The emulator session could start,
 - [Free-first multimodal architecture](../docs/ANDROID_MULTIMODAL_FREE_FIRST_ARCHITECTURE.md)
 - [Android-only acceptance register](../docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md)
 - [Alpha.15 local inference hardening QA](../qa/android/ALPHA15_LOCAL_INFERENCE_HARDENING_2026-12-16.md)
+
+
+## Cloudflare Free-first account boundary
+
+Cloudflare documents a Free Workers AI allocation of 10,000 Neurons/day. NEXUS applies a separate server-side provider-attempt gate (default 8 attempts/day, max 10; max 2 concurrent) and never treats token counts as Neuron usage. This throttle is not a proof that an account with an unknown billing configuration cannot incur charges. Deploy only under Workers Free, do not enable Paid/BYOK/prepaid AI Gateway or paid-required models, and verify actual account usage in the Cloudflare dashboard. See [the deployment guard and reset caveat](../docs/CLOUDFLARE_FREE_FIRST_LIMITS_2026-12-17.md).
