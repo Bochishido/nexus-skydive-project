@@ -28,7 +28,7 @@ The existing SQLite Durable Object now owns an atomic daily request-admission co
 - A request cancelled or rejected before provider dispatch releases its slot.
 - Once provider dispatch begins, the slot is consumed even if the upstream call fails, because the system cannot prove that an upstream error means no usage occurred.
 - A reservation left active for more than 15 minutes is conservatively counted as consumed.
-- Duplicate model calls under the same task ID are rejected.
+- A durable task may make multiple distinct inference calls; each call receives its own reservation and is independently counted.
 - Quota and concurrency failures are explicit HTTP 429 responses. No paid model or provider fallback is attempted.
 
 The admission counter is an additional NEXUS safety limit using its own UTC calendar day. It is not synchronized to provider-side consumption or reset. Cloudflare's own Free-plan Neuron enforcement remains the authoritative unit-based quota, and its reset timing is not promised by NEXUS.
