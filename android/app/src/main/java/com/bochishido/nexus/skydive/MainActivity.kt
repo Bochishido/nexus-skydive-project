@@ -7,6 +7,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
@@ -21,6 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.ViewModelProvider
 import androidx.activity.compose.setContent
 import androidx.camera.view.PreviewView
+import androidx.exifinterface.media.ExifInterface
 import androidx.core.net.toUri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -737,21 +739,52 @@ class MainActivity : ComponentActivity() {
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(source.absolutePath, bounds)
-        val dimensions = CameraCapturePolicy.boundedDimensions(bounds.outWidth, bounds.outHeight)
+        val sourceWidth = bounds.outWidth
+        val sourceHeight = bounds.outHeight
+        check(sourceWidth > 0 && sourceHeight > 0) {
+            "The camera returned an invalid JPEG image."
+        }
+
+        // CameraX writes orientation metadata into JPEG EXIF. Normalize it before
+        // resizing so the model receives upright pixels, not a rotated bitmap.
+        val exif = ExifInterface(source)
+        val rotationDegrees = exif.rotationDegrees
+        val flipHorizontal = exif.isFlipped
+        check(rotationDegrees in setOf(0, 90, 180, 270)) {
+            "The camera JPEG contains an unsupported EXIF rotation."
+        }
+        val swapsDimensions = rotationDegrees == 90 || rotationDegrees == 270
+        val orientedWidth = if (swapsDimensions) sourceHeight else sourceWidth
+        val orientedHeight = if (swapsDimensions) sourceWidth else sourceHeight
+        val dimensions = CameraCapturePolicy.boundedDimensions(orientedWidth, orientedHeight)
             ?: error("The camera returned an unsupported image size.")
-        val sampleSize = CameraCapturePolicy.decodeSampleSize(bounds.outWidth, bounds.outHeight)
+        val sampleSize = CameraCapturePolicy.decodeSampleSize(sourceWidth, sourceHeight)
         val decoded = BitmapFactory.decodeFile(
             source.absolutePath,
             BitmapFactory.Options().apply { inSampleSize = sampleSize },
         ) ?: error("The captured JPEG could not be decoded.")
 
+        var oriented: Bitmap = decoded
         try {
+            if (rotationDegrees != 0 || flipHorizontal) {
+                val transform = Matrix().apply {
+                    setRotate(rotationDegrees.toFloat())
+                    if (flipHorizontal) {
+                        // ExifInterface defines orientation as flip first, then rotate.
+                        preScale(-1f, 1f)
+                    }
+                }
+                oriented = Bitmap.createBitmap(
+                    decoded, 0, 0, decoded.width, decoded.height, transform, true,
+                )
+            }
+
             val normalized = if (
-                decoded.width != dimensions.width || decoded.height != dimensions.height
+                oriented.width != dimensions.width || oriented.height != dimensions.height
             ) {
-                Bitmap.createScaledBitmap(decoded, dimensions.width, dimensions.height, true)
+                Bitmap.createScaledBitmap(oriented, dimensions.width, dimensions.height, true)
             } else {
-                decoded
+                oriented
             }
             try {
                 FileOutputStream(destination).use { output ->
@@ -761,9 +794,10 @@ class MainActivity : ComponentActivity() {
                     output.flush()
                 }
             } finally {
-                if (normalized !== decoded) normalized.recycle()
+                if (normalized !== oriented && normalized !== decoded) normalized.recycle()
             }
         } finally {
+            if (oriented !== decoded) oriented.recycle()
             decoded.recycle()
         }
 
@@ -920,7 +954,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun importModel(uri: Uri) {
-        if (importJob?.isActive == true || isInitializingModel || isRunningInference) return
+        if (
+            importJob?.isActive == true || isInitializingModel || isRunningInference ||
+            cameraImageJob?.isActive == true
+        ) {
+            modelStatus = "Stop camera analysis before replacing the local model."
+            return
+        }
 
         val metadata = try {
             readDocumentMetadata(uri)
@@ -1033,7 +1073,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun initializeLocalModel() {
-        if (localModelState.isImporting || isInitializingModel || isRunningInference) return
+        if (
+            localModelState.isImporting || isInitializingModel || isRunningInference ||
+            cameraImageJob?.isActive == true
+        ) {
+            modelStatus = "Stop camera analysis before initializing or replacing the local model."
+            return
+        }
         if (systemLowMemory) {
             modelStatus = "Android reports low available memory. Close other apps and retry model initialization."
             return
@@ -1153,6 +1199,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun runLocalInferenceSmokeTest() {
+        if (cameraImageJob?.isActive == true) {
+            inferenceStatus = "Wait for or cancel local camera analysis before starting another model request."
+            return
+        }
         if (isRunningInference || inferenceJob?.isActive == true) return
 
         val runtime = modelRuntime

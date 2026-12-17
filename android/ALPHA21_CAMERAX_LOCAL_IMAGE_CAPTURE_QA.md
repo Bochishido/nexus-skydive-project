@@ -11,11 +11,11 @@
 - Camera hardware is declared optional. Android CAMERA permission is requested only after the user presses Start camera.
 - CameraX 1.7.0 provides an Activity-lifecycle-bound back-camera Preview and ImageCapture use case. The Compose dashboard uses PreviewView interop.
 - Still-image capture requires a separate Capture & analyze user action. No video is recorded and no continuous camera frames are processed by this Alpha.21 still-image feature.
-- A still is written temporarily to app cache. Source JPEG is bounded to 24 MiB; decoded dimensions are downsampled without upscaling to a maximum 1,280-pixel edge; the JPEG supplied to LiteRT-LM is bounded to 6 MiB.
+- A still is written temporarily to app cache. Source JPEG is bounded to 24 MiB; EXIF rotation and mirroring are normalized; decoded dimensions are downsampled without upscaling to a maximum 1,280-pixel edge; the JPEG supplied to LiteRT-LM is bounded to 6 MiB.
 - The existing LiteRT-LM 0.20.1 `streamMultimodal(imageFile=...)` path performs image reasoning locally. The camera path does not invoke the Core Worker or upload an image.
 - Temporary source and model-input files are deleted after inference, error, cancellation or Activity teardown. Stale `nexus-camera-*` files are cleaned on next app start.
 - CameraX use cases are unbound when preview is stopped, the camera view is removed, or the Activity leaves foreground. In-flight local inference is cancellable.
-- Camera policy unit tests cover permission gating, source/model byte limits, dimension bounds, aspect ratio, and decode sampling.
+- Camera policy unit tests cover permission gating, source/model byte limits, dimension bounds, aspect ratio, and decode sampling. Model import/initialization is blocked during an image request so the native runtime is not replaced mid-analysis.
 
 ## Important distinction
 

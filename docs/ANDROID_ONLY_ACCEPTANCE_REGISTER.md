@@ -90,7 +90,7 @@ For every accepted area, record commit SHA, workflow run, device/API level, test
 - CAMERA is optional at install; runtime permission is requested only after the user presses Start camera.
 - Preview is Activity-lifecycle-bound and stops when the app leaves foreground or the preview view is removed.
 - Still capture requires an explicit Capture & analyze action and executes only through the local LiteRT-LM image path.
-- Source JPEG cap: 24 MiB; model image cap: 6 MiB; maximum model input edge: 1,280 px; resize preserves aspect ratio and does not upscale.
+- Source JPEG cap: 24 MiB; model image cap: 6 MiB; maximum model input edge: 1,280 px; resize preserves aspect ratio, applies EXIF rotation/mirroring and does not upscale.
 - Temporary source and model-input files are deleted after processing/error/cancellation; stale cache files are cleaned on app start.
 - The Alpha.21 camera path does not invoke a network endpoint.
 - Continuous frame streaming, video-file analysis, timestamped A/V fusion and physical HONOR camera behavior remain unaccepted.

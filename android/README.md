@@ -31,7 +31,7 @@ The current Android source contains:
 
 ## Alpha.21 CameraX source boundary
 
-Alpha.21 adds a permission-gated CameraX back-camera preview and explicit one-shot still-image capture. A captured image is resized to a maximum 1,280-pixel edge, bounded to 6 MiB for LiteRT-LM, processed through the existing local `streamMultimodal(imageFile=...)` API, and deleted from app cache after analysis. No cloud image upload is implemented. This remains unverified on the HONOR device; see [Alpha.21 CameraX QA](ALPHA21_CAMERAX_LOCAL_IMAGE_CAPTURE_QA.md).
+Alpha.21 adds a permission-gated CameraX back-camera preview and explicit one-shot still-image capture. JPEG EXIF orientation is normalized, then a captured image is resized to a maximum 1,280-pixel edge, bounded to 6 MiB for LiteRT-LM, processed through the existing local `streamMultimodal(imageFile=...)` API, and deleted from app cache after analysis. No cloud image upload is implemented. This remains unverified on the HONOR device; see [Alpha.21 CameraX QA](ALPHA21_CAMERAX_LOCAL_IMAGE_CAPTURE_QA.md).
 
 ## Current proof boundary
 
