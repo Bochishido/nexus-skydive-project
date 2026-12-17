@@ -127,7 +127,7 @@ The newest active implementation line is **feature/m2-burmese-english-tts**. It 
 - Reliable VAD/end-of-turn detection and natural always-ready live turn-taking.
 - Integrated low-latency live voice conversation that automatically speaks replies.
 - Barge-in, echo handling and interruption while the assistant is speaking.
-- Physical-device-qualified Burmese TTS voice quality and latency; current TTS is a source implementation with manual Speak/Stop.
+- Physical-device-qualified Burmese TTS voice quality and latency; source now includes manual Speak/Stop and explicit opt-in auto-read for complete local replies, but playback and bilingual pronunciation are not HONOR-qualified.
 - Android MediaProjection phone-screen sharing.
 - Continuous camera/video understanding and synchronized voice + visual context.
 - System-level explanatory annotations over other apps.
@@ -142,13 +142,18 @@ The newest active implementation line is **feature/m2-burmese-english-tts**. It 
 Repository default branch main is still the older commit 0d582c814bba57f349be75fd292d41519203a76d. **Do not use main as the current development base.**
 
 **Active implementation branch**
-- Branch: feature/m2-burmese-english-tts
-- Alpha: 0.1.0-alpha.26
-- Snapshot head: 88e9d240ccb39c75ef6c30c9dee4bc5f6b32b37a
-- Latest exact-head Node CI run: [50051009660](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50051009660) — passed.
-- Latest exact-head Android build/verify run: [50051009801](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50051009801) — in progress at snapshot time. Refresh it before relying on the status.
-- Earlier Android run [50050803211](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50050803211) on predecessor Alpha.26 head ba6693 was cancelled during the Gradle test/lint/APK step after newer commits arrived. It is not evidence of a source test failure and produced no installable APK.
-- M2 branch did not yet have its own PR at snapshot time.
+- Branch: feature/m2-burmese-english-tts. Continue from this branch, not main.
+- Latest implementation: Alpha.27, Android version 0.1.0-alpha.27.
+- Alpha.27 source commit: [0648f20cda36cc81f80c2d7f6b01c833339d1da9](https://github.com/Bochishido/nexus-skydive-project/commit/0648f20cda36cc81f80c2d7f6b01c833339d1da9).
+- Latest feature-branch head also includes the Alpha.27 QA record: [4295f021a4a29225d9e032a6b1ea283f5d999224](https://github.com/Bochishido/nexus-skydive-project/commit/4295f021a4a29225d9e032a6b1ea283f5d999224). Refresh exact-head workflows before starting another change.
+- Alpha.27 exact-head Android CI: [50052990999](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50052990999) — passed tests, lint, APK build, package/permissions, APK signing, ARM64-only assertion and artifact upload.
+- Alpha.27 exact-head Node CI: [50052990915](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50052990915) — passed.
+- Alpha.27 JVM report: 94 tests across 17 suites, 0 failures/errors/skips; lint: 14 warnings and 1 hint.
+- Alpha.27 APK artifact ID: 17117365189; APK size 102,832,245 bytes; SHA-256 `71bd12bbb10cd47245f53dc63085b6c2e9d062e85d2349d783ab1b74ce3bb29b`. ARM64-only APK; debug-signed test build.
+- Alpha.26 source head [88e9d240ccb39c75ef6c30c9dee4bc5f6b32b37a](https://github.com/Bochishido/nexus-skydive-project/commit/88e9d240ccb39c75ef6c30c9dee4bc5f6b32b37a) also passed exact-head Node and Android CI; 93/93 tests passed. Its 240,181,099-byte APK contained four ABIs. Alpha.27 reduces the APK by approximately 57.2% by excluding three non-target ABIs.
+- Alpha.27 adds guarded/idempotent ONNX session cleanup and explicit opt-in automatic TTS for complete local chat replies. The option requires a verified installed voice; empty, truncated and interrupted responses are not spoken.
+- No physical HONOR ALI-AN00 acceptance, real TTS quality/latency test, local ASR qualification or real inference result is established by these CI runs. See [Alpha.27 QA](https://github.com/Bochishido/nexus-skydive-project/blob/feature/m2-burmese-english-tts/android/ALPHA27_ARM64_BILINGUAL_TTS_QA.md).
+- No published GitHub release or open repository issue was present when the checkpoint was refreshed. PRs #13/#14 remain separate open drafts; do not merge without explicit user approval.
 
 **M1 source branch**
 - Branch: feature/m1-chat-portal-foundation
@@ -172,11 +177,17 @@ Repository default branch main is still the older commit 0d582c814bba57f349be75f
 
 ## 8. IMMEDIATE NEXT ENGINEERING ACTIONS
 
-1. Refresh the feature/m2 branch SHA and the exact-head Android/Node CI runs. First finish qualification of Alpha.26 commit 88e9d240 or its newer branch head. Read build logs if anything fails; do not infer success from a previous commit.
-2. Once an exact-head APK artifact is produced, verify package/version, signature and SHA-256; provide the installable artifact. Preserve local model/chat data when changing debug signing keys; Android may reject in-place upgrades when debug certificates differ.
-3. Qualify Nara TTS on the actual HONOR phone: download one selected voice, check available memory/storage, initialize, speak Burmese and English samples, measure cold/warm latency, confirm audio, interrupt playback, and record crashes/thermal behavior. Do not claim voice quality based on compilation alone.
-4. Profile the user's slow local model initialization separately from model import. Capture cold and warm timings, memory, model file identity and logs; identify whether cost is file copy, runtime/session creation, model loading, prompt prefill or token generation.
-5. Continue live voice: evaluate a real Burmese-English streaming ASR model/runtime, VAD, partial hypotheses, code-switching, turn management and automatic TTS responses. Nara SAR is a candidate completed-audio ASR workflow, not a proven live streaming engine.
+1. Refresh `feature/m2-burmese-english-tts`, including the documentation-only Alpha.27 QA commit after its Android workflow completes. Continue from the latest branch head; do not restart from main.
+2. Preserve Alpha.27's exact-head evidence and installable ARM64 debug artifact. Verify the latest head's package identity, signature, checksum and tests before replacing the current install package.
+3. Qualify Nara TTS on HONOR ALI-AN00: download one selected voice pack, check storage/RAM, speak Burmese and English samples, test automatic read-aloud opt-in, interruption and app backgrounding, and record cold/warm latency, memory, audio quality, crashes, thermal and battery behavior.
+4. Implement optional offline Burmese-English ASR using the pinned Nara SAR revision and SHA-256 verified acoustic and language-model assets. Port and test upstream normalization, CTC beam search, language-model decoding and Burmese syllable constraints; do not substitute greedy decoding.
+5. Keep the first offline ASR milestone bounded to completed 8–10 second chunks. Add explicit start/stop and RAM/storage/CPU admission; place recognized text into the editable chat draft for user review. Do not auto-send it and do not label chunked ASR as live streaming.
+6. Implement VAD/end-of-turn, partial hypotheses, barge-in, echo handling and natural low-latency turn-taking only after a real streaming-capable engine is selected and measured. The current Nara SAR chunked path is not that engine.
+7. Build MediaProjection screen sharing with explicit permission, visible ongoing state, pause/stop, bounded frame sampling and safe cleanup. Combine the active shared screen/camera with voice context.
+8. Implement safe app-capability discovery and the Android operator planner → policy gate → executor → verifier → task journal. Qualify multiple installed apps and the requested ChatGPT workflow on device.
+9. Redesign chat and the persistent portal companion around the user's final direction; prioritize clean composition, alignment, usability and efficient animation.
+10. Add guided free Cloudflare onboarding only after verifying the actual current Cloudflare free-plan/model limits and deployment requirements. Never imply free quota is unlimited.
+11. Maintain milestone evidence and deliver APKs from exact verified commits until the requested features are physically working.
 6. Build MediaProjection screen sharing with explicit permission, visible ongoing state, pause/stop, bounded frame sampling and safe cleanup. Combine the active shared screen/camera with voice context.
 7. Implement safe app-capability discovery and the Android operator planner → policy gate → executor → verifier → task journal. Qualify multiple installed apps and the requested ChatGPT workflow on device.
 8. Redesign chat and the persistent portal companion around the user's final direction; prioritize clean composition, alignment, usability and efficient animation.
