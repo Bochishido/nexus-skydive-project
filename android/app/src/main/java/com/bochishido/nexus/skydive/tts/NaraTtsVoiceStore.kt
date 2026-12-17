@@ -127,6 +127,8 @@ class NaraTtsVoiceStore(
         check(directory.isDirectory || directory.mkdirs()) {
             "Unable to create private voice storage."
         }
+        // Reusing a verified voice must not require another free-space reserve.
+        if (verifyVoice(voiceId)) return directory
 
         val missingBytes = voice.files.sumOf { spec ->
             val target = File(directory, spec.name)
