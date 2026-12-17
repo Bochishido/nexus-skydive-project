@@ -233,6 +233,67 @@ test('cancellation watcher aborts the actual task signal', async t => {
   await assert.rejects(() => assertControlTaskRunnable(h.env, makeId(20)), error => error.code === 'TEST_CANCEL');
 });
 
+
+test('AI admission slots enforce a daily cap and idempotent settlement', async t => {
+  const h = withSqlite(t, { NEXUS_AI_MAX_CALLS_PER_UTC_DAY: '2', NEXUS_AI_MAX_CONCURRENT_CALLS: '2' });
+  if (!h) return;
+  const first = await controlRequest(h, '/v1/ai/admission/reserve', 'POST', { taskId: makeId(701) });
+  assert.equal(first.status, 200);
+  const one = await first.json();
+  assert.equal(one.remainingCalls, 1);
+  const second = await controlRequest(h, '/v1/ai/admission/reserve', 'POST', { taskId: makeId(702) });
+  assert.equal(second.status, 200);
+  assert.equal((await second.json()).remainingCalls, 0);
+  const capped = await controlRequest(h, '/v1/ai/admission/reserve', 'POST', { taskId: makeId(703) });
+  assert.equal(capped.status, 429);
+  assert.equal((await capped.json()).error, 'AI_DAILY_ADMISSION_LIMIT');
+  const settled = await controlRequest(h, '/v1/ai/admission/settle', 'POST', { reservationId: one.reservationId });
+  assert.equal((await settled.json()).usedCalls, 1);
+  const repeated = await controlRequest(h, '/v1/ai/admission/settle', 'POST', { reservationId: one.reservationId });
+  assert.equal((await repeated.json()).alreadySettled, true);
+});
+
+test('AI admission controls concurrency, releases preflight failures and consumes uncertain provider failures', async t => {
+  const h = withSqlite(t, { NEXUS_AI_MAX_CALLS_PER_UTC_DAY: '3', NEXUS_AI_MAX_CONCURRENT_CALLS: '1' });
+  if (!h) return;
+  const first = await controlRequest(h, '/v1/ai/admission/reserve', 'POST', { taskId: makeId(704) });
+  const one = await first.json();
+  const blocked = await controlRequest(h, '/v1/ai/admission/reserve', 'POST', { taskId: makeId(705) });
+  assert.equal(blocked.status, 429);
+  assert.equal((await blocked.json()).error, 'AI_CONCURRENCY_LIMIT');
+  const released = await controlRequest(h, '/v1/ai/admission/release', 'POST', { reservationId: one.reservationId });
+  assert.equal((await released.json()).released, true);
+  const retry = await controlRequest(h, '/v1/ai/admission/reserve', 'POST', { taskId: makeId(705) });
+  assert.equal(retry.status, 200);
+  const retryValue = await retry.json();
+  await controlRequest(h, '/v1/ai/admission/settle', 'POST', { reservationId: retryValue.reservationId });
+  const active = h.instance.sql.exec("SELECT COUNT(*) AS count FROM nexus_ai_call_reservations WHERE status='reserved'").toArray()[0].count;
+  assert.equal(active, 0);
+});
+
+test('runModelWithControls reserves admission before provider call and consumes failed provider attempts', async t => {
+  const h = withSqlite(t, { NEXUS_AI_MAX_CALLS_PER_UTC_DAY: '1', NEXUS_AI_MAX_CONCURRENT_CALLS: '1' });
+  if (!h) return;
+  const firstTask = makeId(708);
+  await ensureControlTask(h.env, { taskId: firstTask });
+  let attempts = 0;
+  await assert.rejects(() => runModelWithControls(h.env, firstTask, {
+    systemPrompt: 'System', userPrompt: 'User', maxTokens: 32,
+    modelCall: async () => { attempts += 1; throw new Error('provider failed after dispatch'); },
+  }), /provider failed after dispatch/);
+  assert.equal(attempts, 1);
+
+  const secondTask = makeId(709);
+  await ensureControlTask(h.env, { taskId: secondTask });
+  await assert.rejects(() => runModelWithControls(h.env, secondTask, {
+    systemPrompt: 'System', userPrompt: 'User', maxTokens: 32,
+    modelCall: async () => { attempts += 1; return { response: {}, usage: { prompt_tokens: 1, completion_tokens: 1 } }; },
+  }), error => error.code === 'AI_DAILY_ADMISSION_LIMIT');
+  assert.equal(attempts, 1);
+  const active = h.instance.sql.exec("SELECT COUNT(*) AS count FROM nexus_ai_call_reservations WHERE status='reserved'").toArray()[0].count;
+  assert.equal(active, 0);
+});
+
 function controlRequest(h, path, method = 'GET', value = undefined) {
   return h.instance.fetch(new Request(`https://control${path}`, {
     method,
