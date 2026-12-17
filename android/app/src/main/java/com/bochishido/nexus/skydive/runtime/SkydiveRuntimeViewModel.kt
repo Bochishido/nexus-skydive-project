@@ -53,7 +53,7 @@ class SkydiveRuntimeViewModel : ViewModel() {
                 append(speaker).append(": ").append(message.text).append('\n')
             }
         }
-        val boundedContext = ChatHistoryPolicy.boundedText(context, MAX_CONTEXT_CHARACTERS)
+        val boundedContext = ChatHistoryPolicy.boundedTailText(context, MAX_CONTEXT_CHARACTERS)
         return buildString {
             append("Continue this existing conversation naturally. Understand Burmese, English, and mixed Burmese-English. ")
             append("Reply in the user's language or language mix; do not translate unless requested. ")
