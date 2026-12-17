@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -89,6 +90,12 @@ fun SkydiveDashboard(
     isCapturingAudio: Boolean,
     audioFramesCaptured: Long,
     audioSignalLevel: Float,
+    cloudAudioTranscriptionEnabled: Boolean,
+    isCheckingAudioTranscription: Boolean,
+    audioTranscriptionStatus: String,
+    audioTranscriptOutput: String,
+    audioChunksDropped: Long,
+    onSetCloudAudioTranscriptionEnabled: (Boolean) -> Unit,
     onStartMicrophoneCapture: () -> Unit,
     onStopMicrophoneCapture: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
@@ -177,6 +184,8 @@ fun SkydiveDashboard(
                         gate, localModel, modelStatus, coreConnectionReady, inferenceStatus, inferenceOutput,
                         isInitializingModel, isRunningInference,
                         audioCaptureStatus, isCapturingAudio, audioFramesCaptured, audioSignalLevel,
+                        cloudAudioTranscriptionEnabled, isCheckingAudioTranscription, audioTranscriptionStatus,
+                        audioTranscriptOutput, audioChunksDropped, onSetCloudAudioTranscriptionEnabled,
                         onStartMicrophoneCapture, onStopMicrophoneCapture,
                         onOpenSettings = { destination = SkydiveDestination.SETTINGS },
                         onRunInferenceSmokeTest, onCancelInference,
@@ -227,7 +236,7 @@ private fun AppHeader(destination: SkydiveDestination) {
             }
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            StatusPill("ALPHA 0.19", Gold)
+            StatusPill("ALPHA 0.20", Gold)
             Text("ANDROID  /  CORE + LOCAL", color = Muted, fontSize = 8.sp, letterSpacing = 1.1.sp)
         }
     }
@@ -267,6 +276,12 @@ private fun DashboardPage(
     isCapturingAudio: Boolean,
     audioFramesCaptured: Long,
     audioSignalLevel: Float,
+    cloudAudioTranscriptionEnabled: Boolean,
+    isCheckingAudioTranscription: Boolean,
+    audioTranscriptionStatus: String,
+    audioTranscriptOutput: String,
+    audioChunksDropped: Long,
+    onSetCloudAudioTranscriptionEnabled: (Boolean) -> Unit,
     onStartMicrophoneCapture: () -> Unit,
     onStopMicrophoneCapture: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -298,7 +313,7 @@ private fun DashboardPage(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Microphone capture", color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Raw PCM input · no transcription yet", color = Muted, fontSize = 11.sp)
+                    Text("On-device capture · optional batched Whisper", color = Muted, fontSize = 11.sp)
                 }
                 StatusPill(
                     if (isCapturingAudio) "MIC ACTIVE" else "MIC OFF",
@@ -306,13 +321,50 @@ private fun DashboardPage(
                 )
             }
             Text(
-                "Capture starts only after you press Start and grant Android microphone permission. It runs only while Skydive stays in the foreground. Audio frames remain in memory; this milestone does not save, upload, transcribe or interpret them.",
+                "Microphone capture requires your Start action and Android permission. Cloud transcription is off by default. When explicitly enabled, Skydive sends bounded 1–10 second WAV chunks to your configured NEXUS Worker; this is chunked transcription, not continuous streaming audio.",
                 color = Muted, fontSize = 11.sp, lineHeight = 17.sp,
             )
             StateLine("Format", "16 kHz · mono · PCM16")
             StateLine("Frames received", audioFramesCaptured.toString())
             StateLine("Signal RMS", String.format(Locale.US, "%.3f", audioSignalLevel.coerceIn(0f, 1f)))
             Text(audioCaptureStatus, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = cloudAudioTranscriptionEnabled,
+                    onCheckedChange = onSetCloudAudioTranscriptionEnabled,
+                    enabled = !isCapturingAudio && !isCheckingAudioTranscription,
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Allow cloud transcription", color = Paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (cloudAudioTranscriptionEnabled) "Enabled · sends up to 10 seconds per request"
+                        else "Off · microphone audio stays on this phone",
+                        color = if (cloudAudioTranscriptionEnabled) Gold else Muted,
+                        fontSize = 10.sp,
+                    )
+                }
+            }
+            if (isCheckingAudioTranscription) {
+                Text("Checking Worker gate…", color = Blue, fontSize = 11.sp)
+            }
+            Text(audioTranscriptionStatus, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+            if (audioChunksDropped > 0L) {
+                Text("Chunks discarded to keep the queue bounded: $audioChunksDropped", color = Gold, fontSize = 10.sp)
+            }
+            if (audioTranscriptOutput.isNotBlank()) {
+                Surface(Modifier.fillMaxWidth(), color = Ink, shape = RoundedCornerShape(14.dp)) {
+                    Text(
+                        audioTranscriptOutput,
+                        Modifier.padding(12.dp),
+                        color = Paper,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
+                }
+            }
             Button(
                 onClick = onStartMicrophoneCapture,
                 modifier = Modifier.fillMaxWidth(),

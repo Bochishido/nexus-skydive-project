@@ -17,7 +17,9 @@ Sources:
 - [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) — SQLite-backed Durable Objects are available on Free; 100,000 requests/day, 13,000 GB-s/day, 5 million SQL row reads/day, 100,000 row writes/day, and 5 GB total SQLite storage.
 - [Workflows pricing](https://developers.cloudflare.com/workflows/reference/pricing/) — 3,000 Workflow steps/day and 1 GB-month storage on Free; Workflow requests share the Workers request allowance.
 
-The Workers AI model response exposes prompt/completion/total token usage, not the actual Neuron charge. NEXUS therefore **does not claim that a token counter is a Neuron meter**.
+The Workers AI model response exposes prompt/completion/total token usage, not the actual Neuron charge. NEXUS therefore **does not claim that a token counter or provider-attempt counter is a Neuron meter**.
+
+The current Cloudflare Workers AI pricing documentation (checked 2026-12-17) lists `@cf/openai/whisper` at **41.14 Neurons per audio minute**. A full 10-second chunk therefore represents approximately **6.86 Neurons** at the published rate (41.14 × 10 / 60), before any other inference calls. Its model page identifies the service as Cloudflare-hosted and lists zero data retention. This model-specific Neuron figure must not be conflated with the number of NEXUS HTTP attempts or app token counters. The current Workers Free limits page separately lists **100,000 Worker requests/day** and **10 ms CPU time per invocation**. Sources: [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/), [Whisper model page](https://developers.cloudflare.com/workers-ai/models/whisper/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/).
 
 ## NEXUS server-side admission control
 

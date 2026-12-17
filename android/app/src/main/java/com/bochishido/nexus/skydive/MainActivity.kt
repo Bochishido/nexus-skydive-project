@@ -26,6 +26,8 @@ import androidx.compose.runtime.setValue
 import com.bochishido.nexus.skydive.accessibility.SkydiveAccessibilityService
 import com.bochishido.nexus.skydive.audio.AndroidMicrophoneCapture
 import com.bochishido.nexus.skydive.audio.AudioCapturePolicy
+import com.bochishido.nexus.skydive.audio.AudioPcmWavChunk
+import com.bochishido.nexus.skydive.audio.AudioPcmWavChunker
 import com.bochishido.nexus.skydive.core.CoreApiException
 import com.bochishido.nexus.skydive.core.CoreConnectionConfig
 import com.bochishido.nexus.skydive.core.CoreEndpointPolicy
@@ -74,6 +76,13 @@ class MainActivity : ComponentActivity() {
     private var audioFramesCaptured by mutableLongStateOf(0L)
     private var audioSignalLevel by mutableFloatStateOf(0f)
     private var audioStopRequested = false
+    private var flushPartialAudioOnStop = false
+    private var cloudAudioTranscriptionEnabled by mutableStateOf(false)
+    private var isCheckingAudioTranscription by mutableStateOf(false)
+    private var audioTranscriptionStatus by mutableStateOf("Cloud transcription is off. Audio stays on this phone.")
+    private var audioTranscriptOutput by mutableStateOf("")
+    private var audioChunksDropped by mutableLongStateOf(0L)
+    private var audioChunker: AudioPcmWavChunker? = null
 
     private var coreEndpointInput by mutableStateOf("")
     private var coreTokenInput by mutableStateOf("")
@@ -108,6 +117,8 @@ class MainActivity : ComponentActivity() {
     private var coreConnectionJob: Job? = null
     private var planJob: Job? = null
     private var audioCaptureJob: Job? = null
+    private var audioTranscriptionJob: Job? = null
+    private var audioTranscriptionCheckJob: Job? = null
     private var modelRuntime: LiteRtMultimodalRuntime? = null
 
 
@@ -151,6 +162,12 @@ class MainActivity : ComponentActivity() {
                 isCapturingAudio = isCapturingAudio,
                 audioFramesCaptured = audioFramesCaptured,
                 audioSignalLevel = audioSignalLevel,
+                cloudAudioTranscriptionEnabled = cloudAudioTranscriptionEnabled,
+                isCheckingAudioTranscription = isCheckingAudioTranscription,
+                audioTranscriptionStatus = audioTranscriptionStatus,
+                audioTranscriptOutput = audioTranscriptOutput,
+                audioChunksDropped = audioChunksDropped,
+                onSetCloudAudioTranscriptionEnabled = ::updateCloudAudioTranscriptionEnabled,
                 onStartMicrophoneCapture = ::startMicrophoneCapture,
                 onStopMicrophoneCapture = ::stopMicrophoneCapture,
                 onOpenAccessibilitySettings = {
@@ -325,6 +342,8 @@ class MainActivity : ComponentActivity() {
         audioCaptureStatus = "Starting foreground microphone capture…"
 
         val source = AndroidMicrophoneCapture(applicationContext)
+        val chunker = if (cloudAudioTranscriptionEnabled) AudioPcmWavChunker() else null
+        audioChunker = chunker
         audioCaptureJob = activityScope.launch {
             try {
                 source.frames().collect { frame ->
@@ -332,7 +351,12 @@ class MainActivity : ComponentActivity() {
                     audioSignalLevel = frame.normalizedRms
                     audioCaptureStatus =
                         "Microphone active · 16 kHz mono PCM16 · ${frame.durationMs} ms frames · " +
-                        "sequence ${frame.sequenceNumber}. No transcript, file or upload is produced."
+                        "sequence ${frame.sequenceNumber}" +
+                        if (cloudAudioTranscriptionEnabled) ". Cloud transcription is enabled; chunks are sent only after 10 seconds." else ". No audio leaves this phone."
+                    // Withdrawing cloud consent stops further buffering as well as uploads.
+                    if (cloudAudioTranscriptionEnabled && chunker != null && audioChunker === chunker) {
+                        chunker.append(frame)?.let(::submitAudioChunk)
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -346,11 +370,24 @@ class MainActivity : ComponentActivity() {
                         (failure.message ?: failure.javaClass.simpleName)
                 }
             } finally {
+                val finalChunk = if (audioStopRequested && flushPartialAudioOnStop) {
+                    chunker?.flush()
+                } else {
+                    null
+                }
+                chunker?.clear()
+                if (audioChunker === chunker) audioChunker = null
                 isCapturingAudio = false
                 audioSignalLevel = 0f
+                if (finalChunk != null && cloudAudioTranscriptionEnabled) {
+                    submitAudioChunk(finalChunk)
+                } else if (audioStopRequested && cloudAudioTranscriptionEnabled && chunker != null) {
+                    audioTranscriptionStatus = "Stopped. A partial chunk shorter than one second was discarded."
+                }
                 if (audioStopRequested) {
-                    audioCaptureStatus = "Microphone stopped. No audio file was saved or uploaded."
+                    audioCaptureStatus = "Microphone stopped. No audio file was saved."
                     audioStopRequested = false
+                    flushPartialAudioOnStop = false
                 } else if (audioCaptureStatus.startsWith("Starting") ||
                     audioCaptureStatus.startsWith("Microphone active")
                 ) {
@@ -361,11 +398,123 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun updateCloudAudioTranscriptionEnabled(enabled: Boolean) {
+        if (!enabled) {
+            val requestWasActive = audioTranscriptionJob?.isActive == true
+            cloudAudioTranscriptionEnabled = false
+            audioChunker?.clear()
+            audioChunker = null
+            audioTranscriptionJob?.cancel()
+            audioTranscriptOutput = ""
+            audioTranscriptionStatus = if (requestWasActive) {
+                "Cloud transcription disabled. Pending work was cancelled; an already transmitted request may not be recallable. No new microphone chunks will be uploaded."
+            } else {
+                "Cloud transcription disabled. New microphone audio stays on this phone."
+            }
+            return
+        }
+        if (isCapturingAudio) {
+            audioTranscriptionStatus = "Stop the microphone before changing cloud transcription consent."
+            return
+        }
+        if (isCheckingAudioTranscription) return
+        val config = savedCoreConfig
+        if (!coreConnectionReady || config == null) {
+            cloudAudioTranscriptionEnabled = false
+            audioTranscriptionStatus = "Connect and test your NEXUS Core Worker before enabling cloud transcription."
+            return
+        }
+
+        isCheckingAudioTranscription = true
+        audioTranscriptionStatus = "Checking the Worker administrator's Cloudflare Free-plan gate…"
+        audioTranscriptionCheckJob = activityScope.launch {
+            try {
+                val enabledByWorker = runInterruptible(Dispatchers.IO) {
+                    NexusCoreApiClient(config).isAudioTranscriptionEnabled()
+                }
+                if (enabledByWorker) {
+                    cloudAudioTranscriptionEnabled = true
+                    audioTranscriptOutput = ""
+                    audioChunksDropped = 0L
+                    audioTranscriptionStatus =
+                        "Worker gate enabled. This is an administrator attestation, not live Cloudflare billing verification. Maximum request: 10 seconds per chunk."
+                } else {
+                    cloudAudioTranscriptionEnabled = false
+                    audioTranscriptionStatus =
+                        "Worker gate is disabled. The owner must verify the Cloudflare Workers Free plan and set NEXUS_CLOUDFLARE_FREE_PLAN_CONFIRMED=true. No request was sent."
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                cloudAudioTranscriptionEnabled = false
+                audioTranscriptionStatus =
+                    "Could not verify Worker audio readiness: ${failure.message ?: failure.javaClass.simpleName}"
+            } finally {
+                isCheckingAudioTranscription = false
+                audioTranscriptionCheckJob = null
+            }
+        }
+    }
+
+    private fun submitAudioChunk(chunk: AudioPcmWavChunk) {
+        if (!cloudAudioTranscriptionEnabled) return
+        val config = savedCoreConfig
+        if (!coreConnectionReady || config == null) {
+            audioTranscriptionStatus = "Core connection is not ready. This chunk was discarded without upload."
+            audioChunksDropped += 1L
+            return
+        }
+        if (audioTranscriptionJob?.isActive == true) {
+            // Keep memory and network use bounded: never queue microphone audio
+            // behind a slow provider request.
+            audioChunksDropped += 1L
+            audioTranscriptionStatus = "A previous transcription is still running. This chunk was discarded (no queue)."
+            return
+        }
+
+        audioTranscriptionStatus = "Sending audio chunk ${chunk.chunkIndex + 1} (${chunk.durationMs} ms) to your NEXUS Core Worker…"
+        audioTranscriptionJob = activityScope.launch {
+            try {
+                val result = runInterruptible(Dispatchers.IO) {
+                    NexusCoreApiClient(config).transcribeAudioChunk(
+                        wavPcm16Mono = chunk.wavPcm16Mono,
+                        durationMs = chunk.durationMs,
+                    )
+                }
+                val entry = "Chunk ${chunk.chunkIndex + 1} · ${chunk.durationMs} ms\n${result.transcript}"
+                audioTranscriptOutput = (audioTranscriptOutput + "\n\n" + entry).takeLast(MAX_AUDIO_TRANSCRIPT_CHARS)
+                audioTranscriptionStatus =
+                    "Transcribed by ${result.model}" +
+                    (result.latencyMs?.let { " · ${it} ms" } ?: "") +
+                    ". Audio was not stored by this endpoint."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: CoreApiException) {
+                audioTranscriptionStatus = "Transcription rejected (${failure.code}): ${failure.message}"
+            } catch (failure: Exception) {
+                audioTranscriptionStatus =
+                    "Cloud transcription failed: ${failure.message ?: failure.javaClass.simpleName}"
+            } finally {
+                audioTranscriptionJob = null
+            }
+        }
+    }
+
     private fun stopMicrophoneCapture() {
+        stopMicrophoneCapture(flushPartial = true)
+    }
+
+    private fun stopMicrophoneCapture(flushPartial: Boolean) {
         val job = audioCaptureJob
         if (job == null || !job.isActive) return
         audioStopRequested = true
+        flushPartialAudioOnStop = flushPartial
         audioCaptureStatus = "Stopping microphone capture…"
+        if (!flushPartial) {
+            audioTranscriptionJob?.cancel()
+            audioTranscriptionCheckJob?.cancel()
+            audioTranscriptionStatus = "App left the foreground. Pending cloud transcription was cancelled; no audio queue is retained."
+        }
         job.cancel()
     }
 
@@ -432,8 +581,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        // Alpha.18 deliberately does not keep recording in the background.
-        stopMicrophoneCapture()
+        // Live capture and cloud media work never continue after the app leaves foreground.
+        stopMicrophoneCapture(flushPartial = false)
+        audioTranscriptionJob?.cancel()
+        audioTranscriptionCheckJob?.cancel()
         super.onStop()
     }
 
@@ -444,6 +595,9 @@ class MainActivity : ComponentActivity() {
         coreConnectionJob?.cancel()
         planJob?.cancel()
         audioCaptureJob?.cancel()
+        audioTranscriptionJob?.cancel()
+        audioTranscriptionCheckJob?.cancel()
+        audioChunker?.clear()
         gateSubscription?.close()
         gateSubscription = null
 
@@ -854,6 +1008,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val PROGRESS_UPDATE_BYTES = 8L * 1024L * 1024L
+        const val MAX_AUDIO_TRANSCRIPT_CHARS = 3_000
         const val PROGRESS_UPDATE_INTERVAL_MS = 250L
         const val SMOKE_TEST_PROMPT = "Reply with exactly this text and nothing else: NEXUS local inference OK"
         const val GEMMA_MODEL_URL = "https://huggingface.co/google/gemma-3n-E2B-it-litert-lm"
