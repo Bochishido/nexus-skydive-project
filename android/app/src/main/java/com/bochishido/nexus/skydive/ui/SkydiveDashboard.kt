@@ -740,6 +740,15 @@ private fun ChatPage(
     onSend: () -> Unit,
     onCancel: () -> Unit,
     onOpenSettings: () -> Unit,
+    ttsVoiceId: String,
+    ttsVoiceInstalled: Boolean,
+    isDownloadingTtsVoice: Boolean,
+    ttsDownloadStatus: String,
+    ttsDownloadProgress: String,
+    ttsActiveMessageId: String?,
+    onOpenTtsSetup: () -> Unit,
+    onSpeakMessage: (String, String) -> Unit,
+    onStopSpeech: () -> Unit,
 ) {
     val listState = rememberLazyListState()
     LaunchedEffect(messages.size) {
@@ -767,7 +776,30 @@ private fun ChatPage(
                 Text("CONVERSATION", color = Mint, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
                 Text("Burmese, English or mixed-language text chat.", color = Muted, fontSize = 11.sp)
             }
-            StatusPill(if (modelReady) "ON-DEVICE" else "MODEL SETUP", if (modelReady) Mint else Gold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StatusPill(if (modelReady) "ON-DEVICE" else "MODEL SETUP", if (modelReady) Mint else Gold)
+                TextButton(onClick = onOpenTtsSetup, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                    Text("Voice", color = Mint, fontSize = 10.sp)
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                if (ttsVoiceInstalled) "${NaraTtsVoiceCatalog.find(ttsVoiceId)?.label ?: ttsVoiceId} · OFFLINE VOICE READY"
+                else "OFFLINE SPEECH NOT SET UP",
+                color = if (ttsVoiceInstalled) Mint else Muted,
+                fontSize = 9.sp,
+                letterSpacing = 0.5.sp,
+            )
+            if (isDownloadingTtsVoice) Text("DOWNLOADING", color = Gold, fontSize = 9.sp)
+            else if (ttsActiveMessageId != null) Text("SPEAKING", color = Blue, fontSize = 9.sp)
+        }
+        if (ttsDownloadProgress.isNotBlank()) {
+            Text(ttsDownloadProgress, modifier = Modifier.fillMaxWidth(), color = Muted, fontSize = 9.sp)
         }
 
         if (messages.isEmpty()) {
@@ -800,7 +832,15 @@ private fun ChatPage(
                 contentPadding = PaddingValues(vertical = 8.dp),
             ) {
                 items(items = messages, key = { it.id }) { message ->
-                    ChatMessageBubble(message)
+                    ChatMessageBubble(
+                        message = message,
+                        isSpeaking = ttsActiveMessageId == message.id,
+                        onSpeak = {
+                            if (ttsVoiceInstalled) onSpeakMessage(message.id, message.text)
+                            else onOpenTtsSetup()
+                        },
+                        onStopSpeech = onStopSpeech,
+                    )
                 }
                 item(key = "chat-bottom-anchor") {
                     Spacer(Modifier.height(1.dp))
@@ -853,7 +893,12 @@ private fun ChatPage(
 }
 
 @Composable
-private fun ChatMessageBubble(message: SkydiveChatMessage) {
+private fun ChatMessageBubble(
+    message: SkydiveChatMessage,
+    isSpeaking: Boolean,
+    onSpeak: () -> Unit,
+    onStopSpeech: () -> Unit,
+) {
     val fromUser = message.role == SkydiveChatRole.USER
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -883,6 +928,19 @@ private fun ChatMessageBubble(message: SkydiveChatMessage) {
                     fontWeight = FontWeight.Bold,
                 )
                 Text(message.text.ifBlank { "…" }, color = Paper, fontSize = 14.sp, lineHeight = 21.sp)
+                if (!fromUser) {
+                    TextButton(
+                        onClick = if (isSpeaking) onStopSpeech else onSpeak,
+                        enabled = message.text.isNotBlank() && message.text != "Thinking…",
+                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+                    ) {
+                        Text(
+                            if (isSpeaking) "Stop speech" else "Speak",
+                            color = if (isSpeaking) Danger else Blue,
+                            fontSize = 10.sp,
+                        )
+                    }
+                }
             }
         }
     }
