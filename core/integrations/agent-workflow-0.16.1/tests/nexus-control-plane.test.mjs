@@ -271,6 +271,41 @@ test('AI admission controls concurrency, releases preflight failures and consume
   assert.equal(active, 0);
 });
 
+test('AI concurrency counts an active provider reservation across UTC midnight', async t => {
+  const h = withSqlite(t, {
+    NEXUS_AI_MAX_CALLS_PER_UTC_DAY: '3',
+    NEXUS_AI_MAX_CONCURRENT_CALLS: '1',
+  });
+  if (!h) return;
+  const first = await controlRequest(h, '/v1/ai/admission/reserve', 'POST', { taskId: makeId(711) });
+  assert.equal(first.status, 200);
+  const reservation = await first.json();
+
+  const previousUtcDay = new Date(Date.now() - 24 * 60 * 60_000).toISOString().slice(0, 10);
+  h.instance.sql.exec(
+    'INSERT OR IGNORE INTO nexus_ai_daily_admission(utc_day,committed_calls,updated_at) VALUES(?,0,?)',
+    previousUtcDay,
+    Date.now(),
+  );
+  h.instance.sql.exec(
+    'UPDATE nexus_ai_call_reservations SET utc_day=? WHERE reservation_id=?',
+    previousUtcDay,
+    reservation.reservationId,
+  );
+
+  const blocked = await controlRequest(h, '/v1/ai/admission/reserve', 'POST', { taskId: makeId(712) });
+  assert.equal(blocked.status, 429);
+  assert.equal((await blocked.json()).error, 'AI_CONCURRENCY_LIMIT');
+
+  const settled = await controlRequest(h, '/v1/ai/admission/settle', 'POST', {
+    reservationId: reservation.reservationId,
+  });
+  assert.equal(settled.status, 200);
+
+  const admitted = await controlRequest(h, '/v1/ai/admission/reserve', 'POST', { taskId: makeId(712) });
+  assert.equal(admitted.status, 200);
+});
+
 test('runModelWithControls reserves admission before provider call and consumes failed provider attempts', async t => {
   const h = withSqlite(t, { NEXUS_AI_MAX_CALLS_PER_UTC_DAY: '1', NEXUS_AI_MAX_CONCURRENT_CALLS: '1' });
   if (!h) return;
