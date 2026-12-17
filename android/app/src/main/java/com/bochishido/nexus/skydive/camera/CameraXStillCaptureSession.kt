@@ -52,7 +52,6 @@ class CameraXStillCaptureSession(
                 cleanupProvider = resolvedProvider
 
                 val preview = Preview.Builder()
-                    .setTargetRotation(previewView.display?.rotation ?: Surface.ROTATION_0)
                     .build()
                     .also { it.setSurfaceProvider(previewView.surfaceProvider) }
                 cleanupPreview = preview

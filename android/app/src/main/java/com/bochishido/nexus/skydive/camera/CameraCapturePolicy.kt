@@ -46,7 +46,7 @@ object CameraCapturePolicy {
         require(sourceWidth > 0 && sourceHeight > 0 && maxDimension > 0)
         var sampleSize = 1
         val largest = maxOf(sourceWidth, sourceHeight)
-        while (largest / sampleSize > maxDimension.toLong() * 2L &&
+        while (largest.toLong() / sampleSize.toLong() > maxDimension.toLong() * 2L &&
             sampleSize <= (1 shl 29)
         ) {
             sampleSize *= 2
