@@ -78,6 +78,8 @@ Cloud Android 15 device QA has been attempted. The emulator session could start,
 ## Related records
 
 - [Free-first multimodal architecture](../docs/ANDROID_MULTIMODAL_FREE_FIRST_ARCHITECTURE.md)
+- [Alpha.18 foreground audio capture QA](ALPHA18_AUDIO_CAPTURE_QA.md)
+- [Alpha.19 model memory admission QA](ALPHA19_MODEL_MEMORY_QA.md)
 - [Android-only acceptance register](../docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md)
 - [Alpha.15 local inference hardening QA](../qa/android/ALPHA15_LOCAL_INFERENCE_HARDENING_2026-12-16.md)
 
