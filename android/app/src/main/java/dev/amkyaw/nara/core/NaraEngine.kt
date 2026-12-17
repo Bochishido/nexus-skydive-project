@@ -31,6 +31,7 @@ class NaraEngine(
     private val env: OrtEnvironment = OrtEnvironment.getEnvironment()
     private var encoder: OrtSession
     private var decoder: OrtSession
+    private var closed = false
     private val voice: NaraVoice = NaraVoice.fromJson(
         voiceId,
         File(voiceDir, "voice.json").readText(Charsets.UTF_8),
@@ -48,10 +49,20 @@ class NaraEngine(
             // keeps peak RSS down on low-RAM phones (the decoder alone is ~106 MB)
             setCPUArenaAllocator(false)
         }
-        encoder = env.createSession(File(voiceDir, "encoder.onnx").absolutePath, options)
-        decoder = env.createSession(File(voiceDir, "decoder.onnx").absolutePath, options)
+        try {
+            val createdEncoder = env.createSession(File(voiceDir, "encoder.onnx").absolutePath, options)
+            try {
+                val createdDecoder = env.createSession(File(voiceDir, "decoder.onnx").absolutePath, options)
+                encoder = createdEncoder
+                decoder = createdDecoder
+            } catch (failure: Throwable) {
+                runCatching { createdEncoder.close() }
+                throw failure
+            }
+        } finally {
+            runCatching { options.close() }
+        }
     }
-
     fun phonemes(text: String): String = phonemizer.phonemes(text, normalizeNumbers)
 
     /**
@@ -264,9 +275,23 @@ class NaraEngine(
         return out
     }
 
+    @Synchronized
     override fun close() {
-        encoder.close()
-        decoder.close()
+        if (closed) return
+        closed = true
+
+        var firstFailure: Exception? = null
+        try {
+            encoder.close()
+        } catch (failure: Exception) {
+            firstFailure = failure
+        }
+        try {
+            decoder.close()
+        } catch (failure: Exception) {
+            if (firstFailure == null) firstFailure = failure
+        }
+        firstFailure?.let { throw it }
     }
 
     companion object {
