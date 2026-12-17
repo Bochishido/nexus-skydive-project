@@ -157,66 +157,93 @@ class NaraEngine(
             env, FloatBuffer.wrap(style), longArrayOf(1, style.size.toLong()),
         )
 
-        var durations: LongArray
-        var prosodyFrames: Int
-        var prosodyChannels: Int
-        var textChannels: Int
-        var prosody: FloatArray
-        var encoded: FloatArray
-        encoder.run(mapOf("tokens" to tokenTensor, "style" to styleTensor)).use { result ->
-            durations = (result.get("durations").get().value as Array<LongArray>)[0]
-            if (speed != 1f && speed > 0f) {
-                val scaled = LongArray(durations.size)
-                for (i in durations.indices) {
-                    scaled[i] = max(1L, (durations[i] / speed.toDouble()).roundToLong())
+        try {
+            val encoded = encoder.run(mapOf("tokens" to tokenTensor, "style" to styleTensor)).use { result ->
+                var durations = (result.get("durations").get().value as Array<LongArray>)[0]
+                if (speed != 1f && speed > 0f) {
+                    durations = LongArray(durations.size) { index ->
+                        max(1L, (durations[index] / speed.toDouble()).roundToLong())
+                    }
                 }
-                durations = scaled
+
+                val prosodyTensor = result.get("prosody").get() as OnnxTensor
+                val textTensor = result.get("text").get() as OnnxTensor
+                val prosodyChannels = prosodyTensor.info.shape[1].toInt()
+                val prosodyFrames = prosodyTensor.info.shape[2].toInt()
+                val textChannels = textTensor.info.shape[1].toInt()
+                EncodedFeatures(
+                    durations = durations,
+                    prosodyChannels = prosodyChannels,
+                    prosodyFrames = prosodyFrames,
+                    textChannels = textChannels,
+                    prosody = readFloats(prosodyTensor, prosodyChannels * prosodyFrames),
+                    text = readFloats(textTensor, textChannels * prosodyFrames),
+                )
             }
-            val prosodyTensor = result.get("prosody").get() as OnnxTensor
-            val textTensor = result.get("text").get() as OnnxTensor
-            val pShape = prosodyTensor.info.shape
-            prosodyChannels = pShape[1].toInt()
-            prosodyFrames = pShape[2].toInt()
-            textChannels = textTensor.info.shape[1].toInt()
-            prosody = readFloats(prosodyTensor, prosodyChannels * prosodyFrames)
-            encoded = readFloats(textTensor, textChannels * prosodyFrames)
-        }
 
-        var totalFrames = 0L
-        for (d in durations) totalFrames += d
-        require(totalFrames in 1..20000) { "invalid predicted duration" }
-        val frames = totalFrames.toInt()
+            var totalFrames = 0L
+            for (duration in encoded.durations) totalFrames += duration
+            require(totalFrames in 1..20_000) { "invalid predicted duration" }
+            val frames = totalFrames.toInt()
 
-        val expandedProsody = FloatArray(prosodyChannels * frames)
-        val expandedText = FloatArray(textChannels * frames)
-        expand(prosody, prosodyChannels, prosodyFrames, durations, expandedProsody)
-        expand(encoded, textChannels, prosodyFrames, durations, expandedText)
+            val expandedProsody = FloatArray(encoded.prosodyChannels * frames)
+            val expandedText = FloatArray(encoded.textChannels * frames)
+            expand(
+                encoded.prosody,
+                encoded.prosodyChannels,
+                encoded.prosodyFrames,
+                encoded.durations,
+                expandedProsody,
+            )
+            expand(
+                encoded.text,
+                encoded.textChannels,
+                encoded.prosodyFrames,
+                encoded.durations,
+                expandedText,
+            )
 
-        val prosodyTensor = OnnxTensor.createTensor(
-            env, FloatBuffer.wrap(expandedProsody),
-            longArrayOf(1, prosodyChannels.toLong(), frames.toLong()),
-        )
-        val textTensor = OnnxTensor.createTensor(
-            env, FloatBuffer.wrap(expandedText),
-            longArrayOf(1, textChannels.toLong(), frames.toLong()),
-        )
-        val audio = decoder.run(
-            mapOf("prosody" to prosodyTensor, "text" to textTensor, "style" to styleTensor),
-        ).use { result ->
-            when (val value = (result.get(0) as OnnxTensor).value) {
-                is FloatArray -> value.copyOf()
-                is Array<*> -> (value[0] as FloatArray).copyOf()
-                else -> error("unexpected decoder output")
+            val prosodyInput = OnnxTensor.createTensor(
+                env,
+                FloatBuffer.wrap(expandedProsody),
+                longArrayOf(1, encoded.prosodyChannels.toLong(), frames.toLong()),
+            )
+            val textInput = OnnxTensor.createTensor(
+                env,
+                FloatBuffer.wrap(expandedText),
+                longArrayOf(1, encoded.textChannels.toLong(), frames.toLong()),
+            )
+            try {
+                val audio = decoder.run(
+                    mapOf("prosody" to prosodyInput, "text" to textInput, "style" to styleTensor),
+                ).use { result ->
+                    when (val value = (result.get(0) as OnnxTensor).value) {
+                        is FloatArray -> value.copyOf()
+                        is Array<*> -> (value[0] as FloatArray).copyOf()
+                        else -> error("unexpected decoder output")
+                    }
+                }
+                require(audio.size >= 2_400) { "the model produced invalid audio" }
+                for (sample in audio) require(sample.isFinite()) { "the model produced invalid audio" }
+                return audio
+            } finally {
+                textInput.close()
+                prosodyInput.close()
             }
+        } finally {
+            styleTensor.close()
+            tokenTensor.close()
         }
-        tokenTensor.close()
-        styleTensor.close()
-        prosodyTensor.close()
-        textTensor.close()
-        require(audio.size >= 2400) { "the model produced invalid audio" }
-        for (v in audio) require(v.isFinite()) { "the model produced invalid audio" }
-        return audio
     }
+
+    private data class EncodedFeatures(
+        val durations: LongArray,
+        val prosodyChannels: Int,
+        val prosodyFrames: Int,
+        val textChannels: Int,
+        val prosody: FloatArray,
+        val text: FloatArray,
+    )
 
     private fun expand(src: FloatArray, channels: Int, frames: Int, durations: LongArray, dst: FloatArray) {
         var frameOut = 0
