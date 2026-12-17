@@ -1,6 +1,6 @@
 # NEXUS Skydive — Android application
 
-**Development version:** 0.1.0-alpha.18  
+**Development version:** 0.1.0-alpha.19  
 **Package:** `com.bochishido.nexus.skydive`  
 **Minimum Android:** API 30  
 **Compile / target SDK:** 36 / 35  
@@ -9,7 +9,7 @@
 
 ## Implemented foundation
 
-Alpha.16 fixes imports from Android document providers that omit `OpenableColumns.SIZE`. Alpha.17 adds a configurable NEXUS Core Worker client: Such files now stream into app-private storage with the existing 6 GiB actual-byte ceiling, 256 MiB free-space reserve, SHA-256 calculation and atomic activation. Known declared sizes remain strictly verified. Unknown totals display copied bytes rather than a fabricated percentage. The added JVM tests cover unknown-size success, undersized input and storage-headroom failure.
+Alpha.16 fixes imports from Android document providers that omit `OpenableColumns.SIZE`. Alpha.17 adds a configurable NEXUS Core Worker client: Such files now stream into app-private storage with the 3.0 GB actual-byte ceiling, 256 MiB free-space reserve, SHA-256 calculation and atomic activation. Known declared sizes remain strictly verified. Unknown totals display copied bytes rather than a fabricated percentage. The added JVM tests cover unknown-size success, undersized input and storage-headroom failure.
 
 The client validates HTTPS Worker origins, rejects URL paths/userinfo/query strings and non-standard ports, blocks redirects, applies bounded request/response sizes and timeouts, and sends a bearer token only to the configured origin. Core URL and token are stored as an AES-GCM encrypted record using a non-exportable Android Keystore key. The Tasks view submits `/api/plan` and validates 3–6 structured steps. The app treats the returned plan as a proposal and rejects an unexpected `executed=true` response.
 
@@ -25,13 +25,13 @@ The current Android source contains:
 - Native cancellation through `Conversation.cancelProcess()`; a cancelled Conversation is disposed and not reused.
 - Bounded model-authored text extraction and a UI text-stream smoke-test control.
 - ViewModel retention of the native runtime across Activity configuration changes.
-- Android-reported available RAM and allocatable storage diagnostics, low-memory guard and OOM reporting.
+- Android-reported available RAM and allocatable storage diagnostics, low-memory guard and OOM reporting. Alpha.19 adds a 3.0 GB model-file ceiling and a 1 GiB available-RAM reserve check immediately before native Engine initialization; this is deliberately conservative and is not a model-fit guarantee.
 - INTERNET permission is used for explicit Core HTTPS requests. RECORD_AUDIO is requested only after the user starts microphone capture; the Activity cancels capture when it leaves the foreground. Cleartext remains disabled.
 - Android backup and device-transfer exclusions for app-private files.
 
 ## Current proof boundary
 
-Alpha.17 Android and Core Node CI passed on commit `75ebd3a09b8f086aa37ac4a82c9195c9295f2716`. Alpha.18 adds foreground AudioRecord capture at 16 kHz mono PCM16 with an explicit runtime permission request, visible status and Stop control. Alpha.18 CI remains pending until its branch workflow completes. No Core Worker has been deployed to the user's Cloudflare account and no real Worker authentication or live plan request has been demonstrated on the handset.
+Alpha.17 Android and Core Node CI passed on commit `75ebd3a09b8f086aa37ac4a82c9195c9295f2716`. Alpha.18 adds foreground AudioRecord capture at 16 kHz mono PCM16 with an explicit runtime permission request, visible status and Stop control. Alpha.19 limits model imports to 3,000,000,000 bytes and requires a fresh Android available-RAM snapshot showing at least model file size + 1 GiB before LiteRT-LM initialization. Alpha.18 Android CI and Alpha.19 CI must pass on their exact branch heads before the new source is marked CI-verified. No Core Worker has been deployed to the user's Cloudflare account and no real Worker authentication or live plan request has been demonstrated on the handset.
 
 Alpha.16 passed automated Android CI on source checkpoint `e9a3616b904817bfbcecec0c7db541b44572679f`: **46/46 unit tests passed**, zero failures/errors/skips; lint completed with four non-blocking findings; APK identity, no-INTERNET permission check, v2 signature and SHA-256 checks passed. That artifact is Alpha.16 and predates the Core client. Alpha.17's INTERNET permission, new Core client and package version 17 require their own successful CI and APK artifact.
 
@@ -44,7 +44,7 @@ Gemma 3n E2B int4 remains a candidate only. Its model weights are gated, separat
 ## Not implemented / not accepted
 
 - CameraX live camera capture or image analysis.
-- Streaming ASR, VAD, partial transcription and sound-event classification. Alpha.18 provides microphone PCM capture only; no audio understanding is claimed.
+- Streaming ASR, VAD, partial transcription and sound-event classification. Alpha.18 provides microphone PCM capture only; no audio understanding is claimed. Model sizes above 3.0 GB are rejected, and the Alpha.19 memory preflight may reject a model until the handset has enough currently available RAM.
 - Local video-file decoding, frame sampling or audio-track processing.
 - Timestamped A/V event fusion or live multimodal reasoning.
 - Physical HONOR ALI-AN00 qualification, device performance benchmarks, or completed Android app screenshot/log inspection.
@@ -60,7 +60,7 @@ Pinned toolchain: JDK 17, AGP 9.4.1, Gradle 9.6.0, compile SDK 36, target SDK 35
 gradle -p android testDebugUnitTest lintDebug assembleDebug --no-daemon
 ```
 
-GitHub Actions runs Android unit tests, lint and APK assembly, then checks package/version identity, presence of the required `INTERNET` permission, APK signature and SHA-256. Artifacts are uploaded for 30 days. The APK is debug-signed, not production-signed.
+GitHub Actions runs Android unit tests, lint and APK assembly, then checks package/version identity, presence of required `INTERNET` and (for Alpha.18+) `RECORD_AUDIO` permissions, APK signature and SHA-256. Artifacts are uploaded for 30 days. The APK is debug-signed, not production-signed.
 
 ## Manual device acceptance procedure
 
