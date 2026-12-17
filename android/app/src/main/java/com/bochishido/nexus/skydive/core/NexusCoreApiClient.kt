@@ -132,8 +132,20 @@ class NexusCoreApiClient(
             throw CoreApiException("INVALID_PLAN_RESPONSE", "NEXUS Core returned an invalid plan response.")
         }
 
+        val executedField = json.opt("executed") as? Boolean
+            ?: throw CoreApiException("INVALID_PLAN_RESPONSE", "NEXUS Core did not explicitly confirm proposal-only execution status.")
+        if (executedField) {
+            throw CoreApiException("UNEXPECTED_EXECUTION_FLAG", "NEXUS Core unexpectedly marked a proposal as executed. The response was rejected.")
+        }
+        val requestId = json.optString("requestId").takeIf { it.isNotBlank() }
+            ?: throw CoreApiException("INVALID_PLAN_RESPONSE", "NEXUS Core did not return a request identifier.")
         val plan = json.optJSONObject("plan")
             ?: throw CoreApiException("INVALID_PLAN_RESPONSE", "NEXUS Core did not return a structured plan.")
+        val title = plan.optString("title").trim()
+        val summary = plan.optString("summary").trim()
+        if (title.isBlank() || summary.isBlank()) {
+            throw CoreApiException("INVALID_PLAN_RESPONSE", "NEXUS Core returned an incomplete plan header.")
+        }
         val rawSteps = plan.optJSONArray("steps") ?: JSONArray()
         val steps = buildList {
             for (index in 0 until rawSteps.length()) {
@@ -158,9 +170,9 @@ class NexusCoreApiClient(
 
         val usage = json.optJSONObject("usage")
         return CorePlanResult(
-            requestId = json.optString("requestId", ""),
-            title = plan.optString("title", ""),
-            summary = plan.optString("summary", ""),
+            requestId = requestId,
+            title = title,
+            summary = summary,
             steps = steps,
             verification = plan.readStringArray("verification"),
             unknowns = plan.readStringArray("unknowns"),
@@ -170,7 +182,7 @@ class NexusCoreApiClient(
                 null
             },
             latencyMs = if (json.has("latencyMs")) json.optLong("latencyMs") else null,
-            executed = json.optBoolean("executed", false),
+            executed = executedField,
         )
     }
 
@@ -257,7 +269,6 @@ class NexusCoreApiClient(
 
     private fun defaultErrorMessage(code: String, status: Int): String = when (code) {
         "AUTH_REQUIRED" -> "The NEXUS Core token was rejected."
-        "AI_BINDING_MISSING" -> "The Worker is reachable and authenticated, but its Workers AI binding is not configured."
         "AI_BINDING_MISSING" -> "The Core Worker is reachable, but its Workers AI binding is not configured."
         "AI_DAILY_ADMISSION_LIMIT" -> "NEXUS has reached its configured daily free-inference request cap."
         "AI_CONCURRENCY_LIMIT" -> "NEXUS is handling its maximum number of simultaneous inference requests."
