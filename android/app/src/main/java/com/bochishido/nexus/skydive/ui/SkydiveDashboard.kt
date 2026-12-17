@@ -50,6 +50,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberInfiniteTransition
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +72,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -443,7 +453,34 @@ private fun PortalCharacter(
     minimal: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Canvas(modifier) {
+    val motion = rememberInfiniteTransition()
+    val breathing by motion.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.022f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2_400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+    )
+    val blink by motion.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.12f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = 4_200
+                1f at 0
+                1f at 3_900
+                0.12f at 3_960
+                1f at 4_030
+                1f at 4_200
+            },
+        ),
+    )
+
+    Canvas(modifier.graphicsLayer {
+        scaleX = breathing
+        scaleY = breathing
+    }) {
         val scale = size.minDimension / if (minimal) 69f else 78f
         val cx = size.width / 2f
         val hair = Color(0xFF302742)
@@ -465,6 +502,22 @@ private fun PortalCharacter(
                 size = androidx.compose.ui.geometry.Size(6f * scale, 19f * scale),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f * scale),
             )
+            drawLine(
+                color = cloth,
+                start = Offset(cx - 16f * scale, 57f * scale),
+                end = Offset(cx - 24f * scale, 69f * scale),
+                strokeWidth = 6f * scale,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = cloth,
+                start = Offset(cx + 16f * scale, 57f * scale),
+                end = Offset(cx + 23f * scale, 62f * scale),
+                strokeWidth = 6f * scale,
+                cap = StrokeCap.Round,
+            )
+            drawCircle(skin, 3.1f * scale, Offset(cx - 24f * scale, 69f * scale))
+            drawCircle(skin, 3.1f * scale, Offset(cx + 23f * scale, 62f * scale))
         } else {
             // Compact chibi silhouette: oversized head with a short, rounded body.
             drawOval(
@@ -509,12 +562,38 @@ private fun PortalCharacter(
 
         val eyeY = if (mood == "THINKING") 34f * scale else 36f * scale
         val pupilY = if (mood == "THINKING") eyeY - 1.2f * scale else eyeY
-        drawOval(Color.White, Offset(cx - 10.5f * scale, eyeY - 3f * scale), androidx.compose.ui.geometry.Size(7f * scale, 6.5f * scale))
-        drawOval(Color.White, Offset(cx + 3.5f * scale, eyeY - 3f * scale), androidx.compose.ui.geometry.Size(7f * scale, 6.5f * scale))
-        drawCircle(eye, 2.1f * scale, Offset(cx - 7f * scale, pupilY))
-        drawCircle(eye, 2.1f * scale, Offset(cx + 7f * scale, pupilY))
-        drawCircle(Color.White, 0.8f * scale, Offset(cx - 7.8f * scale, pupilY - 0.8f * scale))
-        drawCircle(Color.White, 0.8f * scale, Offset(cx + 6.2f * scale, pupilY - 0.8f * scale))
+        val eyeHeight = 6.5f * scale * blink.coerceAtLeast(0.12f)
+        drawOval(
+            Color.White,
+            Offset(cx - 10.5f * scale, eyeY - eyeHeight / 2f),
+            androidx.compose.ui.geometry.Size(7f * scale, eyeHeight),
+        )
+        drawOval(
+            Color.White,
+            Offset(cx + 3.5f * scale, eyeY - eyeHeight / 2f),
+            androidx.compose.ui.geometry.Size(7f * scale, eyeHeight),
+        )
+        if (blink > 0.34f) {
+            drawCircle(eye, 2.1f * scale, Offset(cx - 7f * scale, pupilY))
+            drawCircle(eye, 2.1f * scale, Offset(cx + 7f * scale, pupilY))
+            drawCircle(Color.White, 0.8f * scale, Offset(cx - 7.8f * scale, pupilY - 0.8f * scale))
+            drawCircle(Color.White, 0.8f * scale, Offset(cx + 6.2f * scale, pupilY - 0.8f * scale))
+        } else {
+            drawLine(
+                eye,
+                Offset(cx - 10.5f * scale, eyeY),
+                Offset(cx - 3.5f * scale, eyeY),
+                strokeWidth = 1.2f * scale,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                eye,
+                Offset(cx + 3.5f * scale, eyeY),
+                Offset(cx + 10.5f * scale, eyeY),
+                strokeWidth = 1.2f * scale,
+                cap = StrokeCap.Round,
+            )
+        }
 
         if (mood == "CAPTURING") {
             drawOval(Color(0xFF9C5669), Offset(cx - 2.2f * scale, 45f * scale), androidx.compose.ui.geometry.Size(4.4f * scale, 5.2f * scale))
