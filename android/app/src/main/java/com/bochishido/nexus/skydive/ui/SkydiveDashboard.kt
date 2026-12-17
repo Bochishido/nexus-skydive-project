@@ -151,6 +151,13 @@ fun SkydiveDashboard(
     audioTranscriptionStatus: String,
     audioTranscriptOutput: String,
     audioChunksDropped: Long,
+    naraSarInstalled: Boolean,
+    isDownloadingNaraSar: Boolean,
+    naraSarDownloadStatus: String,
+    naraSarDownloadProgress: String,
+    offlineAudioTranscriptionEnabled: Boolean,
+    onSetOfflineAudioTranscriptionEnabled: (Boolean) -> Unit,
+    onDownloadNaraSar: () -> Unit,
     onSetCloudAudioTranscriptionEnabled: (Boolean) -> Unit,
     onStartMicrophoneCapture: () -> Unit,
     onStopMicrophoneCapture: () -> Unit,
@@ -404,7 +411,10 @@ fun SkydiveDashboard(
                         isInitializingModel, isRunningInference,
                         audioCaptureStatus, isCapturingAudio, audioFramesCaptured, audioSignalLevel,
                         cloudAudioTranscriptionEnabled, isCheckingAudioTranscription, audioTranscriptionStatus,
-                        audioTranscriptOutput, audioChunksDropped, onSetCloudAudioTranscriptionEnabled,
+                        audioTranscriptOutput, audioChunksDropped,
+                        naraSarInstalled, isDownloadingNaraSar, naraSarDownloadStatus, naraSarDownloadProgress,
+                        offlineAudioTranscriptionEnabled, onSetOfflineAudioTranscriptionEnabled, onDownloadNaraSar,
+                        onSetCloudAudioTranscriptionEnabled,
                         onStartMicrophoneCapture, onStopMicrophoneCapture,
                         cameraStatus = cameraStatus,
                         cameraFacingLabel = cameraFacingLabel,
@@ -996,6 +1006,13 @@ private fun DashboardPage(
     audioTranscriptionStatus: String,
     audioTranscriptOutput: String,
     audioChunksDropped: Long,
+    naraSarInstalled: Boolean,
+    isDownloadingNaraSar: Boolean,
+    naraSarDownloadStatus: String,
+    naraSarDownloadProgress: String,
+    offlineAudioTranscriptionEnabled: Boolean,
+    onSetOfflineAudioTranscriptionEnabled: (Boolean) -> Unit,
+    onDownloadNaraSar: () -> Unit,
     onSetCloudAudioTranscriptionEnabled: (Boolean) -> Unit,
     onStartMicrophoneCapture: () -> Unit,
     onStopMicrophoneCapture: () -> Unit,
@@ -1041,7 +1058,7 @@ private fun DashboardPage(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Microphone capture", color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text("On-device capture · optional batched Whisper", color = Muted, fontSize = 11.sp)
+                    Text("Offline capture · Nara SAR or explicit cloud mode", color = Muted, fontSize = 11.sp)
                 }
                 StatusPill(
                     if (isCapturingAudio) "MIC ACTIVE" else "MIC OFF",
@@ -1049,7 +1066,7 @@ private fun DashboardPage(
                 )
             }
             Text(
-                "Microphone capture requires your Start action and Android permission. Cloud transcription is off by default. When explicitly enabled, Skydive sends bounded 1–10 second WAV chunks to your configured NEXUS Worker; this is chunked transcription, not continuous streaming audio.",
+                "Microphone capture requires your Start action and Android permission. Nara SAR is an optional one-time download for offline Burmese/English recognition. Completed 1–10 second chunks are decoded on-device and added to the editable chat draft for review; they are never auto-sent. Cloud transcription is a separate opt-in route.",
                 color = Muted, fontSize = 11.sp, lineHeight = 17.sp,
             )
             StateLine("Format", "16 kHz · mono · PCM16")
@@ -1061,15 +1078,48 @@ private fun DashboardPage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Checkbox(
+                    checked = offlineAudioTranscriptionEnabled,
+                    onCheckedChange = onSetOfflineAudioTranscriptionEnabled,
+                    enabled = naraSarInstalled && !isCapturingAudio && !isDownloadingNaraSar && !cloudAudioTranscriptionEnabled,
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Use on-device Nara SAR", color = Paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (offlineAudioTranscriptionEnabled) "Enabled · offline CPU recognition · no upload"
+                        else if (naraSarInstalled) "Installed · available for offline use"
+                        else "Not installed · one-time download about 450 MB",
+                        color = if (offlineAudioTranscriptionEnabled) Mint else Muted,
+                        fontSize = 10.sp,
+                    )
+                }
+            }
+            Button(
+                onClick = onDownloadNaraSar,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !naraSarInstalled && !isDownloadingNaraSar && !isCapturingAudio,
+                colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Mint),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Text(if (isDownloadingNaraSar) "Downloading Nara SAR…" else if (naraSarInstalled) "Nara SAR installed" else "Download offline speech model (~450 MB)")
+            }
+            if (naraSarDownloadProgress.isNotBlank()) {
+                Text(naraSarDownloadProgress, color = Blue, fontSize = 10.sp)
+            }
+            Text(naraSarDownloadStatus, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
                     checked = cloudAudioTranscriptionEnabled,
                     onCheckedChange = onSetCloudAudioTranscriptionEnabled,
-                    enabled = !isCapturingAudio && !isCheckingAudioTranscription,
+                    enabled = !isCapturingAudio && !isCheckingAudioTranscription && !offlineAudioTranscriptionEnabled,
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Allow cloud transcription", color = Paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text(
                         if (cloudAudioTranscriptionEnabled) "Enabled · sends up to 10 seconds per request"
-                        else "Off · microphone audio stays on this phone",
+                        else "Off · no audio leaves this phone",
                         color = if (cloudAudioTranscriptionEnabled) Gold else Muted,
                         fontSize = 10.sp,
                     )
@@ -1083,6 +1133,7 @@ private fun DashboardPage(
                 Text("Chunks discarded to keep the queue bounded: $audioChunksDropped", color = Gold, fontSize = 10.sp)
             }
             if (audioTranscriptOutput.isNotBlank()) {
+                Text("Recognized text · also appended to the editable chat draft", color = Muted, fontSize = 10.sp)
                 Surface(Modifier.fillMaxWidth(), color = Ink, shape = RoundedCornerShape(14.dp)) {
                     Text(
                         audioTranscriptOutput,
