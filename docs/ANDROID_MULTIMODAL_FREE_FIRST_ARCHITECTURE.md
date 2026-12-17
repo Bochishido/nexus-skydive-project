@@ -2,8 +2,8 @@
 
 **Decision date:** 2026-12-16  
 **Target device:** HONOR ALI-AN00 / Android 15  
-**Product policy:** no paid API, subscription, mandatory cloud inference or PC dependency  
-**Status:** Architecture and Alpha.15 local text runtime foundation implemented; real-model/device acceptance pending
+**Product policy:** Cloudflare Workers Free via NEXUS Core is the default connected path; optional local inference; no paid fallback or PC dependency  
+**Status:** Alpha.17 Core HTTPS client and server-side provider-attempt admission are implemented in source; final Alpha.17 CI and Worker/device acceptance pending
 
 ## 1. Product definition
 
@@ -23,7 +23,24 @@ Candidate stack:
 
 No model weights, credentials, private model files or user media are committed to GitHub. Do not silently download multi-gigabyte assets or redistribute gated weights without checking their terms.
 
-## 3. Current Alpha.15 local inference implementation
+
+## 2.1 Alpha.17 Core cloud client and zero-spend boundary
+
+The Android app now has a first Core Worker connection path:
+- The user enters an HTTPS Worker origin and bearer token in Settings.
+- CoreEndpointPolicy rejects cleartext, credentials in URL, paths, queries, fragments and nonstandard ports.
+- NexusCoreCredentialStore encrypts the URL/token pair with AES-256-GCM; its key is generated and held in Android Keystore. The app has no plaintext fallback.
+- NexusCoreApiClient disables HTTP redirects, applies bounded request/response sizes and timeouts, and calls authenticated GET /api/connection and POST /api/plan.
+- Connection diagnostics do not call a model. The plan request is sent only after explicit submission from the Tasks screen.
+- Android locally validates 3–6 nonempty structured plan steps and rejects a response claiming that steps were executed. The endpoint's proposal is not a persistent task or execution record.
+
+NEXUS Core uses a SQLite Durable Object admission gate before each Workers AI provider attempt. Defaults are 8 attempts per NEXUS UTC calendar day, maximum 10, and at most 2 concurrent attempts. The counter reserves before dispatch, settles by reservation ID, releases only when dispatch did not start, and conservatively consumes failed/uncertain upstream attempts. Each inference attempt has an independent reservation, so a durable task can call the model several times.
+
+This is not a provider Neuron meter. Workers AI Free allocation is 10,000 Neurons/day; the model response provides token usage, not actual Neuron charge. Cloudflare's own Free plan enforcement remains authoritative. The official pricing page states reset at 00:00 UTC, but an open Cloudflare docs issue reports that the stated reset did not restore allocation on two accounts; actual timing may vary and must be confirmed in the account. NEXUS does not guarantee midnight restoration.
+
+No Worker deployment, account-level Free-plan attestation or real authenticated Android request is verified. Account owner must use Workers Free, avoid Workers Paid, paid-required models, BYOK and prepaid AI Gateway options, and inspect actual usage. No account upgrade/payment method is initiated by NEXUS.
+
+## 3. Previous Alpha.15 local inference implementation
 
 The Android application pins `com.google.ai.edge.litertlm:litertlm-android:0.20.1`. The import flow uses Android SAF to copy a selected `.litertlm` file into private storage with bounded buffering, size/storage checks, byte-count/SHA-256 validation, content-addressed model naming and an atomic active metadata pointer. Before model initialization, SHA-256 is recomputed.
 
@@ -58,11 +75,11 @@ These are planned, not implemented capabilities.
 
 For live audio, request RECORD_AUDIO only after explicit user action. Capture bounded PCM windows, run VAD and streaming ASR locally, publish partial/final transcript segments with timestamps, optionally classify sound events, and clear raw rolling buffers after feature extraction unless the user saves a recording. For audio in video, demux/decode locally and preserve media timestamps.
 
-No audio capture or ASR pipeline is implemented in Alpha.15.
+No audio capture or ASR pipeline is implemented in Alpha.17.
 
 ## 6. A/V synchronization
 
-Use a monotonic session clock and media timestamps. Associate video frame time/image, audio window start/end, partial/final transcript, event labels/confidence, request ID and response deltas. Keep context bounded, deduplicate repeated events and mark stale observations. No timestamped A/V event bus or fusion layer is implemented in Alpha.15.
+Use a monotonic session clock and media timestamps. Associate video frame time/image, audio window start/end, partial/final transcript, event labels/confidence, request ID and response deltas. Keep context bounded, deduplicate repeated events and mark stale observations. No timestamped A/V event bus or fusion layer is implemented in Alpha.17.
 
 ## 7. Device profile and performance qualification
 
@@ -72,7 +89,7 @@ The standard Gemma 3n E2B int4 model file is multi-gigabyte. This is storage, no
 
 ## 8. Android permission and privacy model
 
-Live A/V sessions must be foreground-only in the initial implementation, explicitly user-started, visibly indicated and stoppable. Permissions are requested separately. Stopping closes capture and clears rolling buffers. Do not auto-start capture. No network permission exists in the current Android manifest; no cloud inference client is included. Future model download, if added, must be a separately disclosed user-controlled workflow.
+Live A/V sessions must be foreground-only in the initial implementation, explicitly user-started, visibly indicated and stoppable. Permissions are requested separately. Stopping closes capture and clears rolling buffers. Do not auto-start capture. Alpha.15 had no network permission. Alpha.17 declares INTERNET for the explicit HTTPS Core Worker client only; cleartext traffic is disabled. Future model download, if added, must be a separately disclosed user-controlled workflow.
 
 ## 9. Implementation sequence
 
@@ -103,4 +120,4 @@ Live A/V sessions must be foreground-only in the initial implementation, explici
 
 ## 11. Current acceptance status
 
-Alpha.15 implements the Android local model import/runtime foundation, native streaming/cancellation lifecycle, bounded response display and JVM unit coverage. **Real model inference has not yet been demonstrated on an Android device**, and the final shutdown-race fix requires CI verification. Camera, microphone, ASR, video decoding, A/V fusion and live perception remain future work. No A/V capability receives acceptance credit yet.
+Alpha.17 implements the Android Core connection UI/client, encrypted credential storage and proposal-only plan request in source, alongside the Alpha.15/16 local model foundation. Final Alpha.17 CI, Core account connection, actual model inference and handset acceptance remain pending. Camera, microphone, ASR, video decoding, A/V fusion and live perception remain future work.
