@@ -61,6 +61,7 @@ import com.bochishido.nexus.skydive.runtime.ExecutionGateSnapshot
 import com.bochishido.nexus.skydive.ui.SkydiveDashboard
 import com.bochishido.nexus.skydive.tts.NaraTtsDownloadProgress
 import com.bochishido.nexus.skydive.tts.NaraTtsRuntime
+import com.bochishido.nexus.skydive.tts.NaraTtsAutoSpeakPolicy
 import com.bochishido.nexus.skydive.tts.NaraTtsVoiceCatalog
 import com.bochishido.nexus.skydive.tts.NaraTtsVoiceStore
 import kotlinx.coroutines.CancellationException
@@ -99,6 +100,7 @@ class MainActivity : ComponentActivity() {
     private var isSendingChat by mutableStateOf(false)
     private var ttsVoiceId by mutableStateOf("shoon")
     private var ttsVoiceInstalled by mutableStateOf(false)
+    private var autoSpeakReplies by mutableStateOf(false)
     private var isDownloadingTtsVoice by mutableStateOf(false)
     private var ttsDownloadStatus by mutableStateOf("Offline speech is not set up. Choose a voice and confirm its one-time download.")
     private var ttsDownloadProgress by mutableStateOf("")
@@ -198,6 +200,8 @@ class MainActivity : ComponentActivity() {
             .getString(TTS_VOICE_KEY, "shoon")
             ?.takeIf { NaraTtsVoiceCatalog.find(it) != null }
             ?: "shoon"
+        autoSpeakReplies = getSharedPreferences(TTS_PREFERENCES, MODE_PRIVATE)
+            .getBoolean(AUTO_SPEAK_KEY, false)
         ttsVoiceStore = NaraTtsVoiceStore(
             root = File(filesDir, "tts/nara/voices"),
             usableBytesProvider = ::getAllocatableModelBytes,
@@ -252,6 +256,8 @@ class MainActivity : ComponentActivity() {
                 onCancelChat = ::cancelChatMessage,
                 ttsVoiceId = ttsVoiceId,
                 ttsVoiceInstalled = ttsVoiceInstalled,
+                autoSpeakReplies = autoSpeakReplies,
+                onAutoSpeakRepliesChange = ::updateAutoSpeakReplies,
                 isDownloadingTtsVoice = isDownloadingTtsVoice,
                 ttsDownloadStatus = ttsDownloadStatus,
                 ttsDownloadProgress = ttsDownloadProgress,
@@ -1336,6 +1342,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun updateAutoSpeakReplies(enabled: Boolean) {
+        if (enabled && !ttsVoiceInstalled) {
+            ttsDownloadStatus = "Download and verify an offline voice before enabling automatic read-aloud."
+            return
+        }
+        autoSpeakReplies = enabled
+        getSharedPreferences(TTS_PREFERENCES, MODE_PRIVATE)
+            .edit()
+            .putBoolean(AUTO_SPEAK_KEY, enabled)
+            .apply()
+    }
+
     private fun downloadTtsVoice(voiceId: String) {
         if (isDownloadingTtsVoice) return
         if (NaraTtsVoiceCatalog.find(voiceId) == null) return
@@ -1484,7 +1502,8 @@ class MainActivity : ComponentActivity() {
                 }
                 completedNormally = true
                 runtimeViewModel.markChatContextHydrated()
-                when (accumulator.outcomeAfterNormalCompletion()) {
+                val outcome = accumulator.outcomeAfterNormalCompletion()
+                when (outcome) {
                     LocalInferenceResponseOutcome.COMPLETE -> {
                         chatStatus = "Response complete · generated locally on this device."
                     }
@@ -1501,6 +1520,9 @@ class MainActivity : ComponentActivity() {
                     LocalInferenceResponseOutcome.INTERRUPTED -> {
                         chatStatus = "The local response was interrupted."
                     }
+                }
+                if (NaraTtsAutoSpeakPolicy.shouldSpeakReply(autoSpeakReplies, ttsVoiceInstalled, outcome)) {
+                    speakChatMessage(responseId, accumulator.text)
                 }
             } catch (cancelled: CancellationException) {
                 if (accumulator.text.isBlank()) {
@@ -1673,6 +1695,7 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val TTS_PREFERENCES = "nexus_tts_settings"
         const val TTS_VOICE_KEY = "voice_id"
+        const val AUTO_SPEAK_KEY = "auto_speak_replies"
         const val MAX_TTS_TEXT_CHARACTERS = 3_000
         const val COMPANION_PREFERENCES = "nexus_companion_identity"
         const val COMPANION_NAME_KEY = "display_name"
