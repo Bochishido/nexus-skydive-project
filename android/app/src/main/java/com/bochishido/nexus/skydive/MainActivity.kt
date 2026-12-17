@@ -167,7 +167,7 @@ class MainActivity : ComponentActivity() {
                 audioTranscriptionStatus = audioTranscriptionStatus,
                 audioTranscriptOutput = audioTranscriptOutput,
                 audioChunksDropped = audioChunksDropped,
-                onSetCloudAudioTranscriptionEnabled = ::setCloudAudioTranscriptionEnabled,
+                onSetCloudAudioTranscriptionEnabled = ::updateCloudAudioTranscriptionEnabled,
                 onStartMicrophoneCapture = ::startMicrophoneCapture,
                 onStopMicrophoneCapture = ::stopMicrophoneCapture,
                 onOpenAccessibilitySettings = {
@@ -398,7 +398,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun setCloudAudioTranscriptionEnabled(enabled: Boolean) {
+    private fun updateCloudAudioTranscriptionEnabled(enabled: Boolean) {
         if (!enabled) {
             val requestWasActive = audioTranscriptionJob?.isActive == true
             cloudAudioTranscriptionEnabled = false
