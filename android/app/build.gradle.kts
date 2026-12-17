@@ -60,6 +60,7 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("androidx.fragment:fragment:1.9.2")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.31.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
     val composeBom = platform("androidx.compose:compose-bom:2026.06.01")

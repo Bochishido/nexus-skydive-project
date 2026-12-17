@@ -59,6 +59,10 @@ import com.bochishido.nexus.skydive.runtime.ExecutionGate
 import com.bochishido.nexus.skydive.runtime.SkydiveRuntimeViewModel
 import com.bochishido.nexus.skydive.runtime.ExecutionGateSnapshot
 import com.bochishido.nexus.skydive.ui.SkydiveDashboard
+import com.bochishido.nexus.skydive.tts.NaraTtsDownloadProgress
+import com.bochishido.nexus.skydive.tts.NaraTtsRuntime
+import com.bochishido.nexus.skydive.tts.NaraTtsVoiceCatalog
+import com.bochishido.nexus.skydive.tts.NaraTtsVoiceStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -93,6 +97,12 @@ class MainActivity : ComponentActivity() {
     private var chatDraft by mutableStateOf("")
     private var chatStatus by mutableStateOf("Local chat is ready when a compatible model is initialized.")
     private var isSendingChat by mutableStateOf(false)
+    private var ttsVoiceId by mutableStateOf("shoon")
+    private var ttsVoiceInstalled by mutableStateOf(false)
+    private var isDownloadingTtsVoice by mutableStateOf(false)
+    private var ttsDownloadStatus by mutableStateOf("Offline speech is not set up. Choose a voice and confirm its one-time download.")
+    private var ttsDownloadProgress by mutableStateOf("")
+    private var ttsActiveMessageId by mutableStateOf<String?>(null)
 
     private var audioCaptureStatus by mutableStateOf("Microphone is off. Audio is never captured unless you explicitly start it.")
     private var isCapturingAudio by mutableStateOf(false)
@@ -119,6 +129,10 @@ class MainActivity : ComponentActivity() {
     private var cameraImageJob: Job? = null
     private var chatJob: Job? = null
     private lateinit var chatHistoryStore: SkydiveChatHistoryStore
+    private lateinit var ttsVoiceStore: NaraTtsVoiceStore
+    private var ttsRuntime: NaraTtsRuntime? = null
+    private var ttsDownloadJob: Job? = null
+    private var ttsJob: Job? = null
 
     private var coreEndpointInput by mutableStateOf("")
     private var coreTokenInput by mutableStateOf("")
@@ -180,6 +194,26 @@ class MainActivity : ComponentActivity() {
             ?: CompanionIdentity.DEFAULT_NAME
         chatHistoryStore = SkydiveChatHistoryStore(File(filesDir, "chat/history.v1"))
         runtimeViewModel.restoreChatMessages(chatHistoryStore.read())
+        ttsVoiceId = getSharedPreferences(TTS_PREFERENCES, MODE_PRIVATE)
+            .getString(TTS_VOICE_KEY, "shoon")
+            ?.takeIf { NaraTtsVoiceCatalog.find(it) != null }
+            ?: "shoon"
+        ttsVoiceStore = NaraTtsVoiceStore(
+            root = File(filesDir, "tts/nara/voices"),
+            usableBytesProvider = ::getAllocatableModelBytes,
+        )
+        activityScope.launch {
+            val selectedVoice = ttsVoiceId
+            val installed = withContext(Dispatchers.IO) { ttsVoiceStore.verifyVoice(selectedVoice) }
+            if (selectedVoice == ttsVoiceId) {
+                ttsVoiceInstalled = installed
+                ttsDownloadStatus = if (installed) {
+                    "Offline voice ready. Speech is synthesized locally on this phone."
+                } else {
+                    "Offline speech is not set up. Choose a voice and confirm its one-time download."
+                }
+            }
+        }
         if (runtimeViewModel.chatMessages.isNotEmpty()) {
             chatStatus = "Previous chat restored. The local model will use recent transcript context for this session."
         }
@@ -216,6 +250,15 @@ class MainActivity : ComponentActivity() {
                 onChatDraftChange = { chatDraft = ChatHistoryPolicy.boundedText(it, 4_000) },
                 onSendChat = ::sendChatMessage,
                 onCancelChat = ::cancelChatMessage,
+                ttsVoiceId = ttsVoiceId,
+                ttsVoiceInstalled = ttsVoiceInstalled,
+                isDownloadingTtsVoice = isDownloadingTtsVoice,
+                ttsDownloadStatus = ttsDownloadStatus,
+                ttsDownloadProgress = ttsDownloadProgress,
+                ttsActiveMessageId = ttsActiveMessageId,
+                onDownloadTtsVoice = ::downloadTtsVoice,
+                onSpeakMessage = ::speakChatMessage,
+                onStopSpeech = ::stopTtsPlayback,
                 gate = gateState,
                 localModel = localModelState,
                 modelStatus = modelStatus,
@@ -947,6 +990,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         // Live capture never continues after the app leaves the foreground.
         stopMicrophoneCapture(flushPartial = false)
+        stopTtsPlayback()
         audioTranscriptionJob?.cancel()
         audioTranscriptionCheckJob?.cancel()
         stopCameraCapture("Camera stopped because NEXUS left the foreground.")
@@ -958,6 +1002,10 @@ class MainActivity : ComponentActivity() {
         initializationJob?.cancel()
         inferenceJob?.cancel()
         chatJob?.cancel()
+        ttsDownloadJob?.cancel()
+        ttsJob?.cancel()
+        ttsRuntime?.close()
+        ttsRuntime = null
         coreConnectionJob?.cancel()
         planJob?.cancel()
         audioCaptureJob?.cancel()
@@ -1265,6 +1313,116 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun selectTtsVoice(voiceId: String) {
+        if (NaraTtsVoiceCatalog.find(voiceId) == null) return
+        if (ttsActiveMessageId != null) stopTtsPlayback()
+        ttsVoiceId = voiceId
+        getSharedPreferences(TTS_PREFERENCES, MODE_PRIVATE)
+            .edit()
+            .putString(TTS_VOICE_KEY, voiceId)
+            .apply()
+        isDownloadingTtsVoice = false
+        ttsDownloadProgress = ""
+        activityScope.launch {
+            val installed = withContext(Dispatchers.IO) { ttsVoiceStore.verifyVoice(voiceId) }
+            if (voiceId == ttsVoiceId) {
+                ttsVoiceInstalled = installed
+                ttsDownloadStatus = if (installed) {
+                    "${NaraTtsVoiceCatalog.find(voiceId)?.label} is installed. Speech stays on this phone."
+                } else {
+                    "${NaraTtsVoiceCatalog.find(voiceId)?.label} is not downloaded yet."
+                }
+            }
+        }
+    }
+
+    private fun downloadTtsVoice(voiceId: String) {
+        if (isDownloadingTtsVoice) return
+        if (NaraTtsVoiceCatalog.find(voiceId) == null) return
+        selectTtsVoice(voiceId)
+        isDownloadingTtsVoice = true
+        ttsVoiceInstalled = false
+        ttsDownloadProgress = ""
+        ttsDownloadStatus = "Downloading verified offline voice files. No speech or chat text is uploaded."
+        ttsDownloadJob = activityScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    ttsVoiceStore.ensureVoice(voiceId) { progress ->
+                        val total = if (progress.totalBytes > 0L) progress.totalBytes else 0L
+                        val current = String.format(
+                            Locale.US,
+                            "%s · %.1f / %.1f MiB",
+                            progress.fileName,
+                            progress.downloadedBytes / (1024.0 * 1024.0),
+                            total / (1024.0 * 1024.0),
+                        )
+                        runOnUiThread { ttsDownloadProgress = current }
+                    }
+                }
+                val verified = withContext(Dispatchers.IO) { ttsVoiceStore.verifyVoice(voiceId) }
+                check(verified) { "The voice pack did not pass its final SHA-256 verification." }
+                if (voiceId == ttsVoiceId) {
+                    ttsVoiceInstalled = true
+                    ttsDownloadStatus = "Offline voice installed and SHA-256 verified. Audio generation stays on-device."
+                }
+            } catch (cancelled: CancellationException) {
+                ttsDownloadStatus = "Offline voice download cancelled. Partial files are not treated as installed."
+                throw cancelled
+            } catch (failure: Exception) {
+                ttsDownloadStatus = "Offline voice download failed: ${failure.message ?: failure.javaClass.simpleName}"
+                ttsVoiceInstalled = false
+            } finally {
+                isDownloadingTtsVoice = false
+                ttsDownloadJob = null
+                ttsDownloadProgress = ""
+            }
+        }
+    }
+
+    private fun speakChatMessage(messageId: String, rawText: String) {
+        if (isDownloadingTtsVoice) {
+            ttsDownloadStatus = "Wait for the offline voice download to finish."
+            return
+        }
+        if (!ttsVoiceInstalled) {
+            ttsDownloadStatus = "Choose and download an offline voice before using Speak."
+            return
+        }
+        val text = ChatHistoryPolicy.boundedText(rawText, MAX_TTS_TEXT_CHARACTERS).trim()
+        if (text.isBlank()) return
+
+        ttsJob?.cancel()
+        ttsRuntime?.stop()
+        val runtime = ttsRuntime ?: NaraTtsRuntime(applicationContext, ttsVoiceStore).also { ttsRuntime = it }
+        val voiceId = ttsVoiceId
+        ttsActiveMessageId = messageId
+        ttsDownloadStatus = "Preparing offline speech…"
+        ttsJob = activityScope.launch {
+            try {
+                runtime.prepare(voiceId)
+                ttsDownloadStatus = "Speaking locally · ${NaraTtsVoiceCatalog.find(voiceId)?.label ?: voiceId}"
+                runtime.speak(text, voiceId)
+                ttsDownloadStatus = "Speech finished · generated locally on this phone."
+            } catch (cancelled: CancellationException) {
+                ttsDownloadStatus = "Speech stopped."
+                throw cancelled
+            } catch (failure: Exception) {
+                ttsDownloadStatus = "Offline speech failed: ${failure.message ?: failure.javaClass.simpleName}"
+            } finally {
+                if (ttsActiveMessageId == messageId) ttsActiveMessageId = null
+                ttsJob = null
+            }
+        }
+    }
+
+    private fun stopTtsPlayback() {
+        ttsRuntime?.stop()
+        ttsJob?.cancel()
+        ttsJob = null
+        ttsActiveMessageId = null
+        if (!isDownloadingTtsVoice) ttsDownloadStatus = "Speech stopped. The offline voice remains on this phone."
+    }
+
     private fun updateCompanionName(name: String) {
         if (!CompanionIdentity.isValidName(name)) return
         companionName = name
@@ -1513,6 +1671,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
+        const val TTS_PREFERENCES = "nexus_tts_settings"
+        const val TTS_VOICE_KEY = "voice_id"
+        const val MAX_TTS_TEXT_CHARACTERS = 3_000
         const val COMPANION_PREFERENCES = "nexus_companion_identity"
         const val COMPANION_NAME_KEY = "display_name"
         const val PROGRESS_UPDATE_BYTES = 8L * 1024L * 1024L
