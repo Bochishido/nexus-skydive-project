@@ -22,6 +22,7 @@ class CameraXStillCaptureSession(
     context: Context,
     private val lifecycleOwner: LifecycleOwner,
     private val previewView: PreviewView,
+    private val lensFacing: Int = CameraSelector.LENS_FACING_BACK,
     private val onReady: () -> Unit,
     private val onFailure: (String) -> Unit,
 ) : AutoCloseable {
@@ -63,9 +64,15 @@ class CameraXStillCaptureSession(
                     .build()
                 cleanupCapture = capture
 
+                require(lensFacing == CameraSelector.LENS_FACING_BACK ||
+                    lensFacing == CameraSelector.LENS_FACING_FRONT
+                ) { "UNSUPPORTED_CAMERA_FACING" }
+                val selector = CameraSelector.Builder()
+                    .requireLensFacing(lensFacing)
+                    .build()
                 resolvedProvider.bindToLifecycle(
                     lifecycleOwner,
-                    CameraSelector.DEFAULT_BACK_CAMERA,
+                    selector,
                     preview,
                     capture,
                 )
@@ -87,7 +94,8 @@ class CameraXStillCaptureSession(
                     runCatching { activeProvider.unbind(activePreview, activeCapture) }
                 }
                 if (!closed.get()) {
-                    onFailure("The back camera could not be opened. Check camera availability and permission.")
+                    val facing = if (lensFacing == CameraSelector.LENS_FACING_FRONT) "front" else "back"
+                    onFailure("The $facing camera could not be opened. Check camera availability and permission.")
                 }
             }
         }, mainExecutor)
