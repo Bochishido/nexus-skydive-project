@@ -1,6 +1,6 @@
 package com.bochishido.nexus.skydive.tts
 
-import com.bochishido.nexus.skydive.tts.nara.core.NaraVoice
+import dev.amkyaw.nara.core.NaraVoice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
