@@ -629,6 +629,7 @@ private fun AppHeader(
         ) {
             Surface(
                 modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                    .heightIn(min = 48.dp)
                     .clickable(onClick = onOpenSafety),
                 color = if (companionState == "LISTENING") SeaGlass.copy(alpha = 0.13f) else Panel,
                 shape = RoundedCornerShape(12.dp),
@@ -1082,7 +1083,7 @@ private fun ChatPage(
         ) {
             OutlinedButton(
                 onClick = if (isCapturingAudio) onStopMicrophoneCapture else onStartMicrophoneCapture,
-                modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 enabled = !isSending || isCapturingAudio,
                 contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
                 colors = ButtonDefaults.outlinedButtonColors(
@@ -1093,11 +1094,11 @@ private fun ChatPage(
                     if (isCapturingAudio) Copper.copy(alpha = 0.65f) else Line,
                 ),
             ) {
-                Text(if (isCapturingAudio) "Stop listening" else "Listen", fontSize = 10.sp, maxLines = 1)
+                Text(if (isCapturingAudio) "Stop mic" else "Listen", fontSize = 10.sp, maxLines = 1)
             }
             OutlinedButton(
                 onClick = onPickImage,
-                modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 enabled = !isSending,
                 contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = if (imageName != null) SeaGlass else Paper),
@@ -1107,7 +1108,7 @@ private fun ChatPage(
             }
             OutlinedButton(
                 onClick = onOpenCamera,
-                modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Paper),
                 border = androidx.compose.foundation.BorderStroke(1.dp, Line),
@@ -1116,7 +1117,7 @@ private fun ChatPage(
             }
             OutlinedButton(
                 onClick = onOpenTtsSetup,
-                modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Paper),
                 border = androidx.compose.foundation.BorderStroke(1.dp, Line),
