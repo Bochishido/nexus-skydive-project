@@ -7,17 +7,18 @@ import android.media.AudioTrack
 import android.app.ActivityManager
 import com.bochishido.nexus.skydive.tts.nara.core.NaraEngine
 import com.bochishido.nexus.skydive.tts.nara.core.NaraRules
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.io.Closeable
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Offline Nara Mini v1 playback coordinator.
@@ -45,14 +46,14 @@ class NaraTtsRuntime(
 
     private var phonemizer: com.bochishido.nexus.skydive.tts.nara.core.Phonemizer? = null
     private var engine: NaraEngine? = null
-    private var closed = false
+    private val closeRequested = AtomicBoolean(false)
 
     val preparedVoiceId: String?
         get() = engine?.voiceId
 
     suspend fun prepare(voiceId: String) = withContext(nativeDispatcher) {
         operationMutex.withLock {
-            check(!closed) { "Offline speech runtime is closed." }
+            check(!closeRequested.get()) { "Offline speech runtime is closed." }
             val directory = voiceStore.voiceDirectory(voiceId)
             check(voiceStore.verifyVoice(voiceId)) {
                 "Download and verify the selected offline voice before preparing it."
@@ -93,7 +94,7 @@ class NaraTtsRuntime(
 
         operationMutex.withLock {
             check(!closed) { "Offline speech runtime is closed." }
-            check(!stopRequested.get()) { "Speech was stopped." }
+            stopRequested.set(false)
             if (engine?.voiceId != voiceId) {
                 val directory = voiceStore.voiceDirectory(voiceId)
                 check(voiceStore.verifyVoice(voiceId)) {
@@ -119,10 +120,10 @@ class NaraTtsRuntime(
             val activeEngine = checkNotNull(engine)
             val track = createAudioTrack(activeEngine.sampleRate)
             activeTrack = track
-            stopRequested.set(false)
             var writtenFrames = 0L
 
             try {
+                check(!stopRequested.get()) { "Speech was stopped." }
                 track.play()
                 activeEngine.forEachAudioChunk(text, speed) { samples ->
                     check(!stopRequested.get()) { "Speech was stopped." }
@@ -264,12 +265,17 @@ class NaraTtsRuntime(
     }
 
     override fun close() {
+        if (!closeRequested.compareAndSet(false, true)) return
         stop()
-        closed = true
-        val activeEngine = engine
-        engine = null
-        runCatching { activeEngine?.close() }
-        nativeDispatcher.close()
+        // Serialize native session disposal behind any in-flight synthesis.
+        CoroutineScope(nativeDispatcher + SupervisorJob()).launch {
+            operationMutex.withLock {
+                val activeEngine = engine
+                engine = null
+                runCatching { activeEngine?.close() }
+            }
+            nativeDispatcher.close()
+        }
     }
 
     companion object {
