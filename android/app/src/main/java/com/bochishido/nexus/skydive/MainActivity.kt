@@ -19,6 +19,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.activity.compose.setContent
 import androidx.core.net.toUri
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.bochishido.nexus.skydive.accessibility.SkydiveAccessibilityService
@@ -69,8 +71,8 @@ class MainActivity : ComponentActivity() {
 
     private var audioCaptureStatus by mutableStateOf("Microphone is off. Audio is never captured unless you explicitly start it.")
     private var isCapturingAudio by mutableStateOf(false)
-    private var audioFramesCaptured by mutableStateOf(0L)
-    private var audioSignalLevel by mutableStateOf(0f)
+    private var audioFramesCaptured by mutableLongStateOf(0L)
+    private var audioSignalLevel by mutableFloatStateOf(0f)
     private var audioStopRequested = false
 
     private var coreEndpointInput by mutableStateOf("")
