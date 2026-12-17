@@ -19,6 +19,70 @@ For every new NEXUS chat:
 
 This file is intended to avoid repeated re-onboarding, not to freeze the repository. GitHub code and exact-head CI remain authoritative for mutable implementation status.
 
+
+## CURRENT STATUS OVERRIDE — 2026-12-17 (supersedes the older Alpha.27 snapshot below)
+
+The user-confirmed product decisions and design constraints remain as recorded in Sections 1–4. This block supersedes the historical mutable implementation status and next-action lists below.
+
+### Current source and CI
+
+- Repository: `Bochishido/nexus-skydive-project`
+- Active code branch: `feature/m2-burmese-english-tts` — never restart from `main`.
+- Latest verified source head: [`99fb9299b90e93177fb6aa41f963add041fecbc0`](https://github.com/Bochishido/nexus-skydive-project/commit/99fb9299b90e93177fb6aa41f963add041fecbc0), commit `Require stale Nara SAR marker revocation before repair`.
+- Exact-head Android CI: [run 50110150442](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50110150442) — SUCCESS.
+- Exact-head Node CI: [run 50110150475](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50110150475) — SUCCESS on the same SHA.
+- JVM tests: **110 passed, 0 failures, 0 errors, 0 skipped**, across 22 suites.
+- Android lint passed; SARIF had 19 note-level findings.
+- APK identity/permissions, ARM64-only assertion, APK v2 signature verification, checksum generation and artifact uploads all passed.
+
+### Current installable Alpha.28 test APK
+
+- Version `0.1.0-alpha.28`; package `com.bochishido.nexus.skydive`.
+- Debug/test build only, signed with a Gradle-generated debug certificate. It is not a production release.
+- Min SDK 30; Target SDK 35; Compile SDK 36; AGP 9.4.1; Gradle 9.6.0.
+- Native ABI: `arm64-v8a` only, 9 native library entries.
+- Size **102,970,309 bytes**; SHA-256 `7e17ea2f5a618ae583bf1acf4ed03c95fb47475246d078235bc649833372127e`.
+- Signer certificate SHA-256 `35a886f0043a5c4169dcb6c9396d0dbccfc470e7cd6d1005278bfd3334793a2c`.
+- GitHub APK artifact ID `17144012603`; test/lint artifact ID `17143048022`.
+- CI verified INTERNET, RECORD_AUDIO and CAMERA manifest permissions.
+
+### Alpha.26 baseline qualification
+
+- Alpha.26 commit [`88e9d240ccb39c75ef6c30c9dee4bc5f6b32b37a`](https://github.com/Bochishido/nexus-skydive-project/commit/88e9d240ccb39c75ef6c30c9dee4bc5f6b32b37a).
+- Android run [50051009801](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50051009801) and Node run [50051009660](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50051009660) passed; 93 tests across 17 suites.
+- Alpha.26 APK was 240,181,099 bytes and carried four ABIs. Alpha.27 corrected to ARM64-only; Alpha.28 retains ARM64-only packaging.
+
+### Alpha.28 implementation state
+
+- Nara Mini v1 offline TTS is implemented: user-selected on-demand voice packs, pinned revision/SHA-256 integrity, manual Speak/Stop and explicit opt-in automatic speech for complete local replies. Voice assets are not bundled. Playback is bounded chunk synthesis, not token-level audio streaming.
+- Nara SAR offline ASR is implemented in the Alpha.28 source: pinned downloadable acoustic/language assets, SHA-256 checks, ONNX inference, CTC prefix beam decoding, character language-model scoring and Burmese syllable constraints.
+- ASR capture is explicitly user-started/stopped. Completed 1–10 second chunks are decoded locally and inserted into the editable chat draft; they are never auto-sent. This is not partial/live streaming ASR, VAD or autonomous turn-taking.
+- Current-head hardening:
+  1. Failed/cancelled ASR model repair revokes the old ready marker; marker deletion is checked and failed revocation aborts closed.
+  2. CTC decoding now initializes the empty prefix with the standard blank-only state, `p(blank)=1`, `p(nonblank)=0`.
+  3. Regression tests cover adjacent repeated CTC labels collapsing and repeated labels separated by a blank being retained.
+- The regression suite initially caught a real CTC initialization bug at intermediate commit `2bc052b`; it was fixed before the final `99fb929` exact-head CI run. The intermediate failure must remain visible in engineering history, not be represented as the final result.
+
+### Device-acceptance boundary
+
+- CI qualification is not Android runtime acceptance.
+- A cloud Android 15 test device started, but APK upload failed because the temporary upload hostname could not be resolved. The device was stopped; no emulator installation/runtime pass is claimed.
+- No physical HONOR ALI-AN00 installation, live Nara voice/model download, Burmese-English speech-quality test, real ASR/TTS playback test, model-response verification, RAM/latency/thermal/battery measurement or microphone acceptance was recorded in this session.
+- Physical HONOR acceptance remains **0/100** until device evidence is collected. ARM64 packaging and green CI do not prove HONOR compatibility.
+
+### Next engineering priorities
+
+1. Install the exact Alpha.28 APK on HONOR ALI-AN00. Test app launch, chat, local model initialization, microphone capture, Nara SAR download/transcription, voice download and TTS playback; collect crash logs.
+2. Measure cold/warm model initialization, peak and steady RAM, ASR chunk latency, Burmese/English/code-switched recognition quality, TTS intelligibility, battery and thermal behavior.
+3. Implement genuinely streaming-capable ASR with partial hypotheses, VAD/end-of-turn, cancellation, barge-in and echo handling. Do not relabel the current chunked path as streaming.
+4. Implement Android MediaProjection screen sharing with explicit consent, persistent foreground indication, pause/stop, bounded frame sampling and cleanup.
+5. Continue the safe Android operator: app-capability discovery, planner, policy gate, accessibility observation, action executor, verifier and durable task journal; qualify multiple apps and the requested ChatGPT workflow on a real device.
+6. Continue the original Dynamic Capsule/portal companion and chat redesign using the user's chosen visual direction, not a generic template.
+7. Add guided Cloudflare onboarding only after verifying the actual Free-plan/model quota and eligibility; no paid fallback.
+
+**For future chats:** read this override, then refresh only the latest feature-branch SHA, exact-head Android/Node CI and open PR status. Continue from the feature branch; do not ask the user to repeat recorded decisions or start again from `main`.
+
+
 ## 1. THE PRODUCT WE ARE BUILDING
 
 NEXUS Skydive is intended to become a capable, free-first Android AI companion inspired by modern live voice assistants, with two connected responsibilities:
