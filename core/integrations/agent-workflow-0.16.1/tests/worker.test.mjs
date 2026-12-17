@@ -32,6 +32,31 @@ function req(path, { method = 'GET', body, token } = {}) {
   });
 }
 
+function pcm16MonoWav(durationMs = 1_000, sampleRateHz = 16_000) {
+  const dataBytes = durationMs * 32;
+  const wav = new Uint8Array(44 + dataBytes);
+  const view = new DataView(wav.buffer);
+  const write = (offset, value) => {
+    for (let index = 0; index < value.length; index += 1) wav[offset + index] = value.charCodeAt(index);
+  };
+  write(0, 'RIFF');
+  view.setUint32(4, wav.length - 8, true);
+  write(8, 'WAVE');
+  write(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRateHz, true);
+  view.setUint32(28, sampleRateHz * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  write(36, 'data');
+  view.setUint32(40, dataBytes, true);
+  return wav;
+}
+
+const base64Audio = durationMs => Buffer.from(pcm16MonoWav(durationMs)).toString('base64');
+
 test('token comparison accepts equal values and rejects mismatches', () => {
   assert.equal(__test.secureTokenEquals(TOKEN, TOKEN), true);
   assert.equal(__test.secureTokenEquals(TOKEN, TOKEN + 'x'), false);
@@ -220,4 +245,126 @@ test('persistent API rejects unsupported methods without contacting the control 
   const env = withControlPlane({ NEXUS_ACCESS_TOKEN: TOKEN });
   const response = await worker.fetch(req('/api/memories', { method: 'PATCH', token: TOKEN }), env);
   assert.equal(response.status, 405);
+});
+
+
+test('audio transcription input accepts only canonical bounded PCM16 WAV chunks', () => {
+  const wav = pcm16MonoWav(1_000);
+  const valid = __test.validateAudioTranscriptionInput({
+    audioBase64: Buffer.from(wav).toString('base64'),
+    durationMs: 1_000,
+  });
+  assert.equal(valid.ok, true);
+  assert.equal(valid.value.durationMs, 1_000);
+  assert.equal(valid.value.wavBytes instanceof Uint8Array, true);
+
+  assert.equal(__test.validateAudioTranscriptionInput({
+    audioBase64: Buffer.from(pcm16MonoWav(1_000, 48_000)).toString('base64'),
+    durationMs: 1_000,
+  }).code, 'UNSUPPORTED_AUDIO_FORMAT');
+  assert.equal(__test.validateAudioTranscriptionInput({
+    audioBase64: Buffer.from(wav).toString('base64'),
+    durationMs: 999,
+  }).code, 'AUDIO_DURATION_MISMATCH');
+  assert.equal(__test.validateAudioTranscriptionInput({
+    audioBase64: Buffer.from(pcm16MonoWav(11_000)).toString('base64'),
+    durationMs: 11_000,
+  }).code, 'AUDIO_SIZE_OUT_OF_RANGE');
+  assert.equal(__test.validateAudioTranscriptionInput({
+    audioBase64: 'not-audio!',
+    durationMs: 1_000,
+  }).code, 'INVALID_AUDIO_ENCODING');
+});
+
+test('audio transcription requires authentication before checking the provider', async () => {
+  let calls = 0;
+  const env = {
+    NEXUS_ACCESS_TOKEN: TOKEN,
+    NEXUS_CLOUDFLARE_FREE_PLAN_CONFIRMED: 'true',
+    AI: { run: async () => { calls += 1; return { text: 'must not run' }; } },
+  };
+  const response = await worker.fetch(req('/api/audio/transcribe', {
+    method: 'POST',
+    body: { audioBase64: base64Audio(1_000), durationMs: 1_000 },
+  }), withControlPlane(env));
+  assert.equal(response.status, 401);
+  assert.equal(calls, 0);
+});
+
+test('audio transcription fails closed until the Worker owner confirms the Free plan', async () => {
+  let calls = 0;
+  const env = withControlPlane({
+    NEXUS_ACCESS_TOKEN: TOKEN,
+    NEXUS_CLOUDFLARE_FREE_PLAN_CONFIRMED: 'false',
+    AI: { run: async () => { calls += 1; return { text: 'must not run' }; } },
+  });
+  const response = await worker.fetch(req('/api/audio/transcribe', {
+    method: 'POST',
+    token: TOKEN,
+    body: { audioBase64: base64Audio(1_000), durationMs: 1_000 },
+  }), env);
+  const data = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(data.error.code, 'CLOUDFLARE_FREE_PLAN_CONFIRMATION_REQUIRED');
+  assert.equal(calls, 0);
+});
+
+test('audio transcription verifies the actual format and calls only the fixed Whisper model', async () => {
+  let observedModel;
+  let observedAudio;
+  const env = withControlPlane({
+    NEXUS_ACCESS_TOKEN: TOKEN,
+    NEXUS_CLOUDFLARE_FREE_PLAN_CONFIRMED: 'true',
+    AI: {
+      run: async (model, audio) => {
+        observedModel = model;
+        observedAudio = audio;
+        return { text: 'NEXUS audio test transcript', words: [] };
+      },
+    },
+  });
+  const response = await worker.fetch(req('/api/audio/transcribe', {
+    method: 'POST',
+    token: TOKEN,
+    body: { audioBase64: base64Audio(1_000), durationMs: 1_000 },
+  }), env);
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(data.ok, true);
+  assert.equal(data.transcript, 'NEXUS audio test transcript');
+  assert.equal(data.durationMs, 1_000);
+  assert.equal(data.model, '@cf/openai/whisper');
+  assert.equal(data.audioPersisted, false);
+  assert.equal(observedModel, '@cf/openai/whisper');
+  assert.equal(observedAudio instanceof Uint8Array, true);
+  assert.equal(String.fromCharCode(...observedAudio.subarray(0, 4)), 'RIFF');
+});
+
+test('audio transcription rejects oversized WAV chunks before provider invocation', async () => {
+  let calls = 0;
+  const env = withControlPlane({
+    NEXUS_ACCESS_TOKEN: TOKEN,
+    NEXUS_CLOUDFLARE_FREE_PLAN_CONFIRMED: 'true',
+    AI: { run: async () => { calls += 1; return { text: 'must not run' }; } },
+  });
+  const response = await worker.fetch(req('/api/audio/transcribe', {
+    method: 'POST',
+    token: TOKEN,
+    body: { audioBase64: base64Audio(11_000), durationMs: 11_000 },
+  }), env);
+  assert.equal(response.status, 400);
+  assert.equal(calls, 0);
+});
+
+test('health response exposes only the configured audio attestation state', async () => {
+  const enabled = await worker.fetch(req('/api/health'), {
+    AI: { run: async () => ({ text: '' }) },
+    NEXUS_CLOUDFLARE_FREE_PLAN_CONFIRMED: 'true',
+  });
+  assert.equal((await enabled.json()).audioTranscriptionEnabled, true);
+  const disabled = await worker.fetch(req('/api/health'), {
+    AI: { run: async () => ({ text: '' }) },
+    NEXUS_CLOUDFLARE_FREE_PLAN_CONFIRMED: 'false',
+  });
+  assert.equal((await disabled.json()).audioTranscriptionEnabled, false);
 });
