@@ -110,6 +110,21 @@ class NexusCoreApiClient(
         )
     }
 
+    /**
+     * Reads the Worker-side audio gate. The returned flag is an administrator
+     * attestation/configuration check, not an independent Cloudflare billing
+     * account or usage verification.
+     */
+    fun isAudioTranscriptionEnabled(): Boolean {
+        val json = request(
+            method = "GET",
+            path = "/api/health",
+            body = null,
+            timeoutMs = readTimeoutMs,
+        )
+        return json.optBoolean("audioTranscriptionEnabled", false)
+    }
+
     fun createPlan(
         objective: String,
         taskType: String = "general",
