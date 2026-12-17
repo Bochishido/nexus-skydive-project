@@ -275,4 +275,89 @@ class LocalModelStoreTest {
         assertFalse(abandoned.exists())
     }
 
+
+    @Test
+    fun importsModelWhenDocumentProviderDoesNotReportItsSize() {
+        val data = payload()
+        val root = temporaryFolder.newFolder("unknown-size-models")
+        val updates = mutableListOf<Pair<Long, Long>>()
+        val store = LocalModelStore(
+            modelDirectory = root,
+            inputProvider = ModelInputProvider { ByteArrayInputStream(data) },
+            usableBytesProvider = {
+                data.size.toLong() + LocalModelFilePolicy.MIN_FREE_HEADROOM_BYTES
+            },
+        )
+
+        val result = store.importModel(
+            sourceUri = "content://picker/model/unknown-size",
+            displayName = "provider-omitted-size.litertlm",
+            declaredSizeBytes = LocalModelFilePolicy.UNKNOWN_SIZE_BYTES,
+            onProgress = { copied, total -> updates.add(copied to total) },
+        )
+
+        assertTrue(result.isSuccess)
+        val stored = requireNotNull(result.model)
+        assertEquals(data.size.toLong(), stored.sizeBytes)
+        assertEquals(hash(data), stored.sha256)
+        assertEquals(data.toList(), stored.file.readBytes().toList())
+        assertEquals(stored, store.currentModel())
+        assertTrue(store.verifyModelIntegrity())
+        assertTrue(updates.isNotEmpty())
+        assertEquals(data.size.toLong(), updates.last().first)
+        assertEquals(LocalModelFilePolicy.UNKNOWN_SIZE_BYTES, updates.last().second)
+    }
+
+    @Test
+    fun unknownSizeImportRejectsStreamBelowMinimumLength() {
+        val data = ByteArray(LocalModelFilePolicy.MIN_MODEL_BYTES.toInt() - 1)
+        val root = temporaryFolder.newFolder("undersized-unknown-model")
+        val store = LocalModelStore(
+            modelDirectory = root,
+            inputProvider = ModelInputProvider { ByteArrayInputStream(data) },
+            usableBytesProvider = {
+                LocalModelFilePolicy.MIN_MODEL_BYTES + LocalModelFilePolicy.MIN_FREE_HEADROOM_BYTES
+            },
+        )
+
+        val result = store.importModel(
+            sourceUri = "content://picker/model/undersized-unknown",
+            displayName = "undersized.litertlm",
+            declaredSizeBytes = LocalModelFilePolicy.UNKNOWN_SIZE_BYTES,
+        )
+
+        assertEquals(ModelImportError.INVALID_FILE_SIZE, result.error)
+        assertNull(store.currentModel())
+        assertFalse(root.listFiles().orEmpty().any { it.name.endsWith(".part") })
+    }
+
+    @Test
+    fun unknownSizeImportStopsBeforeConsumingReservedStorageHeadroom() {
+        val data = payload()
+        val root = temporaryFolder.newFolder("low-headroom-unknown-model")
+        var storageChecks = 0
+        val store = LocalModelStore(
+            modelDirectory = root,
+            inputProvider = ModelInputProvider { ByteArrayInputStream(data) },
+            usableBytesProvider = {
+                storageChecks += 1
+                if (storageChecks == 1) {
+                    LocalModelFilePolicy.MIN_MODEL_BYTES + LocalModelFilePolicy.MIN_FREE_HEADROOM_BYTES
+                } else {
+                    LocalModelFilePolicy.MIN_FREE_HEADROOM_BYTES
+                }
+            },
+        )
+
+        val result = store.importModel(
+            sourceUri = "content://picker/model/low-headroom",
+            displayName = "low-headroom.litertlm",
+            declaredSizeBytes = LocalModelFilePolicy.UNKNOWN_SIZE_BYTES,
+        )
+
+        assertEquals(ModelImportError.INSUFFICIENT_STORAGE, result.error)
+        assertNull(store.currentModel())
+        assertFalse(root.listFiles().orEmpty().any { it.name.endsWith(".part") })
+    }
+
 }
