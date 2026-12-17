@@ -11,7 +11,7 @@
 
 NEXUS Skydive is now developed as an **Android-phone-first product**. The user's Android phone is the only required operator device. The app must be installable and usable directly on the phone without pairing to, connecting to, or depending on a PC.
 
-The project is **free-first**: prefer open-source components, local/on-device processing, free build and test infrastructure, and optional services with usable free tiers. No paid API, paid cloud, subscription, TinyFish, or commercial runner is a required runtime dependency. A service that advertises a free tier must still be identified as an external service with limits; do not promise its continued free availability.
+The project is **free-first and cloud-first**: the default connected intelligence path is NEXUS Core on a user-configured Cloudflare Workers Free account. LiteRT-LM remains an optional on-device fallback for supported models and offline use. No paid API, paid Cloudflare plan, subscription, TinyFish or commercial runner may be required. Free-tier services have independent quotas and availability; never promise indefinite free capacity and never silently fall back to paid usage.
 
 This amendment supersedes the cross-platform expansion goals in older planning documents. It does not rewrite the alpha.12 history or erase work already present in the repository.
 
@@ -31,7 +31,7 @@ This amendment supersedes the cross-platform expansion goals in older planning d
 - A conspicuous emergency stop / user takeover that prevents new dispatches and disarms the session.
 - Durable task/checkpoint state and audit history stored on the phone.
 - Android Keystore-backed protection for device identity and secrets.
-- A local-first, replaceable AI-provider interface. Initial app operation must not require a paid inference API.
+- A cloud-first, replaceable AI-provider interface using the NEXUS Core Worker when configured, with optional local LiteRT-LM inference. The app must remain launchable without a Worker connection and must never silently use a paid provider.
 - Reproducible APK builds and automated Android checks using free/open-source tooling where available.
 - Evidence from Android emulators and, when physically available, the HONOR ALI-AN00.
 
@@ -48,12 +48,13 @@ Required user-facing modes:
 - Live sessions have visible recording/camera indicators and a single emergency stop. No passive always-listening or hidden camera capture.
 
 Free-only runtime policy:
-- No paid inference APIs, subscriptions, mandatory cloud inference, or paid hosting.
-- Prefer fully on-device processing. Downloaded model weights and runtime libraries remain on the phone.
+- No paid inference APIs, paid plans, subscriptions or paid hosting.
+- Cloud inference is the preferred path through NEXUS Core on Workers Free when the user has configured a Worker and bearer token.
+- Local LiteRT-LM is an optional on-device fallback; it must be explicitly selected/available and must continue to work without network access once model assets are installed.
 - Model downloads are optional one-time downloads, separate from the APK. Show exact size, source, license/terms, SHA-256, free-space check, pause/resume and delete controls before download.
-- The app must remain useful without a model installed; it must not silently substitute a paid or remote provider.
+- The app must remain usable without a local model installed. When Core is unconfigured or unavailable, report that state honestly; use local inference only when it is installed and ready. Never silently switch to any paid provider.
 - Do not claim a model is open-source when it is only open-weight or distributed under a custom model license. Disclose each model's exact license/terms.
-- Network access for model download is explicit and optional. No user audio, video, screen capture, transcript, or prompt is uploaded by the local-only path.
+- Network access is required only for explicit Core requests and user-initiated model downloads. A task description is sent to Core only after the user submits a proposal request. No camera, microphone, video, screen capture or local transcript is uploaded by the current Alpha.17 client.
 
 The initial model/runtime candidate is LiteRT-LM for Android plus Gemma 3n E2B instruction-tuned weights for fused local audio/image reasoning. This is a candidate, not yet a device-qualified choice. Gemma weights use Google's Gemma terms and the model repository is gated behind acceptance; it is not an OSI-approved open-source model license. The current published int4 LiteRT-LM artifact is approximately 3.66 GB, so the APK must not bundle it. The user must be told about this one-time download and the terms before installation.
 
@@ -74,7 +75,7 @@ The following are not required for the Android release and must not consume prim
 - Linux/X11, Windows, macOS, or other desktop automation.
 - Remote PC control, PC pairing, desktop bridges, or PC-based user workflows.
 - Playwright/Chromium desktop automation and its host-side network namespace/proxy stack.
-- A paid hosted AI service or mandatory cloud deployment.
+- A paid hosted AI service, paid Cloudflare plan or paid inference fallback. The optional local path remains available without Core deployment.
 - Root, ADB, Shizuku, or a computer connection as a prerequisite for normal app use.
 - Silent or hidden device control, background surveillance, credential collection, or bypassing Android consent and security controls.
 
@@ -99,7 +100,7 @@ NEXUS Core remains the policy and task authority where the connected Core endpoi
 Use Android-native durable storage and Android Keystore-backed keys for the Android implementation. The existing Node encrypted-file vault is useful reference code but is not Android Keystore acceptance. Never persist raw screenshots or sensitive UI contents by default.
 
 ### AI and connectivity
-The app must start, display its controls, manage local task records, and execute safety controls without an AI API key. Model inference is a separate, replaceable provider boundary. First preference is a local/on-device runtime when compatible with measured device memory, thermal, and battery budgets. An optional user-configured remote provider may be added later; the app must disclose connectivity, data sent, cost risk, and provider limits before use. No provider secret may be committed to GitHub.
+The app must start and display its controls without a Worker credential. The primary connected provider is the user-configured NEXUS Core Worker on Cloudflare Workers Free; local LiteRT-LM is optional. Before a Core request, the app must disclose the task content being transmitted, require an explicit user submission, and display connectivity, quota and availability errors. The server enforces a conservative provider-attempt cap and concurrency limit. Token usage is not a Neuron meter, and Cloudflare account billing-plan status cannot be proven by the Android client. No provider secret may be committed to GitHub.
 
 ## 6. Ordered implementation sequence
 
@@ -130,3 +131,21 @@ The alpha.12 **68/100** score belongs to the previous wider Skydive/Core enginee
 ## 9. Current baseline
 
 Repository inspection on 2026-12-16 found no Android module, Kotlin/Java Android source, Gradle build, APK, or Android test project on `main`. The container has Java 21 and Kotlin CLI 1.9.0, but no Android SDK, Gradle executable, `adb`, or `android.jar`. Therefore, local APK compilation and physical-device testing are blocked in this container. Android compilation is delegated to a pinned, free/open-source GitHub Actions build workflow; its result must be inspected before an APK is claimed.
+
+
+## 12. Alpha.17 cloud-first amendment
+
+The later product decision changes the earlier local-first preference: **Cloudflare Workers Free via NEXUS Core is the default connected path, with on-device LiteRT-LM as an optional offline path.** This amendment does not authorize paid hosting, paid Workers plans, automatic BYOK or paid model fallback.
+
+Alpha.17 source adds:
+- HTTPS-only Core Worker endpoint validation; no arbitrary URL paths, query strings, userinfo or nonstandard ports.
+- Bearer-token authentication and redirect blocking.
+- AES-GCM encrypted Core endpoint/token storage using a non-exportable Android Keystore key.
+- Authenticated /api/connection diagnostics, which do not run inference.
+- User-submitted /api/plan requests, with local structure checks and a proposal-only result. Android has no plan-step executor.
+
+The existing Durable Object admission gate is separate from Cloudflare's neuron quota: default 8 provider attempts per UTC day (hard max 10), at most 2 concurrent calls. It counts attempts, not Neurons. Once a provider call is dispatched, the attempt is consumed even if the provider later errors. A task may make multiple calls, each with its own reservation. Cloudflare's account-level 10,000-Neuron/day Free allocation is authoritative; no conversion from token counts is claimed. The pricing page says limits reset at 00:00 UTC, but an open Cloudflare documentation issue reports resets not restoring service on two accounts. Do not promise an exact provider reset time.
+
+Deployment must be verified in Cloudflare itself: Workers Free plan, Workers AI binding enabled, no paid model, no Paid plan, no BYOK/prepaid fallback. NEXUS cannot remotely prove an account's billing plan or prevent an account owner from upgrading the Cloudflare account. No Worker is deployed to the user's account by the Alpha.17 source change.
+
+Alpha.17 Android CI and account/device runtime acceptance are tracked separately; this amendment does not award any physical-device acceptance points.
