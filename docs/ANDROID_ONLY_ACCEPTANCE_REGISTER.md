@@ -114,3 +114,28 @@ For every accepted area, record commit SHA, workflow run, device/API level, test
 - APK artifact ID `17097083919`; SHA-256 `b3955698fd3db04241e3800d70a169e246b89297ca5dca6f4bf5d8797f95abe8`; signing certificate SHA-256 `97423d0fef9b1ae5519ab27180ac07f0b0ccce0d3508d69d5c5221057d98a2d7`.
 - Android 15 cloud device startup succeeded; upload from the execution environment failed because the temporary host could not be resolved. No install or app-runtime pass is recorded.
 - A1, A6 and A8 remain partial because device runtime and real model behavior are release hard gates. Earned Android runtime score remains 0/100.
+
+## Alpha.23 chat and companion portal — exact-head CI evidence
+
+**Source:** `feature/m1-chat-portal-foundation`  
+**Commit:** `6482ab6b79a5f9c163ed9e6e1c68a826e3166037`  
+**Draft PR:** [#14 — Alpha.23: local chat foundation and companion portal](https://github.com/Bochishido/nexus-skydive-project/pull/14)
+
+- Android CI: [run 50043914366](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50043914366) — SUCCESS on the exact commit.
+- JVM results: **78 passed, 0 failures, 0 errors, 0 skipped**, across 13 test suites. The seven new `ChatHistoryPolicyTest` cases cover Burmese-English/newline round-trip, bounded history, safe Unicode truncation/tail selection, app-private store read/write and invalid-header rejection.
+- Lint: completed successfully; 8 non-blocking SARIF findings (3 target/dependency-version notices and 5 KTX usage suggestions); 0 lint errors.
+- Debug APK assembly, identity, required permission, v2 signature, SHA-256 verification and artifact upload all passed.
+- APK artifact: `nexus-skydive-android-alpha-23-debug`, ID `17111076010`; APK size **98,370,075 bytes**.
+- APK SHA-256: `2d67a8529027dd38a5a33032468de27d0c8d0e436049b942cc893a129c7e8da8`.
+- Signing: workflow-generated Android debug certificate, certificate SHA-256 `4e18736395f384af6cd506ebdcde03359b62842c5878e46c11021e4471a2146e`; v2 APK signature verified. This is not a production signing identity.
+- Test/lint report artifact: `nexus-skydive-android-alpha-23-test-reports`, ID `17110352342`.
+- Node CI: [run 50043914451](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50043914451) and PR-level [run 50043920993](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50043920993) — SUCCESS on the exact commit.
+
+### Alpha.23 acceptance classification
+
+- **A1 — PARTIAL / CI-VERIFIED:** Chat route, Compose screen, package identity and debug APK built and cryptographically checked. No Android emulator installation or physical HONOR installation evidence exists.
+- **A6 — PARTIAL / SOURCE + UNIT-TEST VERIFIED:** A local text-chat path now calls the existing LiteRT-LM streaming runtime, updates partial response text, supports cancellation and persists bounded bilingual transcript/context. No real `.litertlm` model response, Burmese/English quality benchmark, TTS, streaming ASR, VAD or live voice acceptance is claimed.
+- **A8 — PARTIAL / CI-VERIFIED:** 78/78 unit tests, lint, APK, identity, permissions, signature and checksum passed. Emulator and HONOR runtime gates remain outstanding.
+- The companion portal, selectable name and compact character mode are source/build verified only; visual fidelity, accessibility, interaction and performance are not device-accepted.
+- The app still has no working universal Android action executor; AccessibilityService remains a lifecycle bootstrap, not general app control.
+- **Earned Android runtime score remains 0/100.** Source implementation and CI evidence do not satisfy physical-device runtime acceptance.
