@@ -247,3 +247,48 @@ For every milestone:
 - Honest, evidence-backed completion report. Never claim a feature is complete because its button, permission, adapter, or mock test exists.
 
 **Product priority reminder:** Burmese-English understanding and natural spoken conversation are the core identity of Skydive. Build and qualify that first; screen understanding and app actions follow without compromising the free-first, Android-only requirement.
+
+## 10. Additional user-reported APK feedback — 2026-12-17
+
+The user has now installed and exercised the test APK. This is valuable physical-device feedback and must supersede earlier statements that the user had not run the APK, but it does not by itself prove every feature has passed formal QA.
+
+### Confirmed by user report
+
+- The Android test APK installs/opens and is usable.
+- The user has successfully used the local model input path, but finds local inference **extremely slow**.
+- The current UI/design/interface/styles are unsatisfactory and need a substantial product-level redesign.
+- The user does not understand how to configure/deploy the Cloudflare Core path; setup is currently too complicated and needs a guided, beginner-friendly onboarding flow.
+- The user can see only the front-facing camera in the current APK experience; the desired camera experience must support selecting/using the rear camera as well.
+- The current interface does not expose a proper chat conversation area/chat box.
+- The current interface does not provide the desired persistent/floating NEXUS assistant identity/control (the user described a floating icon like a real Skydive assistant).
+- Phone screen sharing is missing from the experience.
+
+### Required UI/UX redesign direction — confirm with user before final visual implementation
+
+- Make the conversation/chat screen a first-class primary interface, with clear message history and a usable text composer.
+- Add a distinctive NEXUS assistant presence, such as a floating animated orb/avatar/control that opens voice/live interaction without obscuring content.
+- Give users obvious navigation to Chat, Live Voice, Screen Share, Camera, and Tools/Settings as appropriate; avoid presenting unrelated diagnostic controls as the main product.
+- Keep voice interaction integrated with chat instead of isolating it in a standalone microphone section.
+- Provide clear, beginner-friendly Cloudflare/Core setup instructions or a guided setup wizard; never request or expose the user's credentials outside the intended secure flow.
+- Add explicit front/rear camera selection and verify lens facing on the actual handset.
+- Treat these as product requirements to design and implement, not as proof that the existing code currently supports them.
+
+### Required performance investigation
+
+Before changing model/provider choices, measure the user's currently selected model and runtime:
+- exact model name, source, quantization, file size and SHA-256 where available;
+- cold initialization time and warm initialization time;
+- time to first generated token, total response latency and generation speed;
+- peak process memory / available system memory, CPU load, thermal state and battery impact;
+- whether slowness occurs during model loading, prompt processing, image input, or text generation.
+
+Do not label the model input path as fully accepted simply because it opens. The target is a usable interaction speed on HONOR ALI-AN00. Profile first, then compare smaller/quantized compatible models and inference backends. Never promise a speedup without measurements.
+
+### Open product decisions to collect before redesign
+
+1. Visual direction: clean ChatGPT-like, futuristic NEXUS cinematic, or a hybrid.
+2. Main layout: chat-first with a floating NEXUS orb, or a dashboard with separate Chat / Live / Screen / Tools destinations.
+3. Free connectivity: a guided Cloudflare Workers Free setup flow, local-only default, or clearly labeled choice of both.
+4. Live interaction: front/back camera toggle in addition to explicit phone screen sharing, with mic and screen sharing independently controlled.
+
+Until these decisions are confirmed, preserve the current app behavior and avoid locking in a new visual design by assumption.
