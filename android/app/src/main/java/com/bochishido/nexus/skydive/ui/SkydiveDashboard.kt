@@ -941,281 +941,281 @@ private fun ChatPage(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    "01 / CONVERSATION",
-                    color = Copper,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.3.sp,
-                )
-                Text(
-                    "A quieter place to think.",
-                    color = Paper,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
-                )
-            }
-            StatusPill(
-                if (modelReady) "LOCAL READY" else "MODEL NEEDED",
-                if (modelReady) SeaGlass else Copper,
-            )
-        }
-
-        // Keep the conversation controls in view when the IME reduces the usable height.
-        // Voice setup remains one tap away through the Voice action in the quick-action row.
-        if (!compactLayout) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(if (ttsVoiceInstalled) SeaGlass else Muted))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        if (ttsVoiceInstalled) (NaraTtsVoiceCatalog.find(ttsVoiceId)?.label ?: ttsVoiceId) + " · OFFLINE VOICE"
-                        else "VOICE NOT INSTALLED",
-                        color = if (ttsVoiceInstalled) SeaGlass else Muted,
+                        "01 / CONVERSATION",
+                        color = Copper,
                         fontSize = 9.sp,
-                        letterSpacing = 0.4.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.3.sp,
+                    )
+                    Text(
+                        "A quieter place to think.",
+                        color = Paper,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
                     )
                 }
-                TextButton(
-                    onClick = onOpenTtsSetup,
-                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp),
+                StatusPill(
+                    if (modelReady) "LOCAL READY" else "MODEL NEEDED",
+                    if (modelReady) SeaGlass else Copper,
+                )
+            }
+
+            // Keep the conversation controls in view when the IME reduces the usable height.
+            // Voice setup remains one tap away through the Voice action in the quick-action row.
+            if (!compactLayout) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(if (isDownloadingTtsVoice) "Downloading…" else "Voice settings", color = SeaGlass, fontSize = 10.sp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(if (ttsVoiceInstalled) SeaGlass else Muted))
+                        Text(
+                            if (ttsVoiceInstalled) (NaraTtsVoiceCatalog.find(ttsVoiceId)?.label ?: ttsVoiceId) + " · OFFLINE VOICE"
+                            else "VOICE NOT INSTALLED",
+                            color = if (ttsVoiceInstalled) SeaGlass else Muted,
+                            fontSize = 9.sp,
+                            letterSpacing = 0.4.sp,
+                        )
+                    }
+                    TextButton(
+                        onClick = onOpenTtsSetup,
+                        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp),
+                    ) {
+                        Text(if (isDownloadingTtsVoice) "Downloading…" else "Voice settings", color = SeaGlass, fontSize = 10.sp)
+                    }
+                }
+                if (ttsDownloadProgress.isNotBlank()) {
+                    Text(ttsDownloadProgress, color = Copper, fontSize = 10.sp, maxLines = 2)
+                }
+                if (isDownloadingTtsVoice || !ttsVoiceInstalled) {
+                    Text(
+                        ttsDownloadStatus,
+                        color = Muted,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                        maxLines = 2,
+                    )
+                }
+
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Start,
+                ) {
+                    Checkbox(
+                        checked = autoSpeakReplies,
+                        onCheckedChange = onAutoSpeakRepliesChange,
+                        enabled = ttsVoiceInstalled && !isDownloadingTtsVoice,
+                    )
+                    Text(
+                        "Read completed replies aloud",
+                        color = if (ttsVoiceInstalled) Paper else Muted,
+                        fontSize = 11.sp,
+                    )
                 }
             }
-            if (ttsDownloadProgress.isNotBlank()) {
-                Text(ttsDownloadProgress, color = Copper, fontSize = 10.sp, maxLines = 2)
+
+            if (messages.isEmpty()) {
+                Box(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text("N O C T U R N E", color = Copper, fontSize = 9.sp, letterSpacing = 2.1.sp)
+                        Text(
+                            "Begin anywhere.",
+                            color = Paper,
+                            fontSize = 30.sp,
+                            lineHeight = 35.sp,
+                            fontWeight = FontWeight.Normal,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                        )
+                        Text(
+                            "Write in Burmese, English, or both. The conversation will use your initialized local model; no response is fabricated while the model is unavailable.",
+                            color = Muted,
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                        )
+                        if (!modelReady) {
+                            OutlinedButton(
+                                onClick = onOpenSettings,
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = SeaGlass),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, SeaGlass.copy(alpha = 0.42f)),
+                            ) {
+                                Text("Set up a local model", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    state = listState,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
+                ) {
+                    items(items = messages, key = { it.id }) { message ->
+                        ChatMessageBubble(
+                            message = message,
+                            isSpeaking = ttsActiveMessageId == message.id,
+                            onSpeak = {
+                                if (ttsVoiceInstalled) onSpeakMessage(message.id, message.text)
+                                else onOpenTtsSetup()
+                            },
+                            onStopSpeech = onStopSpeech,
+                        )
+                    }
+                    item(key = "chat-bottom-anchor") {
+                        Spacer(Modifier.height(1.dp))
+                    }
+                }
             }
-            if (isDownloadingTtsVoice || !ttsVoiceInstalled) {
+
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(
+                    onClick = if (isCapturingAudio) onStopMicrophoneCapture else onStartMicrophoneCapture,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    enabled = !isSending || isCapturingAudio,
+                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = if (isCapturingAudio) Copper else SeaGlass,
+                    ),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        if (isCapturingAudio) Copper.copy(alpha = 0.65f) else Line,
+                    ),
+                ) {
+                    Text(if (isCapturingAudio) "Stop mic" else "Listen", fontSize = 10.sp, maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onPickImage,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    enabled = !isSending,
+                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = if (imageName != null) SeaGlass else Paper),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, if (imageName != null) SeaGlass.copy(alpha = 0.55f) else Line),
+                ) {
+                    Text(if (imageName != null) "Photo ready" else "Photo", fontSize = 10.sp, maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onOpenCamera,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Paper),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+                ) {
+                    Text("Camera", fontSize = 10.sp, maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onOpenTtsSetup,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Paper),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+                ) {
+                    Text("Voice", fontSize = 10.sp, maxLines = 1)
+                }
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = Panel,
+                shape = RoundedCornerShape(18.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+                tonalElevation = 0.dp,
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    if (imageName != null) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("PHOTO", color = SeaGlass, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(7.dp))
+                            Text(
+                                imageName,
+                                modifier = Modifier.weight(1f),
+                                color = Paper,
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            TextButton(
+                                onClick = onClearImage,
+                                enabled = !isSending,
+                                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp),
+                            ) { Text("Remove", color = Muted, fontSize = 10.sp) }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(1.dp),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = draft,
+                            onValueChange = onDraftChange,
+                            modifier = Modifier.weight(1f),
+                            enabled = !isSending,
+                            maxLines = 4,
+                            placeholder = { Text("Message NEXUS…", color = Muted, fontSize = 13.sp) },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(
+                                onSend = { if (modelReady && (draft.isNotBlank() || imageName != null) && !isSending) onSend() },
+                            ),
+                        )
+                        Button(
+                            onClick = if (isSending) onCancel else onSend,
+                            enabled = isSending || (modelReady && (draft.isNotBlank() || imageName != null)),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isSending) Danger else SeaGlass,
+                                contentColor = Ink,
+                                disabledContainerColor = PanelRaised,
+                                disabledContentColor = Muted,
+                            ),
+                            shape = RoundedCornerShape(13.dp),
+                            modifier = Modifier.height(54.dp),
+                            contentPadding = PaddingValues(horizontal = 13.dp),
+                        ) {
+                            Text(if (isSending) "Stop" else "Send", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+
+            if (!compactLayout) {
                 Text(
-                    ttsDownloadStatus,
+                    status,
+                    modifier = Modifier.fillMaxWidth(),
                     color = Muted,
                     fontSize = 10.sp,
                     lineHeight = 14.sp,
                     maxLines = 2,
                 )
             }
-
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Start,
-            ) {
-                Checkbox(
-                    checked = autoSpeakReplies,
-                    onCheckedChange = onAutoSpeakRepliesChange,
-                    enabled = ttsVoiceInstalled && !isDownloadingTtsVoice,
-                )
-                Text(
-                    "Read completed replies aloud",
-                    color = if (ttsVoiceInstalled) Paper else Muted,
-                    fontSize = 11.sp,
-                )
             }
-        }
-
-        if (messages.isEmpty()) {
-            Box(
-                Modifier.weight(1f).fillMaxWidth(),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text("N O C T U R N E", color = Copper, fontSize = 9.sp, letterSpacing = 2.1.sp)
-                    Text(
-                        "Begin anywhere.",
-                        color = Paper,
-                        fontSize = 30.sp,
-                        lineHeight = 35.sp,
-                        fontWeight = FontWeight.Normal,
-                        fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
-                    )
-                    Text(
-                        "Write in Burmese, English, or both. The conversation will use your initialized local model; no response is fabricated while the model is unavailable.",
-                        color = Muted,
-                        fontSize = 13.sp,
-                        lineHeight = 20.sp,
-                    )
-                    if (!modelReady) {
-                        OutlinedButton(
-                            onClick = onOpenSettings,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = SeaGlass),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, SeaGlass.copy(alpha = 0.42f)),
-                        ) {
-                            Text("Set up a local model", fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                state = listState,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
-            ) {
-                items(items = messages, key = { it.id }) { message ->
-                    ChatMessageBubble(
-                        message = message,
-                        isSpeaking = ttsActiveMessageId == message.id,
-                        onSpeak = {
-                            if (ttsVoiceInstalled) onSpeakMessage(message.id, message.text)
-                            else onOpenTtsSetup()
-                        },
-                        onStopSpeech = onStopSpeech,
-                    )
-                }
-                item(key = "chat-bottom-anchor") {
-                    Spacer(Modifier.height(1.dp))
-                }
-            }
-        }
-
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedButton(
-                onClick = if (isCapturingAudio) onStopMicrophoneCapture else onStartMicrophoneCapture,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                enabled = !isSending || isCapturingAudio,
-                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = if (isCapturingAudio) Copper else SeaGlass,
-                ),
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    if (isCapturingAudio) Copper.copy(alpha = 0.65f) else Line,
-                ),
-            ) {
-                Text(if (isCapturingAudio) "Stop mic" else "Listen", fontSize = 10.sp, maxLines = 1)
-            }
-            OutlinedButton(
-                onClick = onPickImage,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                enabled = !isSending,
-                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (imageName != null) SeaGlass else Paper),
-                border = androidx.compose.foundation.BorderStroke(1.dp, if (imageName != null) SeaGlass.copy(alpha = 0.55f) else Line),
-            ) {
-                Text(if (imageName != null) "Photo ready" else "Photo", fontSize = 10.sp, maxLines = 1)
-            }
-            OutlinedButton(
-                onClick = onOpenCamera,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Paper),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-            ) {
-                Text("Camera", fontSize = 10.sp, maxLines = 1)
-            }
-            OutlinedButton(
-                onClick = onOpenTtsSetup,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Paper),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-            ) {
-                Text("Voice", fontSize = 10.sp, maxLines = 1)
-            }
-        }
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = Panel,
-            shape = RoundedCornerShape(18.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-            tonalElevation = 0.dp,
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(7.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                if (imageName != null) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("PHOTO", color = SeaGlass, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.width(7.dp))
-                        Text(
-                            imageName,
-                            modifier = Modifier.weight(1f),
-                            color = Paper,
-                            fontSize = 10.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        TextButton(
-                            onClick = onClearImage,
-                            enabled = !isSending,
-                            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp),
-                        ) { Text("Remove", color = Muted, fontSize = 10.sp) }
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(1.dp),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedTextField(
-                        value = draft,
-                        onValueChange = onDraftChange,
-                        modifier = Modifier.weight(1f),
-                        enabled = !isSending,
-                        maxLines = 4,
-                        placeholder = { Text("Message NEXUS…", color = Muted, fontSize = 13.sp) },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(
-                            onSend = { if (modelReady && (draft.isNotBlank() || imageName != null) && !isSending) onSend() },
-                        ),
-                    )
-                    Button(
-                        onClick = if (isSending) onCancel else onSend,
-                        enabled = isSending || (modelReady && (draft.isNotBlank() || imageName != null)),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isSending) Danger else SeaGlass,
-                            contentColor = Ink,
-                            disabledContainerColor = PanelRaised,
-                            disabledContentColor = Muted,
-                        ),
-                        shape = RoundedCornerShape(13.dp),
-                        modifier = Modifier.height(54.dp),
-                        contentPadding = PaddingValues(horizontal = 13.dp),
-                    ) {
-                        Text(if (isSending) "Stop" else "Send", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                    }
-                }
-            }
-        }
-
-        if (!imeVisible) {
-            Text(
-                status,
-                modifier = Modifier.fillMaxWidth(),
-                color = Muted,
-                fontSize = 10.sp,
-                lineHeight = 14.sp,
-                maxLines = 2,
-            )
-        }
-        }
     }
 }
 
