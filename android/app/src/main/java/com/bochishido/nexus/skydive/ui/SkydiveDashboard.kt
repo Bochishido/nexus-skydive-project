@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -18,9 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsets.Companion.ime
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
@@ -919,7 +917,6 @@ private fun ChatPage(
     onSpeakMessage: (String, String) -> Unit,
     onStopSpeech: () -> Unit,
 ) {
-    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val listState = rememberLazyListState()
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size)
@@ -933,12 +930,17 @@ private fun ChatPage(
         }
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize()
-            .imePadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize().imePadding(),
     ) {
+        // Collapse secondary voice metadata when the usable viewport is short.
+        // This responds to IME insets without reading version-sensitive inset values.
+        val compactLayout = maxHeight < 520.dp
+        Column(
+            modifier = Modifier.fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -968,7 +970,7 @@ private fun ChatPage(
 
         // Keep the conversation controls in view when the IME reduces the usable height.
         // Voice setup remains one tap away through the Voice action in the quick-action row.
-        if (!imeVisible) {
+        if (!compactLayout) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1212,6 +1214,7 @@ private fun ChatPage(
                 lineHeight = 14.sp,
                 maxLines = 2,
             )
+        }
         }
     }
 }
