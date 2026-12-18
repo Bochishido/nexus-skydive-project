@@ -25,6 +25,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.view.PreviewView
 import androidx.exifinterface.media.ExifInterface
 import androidx.core.net.toUri
+import androidx.core.view.WindowCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -208,6 +209,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         runtimeViewModel = ViewModelProvider(this)[SkydiveRuntimeViewModel::class.java]
         modelRuntime = runtimeViewModel.runtime
         companionName = getSharedPreferences(COMPANION_PREFERENCES, MODE_PRIVATE)
