@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.layout.getBottom
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.widthIn
@@ -267,8 +266,8 @@ fun SkydiveDashboard(
                         NavigationBarItem(
                             selected = selected,
                             onClick = { destination = item },
-                            icon = { Text(item.glyph, fontSize = 18.sp, fontWeight = FontWeight.Medium) },
-                            label = { Text(item.title, fontSize = 10.sp, maxLines = 1, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
+                            icon = { Text(item.glyph, fontSize = 19.sp, fontWeight = FontWeight.Medium) },
+                            label = { Text(item.title, fontSize = 11.sp, maxLines = 1, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
                             alwaysShowLabel = true,
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = Ink,
@@ -582,7 +581,7 @@ private fun AppHeader(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    companionName,
+                    if (companionName == CompanionIdentity.DEFAULT_NAME) "Choose her name" else companionName,
                     modifier = Modifier.clickable(onClick = onRequestNamePicker),
                     color = Muted,
                     fontSize = 9.sp,
