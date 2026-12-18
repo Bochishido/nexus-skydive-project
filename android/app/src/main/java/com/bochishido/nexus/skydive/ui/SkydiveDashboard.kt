@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.getBottom
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
@@ -916,6 +919,7 @@ private fun ChatPage(
     onSpeakMessage: (String, String) -> Unit,
     onStopSpeech: () -> Unit,
 ) {
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val listState = rememberLazyListState()
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size)
@@ -962,59 +966,63 @@ private fun ChatPage(
             )
         }
 
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+        // Keep the conversation controls in view when the IME reduces the usable height.
+        // Voice setup remains one tap away through the Voice action in the quick-action row.
+        if (!imeVisible) {
             Row(
+                Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(if (ttsVoiceInstalled) SeaGlass else Muted))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(if (ttsVoiceInstalled) SeaGlass else Muted))
+                    Text(
+                        if (ttsVoiceInstalled) (NaraTtsVoiceCatalog.find(ttsVoiceId)?.label ?: ttsVoiceId) + " · OFFLINE VOICE"
+                        else "VOICE NOT INSTALLED",
+                        color = if (ttsVoiceInstalled) SeaGlass else Muted,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.4.sp,
+                    )
+                }
+                TextButton(
+                    onClick = onOpenTtsSetup,
+                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp),
+                ) {
+                    Text(if (isDownloadingTtsVoice) "Downloading…" else "Voice settings", color = SeaGlass, fontSize = 10.sp)
+                }
+            }
+            if (ttsDownloadProgress.isNotBlank()) {
+                Text(ttsDownloadProgress, color = Copper, fontSize = 10.sp, maxLines = 2)
+            }
+            if (isDownloadingTtsVoice || !ttsVoiceInstalled) {
                 Text(
-                    if (ttsVoiceInstalled) (NaraTtsVoiceCatalog.find(ttsVoiceId)?.label ?: ttsVoiceId) + " · OFFLINE VOICE"
-                    else "VOICE NOT INSTALLED",
-                    color = if (ttsVoiceInstalled) SeaGlass else Muted,
-                    fontSize = 9.sp,
-                    letterSpacing = 0.4.sp,
+                    ttsDownloadStatus,
+                    color = Muted,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                    maxLines = 2,
                 )
             }
-            TextButton(
-                onClick = onOpenTtsSetup,
-                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp),
-            ) {
-                Text(if (isDownloadingTtsVoice) "Downloading…" else "Voice settings", color = SeaGlass, fontSize = 10.sp)
-            }
-        }
-        if (ttsDownloadProgress.isNotBlank()) {
-            Text(ttsDownloadProgress, color = Copper, fontSize = 10.sp, maxLines = 2)
-        }
-        if (isDownloadingTtsVoice || !ttsVoiceInstalled) {
-            Text(
-                ttsDownloadStatus,
-                color = Muted,
-                fontSize = 10.sp,
-                lineHeight = 14.sp,
-                maxLines = 2,
-            )
-        }
 
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Start,
-        ) {
-            Checkbox(
-                checked = autoSpeakReplies,
-                onCheckedChange = onAutoSpeakRepliesChange,
-                enabled = ttsVoiceInstalled && !isDownloadingTtsVoice,
-            )
-            Text(
-                "Read completed replies aloud",
-                color = if (ttsVoiceInstalled) Paper else Muted,
-                fontSize = 11.sp,
-            )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Start,
+            ) {
+                Checkbox(
+                    checked = autoSpeakReplies,
+                    onCheckedChange = onAutoSpeakRepliesChange,
+                    enabled = ttsVoiceInstalled && !isDownloadingTtsVoice,
+                )
+                Text(
+                    "Read completed replies aloud",
+                    color = if (ttsVoiceInstalled) Paper else Muted,
+                    fontSize = 11.sp,
+                )
+            }
         }
 
         if (messages.isEmpty()) {
@@ -1195,14 +1203,16 @@ private fun ChatPage(
             }
         }
 
-        Text(
-            status,
-            modifier = Modifier.fillMaxWidth(),
-            color = Muted,
-            fontSize = 10.sp,
-            lineHeight = 14.sp,
-            maxLines = 2,
-        )
+        if (!imeVisible) {
+            Text(
+                status,
+                modifier = Modifier.fillMaxWidth(),
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+                maxLines = 2,
+            )
+        }
     }
 }
 
