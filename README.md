@@ -2,11 +2,24 @@
 
 **Primary product:** NEXUS Skydive for Android  
 **Integrated legacy component:** NEXUS Core 0.33.2 and the existing Skydive Node/desktop history  
-**Current Android development line:** 0.1.0-alpha.21  
-**Current continuation branch:** `feature/alpha21-camerax-local-image-capture`  
-**Current scope:** Android-first, cloud-first, free-first, optional local inference
+**Current Android development line:** 0.1.0-alpha.28  
+**Latest verified UI/source head:** `feature/nocturne-observatory-ui` · `ab948c736da18c45a0ab9b69ffd88e7f23701c46`  
+**Qualification branch:** `feature/alpha29-qualification-hardening`  
+**Current scope:** Android-only, local-first, explicitly user-consented free cloud, no paid fallback
 
-NEXUS Skydive is being continued as a native Android application. A PC, desktop companion, ADB host, root or Shizuku is not required. NEXUS Core on a user-deployed Cloudflare Workers Free account is the primary inference path; LiteRT-LM is the optional on-device path. Paid model APIs, subscriptions, paid hosting and automatic paid fallbacks are excluded. Existing Core/Node and desktop/X11 source is preserved as project history and integration material; it is not a required runtime dependency for the Android app.
+NEXUS Skydive is a native Android application. A PC, desktop companion, ADB host, root or Shizuku is not required. Local LiteRT-LM chat and selected-image analysis run on the phone when a compatible model is installed; optional Core Worker requests are explicit and user-configured. Cloudflare account billing, free-tier eligibility and remaining quota must be verified by the account owner. Paid APIs, subscriptions, paid hosting and automatic paid fallbacks are excluded. Existing Core/Node and desktop/X11 source is preserved as historical/integration material, not as a required Android runtime dependency.
+
+## Current qualification checkpoint — 2026-12-19
+
+- The latest UI implementation is `feature/nocturne-observatory-ui` at `ab948c736da18c45a0ab9b69ffd88e7f23701c46`. Draft PR [#15](https://github.com/Bochishido/nexus-skydive-project/pull/15) remains open and targets `feature/m2-burmese-english-tts`; it is not merged into `main`.
+- Exact-head Android CI [run 50250410990](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50250410990) passed: **113 JVM tests, zero failures/errors/skips**, lint, debug APK assembly, ARM64-only ABI, package/version/permission checks, APK signature and SHA-256 verification.
+- Exact-head Node CI [run 50250419220](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50250419220) passed its Skydive normal/strict, Durable, Core, Agent Workflow and Core–Skydive integration suites.
+- The generated Alpha.28 APK is a debug/test artifact, not a production release. No GitHub Release or stable production-signing identity exists.
+- **Physical-device acceptance remains outstanding.** No exact-head install/launch, actual local model response, model initialization benchmark, HONOR camera/microphone test, Burmese-English quality result, battery/thermal measurement or crash log is claimed.
+- The 3,000,000,000-byte importer ceiling and model-size-plus-1-GiB memory preflight are guardrails, not proof of model compatibility or fit. The linked Gemma repository is a candidate source, not a HONOR-qualified model.
+- Current implementation boundaries remain: chunked rather than genuinely live ASR, no continuous live A/V fusion, no MediaProjection screen sharing, and no general Android accessibility action executor.
+
+The qualification branch is based directly on the green Nocturne source head. Do not merge unrelated draft PRs or promote this work to `main` until the source history, exact-head CI and device acceptance have been reconciled.
 
 ## Android implementation status
 
