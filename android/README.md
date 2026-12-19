@@ -1,11 +1,30 @@
 # NEXUS Skydive — Android application
 
-**Development version:** 0.1.0-alpha.24  
+**Development version:** 0.1.0-alpha.28  
+**Latest verified source:** `feature/nocturne-observatory-ui` · `ab948c736da18c45a0ab9b69ffd88e7f23701c46`  
+**Qualification branch:** `feature/alpha29-qualification-hardening`  
 **Package:** `com.bochishido.nexus.skydive`  
 **Minimum Android:** API 30  
 **Compile / target SDK:** 36 / 35  
 **Device target:** HONOR ALI-AN00, Android 15  
-**Runtime policy:** Android-only, local-first, optional user-consented verified free cloud, no paid fallback
+**Runtime policy:** Android-only, local-first, optional user-consented free cloud, no paid fallback
+
+## Latest qualification evidence — 2026-12-19
+
+- Android CI [run 50250410990](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50250410990) passed on the exact source head above: **113/113 JVM tests**, lint, `assembleDebug`, ARM64-only packaging, app identity, INTERNET/RECORD_AUDIO/CAMERA permission checks, APK v2 signature verification, SHA-256 and artifact upload.
+- Node CI [run 50250419220](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50250419220) passed the Skydive normal/strict, Durable, Core, Agent Workflow and Core–Skydive integration jobs.
+- APK artifact: [nexus-skydive-android-alpha-28-debug](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50250410990), artifact ID `17205573542`. It is a workflow-generated debug-signed test APK, not a production build.
+- The Nocturne UI redesign includes keyboard/inset handling, the chat photo picker and the M2 model/speech/camera callbacks. The post-fix build is CI-verified; target-HONOR visual acceptance is not.
+- No exact-head physical HONOR installation, real compatible model response, latency/RAM/thermal/battery benchmark, live Burmese-English voice qualification or end-to-end camera/microphone session is claimed.
+
+## Current implementation boundaries
+
+- Local chat and selected-photo analysis require an imported, compatible LiteRT-LM model. The import ceiling is 3,000,000,000 bytes; initialization preflight requires model file size plus 1 GiB of currently available RAM. These checks do not guarantee the runtime will fit or perform acceptably.
+- Nara SAR currently processes bounded completed chunks; this is not low-latency continuous streaming ASR with VAD, end-of-turn or barge-in.
+- Nara TTS supports downloaded offline voice packs and Speak/Stop, with optional reading of completed replies; it is not token-synchronous live voice.
+- CameraX supports foreground preview and explicit still capture; continuous video understanding and timestamped audio/video fusion are not implemented.
+- MediaProjection screen sharing and general Android accessibility observation/action execution are not implemented. The accessibility service currently reports lifecycle connection state only.
+- No PR has been merged into `main`; no production release or stable signing identity exists.
 
 ## Implemented foundation
 
