@@ -90,6 +90,8 @@ import com.bochishido.nexus.skydive.chat.SkydiveChatRole
 import com.bochishido.nexus.skydive.character.CompanionIdentity
 import com.bochishido.nexus.skydive.tts.NaraTtsVoiceCatalog
 import com.bochishido.nexus.skydive.model.LocalModelUiState
+import com.bochishido.nexus.skydive.model.LocalModelFilePolicy
+import com.bochishido.nexus.skydive.model.LocalModelMemoryPolicy
 import com.bochishido.nexus.skydive.runtime.ExecutionGateSnapshot
 import java.util.Locale
 
@@ -2022,6 +2024,20 @@ private fun SettingsPage(
             StateLine("Available app storage", availableModelStorage)
             StateLine("Available / total RAM", availableModelMemory)
             Text(modelStatus, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            Text(
+                "Model admission · files up to ${formatBytes(LocalModelFilePolicy.MAX_MODEL_BYTES)}. " +
+                    "Initialization preflight requires model size + ${formatBytes(LocalModelMemoryPolicy.MIN_ENGINE_HEADROOM_BYTES)} currently available RAM. " +
+                    "This is a conservative guardrail, not proof the model will fit or run well.",
+                color = Copper,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+            Text(
+                "The linked Gemma repository is a candidate source, not a device-qualified model. Check the exact .litertlm asset size, terms and compatibility before downloading.",
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
 
             if (localModel.isImporting) {
                 Text(
