@@ -9,29 +9,29 @@ const [gradle, rootReadme, androidReadme, acceptance, currentStatus] = await Pro
   readFile("docs/CURRENT_ENGINEERING_STATUS_2026-12-19.md", "utf8"),
 ]);
 
-const versionName = gradle.match(/versionName\\s*=\\s*"([^"]+)"/)?.[1];
-const versionCode = gradle.match(/versionCode\\s*=\\s*(\\d+)/)?.[1];
+const versionName = gradle.match(/versionName\s*=\s*"([^"]+)"/)?.[1];
+const versionCode = gradle.match(/versionCode\s*=\s*(\d+)/)?.[1];
 assert.ok(versionName, "android/app/build.gradle.kts must define versionName");
 assert.ok(versionCode, "android/app/build.gradle.kts must define versionCode");
 
 assert.ok(
-  rootReadme.includes(`**Current Android development line:** ${versionName}`),
-  `README.md must advertise the Gradle version ${versionName}`,
+  rootReadme.includes("**Current Android development line:** " + versionName),
+  "README.md must advertise the Gradle version " + versionName,
 );
 assert.ok(
-  androidReadme.includes(`**Development version:** ${versionName}`),
-  `android/README.md must advertise the Gradle version ${versionName}`,
+  androidReadme.includes("**Development version:** " + versionName),
+  "android/README.md must advertise the Gradle version " + versionName,
 );
 
-const alpha = versionName.match(/alpha\\.(\\d+)/)?.[1];
-assert.ok(alpha, `Expected an alpha version, got ${versionName}`);
+const alpha = versionName.match(/alpha\.(\d+)/)?.[1];
+assert.ok(alpha, "Expected an alpha version, got " + versionName);
 assert.ok(
-  acceptance.includes(`## Current Alpha.${alpha} / Nocturne checkpoint`),
-  `Acceptance register must contain the current Alpha.${alpha} checkpoint`,
+  acceptance.includes("## Current Alpha." + alpha + " / Nocturne checkpoint"),
+  "Acceptance register must contain the current Alpha." + alpha + " checkpoint",
 );
 assert.ok(
   currentStatus.includes(versionName),
-  `Current engineering status must mention ${versionName}`,
+  "Current engineering status must mention " + versionName,
 );
 assert.ok(
   currentStatus.includes("No production GitHub release"),
@@ -39,5 +39,6 @@ assert.ok(
 );
 
 console.log(
-  `Android status consistency passed: ${versionName} (versionCode ${versionCode}) is aligned across Gradle, both READMEs and the acceptance record.`,
+  "Android status consistency passed: " + versionName + " (versionCode " + versionCode +
+  ") is aligned across Gradle, both READMEs and the acceptance record.",
 );
