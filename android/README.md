@@ -1,116 +1,91 @@
 # NEXUS Skydive — Android application
 
-**Development version:** 0.1.0-alpha.24  
+**Version:** `0.1.0-alpha.29` (development / CI qualification)  
 **Package:** `com.bochishido.nexus.skydive`  
 **Minimum Android:** API 30  
 **Compile / target SDK:** 36 / 35  
-**Device target:** HONOR ALI-AN00, Android 15  
-**Runtime policy:** Android-only, local-first, optional user-consented verified free cloud, no paid fallback
-
-## Implemented foundation
-
-Alpha.16 fixes imports from Android document providers that omit `OpenableColumns.SIZE`. Alpha.17 adds a configurable NEXUS Core Worker client: Such files now stream into app-private storage with the 3.0 GB actual-byte ceiling, 256 MiB free-space reserve, SHA-256 calculation and atomic activation. Known declared sizes remain strictly verified. Unknown totals display copied bytes rather than a fabricated percentage. The added JVM tests cover unknown-size success, undersized input and storage-headroom failure.
-
-The client validates HTTPS Worker origins, rejects URL paths/userinfo/query strings and non-standard ports, blocks redirects, applies bounded request/response sizes and timeouts, and sends a bearer token only to the configured origin. Core URL and token are stored as an AES-GCM encrypted record using a non-exportable Android Keystore key. The Tasks view submits `/api/plan` and validates 3–6 structured steps. The app treats the returned plan as a proposal and rejects an unexpected `executed=true` response.
-
-The app is a native Kotlin/Jetpack Compose Android application. The existing NEXUS Core and Skydive Node/desktop source is preserved in the repository but is not required as a PC companion or runtime dependency.
-
-The current Android source contains:
-- SAF file selection for a user-supplied `.litertlm` model.
-- Bounded model copying into private application storage.
-- Model name/extension and size checks, storage headroom validation, byte-count and SHA-256 verification, content-addressed files, and atomic active-model metadata.
-- A distinct model-imported / integrity-verified / engine-ready state.
-- LiteRT-LM Android 0.20.1 Engine and Conversation adapter using `sendMessageAsync()`.
-- A CPU-first single-thread native runtime owner with serialized init, streaming, cancellation, Conversation replacement and close.
-- Native cancellation through `Conversation.cancelProcess()`; a cancelled Conversation is disposed and not reused.
-- Bounded model-authored text extraction and a UI text-stream smoke-test control.
-- ViewModel retention of the native runtime across Activity configuration changes.
-- Android-reported available RAM and allocatable storage diagnostics, low-memory guard and OOM reporting. Alpha.19 adds a 3.0 GB model-file ceiling and a 1 GiB available-RAM reserve check immediately before native Engine initialization; this is deliberately conservative and is not a model-fit guarantee.
-- INTERNET permission is used for explicit Core HTTPS requests. RECORD_AUDIO is requested only after the user starts microphone capture; the Activity cancels capture when it leaves the foreground. Cleartext remains disabled.
-- Android backup and device-transfer exclusions for app-private files.
-
-## Alpha.21 CameraX source boundary
-
-Alpha.21 adds a permission-gated CameraX back-camera preview and explicit one-shot still-image capture. JPEG EXIF orientation is normalized, then a captured image is resized to a maximum 1,280-pixel edge, bounded to 6 MiB for LiteRT-LM, processed through the existing local `streamMultimodal(imageFile=...)` API, and deleted from app cache after analysis. No cloud image upload is implemented. This remains unverified on the HONOR device; see [Alpha.21 CameraX QA](ALPHA21_CAMERAX_LOCAL_IMAGE_CAPTURE_QA.md).
-
-## Alpha.21 Android CI and artifact proof
-
-Final-head Android CI [run 50014418116](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50014418116) passed on `f16c334`: 71/71 JVM tests across 12 suites, zero failures/errors/skips; lint, Alpha.21 APK assembly, package identity, INTERNET/RECORD_AUDIO/CAMERA permission checks, APK signature, SHA-256 and artifact upload all passed. Node CI [run 50014418147](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50014418147) also passed. Final APK artifact ID `17097083919`; APK size 98,238,889 bytes; SHA-256 `b3955698fd3db04241e3800d70a169e246b89297ca5dca6f4bf5d8797f95abe8`. Signing certificate SHA-256 `97423d0fef9b1ae5519ab27180ac07f0b0ccce0d3508d69d5c5221057d98a2d7`. This is a debug-signed test APK. An Android 15 cloud device started, but the temporary APK upload host could not be resolved; no emulator install/runtime result was obtained.
-
-## Current proof boundary
-
-Alpha.20 adds an explicit cloud-transcription consent path on top of Alpha.18 foreground AudioRecord capture and Alpha.19 model admission. When enabled, 16 kHz mono PCM16 frames are assembled into bounded 1–10 second WAV chunks and sent to the authenticated Core Worker Whisper endpoint. The UI exposes the transcript; at most one request is active and there is no audio queue. Withdrawing consent clears the chunk buffer, stops further accumulation and cancels pending client work. An already transmitted request cannot be recalled by the app.
-
-The Alpha.20 exact-head Android CI run [`50009248563`](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50009248563) passed on `bfe5d5fa187b341b6c010f600b8654a4f258c46e`: 67/67 unit tests passed with zero failures/errors/skips; lint and APK assembly passed; package/version identity, INTERNET and RECORD_AUDIO permissions, APK signature and SHA-256 checks passed. The installable debug artifact is `nexus-skydive-android-alpha-20-debug`, artifact ID `17095595009`; the extracted APK is 90,228,779 bytes with SHA-256 `f7a65d9908cf2257c7d8922f8b40304f749e2dbd3a2ff9bf5804a5d34bfd17d1`. Node CI run [`50009248321`](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50009248321) also passed on the same head: Agent Workflow sequential tests 171/171, strict mode 116/118 with two skipped and zero failures, and Durable tests 32/32. Alpha.20 also preserves partial PCM samples when an AudioRecord frame crosses a chunk boundary. No Core Worker has been deployed to the user's Cloudflare account, and no authenticated Worker call, real Whisper transcription, or physical HONOR microphone behavior has been demonstrated.
-
-Alpha.16 passed automated Android CI on source checkpoint `e9a3616b904817bfbcecec0c7db541b44572679f`: **46/46 unit tests passed**, zero failures/errors/skips; lint completed with four non-blocking findings; APK identity, no-INTERNET permission check, v2 signature and SHA-256 checks passed. That artifact is Alpha.16 and predates the Core client. Alpha.17's INTERNET permission, new Core client and package version 17 require their own successful CI and APK artifact.
-
-The source has a further native shutdown/cancellation race fix at `87c3e3b7419547bc90e98ea645bd058ae72c90e5`. Its Android CI rerun is required before treating the APK artifact as the final artifact for that source checkpoint.
-
-**Real-model inference is not yet demonstrated.** No real compatible `.litertlm` file has been imported and run on Android in this QA cycle. Successful compilation and Engine initialization do not prove that the model has answered a prompt. Model compatibility, streamed model output, cancellation/recovery and performance must be verified on a running Android device.
-
-Gemma 3n E2B int4 remains a candidate only. Its model weights are gated, separately downloaded and governed by Google's Gemma terms. They are not bundled in the APK or committed to GitHub. The user must review and accept model terms and provide/download an actually compatible model before real inference can be tested.
-
-## Not implemented / not accepted
-
-- Continuous CameraX ImageAnalysis/video understanding and timestamped A/V fusion remain unimplemented. Alpha.21 adds explicit one-shot CameraX still capture into the local LiteRT-LM image-input path; actual camera and model behavior on the HONOR device are not accepted yet.
-- On-device/continuous streaming ASR, VAD, partial local transcription and sound-event classification remain unimplemented. Alpha.20 cloud transcription is chunk-based request/response, not a continuous streaming ASR session. Model sizes above 3.0 GB are rejected, and the Alpha.19 memory preflight may reject a model until the handset has enough currently available RAM.
-- Local video-file decoding, frame sampling or audio-track processing.
-- Timestamped A/V event fusion or live multimodal reasoning.
-- Physical HONOR ALI-AN00 qualification, device performance benchmarks, or completed Android app screenshot/log inspection.
-- Production signing or Play Store release.
-
-Do not market this build as a completed live multimodal assistant.
+**Target handset:** HONOR ALI-AN00 · Android 15 · ARM64  
+**Runtime policy:** local-first, optional user-consented cloud, no paid fallback
 
 ## Build
 
-Pinned toolchain: JDK 17, AGP 9.4.1, Gradle 9.6.0, compile SDK 36, target SDK 35, minimum API 30, Compose BOM 2026.06.01, LiteRT-LM Android 0.20.1.
+Pinned toolchain: JDK 17, Android Gradle Plugin 9.4.1, Gradle 9.6.0, compile SDK 36. The application packages `arm64-v8a` native libraries only.
 
 ```bash
 gradle -p android testDebugUnitTest lintDebug assembleDebug --no-daemon
 ```
 
-GitHub Actions runs Android unit tests, lint and APK assembly, then checks package/version identity, presence of required `INTERNET` and (for Alpha.18+) `RECORD_AUDIO` permissions, APK signature and SHA-256. Artifacts are uploaded for 30 days. The APK is debug-signed, not production-signed.
+The Android GitHub Actions workflow runs JVM tests, lint, APK assembly, manifest/package/version checks, ARM64 ABI validation, APK signature verification, checksum generation and artifact upload. Always use an artifact generated from the exact commit being tested. The debug APK is signed by the CI runner's generated debug identity and is not a production release.
 
-## Manual device acceptance procedure
+## Implemented source capabilities
 
-1. Install the debug APK produced from the final successful Android workflow on Android 15.
-2. Obtain an actual compatible LiteRT-LM `.litertlm` model from an official source and personally review/accept its model-specific terms.
-3. Import the model with the in-app picker and wait for the byte-count/SHA-256 verification to complete.
-4. Initialize LiteRT-LM. Treat parser/engine initialization as a compatibility check, not proof of generation.
-5. Run the text smoke test. A clean response requires normally completed model-authored output; an empty stream, exception, cancellation or truncated response is not a complete inference pass.
-6. Cancel a longer request, then send another prompt to validate native cancellation and fresh Conversation recovery.
-7. Rotate the Activity and repeat to validate ViewModel retention.
-8. Capture sanitized Logcat and screenshots. Repeat on HONOR ALI-AN00 and measure load time, response latency, peak memory, thermal state and battery impact.
+### Local model and chat
+- User-selected `.litertlm` import using Android's Storage Access Framework.
+- Bounded streaming copy into app-private storage, checksum verification, content-addressed model storage and atomic active-model metadata.
+- Distinct imported, verified and LiteRT-LM engine-ready states.
+- LiteRT-LM Android 0.20.1 Engine/Conversation adapter with a dedicated serialized native thread, CPU-first backend, cancellation and interrupted Conversation replacement.
+- Local text chat with incremental output, Stop handling, bounded app-private bilingual history and context rehydration after process restart.
+- Explicit selected-image input through the local multimodal API. JPEG/PNG/WebP only; 24 MiB source cap; normalized/resized model input capped at 1,280 px and 6 MiB; temporary files are cleaned.
 
-Cloud Android 15 device QA has been attempted. The emulator session could start, but the APK upload host was not resolvable through DNS, so the app was not installed in that attempt. Physical HONOR testing remains pending.
+### Audio and speech
+- Microphone capture starts only after explicit user action and Android runtime permission.
+- Foreground-only 16 kHz mono PCM16 capture, with visible state and Stop. Capture stops when the Activity leaves the foreground.
+- Nara SAR offline ASR uses a downloaded, revision-pinned and SHA-256-verified acoustic model and language model. Current behavior transcribes completed 1–10 second chunks; partial/live streaming hypotheses and VAD are not implemented.
+- Alpha.29 adds at most one waiting completed offline chunk behind the active Nara SAR decode. Queue overflow rejects and counts the newest chunk rather than creating unbounded memory growth. PCM buffers are zeroed during cleanup.
+- Optional cloud Whisper transcription requires explicit opt-in and a configured/tested Core Worker. It sends bounded request/response audio chunks, at most one request at a time. This is not continuous streaming; the Worker owner's Free-plan attestation is not independent account billing verification.
+- Nara TTS voice packs are downloaded on demand, verified and stored privately. Manual Speak/Stop and optional complete-reply auto-read are available in source; continuous low-latency streaming speech output is not.
+
+### Camera and UI
+- CameraX foreground preview, front/back selection and explicit one-shot still capture for local image analysis.
+- No continuous camera stream, video-file decoding, synchronized A/V fusion or screen sharing.
+- Nocturne Observatory Compose redesign with Chat, Overview, Tasks, Approvals, Activity and Settings routes, one-tap Safety access and a persistent in-app portal companion.
+- In-app portal is not native HONOR Magic Capsule integration.
+
+## Model admission and performance boundaries
+
+Model file import ceiling: 3,000,000,000 bytes. Engine initialization currently requires Android-reported available RAM of at least the model file size plus 1 GiB. This is a conservative preflight heuristic, not a guarantee that the runtime will fit. A model's disk size does not equal peak resident memory.
+
+The engine is currently CPU-first and initializes on a dedicated native dispatcher. It already uses an app-private LiteRT-LM cache directory. Do not change to GPU/NPU, increase the file limit or recommend a model based only on the parameter count. Benchmark the exact artifact on the HONOR handset first: cold/warm initialization, time to first token, peak RAM, crash rate, temperature and battery.
+
+## Safety and privacy boundaries
+
+- Camera and microphone require explicit user action and Android permission.
+- Microphone and camera capture are foreground-scoped and stop on lifecycle departure.
+- Local image analysis does not upload the selected image.
+- Offline ASR PCM is transient in memory; the Alpha.29 pending-chunk queue is fixed-size and scrubbed.
+- Cloud transcription is opt-in; already transmitted network requests cannot be recalled.
+- Core planning returns a proposal and `executed: false`; the Android app does not execute the plan.
+- AccessibilityService is a lifecycle bootstrap only. It does not inspect screen content, capture screenshots, dispatch gestures or operate arbitrary apps.
+- The execution gate and emergency-stop state are not an action executor.
+
+## Not implemented / not accepted
+
+- True streaming ASR, partial hypotheses, VAD, voice activity/end-of-turn detection, barge-in, echo cancellation and live duplex voice conversation.
+- Continuous camera/video understanding, local video decoding, timestamped A/V fusion and MediaProjection screen sharing.
+- General Android app observation/action execution, exact-action approval workflow, durable task journal, idempotency and crash recovery.
+- Real local model output, Burmese-English recognition/speech quality and latency on HONOR ALI-AN00.
+- Physical-device installation, camera/microphone interaction, font scaling, accessibility, memory, thermal, battery and long-run stability on HONOR.
+- Production signing and Play Store release.
+
+## Manual device qualification
+
+Use the exact Alpha.29 APK artifact from a successful workflow on the exact tested commit.
+
+1. Install and launch on Android 15; record device model, build fingerprint and available RAM.
+2. Verify chat launch, keyboard/composer insets, all six routes, Safety access and text scaling.
+3. Import a known-compatible model. Record exact artifact URL/revision/license/byte size/SHA-256; test import cancellation and low-storage handling.
+4. Measure cold and warm initialization, first token, full response, peak memory and OOM recovery. A successful Engine initialization alone is not a real model response.
+5. Run Burmese, English and code-switched transcription samples with consent. Measure WER/CER and chunk latency; verify queue order, overflow count, Stop and foreground-loss cleanup.
+6. Verify TTS voice installation, Speak/Stop, Burmese pronunciation and playback interruption.
+7. Test camera denial/grant, preview, still capture, local analysis and temporary-file cleanup.
+8. Capture sanitized Logcat, screenshots, battery/thermal readings and repeat a long-run session.
+
+Until this evidence is collected, Android runtime acceptance remains **0/100**. Do not claim HONOR compatibility from CI alone.
 
 ## Related records
 
-- [Free-first multimodal architecture](../docs/ANDROID_MULTIMODAL_FREE_FIRST_ARCHITECTURE.md)
-- [Alpha.18 foreground audio capture QA](ALPHA18_AUDIO_CAPTURE_QA.md)
-- [Alpha.19 model memory admission QA](ALPHA19_MODEL_MEMORY_QA.md)
+- [NEXUS_START_HERE.md](../NEXUS_START_HERE.md)
 - [Android-only acceptance register](../docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md)
-- [Alpha.15 local inference hardening QA](../qa/android/ALPHA15_LOCAL_INFERENCE_HARDENING_2026-12-16.md)
-
-
-## Cloudflare Free-first account boundary
-
-Cloudflare's current Workers AI pricing page states 10,000 Neurons/day on Workers Free, with a published daily reset at 00:00 UTC; the general Workers Free plan separately allows 100,000 Worker requests/day and 10 ms CPU per invocation. The current Whisper table lists 41.14 Neurons per audio minute, or about 6.86 Neurons for a 10-second chunk. NEXUS's independent default cap of eight provider attempts/day is a request throttle, not a Neuron meter and not a billing-plan attestation. The app's readiness flag reflects Worker-owner configuration; it cannot verify the user's Cloudflare billing plan or actual quota. No Paid/BYOK/prepaid AI Gateway or paid-required fallback is permitted. Verify actual account usage in the dashboard. See [the deployment guard and model-specific budget note](../docs/CLOUDFLARE_FREE_FIRST_LIMITS_2026-12-17.md).
-
-
-- [Alpha.20 bounded cloud audio transcription QA](ALPHA20_CLOUD_AUDIO_TRANSCRIPTION_QA.md)
-- [Alpha.21 CameraX local image capture QA](ALPHA21_CAMERAX_LOCAL_IMAGE_CAPTURE_QA.md)
-
-
-## Alpha.23 / Alpha.24 Chat and companion UI foundation
-
-Alpha.23 introduces a real local text-chat screen backed by the existing LiteRT-LM streaming Conversation. Assistant deltas are displayed as they arrive; sending can be cancelled; chat history is bounded and persisted in app-private storage with UTF-8/Base64URL encoding and atomic replacement. Recent transcript context is supplied to a newly initialized model Conversation after process restart. This is text chat, not live speech.
-
-Alpha.23 adds the top-centre in-app portal capsule, persistent Compose-drawn companion illustration, a compact chibi silhouette, and a user-selectable companion name stored locally. The visible state labels distinguish microphone capture from live conversational listening; there is no TTS or speaking state yet.
-
-Alpha.24 extends the companion with lightweight Compose breathing/blink motion and a simple upper-body/hand silhouette. The CameraX session now accepts front- or back-facing selectors and the dashboard exposes a safe camera-switch control. Switching is blocked while a still capture or image analysis is active. This is an app-internal portal; it is not a native HONOR Magic Capsule integration or a system-wide floating overlay.
-
-Alpha.23 exact-head Android CI passed on commit `6482ab6b79a5f9c163ed9e6e1c68a826e3166037`: 78/78 JVM tests, lint, APK package/version/permission, v2 signature and SHA-256 checks passed; debug APK SHA-256 `2d67a8529027dd38a5a33032468de27d0c8d0e436049b942cc893a129c7e8da8`, artifact ID `17111076010`. Alpha.24 adds the selectable-name policy tests and camera/character UI refinements; exact-head CI is pending final qualification in the current PR.
-
-**Not implemented:** live ASR, VAD, Burmese/English TTS, barge-in, voice turn-taking, audio/video fusion, MediaProjection screen share, camera video/continuous frame analysis, native HONOR capsule integration, attachment pickers, and universal app action execution. The AccessibilityService remains a bootstrap, not an operator. No emulator or physical HONOR acceptance is claimed.
+- [Alpha.29 bounded offline ASR QA](../docs/ALPHA29_BOUNDED_OFFLINE_ASR_QA.md)
+- [Free-first multimodal architecture](../docs/ANDROID_MULTIMODAL_FREE_FIRST_ARCHITECTURE.md)
+- [Nocturne Observatory design research](../docs/NOCTURNE_OBSERVATORY_DESIGN_RESEARCH.md)
