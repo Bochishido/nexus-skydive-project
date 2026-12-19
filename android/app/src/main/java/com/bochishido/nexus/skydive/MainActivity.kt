@@ -60,6 +60,7 @@ import com.bochishido.nexus.skydive.model.LocalInferenceResponseAccumulator
 import com.bochishido.nexus.skydive.model.LocalInferenceResponseOutcome
 import com.bochishido.nexus.skydive.model.LocalModelStore
 import com.bochishido.nexus.skydive.model.LocalModelMemoryPolicy
+import com.bochishido.nexus.skydive.model.RuntimePerformanceSummary
 import com.bochishido.nexus.skydive.model.LocalModelUiState
 import com.bochishido.nexus.skydive.model.ModelInputProvider
 import com.bochishido.nexus.skydive.runtime.ExecutionGate
@@ -1509,6 +1510,7 @@ class MainActivity : ComponentActivity() {
             var candidate: LiteRtMultimodalRuntime? = null
             var integrityVerified = false
             try {
+                val integrityStartedAtMs = SystemClock.elapsedRealtime()
                 val stored = withContext(Dispatchers.IO) {
                     val active = modelStore.currentModel()
                         ?: error("No valid active local model was found.")
@@ -1517,6 +1519,7 @@ class MainActivity : ComponentActivity() {
                     }
                     active
                 }
+                val integrityVerificationMs = SystemClock.elapsedRealtime() - integrityStartedAtMs
                 integrityVerified = true
 
                 // Re-read Android's current memory state after the SHA-256 pass.
@@ -1526,9 +1529,10 @@ class MainActivity : ComponentActivity() {
                     ?: error("Android memory information is unavailable.")
                 val memoryInfo = ActivityManager.MemoryInfo()
                 memoryManager.getMemoryInfo(memoryInfo)
+                val availableMemoryBeforeInitializationBytes = memoryInfo.availMem
                 val admissionError = LocalModelMemoryPolicy.validate(
                     modelSizeBytes = stored.sizeBytes,
-                    availableMemoryBytes = memoryInfo.availMem,
+                    availableMemoryBytes = availableMemoryBeforeInitializationBytes,
                     systemLowMemory = memoryInfo.lowMemory,
                 )
                 if (admissionError != null) {
@@ -1563,7 +1567,9 @@ class MainActivity : ComponentActivity() {
                     modelFile = stored.file,
                     cacheDirectory = File(cacheDir, "litertlm"),
                 )
+                val engineInitializationStartedAtMs = SystemClock.elapsedRealtime()
                 candidate.initialize()
+                val engineInitializationMs = SystemClock.elapsedRealtime() - engineInitializationStartedAtMs
 
                 val previousRuntime = modelRuntime
                 modelRuntime = candidate
@@ -1573,9 +1579,23 @@ class MainActivity : ComponentActivity() {
                     previousRuntime?.close()
                 }
 
+                val postInitializationMemoryInfo = ActivityManager.MemoryInfo()
+                memoryManager.getMemoryInfo(postInitializationMemoryInfo)
+                val processPssKilobytes = withContext(Dispatchers.IO) {
+                    runCatching { android.os.Debug.getPss().toLong() }.getOrNull()
+                }
+                refreshDeviceMemory()
+
                 runtimeViewModel.markChatContextNeedsRestore()
                 localModelState = localModelState.copy(engineReady = true)
-                modelStatus = "LiteRT-LM Engine and Conversation initialized. Run the local text smoke test below to verify actual streamed model output."
+                val startupMeasurements = RuntimePerformanceSummary.modelStartup(
+                    integrityVerificationMs = integrityVerificationMs,
+                    engineInitializationMs = engineInitializationMs,
+                    availableMemoryBeforeBytes = availableMemoryBeforeInitializationBytes,
+                    availableMemoryAfterBytes = postInitializationMemoryInfo.availMem,
+                    processPssKilobytes = processPssKilobytes,
+                )
+                modelStatus = "$startupMeasurements. Run the local text smoke test to verify actual streamed model output."
             } catch (cancelled: CancellationException) {
                 candidate?.let { failedCandidate ->
                     withContext(NonCancellable + Dispatchers.IO) { failedCandidate.close() }
@@ -1875,6 +1895,8 @@ class MainActivity : ComponentActivity() {
                 if (preparedImage != null) {
                     chatStatus = "Analyzing the selected photo locally · temporary input · no network request."
                 }
+                val responseStartedAtMs = SystemClock.elapsedRealtime()
+                var firstTokenElapsedMs: Long? = null
                 val responseFlow = if (preparedImage != null) {
                     runtime.streamMultimodal(prompt = runtimePrompt, imageFile = preparedImage)
                 } else {
@@ -1882,6 +1904,9 @@ class MainActivity : ComponentActivity() {
                 }
                 responseFlow.collect { message ->
                     accumulator.accept(message)
+                    if (firstTokenElapsedMs == null && accumulator.text.isNotBlank()) {
+                        firstTokenElapsedMs = SystemClock.elapsedRealtime() - responseStartedAtMs
+                    }
                     if (accumulator.text.isNotBlank()) {
                         runtimeViewModel.updateChatMessage(responseId, accumulator.text)
                     }
@@ -1889,20 +1914,24 @@ class MainActivity : ComponentActivity() {
                 completedNormally = true
                 runtimeViewModel.markChatContextHydrated()
                 val outcome = accumulator.outcomeAfterNormalCompletion()
+                val timingSummary = RuntimePerformanceSummary.inference(
+                    totalDurationMs = SystemClock.elapsedRealtime() - responseStartedAtMs,
+                    firstTokenDurationMs = firstTokenElapsedMs,
+                )
                 when (outcome) {
                     LocalInferenceResponseOutcome.COMPLETE ->
-                        chatStatus = "Response complete · generated locally on this device."
+                        chatStatus = "Response complete · generated locally · $timingSummary."
                     LocalInferenceResponseOutcome.DISPLAY_TRUNCATED ->
-                        chatStatus = "Response complete · displayed text reached the local transcript limit."
+                        chatStatus = "Response complete · transcript display cap reached · $timingSummary."
                     LocalInferenceResponseOutcome.EMPTY_RESPONSE -> {
                         runtimeViewModel.updateChatMessage(
                             responseId,
                             "The local model finished but returned no readable text for this message.",
                         )
-                        chatStatus = "The local model returned no readable text. This is not counted as a successful turn."
+                        chatStatus = "No readable model text · $timingSummary · not counted as a successful turn."
                     }
                     LocalInferenceResponseOutcome.INTERRUPTED ->
-                        chatStatus = "The local response was interrupted."
+                        chatStatus = "The local response was interrupted · $timingSummary."
                 }
                 if (imageUri != null && selectedChatImageUri == imageUri) {
                     selectedChatImageUri = null
@@ -1975,21 +2004,30 @@ class MainActivity : ComponentActivity() {
         val accumulator = LocalInferenceResponseAccumulator()
 
         inferenceJob = activityScope.launch {
+            val requestStartedAtMs = SystemClock.elapsedRealtime()
+            var firstTokenElapsedMs: Long? = null
             try {
                 runtime.streamText(SMOKE_TEST_PROMPT).collect { message ->
                     accumulator.accept(message)
+                    if (firstTokenElapsedMs == null && accumulator.text.isNotBlank()) {
+                        firstTokenElapsedMs = SystemClock.elapsedRealtime() - requestStartedAtMs
+                    }
                     inferenceOutput = accumulator.text
                 }
+                val timingSummary = RuntimePerformanceSummary.inference(
+                    totalDurationMs = SystemClock.elapsedRealtime() - requestStartedAtMs,
+                    firstTokenDurationMs = firstTokenElapsedMs,
+                )
 
                 inferenceStatus = when (accumulator.outcomeAfterNormalCompletion()) {
                     LocalInferenceResponseOutcome.COMPLETE ->
-                        "Completed: LiteRT-LM returned model-authored text through the local streaming API."
+                        "Completed: model-authored local stream · $timingSummary."
                     LocalInferenceResponseOutcome.DISPLAY_TRUNCATED ->
-                        "Completed: the local model returned text; the display was capped at ${LocalInferenceResponseAccumulator.DEFAULT_MAX_DISPLAY_CHARACTERS} characters."
+                        "Completed: display capped at ${LocalInferenceResponseAccumulator.DEFAULT_MAX_DISPLAY_CHARACTERS} characters · $timingSummary."
                     LocalInferenceResponseOutcome.EMPTY_RESPONSE ->
-                        "The stream ended normally but contained no model-authored text. This is not counted as a successful inference."
+                        "No model-authored text was returned · $timingSummary · not counted as a successful inference."
                     LocalInferenceResponseOutcome.INTERRUPTED ->
-                        "The local inference stream was interrupted."
+                        "The local inference stream was interrupted · $timingSummary."
                 }
             } catch (cancelled: CancellationException) {
                 inferenceStatus = "Local inference was cancelled."
