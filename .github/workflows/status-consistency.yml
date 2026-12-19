@@ -1,0 +1,41 @@
+name: NEXUS Android status consistency
+
+on:
+  push:
+    branches: [main, "feature/**"]
+    paths:
+      - "README.md"
+      - "android/**"
+      - "docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md"
+      - "docs/CURRENT_ENGINEERING_STATUS_2026-12-19.md"
+      - "qa/check-android-status.mjs"
+      - ".github/workflows/status-consistency.yml"
+  pull_request:
+    branches: [main, "feature/**"]
+    paths:
+      - "README.md"
+      - "android/**"
+      - "docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md"
+      - "docs/CURRENT_ENGINEERING_STATUS_2026-12-19.md"
+      - "qa/check-android-status.mjs"
+      - ".github/workflows/status-consistency.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexus-android-status-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  consistency:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify app version and public status documents agree
+        run: node qa/check-android-status.mjs
