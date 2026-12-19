@@ -1,23 +1,30 @@
 # NEXUS Skydive — Android-only acceptance register
 
-**Register version:** 1.8  
-**Date:** 2026-12-17  
+**Register version:** 1.9  
+**Date:** 2026-12-19  
 **Target:** HONOR ALI-AN00 / Android 15  
 **Scope:** Native phone-only app; no PC connectivity or desktop dependency  
 **Earned score:** **0 / 100**
 
 This register remains evidence-gated. A source implementation or CI build does not establish runtime behavior on Android. Emulator and physical HONOR results are separate acceptance requirements.
 
-| ID | Weight | Acceptance area | Alpha.21 state | Earned |
+## Current source checkpoint — Alpha.29
+
+- Working source branch: `feature/alpha29-bounded-offline-asr`.
+- Exact-head source used for this CI record: `d5b4c4136a21488ac0ca6fb8c5fd9d701431b494`.
+- Alpha.29 is a development/debug build. The feature branch has not been merged into `main` and this is not a production release.
+- Android-only runtime score remains **0/100**. CI qualifies source, unit behavior and packaging only; no physical HONOR or emulator runtime evidence is implied.
+
+| ID | Weight | Acceptance area | Alpha.29 state | Earned |
 |---|---:|---|---|---:|
-| A1 | 10 | Native Android app shell, navigation, package identity and repeatable APK | PARTIAL / IMPLEMENTED-NOT-VERIFIED: Kotlin/Compose app; final-head Alpha.21 Android CI run `50014418116` passed on `f16c334`; version 21, INTERNET/RECORD_AUDIO/CAMERA permissions, APK signature and SHA-256 checks passed; final debug artifact ID `17097083919` uploaded. Android 15 cloud-device APK upload failed due temporary upload-host DNS resolution; no installation was completed. Physical HONOR validation remains pending. | 0 |
+| A1 | 10 | Native Android app shell, navigation, package identity and repeatable APK | PARTIAL / CI-VERIFIED: Kotlin/Compose app; Alpha.29 exact-head Android CI run `50484531785` passed on `d5b4c4136a21488ac0ca6fb8c5fd9d701431b494`; version 29, package/permission checks, ARM64-only libraries, v2 APK signature, SHA-256 and artifact upload passed. Artifact ID `17308322321`. Emulator installation and physical HONOR validation remain unverified. | 0 |
 | A2 | 15 | Accessibility onboarding, actual enabled/connected state, lifecycle/process restart and fail-closed service | Gate and observer logic/tests exist; real Android AccessibilityService lifecycle, process restart and OEM behavior not accepted | 0 |
 | A3 | 15 | Bounded UI-tree observation, screenshot capture, redaction, freshness and target binding | Not implemented/verified | 0 |
 | A4 | 20 | Exact-action approvals, policy validation, cancellation, emergency stop and user takeover | Not implemented/verified | 0 |
 | A5 | 15 | Native task journal, checkpoints, idempotency, crash recovery and Android Keystore | Not implemented/verified | 0 |
-| A6 | 10 | Free local multimodal AI, actual model inference, speech/audio, video frames, timestamped A/V fusion, streaming output and model lifecycle | PARTIAL / IMPLEMENTED-NOT-VERIFIED: SAF model storage/integrity and LiteRT-LM adapter exist; actual local model response remains unproven. Alpha.18 adds foreground AudioRecord capture; Alpha.20 adds explicit-consent bounded cloud Whisper transcription. Alpha.21 adds explicit CAMERA permission, CameraX preview, one-shot still capture, EXIF-normalized/downsampled image preparation and local LiteRT-LM image input. Final-head Android/Node CI passes; physical camera and real image reasoning remain unverified. Continuous CameraX ImageAnalysis, VAD, on-device ASR, video-file decoding and timestamped A/V fusion remain unimplemented. | 0 |
+| A6 | 10 | Free local multimodal AI, actual model inference, speech/audio, video frames, timestamped A/V fusion, streaming output and model lifecycle | PARTIAL / SOURCE + CI VERIFIED, DEVICE NOT ACCEPTED: LiteRT-LM import/runtime, local streaming text chat, local one-shot image input, Nara SAR offline 1–10 second chunked ASR and Nara TTS offline voice packs exist in source. Alpha.29 adds a one-item bounded FIFO behind active Nara SAR decode. Explicit-consent Core Whisper remains request/response. Real compatible model output and bilingual ASR/TTS quality remain unverified on HONOR. True streaming ASR, VAD, turn detection, barge-in, continuous video, local video-file decoding, timestamped A/V fusion and MediaProjection remain incomplete. | 0 |
 | A7 | 5 | Battery, thermal, memory, foreground restrictions and long-run stability | RAM/storage diagnostics, low-memory guard, 3 GB model-file ceiling and 1 GiB preflight reserve are implemented; the reserve is a conservative heuristic and actual model memory/thermal/battery benchmarking is pending | 0 |
-| A8 | 10 | Android unit/instrumentation, emulator, HONOR device, screenshots/logs and signed APK evidence | PARTIAL / VERIFIED CI ONLY: final-head Alpha.21 Android CI run `50014418116` passed on `f16c334`: 71/71 unit tests across 12 suites, zero failures/errors/skips; lint, APK assembly, identity, INTERNET/RECORD_AUDIO/CAMERA permissions, signature, SHA-256 and artifact upload passed. Node CI `50014418147` also passed. Android 15 cloud device started but APK upload failed before installation because the temporary host could not be resolved; no runtime result. Physical HONOR install, live Worker authentication, Whisper inference, camera and screenshots remain pending. | 0 |
+| A8 | 10 | Android unit/instrumentation, emulator, HONOR device, screenshots/logs and signed APK evidence | PARTIAL / VERIFIED CI ONLY: Alpha.29 Android CI run `50484531785` passed on `d5b4c4136a21488ac0ca6fb8c5fd9d701431b494`: 116/116 JVM tests across 24 suites, zero failures/errors/skips; lint, APK assembly, package/version, ABI, permissions, v2 signature, SHA-256 and artifact upload passed. Node CI `50484531776` also passed on the same SHA. No emulator or physical HONOR runtime pass is recorded; actual model response, live speech, camera behavior, screenshots and performance remain pending. | 0 |
 |  | **100** | **Total** | **No runtime acceptance points awarded yet** | **0** |
 
 ## Additional multimodal acceptance gates
@@ -170,3 +177,17 @@ A1/A8 remain CI-only/partial until the Android APK is installed and exercised. A
 - The earlier Alpha.23 artifact (ID `17111076010`, SHA-256 `2d67a8529027dd38a5a33032468de27d0c8d0e436049b942cc893a129c7e8da8`) is not an artifact of this Alpha.24 head and must not be substituted as the latest build.
 - No emulator installation, physical HONOR installation, real model response, streaming ASR, VAD, Burmese/English TTS, screen sharing or universal app actions are accepted by this checkpoint.
 - Earned Android runtime score remains **0/100**. Source implementation, Node CI, Android CI and physical-device acceptance remain separate evidence categories.
+
+## Alpha.29 bounded offline ASR — exact-head qualification
+
+- Source branch: `feature/alpha29-bounded-offline-asr`; exact CI source SHA: `d5b4c4136a21488ac0ca6fb8c5fd9d701431b494`.
+- Android CI: [run 50484531785](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50484531785) — SUCCESS. Node CI: [run 50484531776](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50484531776) — SUCCESS on the same SHA.
+- JVM results: **116 passed, 0 failures, 0 errors, 0 skipped**, across 24 test suites. The three new `BoundedAudioChunkQueueTest` cases cover fixed capacity/FIFO order, draining and invalid capacity.
+- Android lint completed successfully. SARIF contains 19 informational findings (including target/dependency update notices and non-blocking suggestions); no lint failure blocked the build.
+- Gradle `testDebugUnitTest lintDebug assembleDebug` completed successfully. APK identity is `com.bochishido.nexus.skydive`, version `0.1.0-alpha.29`, versionCode 29; min SDK 30, target SDK 35, compile SDK 36; only `arm64-v8a` native libraries are packaged.
+- APK v2 signature verification passed. Signing identity is the CI-generated Android debug certificate; certificate SHA-256: `7ff37f50faea23e1e1cfb76eb47033b894a91919e0da16b9610bb4526743553b`. This key is ephemeral and not a production signing identity.
+- APK artifact [nexus-skydive-android-alpha-29-debug](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50484531785/artifacts/17308322321), artifact ID `17308322321`; APK size **103,068,649 bytes**; APK SHA-256 `470f6d9774f4c7f84a6febda7640b15d3982d1ffa8aed3eb3501be681169d66a`.
+- Test/lint reports artifact ID `17308257456`.
+- Alpha.29 queue behavior is deliberately bounded: one active local decode plus one pending completed chunk; newer chunks are dropped and counted at capacity; pending and completed PCM buffers are cleared/zeroed on cleanup. It remains chunked ASR, not streaming ASR or a live voice session.
+- No emulator installation, physical HONOR ALI-AN00 installation, real compatible local model response, Burmese-English WER/CER benchmark, TTS quality test, camera run or device performance measurement was captured. The earned Android runtime score remains **0/100**.
+- Detailed slice report: [Alpha.29 bounded offline ASR QA](ALPHA29_BOUNDED_OFFLINE_ASR_QA.md).
