@@ -1,14 +1,50 @@
 # NEXUS Skydive — Android-only acceptance register
 
-**Register version:** 1.8  
-**Date:** 2026-12-17  
+**Register version:** 1.9  
+**Last updated:** 2026-12-19  
 **Target:** HONOR ALI-AN00 / Android 15  
 **Scope:** Native phone-only app; no PC connectivity or desktop dependency  
 **Earned score:** **0 / 100**
 
 This register remains evidence-gated. A source implementation or CI build does not establish runtime behavior on Android. Emulator and physical HONOR results are separate acceptance requirements.
 
-| ID | Weight | Acceptance area | Alpha.21 state | Earned |
+## Current Alpha.28 / Nocturne checkpoint — 2026-12-19
+
+**Verified source head:** `ab948c736da18c45a0ab9b69ffd88e7f23701c46` on `feature/nocturne-observatory-ui`.  
+**Qualification branch:** `feature/alpha29-qualification-hardening`, created from that exact head.  
+**Draft PR:** [#15 — Nocturne Observatory Android UI](https://github.com/Bochishido/nexus-skydive-project/pull/15), still open and not merged.
+
+### Exact-head CI evidence
+
+- Android CI [run 50250410990](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50250410990): **113 JVM tests passed, 0 failed, 0 errors, 0 skipped**; lint, `assembleDebug`, package identity, INTERNET/RECORD_AUDIO/CAMERA manifest checks, ARM64-only ABI, APK signature, checksum and artifact upload passed.
+- Node CI [run 50250419220](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50250419220): Skydive normal/strict, Durable, Core root, Agent Workflow and Core–Skydive API integration passed.
+- Alpha.28 debug APK artifact ID: `17205573542`; artifact archive digest: `sha256:325ecd75d83cb3f820b083a30394eae7096a8536661eb64d46b25ff27d99733d`. The APK is debug-signed and is not a production release.
+
+### Current implementation classification
+
+| Area | Current source/build evidence | Acceptance status |
+|---|---|---|
+| A1 — Android app / navigation / APK | Native Kotlin/Compose app; Nocturne redesign; exact-head APK build and manifest/package/signature checks passed | **PARTIAL — CI verified; emulator/HONOR runtime not verified** |
+| A2 — Accessibility lifecycle / fail-closed gate | Gate and lifecycle-only service exist; the service does not inspect UI nodes or dispatch actions | **PARTIAL — source/unit evidence only** |
+| A3 — UI observation / screenshot / redaction | No bounded general UI-tree observation or screenshot pipeline | **NOT IMPLEMENTED** |
+| A4 — Exact-action approval / execution / recovery | Gate and emergency stop exist; no general action dispatcher or exact-action approval queue | **NOT IMPLEMENTED** |
+| A5 — Durable operator journal / checkpoints | Chat transcript persistence exists; no durable device-task journal/idempotent action recovery | **NOT IMPLEMENTED** |
+| A6 — AI / speech / visual perception | Local LiteRT-LM paths, Nara chunked ASR, Nara TTS and CameraX still-image source exist; no real HONOR model/session qualification, live ASR/VAD/barge-in or continuous A/V fusion | **PARTIAL — source/CI verified; runtime and quality unverified** |
+| A7 — Device performance / stability | Memory preflight and storage bounds exist; no exact-head HONOR RAM/latency/thermal/battery measurement | **NOT VERIFIED** |
+| A8 — QA / release evidence | 113 JVM tests, lint, APK packaging and Node CI passed; no exact-head emulator/physical HONOR run, production signing or release | **PARTIAL — CI verified only** |
+
+**Earned target-device acceptance remains 0/100.** This score is deliberately limited to target-device/runtime acceptance; it does not erase the 113 passing unit tests or CI build evidence. No physical HONOR install, real compatible model response, live bilingual speech-quality result, microphone/camera acceptance, screen-share acceptance, accessibility action test, frame-pacing measurement or thermal/battery result is recorded for the Alpha.28/Nocturne head.
+
+### Model compatibility and memory guardrail
+
+- Model import is capped at `3,000,000,000` bytes.
+- Preflight requires currently available RAM of at least `model file size + 1 GiB`; this is a conservative admission heuristic, not a fit/performance guarantee.
+- The Gemma repository link is a candidate source only. The exact downloadable `.litertlm` asset must be checked against the import ceiling, model terms, device memory and actual LiteRT-LM compatibility before it is recommended.
+- Do not raise the ceiling or weaken the memory guard without repeatable measurements and OOM/recovery tests on the target handset.
+
+Older Alpha.21/23/24 sections below are retained as historical evidence and must not be read as the latest implementation snapshot.
+
+| ID | Weight | Acceptance area | Alpha.21 historical baseline state (superseded by current checkpoint below) | Earned |
 |---|---:|---|---|---:|
 | A1 | 10 | Native Android app shell, navigation, package identity and repeatable APK | PARTIAL / IMPLEMENTED-NOT-VERIFIED: Kotlin/Compose app; final-head Alpha.21 Android CI run `50014418116` passed on `f16c334`; version 21, INTERNET/RECORD_AUDIO/CAMERA permissions, APK signature and SHA-256 checks passed; final debug artifact ID `17097083919` uploaded. Android 15 cloud-device APK upload failed due temporary upload-host DNS resolution; no installation was completed. Physical HONOR validation remains pending. | 0 |
 | A2 | 15 | Accessibility onboarding, actual enabled/connected state, lifecycle/process restart and fail-closed service | Gate and observer logic/tests exist; real Android AccessibilityService lifecycle, process restart and OEM behavior not accepted | 0 |
