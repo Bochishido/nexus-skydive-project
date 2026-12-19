@@ -45,6 +45,7 @@ import com.bochishido.nexus.skydive.asr.NaraSarAsrPolicy
 import com.bochishido.nexus.skydive.asr.NaraSarAsrRuntime
 import com.bochishido.nexus.skydive.asr.NaraSarDownloadProgress
 import com.bochishido.nexus.skydive.asr.NaraSarModelStore
+import com.bochishido.nexus.skydive.audio.BoundedAudioChunkQueue
 import com.bochishido.nexus.skydive.audio.AudioCapturePolicy
 import com.bochishido.nexus.skydive.audio.AudioPcmWavChunk
 import com.bochishido.nexus.skydive.audio.AudioPcmWavChunker
@@ -129,6 +130,8 @@ class MainActivity : ComponentActivity() {
     private var audioTranscriptOutput by mutableStateOf("")
     private var audioChunksDropped by mutableLongStateOf(0L)
     private var audioChunker: AudioPcmWavChunker? = null
+    // Keep at most one completed offline chunk behind the active decode. This bounds queued PCM to 320 KiB.
+    private val offlineAudioChunkQueue = BoundedAudioChunkQueue<AudioPcmWavChunk>(MAX_PENDING_OFFLINE_ASR_CHUNKS)
     private var naraSarInstalled by mutableStateOf(false)
     private var isDownloadingNaraSar by mutableStateOf(false)
     private var naraSarDownloadStatus by mutableStateOf("Offline Burmese/English recognition is not installed. Download it once to use it without cloud transcription.")
@@ -540,8 +543,9 @@ class MainActivity : ComponentActivity() {
             offlineAudioTranscriptionEnabled = false
             audioChunker?.clear()
             audioChunker = null
+            clearPendingOfflineAudioChunks()
             audioTranscriptionJob?.cancel()
-            audioTranscriptionStatus = "Offline Nara SAR recognition disabled. No new audio is processed."
+            audioTranscriptionStatus = "Offline Nara SAR recognition disabled. Pending audio was cleared and no new chunks will be processed."
             return
         }
         if (isCapturingAudio) {
@@ -766,54 +770,87 @@ class MainActivity : ComponentActivity() {
         chunk: AudioPcmWavChunk,
         runtime: NaraSarAsrRuntime?,
     ) {
-        if (!offlineAudioTranscriptionEnabled) return
+        if (!offlineAudioTranscriptionEnabled) {
+            chunk.wavPcm16Mono.fill(0)
+            return
+        }
         if (runtime == null) {
+            chunk.wavPcm16Mono.fill(0)
             audioChunksDropped += 1L
             audioTranscriptionStatus = "Offline Nara SAR runtime was unavailable. This audio chunk was discarded locally."
             return
         }
-        if (audioTranscriptionJob?.isActive == true) {
+        if (!offlineAudioChunkQueue.offer(chunk)) {
+            // One active decode plus one waiting chunk is the hard memory bound.
+            // Rejecting the newest chunk preserves FIFO ordering for accepted audio.
+            chunk.wavPcm16Mono.fill(0)
             audioChunksDropped += 1L
-            audioTranscriptionStatus = "Nara SAR is still processing the previous chunk. This chunk was discarded; no audio queue is retained."
+            audioTranscriptionStatus =
+                "Nara SAR is behind. One pending chunk is buffered; this newer chunk was discarded to keep memory bounded."
             return
         }
-        audioTranscriptionStatus = "Running Nara SAR CTC beam decoding locally · chunk ${chunk.chunkIndex + 1}…"
+        if (audioTranscriptionJob?.isActive == true) {
+            audioTranscriptionStatus =
+                "Nara SAR is decoding locally. One completed chunk is buffered for the next turn."
+            return
+        }
+
         audioTranscriptionJob = activityScope.launch {
             try {
-                val transcript = runInterruptible(Dispatchers.IO) {
-                    runtime.transcribePcm16MonoWav(chunk.wavPcm16Mono)
+                while (offlineAudioTranscriptionEnabled) {
+                    val nextChunk = offlineAudioChunkQueue.poll() ?: break
+                    try {
+                        audioTranscriptionStatus =
+                            "Running Nara SAR CTC beam decoding locally · chunk ${nextChunk.chunkIndex + 1}…"
+                        val transcript = runInterruptible(Dispatchers.IO) {
+                            runtime.transcribePcm16MonoWav(nextChunk.wavPcm16Mono)
+                        }
+                        if (transcript.isNotBlank()) {
+                            val entry = "Nara SAR · chunk ${nextChunk.chunkIndex + 1}\n$transcript"
+                            audioTranscriptOutput =
+                                (audioTranscriptOutput + (if (audioTranscriptOutput.isBlank()) "" else "\n\n") + entry)
+                                    .takeLast(MAX_AUDIO_TRANSCRIPT_CHARS)
+                            chatDraft = ChatHistoryPolicy.boundedText(
+                                listOf(chatDraft.trim(), transcript).filter { it.isNotBlank() }.joinToString("\n"),
+                                4_000,
+                            )
+                            audioTranscriptionStatus =
+                                "Nara SAR offline · ${nextChunk.durationMs} ms · transcript added to the editable chat draft. Review it before sending."
+                        } else {
+                            audioTranscriptionStatus =
+                                "Nara SAR finished this chunk but returned no speech. No draft text was added."
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: OutOfMemoryError) {
+                        audioTranscriptionStatus =
+                            "Android ran out of memory during Nara SAR. Recognition stopped; close other apps before retrying."
+                        offlineAudioTranscriptionEnabled = false
+                        clearPendingOfflineAudioChunks()
+                        val failedRuntime = naraSarRuntime
+                        naraSarRuntime = null
+                        if (failedRuntime != null) {
+                            naraSarCleanupJob = nativeCleanupScope.launch { failedRuntime.close() }
+                        }
+                        break
+                    } catch (failure: Exception) {
+                        audioTranscriptionStatus =
+                            "Offline Nara SAR failed: ${failure.message ?: failure.javaClass.simpleName}"
+                    } finally {
+                        // PCM is sensitive transient data; zero it after success, failure or cancellation.
+                        nextChunk.wavPcm16Mono.fill(0)
+                    }
                 }
-                if (transcript.isNotBlank()) {
-                    val entry = "Nara SAR · chunk ${chunk.chunkIndex + 1}\n$transcript"
-                    audioTranscriptOutput =
-                        (audioTranscriptOutput + (if (audioTranscriptOutput.isBlank()) "" else "\n\n") + entry)
-                            .takeLast(MAX_AUDIO_TRANSCRIPT_CHARS)
-                    chatDraft = ChatHistoryPolicy.boundedText(
-                        listOf(chatDraft.trim(), transcript).filter { it.isNotBlank() }.joinToString("\n"),
-                        4_000,
-                    )
-                    audioTranscriptionStatus =
-                        "Nara SAR offline · ${chunk.durationMs} ms · transcript added to the editable chat draft. Review it before sending."
-                } else {
-                    audioTranscriptionStatus =
-                        "Nara SAR finished this chunk but returned no speech. No draft text was added."
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: OutOfMemoryError) {
-                audioTranscriptionStatus =
-                    "Android ran out of memory during Nara SAR. Recognition stopped; close other apps before retrying."
-                val failedRuntime = naraSarRuntime
-                naraSarRuntime = null
-                if (failedRuntime != null) {
-                    naraSarCleanupJob = nativeCleanupScope.launch { failedRuntime.close() }
-                }
-            } catch (failure: Exception) {
-                audioTranscriptionStatus =
-                    "Offline Nara SAR failed: ${failure.message ?: failure.javaClass.simpleName}"
             } finally {
                 audioTranscriptionJob = null
+                if (!offlineAudioTranscriptionEnabled) clearPendingOfflineAudioChunks()
             }
+        }
+    }
+
+    private fun clearPendingOfflineAudioChunks() {
+        offlineAudioChunkQueue.drain().forEach { pending ->
+            pending.wavPcm16Mono.fill(0)
         }
     }
 
@@ -1235,6 +1272,7 @@ class MainActivity : ComponentActivity() {
         stopMicrophoneCapture(flushPartial = false)
         stopTtsPlayback()
         audioTranscriptionJob?.cancel()
+        clearPendingOfflineAudioChunks()
         audioTranscriptionCheckJob?.cancel()
         naraSarDownloadJob?.cancel()
         val activeNaraSarRuntime = naraSarRuntime
@@ -1273,6 +1311,7 @@ class MainActivity : ComponentActivity() {
         cameraSession = null
         cameraPreviewView = null
         audioTranscriptionJob?.cancel()
+        clearPendingOfflineAudioChunks()
         audioTranscriptionCheckJob?.cancel()
         audioChunker?.clear()
         gateSubscription?.close()
@@ -2054,6 +2093,7 @@ class MainActivity : ComponentActivity() {
         const val COMPANION_NAME_KEY = "display_name"
         const val PROGRESS_UPDATE_BYTES = 8L * 1024L * 1024L
         const val MAX_AUDIO_TRANSCRIPT_CHARS = 3_000
+        const val MAX_PENDING_OFFLINE_ASR_CHUNKS = 1
         const val MAX_CAMERA_OUTPUT_CHARS = 3_000
         const val CAMERA_JPEG_QUALITY = 80
         const val CAMERA_IMAGE_PROMPT =
