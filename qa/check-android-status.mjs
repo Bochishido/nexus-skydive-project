@@ -34,7 +34,7 @@ assert.ok(
   "Current engineering status must mention " + versionName,
 );
 assert.ok(
-  currentStatus.includes("No production GitHub release"),
+  currentStatus.includes("no production GitHub release"),
   "Current engineering status must preserve the production-release boundary",
 );
 
