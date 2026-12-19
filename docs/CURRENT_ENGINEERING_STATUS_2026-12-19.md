@@ -1,6 +1,7 @@
 # NEXUS Skydive — current engineering status
 
 **Updated:** 2026-12-19  
+**Android app version:** `0.1.0-alpha.28` (versionCode 28).  
 **Repository:** `Bochishido/nexus-skydive-project`  
 **Latest verified source head:** `ab948c736da18c45a0ab9b69ffd88e7f23701c46`  
 **Current qualification branch:** `feature/alpha29-qualification-hardening`  
