@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">NEXUS Skydive</string>
     <string name="accessibility_service_label">NEXUS Skydive device access</string>
-    <string name="accessibility_service_description">This first build only reports whether the NEXUS Skydive service is connected. It does not read on-screen text, capture screenshots, or perform gestures or device actions. Enable it manually in Android Settings only when you choose to test the service connection.</string>
+    <string name="accessibility_service_description">NEXUS Skydive reads a bounded text snapshot from one external app only after you request a one-shot inspection in the Approvals screen. Password and editable-field values are omitted. Observations remain in memory temporarily. This service does not capture screenshots or perform gestures or device actions.</string>
 </resources>

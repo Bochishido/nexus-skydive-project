@@ -146,6 +146,8 @@ fun SkydiveDashboard(
     onSpeakMessage: (String, String) -> Unit,
     onStopSpeech: () -> Unit,
     gate: ExecutionGateSnapshot,
+    screenObservationStatus: String,
+    screenObservationText: String,
     localModel: LocalModelUiState,
     modelStatus: String,
     availableModelStorage: String,
@@ -189,6 +191,9 @@ fun SkydiveDashboard(
     onOpenAccessibilitySettings: () -> Unit,
     onArmGate: () -> Unit,
     onEmergencyStop: () -> Unit,
+    onRequestScreenObservation: () -> Unit,
+    onClearScreenObservation: () -> Unit,
+    onUseScreenObservation: () -> Unit,
     onModelSelected: (Uri) -> Unit,
     onCancelModelImport: () -> Unit,
     onInitializeModel: () -> Unit,
@@ -471,7 +476,15 @@ fun SkydiveDashboard(
                         onOpenSettings = { destination = SkydiveDestination.SETTINGS },
                     )
                     SkydiveDestination.APPROVALS -> ApprovalsPage(
-                        gate, onOpenAccessibilitySettings, onArmGate, onEmergencyStop,
+                        gate = gate,
+                        screenObservationStatus = screenObservationStatus,
+                        screenObservationText = screenObservationText,
+                        onOpenAccessibilitySettings = onOpenAccessibilitySettings,
+                        onArmGate = onArmGate,
+                        onEmergencyStop = onEmergencyStop,
+                        onRequestScreenObservation = onRequestScreenObservation,
+                        onClearScreenObservation = onClearScreenObservation,
+                        onUseScreenObservation = onUseScreenObservation,
                     )
                     SkydiveDestination.ACTIVITY -> ActivityPage(gate, localModel, inferenceStatus)
                     SkydiveDestination.SETTINGS -> SettingsPage(
@@ -1720,9 +1733,14 @@ private fun TasksPage(
 @Composable
 private fun ApprovalsPage(
     gate: ExecutionGateSnapshot,
+    screenObservationStatus: String,
+    screenObservationText: String,
     onOpenAccessibilitySettings: () -> Unit,
     onArmGate: () -> Unit,
     onEmergencyStop: () -> Unit,
+    onRequestScreenObservation: () -> Unit,
+    onClearScreenObservation: () -> Unit,
+    onUseScreenObservation: () -> Unit,
 ) {
     ScrollPage {
         PageIntro(
@@ -1785,11 +1803,47 @@ private fun ApprovalsPage(
                 colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
             ) { Text("Open Android access settings", fontSize = 12.sp) }
             Text(
-                "The current service does not read screen content or perform general device actions.",
+                "Screen text is read only after a one-shot request. Password and editable-field values are omitted. No gestures or device actions are available.",
                 color = Muted,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
             )
+        }
+        SectionHeading("SCREEN OBSERVATION", "One external app · one capture · memory only")
+        PanelCard {
+            Text(screenObservationStatus, color = Paper, fontSize = 12.sp, lineHeight = 18.sp)
+            Button(
+                onClick = onRequestScreenObservation,
+                enabled = gate.serviceConnected && gate.accessibilityEnabled,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
+            ) { Text("Inspect next app once", fontSize = 12.sp) }
+            Text(
+                "After pressing, switch to the app you want inspected. NEXUS ignores its own app, the launcher and System UI, then reads one bounded visible-text snapshot. The request expires after 60 seconds.",
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+            if (screenObservationText.isNotBlank()) {
+                Text(
+                    screenObservationText,
+                    color = Paper,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                    maxLines = 24,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                OutlinedButton(
+                    onClick = onUseScreenObservation,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = SeaGlass),
+                ) { Text("Prepare local chat analysis", fontSize = 12.sp) }
+            }
+            OutlinedButton(
+                onClick = onClearScreenObservation,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+            ) { Text("Cancel / clear observation", fontSize = 11.sp) }
         }
         PanelCard {
             Row(

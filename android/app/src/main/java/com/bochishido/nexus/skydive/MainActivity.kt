@@ -32,6 +32,8 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.bochishido.nexus.skydive.accessibility.SkydiveAccessibilityService
+import com.bochishido.nexus.skydive.accessibility.ScreenObservationPolicy
+import com.bochishido.nexus.skydive.accessibility.ScreenObservationStore
 import com.bochishido.nexus.skydive.character.CompanionIdentity
 import com.bochishido.nexus.skydive.camera.CameraCapturePolicy
 import com.bochishido.nexus.skydive.camera.CameraXStillCaptureSession
@@ -96,6 +98,8 @@ import kotlin.coroutines.resumeWithException
 
 class MainActivity : ComponentActivity() {
     private var gateState by mutableStateOf(ExecutionGate.snapshot())
+    private var screenObservationStatus by mutableStateOf(ScreenObservationStore.status(SystemClock.elapsedRealtime()))
+    private var screenObservationText by mutableStateOf("")
     private var localModelState by mutableStateOf(LocalModelUiState())
     private var modelStatus by mutableStateOf("No local model imported. Download a compatible .litertlm file, then select it here.")
     private var availableModelStorage by mutableStateOf("Checking...")
@@ -310,6 +314,8 @@ class MainActivity : ComponentActivity() {
                 onSpeakMessage = ::speakChatMessage,
                 onStopSpeech = ::stopTtsPlayback,
                 gate = gateState,
+                screenObservationStatus = screenObservationStatus,
+                screenObservationText = screenObservationText,
                 localModel = localModelState,
                 modelStatus = modelStatus,
                 availableModelStorage = availableModelStorage,
@@ -361,6 +367,9 @@ class MainActivity : ComponentActivity() {
                     ExecutionGate.emergencyStop()
                     gateState = ExecutionGate.snapshot()
                 },
+                onRequestScreenObservation = ::requestOneShotScreenObservation,
+                onClearScreenObservation = ::clearScreenObservation,
+                onUseScreenObservation = ::prepareScreenObservationForLocalChat,
                 onModelSelected = ::importModel,
                 onCancelModelImport = {
                     importJob?.cancel()
@@ -401,6 +410,41 @@ class MainActivity : ComponentActivity() {
         refreshModelStorage()
         refreshDeviceMemory()
         refreshAccessibilityState()
+        refreshScreenObservationUi()
+    }
+
+    private fun requestOneShotScreenObservation() {
+        if (!gateState.serviceConnected || !gateState.accessibilityEnabled) {
+            screenObservationStatus = "Enable and connect the NEXUS accessibility service first."
+            return
+        }
+        val accepted = ScreenObservationStore.requestOneShot(SystemClock.elapsedRealtime())
+        refreshScreenObservationUi()
+        if (!accepted) screenObservationStatus = ScreenObservationStore.status(SystemClock.elapsedRealtime())
+    }
+
+    private fun clearScreenObservation() {
+        ScreenObservationStore.clear()
+        refreshScreenObservationUi()
+    }
+
+    private fun refreshScreenObservationUi() {
+        val now = SystemClock.elapsedRealtime()
+        screenObservationStatus = ScreenObservationStore.status(now)
+        screenObservationText = ScreenObservationStore.latest(now)
+            ?.let(ScreenObservationPolicy::formatForDisplay).orEmpty()
+    }
+
+    private fun prepareScreenObservationForLocalChat() {
+        val latest = ScreenObservationStore.latest(SystemClock.elapsedRealtime())
+        if (latest == null) {
+            refreshScreenObservationUi()
+            screenObservationStatus = "No current observation is available. Capture another app first."
+            return
+        }
+        chatDraft = ScreenObservationPolicy.formatForLocalChat(latest).take(3_900)
+        chatStatus = "Screen context prepared as a draft. Review it in Chat before pressing Send."
+        screenObservationStatus = "Prepared a local-chat draft. Nothing has been sent."
     }
 
 
