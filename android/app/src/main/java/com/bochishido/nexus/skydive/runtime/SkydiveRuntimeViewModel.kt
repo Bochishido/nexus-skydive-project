@@ -2,6 +2,7 @@ package com.bochishido.nexus.skydive.runtime
 
 import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.ViewModel
+import com.bochishido.nexus.skydive.chat.ChatContextPolicy
 import com.bochishido.nexus.skydive.chat.ChatHistoryPolicy
 import com.bochishido.nexus.skydive.chat.SkydiveChatMessage
 import com.bochishido.nexus.skydive.model.LiteRtMultimodalRuntime
@@ -33,38 +34,17 @@ class SkydiveRuntimeViewModel : ViewModel() {
     }
 
     /**
-     * Rehydrates a freshly created LiteRT Conversation with a short, bounded
-     * transcript prefix after process restart. On a retained ViewModel the
-     * native Conversation already owns the history, so no duplicate prefix is
-     * added to later turns.
+     * Rehydrates a fresh native Conversation after process restart. Prompt
+     * construction is delegated to a pure, independently tested chat policy.
+     * A retained native Conversation already owns its context and receives
+     * only the current prompt.
      */
     fun promptWithRestoredContext(currentPrompt: String): String {
         if (chatContextHydrated) return currentPrompt
-        val previous = chatMessages.dropLast(2).takeLast(MAX_CONTEXT_MESSAGES)
-        val context = buildString {
-            previous.forEach { message ->
-                val speaker = if (message.role == com.bochishido.nexus.skydive.chat.SkydiveChatRole.USER) {
-                    "User"
-                } else {
-                    "NEXUS"
-                }
-                append(speaker).append(": ").append(message.text).append('\n')
-            }
-        }
-        val boundedContext = ChatHistoryPolicy.boundedTailText(context, MAX_CONTEXT_CHARACTERS)
-        return buildString {
-            append("You are NEXUS, a helpful conversational Android assistant. ")
-            append("Understand Burmese, English, and mixed Burmese-English. ")
-            append("Reply naturally in the user's language or language mix; do not translate unless requested. ")
-            append("Be honest about your capabilities, and do not claim a device action was performed unless it was verified.\n\n")
-            if (boundedContext.isNotBlank()) {
-                append("Previous conversation context:\n")
-                append(boundedContext)
-                append("\n")
-            }
-            append("Current user message:\n")
-            append(currentPrompt)
-        }
+        return ChatContextPolicy.buildRestoredPrompt(
+            transcript = chatMessages.toList(),
+            currentPrompt = currentPrompt,
+        )
     }
 
     fun markChatContextHydrated() {
@@ -96,12 +76,6 @@ class SkydiveRuntimeViewModel : ViewModel() {
 
     fun clearChatMessages() {
         chatMessages.clear()
-    }
-
-
-    companion object {
-        private const val MAX_CONTEXT_MESSAGES = 12
-        private const val MAX_CONTEXT_CHARACTERS = 6_000
     }
 
     override fun onCleared() {
