@@ -1,0 +1,670 @@
+package com.bochishido.nexus.skydive.ui
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.bochishido.nexus.skydive.model.LocalModelUiState
+import com.bochishido.nexus.skydive.runtime.ExecutionGateSnapshot
+import java.util.Locale
+
+private val Ink = Color(0xFF080C13)
+private val Panel = Color(0xFF111925)
+private val PanelRaised = Color(0xFF172230)
+private val Line = Color(0xFF273445)
+private val Paper = Color(0xFFF1F5F7)
+private val Muted = Color(0xFF91A0B1)
+private val Mint = Color(0xFF83E0C2)
+private val Gold = Color(0xFFE4B878)
+private val Blue = Color(0xFF83BDE8)
+private val Danger = Color(0xFFFF8E8E)
+
+private enum class SkydiveDestination(val title: String, val glyph: String) {
+    DASHBOARD("Dashboard", "⌂"),
+    TASKS("Tasks", "▤"),
+    APPROVALS("Approvals", "◇"),
+    ACTIVITY("Activity", "≋"),
+    SETTINGS("Settings", "⚙"),
+}
+
+@Composable
+fun SkydiveDashboard(
+    gate: ExecutionGateSnapshot,
+    localModel: LocalModelUiState,
+    modelStatus: String,
+    availableModelStorage: String,
+    availableModelMemory: String,
+    isInitializingModel: Boolean,
+    inferenceStatus: String,
+    inferenceOutput: String,
+    isRunningInference: Boolean,
+    onOpenAccessibilitySettings: () -> Unit,
+    onArmGate: () -> Unit,
+    onEmergencyStop: () -> Unit,
+    onModelSelected: (Uri) -> Unit,
+    onCancelModelImport: () -> Unit,
+    onInitializeModel: () -> Unit,
+    onRunInferenceSmokeTest: () -> Unit,
+    onCancelInference: () -> Unit,
+    onOpenGemmaModel: () -> Unit,
+    onOpenGemmaTerms: () -> Unit,
+) {
+    var destination by rememberSaveable { mutableStateOf(SkydiveDestination.DASHBOARD) }
+    val modelPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+        onResult = { selectedUri -> if (selectedUri != null) onModelSelected(selectedUri) },
+    )
+
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Mint,
+            onPrimary = Ink,
+            secondary = Gold,
+            onSecondary = Ink,
+            tertiary = Blue,
+            background = Ink,
+            onBackground = Paper,
+            surface = Panel,
+            onSurface = Paper,
+            surfaceVariant = PanelRaised,
+            onSurfaceVariant = Muted,
+            outline = Line,
+            error = Danger,
+        ),
+    ) {
+        Scaffold(
+            containerColor = Ink,
+            bottomBar = {
+                NavigationBar(
+                    containerColor = Color(0xFF0C121B),
+                    contentColor = Paper,
+                    tonalElevation = 0.dp,
+                ) {
+                    SkydiveDestination.values().forEach { item ->
+                        val selected = destination == item
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { destination = item },
+                            icon = { Text(item.glyph, fontSize = 19.sp, fontWeight = FontWeight.Medium) },
+                            label = { Text(item.title, fontSize = 9.sp, maxLines = 1) },
+                            alwaysShowLabel = true,
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Ink,
+                                selectedTextColor = Mint,
+                                indicatorColor = Mint,
+                                unselectedIconColor = Muted,
+                                unselectedTextColor = Muted,
+                            ),
+                        )
+                    }
+                }
+            },
+        ) { insets ->
+            Column(Modifier.fillMaxSize().padding(insets)) {
+                AppHeader(destination)
+                when (destination) {
+                    SkydiveDestination.DASHBOARD -> DashboardPage(
+                        gate, localModel, modelStatus, inferenceStatus, inferenceOutput,
+                        isInitializingModel, isRunningInference,
+                        onOpenSettings = { destination = SkydiveDestination.SETTINGS },
+                        onRunInferenceSmokeTest, onCancelInference,
+                    )
+                    SkydiveDestination.TASKS -> TasksPage()
+                    SkydiveDestination.APPROVALS -> ApprovalsPage(
+                        gate, onOpenAccessibilitySettings, onArmGate, onEmergencyStop,
+                    )
+                    SkydiveDestination.ACTIVITY -> ActivityPage(gate, localModel, inferenceStatus)
+                    SkydiveDestination.SETTINGS -> SettingsPage(
+                        gate, localModel, modelStatus, availableModelStorage, availableModelMemory,
+                        isInitializingModel, isRunningInference,
+                        onModelSelected = { modelPickerLauncher.launch(arrayOf("*/*")) },
+                        onCancelModelImport, onInitializeModel, onOpenAccessibilitySettings,
+                        onArmGate, onEmergencyStop, onOpenGemmaModel, onOpenGemmaTerms,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppHeader(destination: SkydiveDestination) {
+    Row(
+        modifier = Modifier.fillMaxWidth().background(Ink).padding(horizontal = 21.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OrbitalMark(Modifier.size(39.dp))
+            Spacer(Modifier.width(11.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("N E X U S", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(destination.title, color = Paper, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            StatusPill("ALPHA 0.15", Gold)
+            Text("ANDROID  /  LOCAL", color = Muted, fontSize = 8.sp, letterSpacing = 1.1.sp)
+        }
+    }
+}
+
+@Composable
+private fun OrbitalMark(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val radius = size.minDimension * 0.36f
+        drawCircle(Mint.copy(alpha = 0.16f), size.minDimension * 0.48f, center)
+        drawCircle(Mint, radius, center, style = Stroke(width = 1.6.dp.toPx()))
+        drawArc(
+            color = Gold,
+            startAngle = -52f,
+            sweepAngle = 204f,
+            useCenter = false,
+            topLeft = Offset(center.x - radius * 0.68f, center.y - radius * 0.68f),
+            size = androidx.compose.ui.geometry.Size(radius * 1.36f, radius * 1.36f),
+            style = Stroke(width = 2.dp.toPx()),
+        )
+        drawCircle(Paper, size.minDimension * 0.055f, center)
+    }
+}
+
+@Composable
+private fun DashboardPage(
+    gate: ExecutionGateSnapshot,
+    localModel: LocalModelUiState,
+    modelStatus: String,
+    inferenceStatus: String,
+    inferenceOutput: String,
+    isInitializingModel: Boolean,
+    isRunningInference: Boolean,
+    onOpenSettings: () -> Unit,
+    onRunInferenceSmokeTest: () -> Unit,
+    onCancelInference: () -> Unit,
+) {
+    ScrollPage {
+        HeroPanel(
+            "PRIVATE INTELLIGENCE / MOBILE",
+            "Your world.\nUnderstood locally.",
+            "A personal intelligence workspace designed to run on this phone, with no required cloud inference.",
+            if (localModel.engineReady) "ENGINE READY" else "MODEL NOT LOADED",
+            if (localModel.engineReady) Mint else Gold,
+        )
+
+        SectionHeading("SYSTEM OVERVIEW", "Live state from this app")
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            MetricPanel(Modifier.weight(1f), "LOCAL MODEL", if (localModel.engineReady) "Ready" else "Offline", if (localModel.engineReady) Mint else Gold)
+            MetricPanel(Modifier.weight(1f), "DEVICE GATE", if (gate.canDispatch) "Armed" else "Disarmed", if (gate.canDispatch) Gold else Muted)
+            MetricPanel(Modifier.weight(1f), "SERVICE", if (gate.serviceConnected) "Linked" else "Idle", if (gate.serviceConnected) Mint else Muted)
+        }
+
+        SectionHeading("LOCAL INTELLIGENCE", "Model setup and inference")
+        PanelCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Model workspace", color = Paper, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        localModel.displayName ?: "No model installed on this phone",
+                        color = Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                StatusPill(if (localModel.integrityVerified) "VERIFIED" else "SETUP", if (localModel.integrityVerified) Mint else Gold)
+            }
+            Text(modelStatus, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+            Button(
+                onClick = onOpenSettings,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink),
+                shape = RoundedCornerShape(14.dp),
+            ) { Text("Open model setup", fontWeight = FontWeight.SemiBold) }
+        }
+
+        PanelCard {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("INFERENCE CONSOLE", color = Mint, fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
+                    Text("Local response test", color = Paper, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                }
+                StatusPill(if (localModel.engineReady) "READY TO TEST" else "LOCKED", if (localModel.engineReady) Mint else Gold)
+            }
+            Text(
+                "A short text-only prompt checks whether the installed model can actually generate a response. This does not test image, audio or video understanding.",
+                color = Muted, fontSize = 12.sp, lineHeight = 18.sp,
+            )
+            if (inferenceOutput.isNotBlank()) {
+                Surface(Modifier.fillMaxWidth(), color = Ink, shape = RoundedCornerShape(14.dp)) {
+                    Text(inferenceOutput, Modifier.padding(14.dp), color = Paper, fontSize = 13.sp, lineHeight = 19.sp)
+                }
+            }
+            Text(inferenceStatus, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+            Button(
+                onClick = onRunInferenceSmokeTest,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = localModel.canStartLiveSession && !isInitializingModel && !isRunningInference,
+                colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink),
+                shape = RoundedCornerShape(14.dp),
+            ) { Text(if (isRunningInference) "Generating…" else "Run local inference", fontWeight = FontWeight.SemiBold) }
+            if (isRunningInference) {
+                OutlinedButton(onClick = onCancelInference, modifier = Modifier.fillMaxWidth()) { Text("Stop generation") }
+            }
+        }
+
+        SectionHeading("PERCEPTION ROADMAP", "Honest capability status")
+        PanelCard {
+            CapabilityRow("TEXT", "Runtime path implemented; real model response pending", Mint)
+            DividerLine()
+            CapabilityRow("IMAGE", "Multimodal input not wired into the app yet", Muted)
+            DividerLine()
+            CapabilityRow("AUDIO", "Microphone, ASR and sound events not implemented", Muted)
+            DividerLine()
+            CapabilityRow("VIDEO", "Local decoding and timestamped analysis not implemented", Muted)
+        }
+    }
+}
+
+@Composable
+private fun TasksPage() {
+    ScrollPage {
+        HeroPanel(
+            "WORKSPACE / 02",
+            "Tasks, with\nclear provenance.",
+            "A future task journal will show what Skydive is doing, what it observed and how each task can be resumed.",
+            "NOT CONNECTED",
+            Gold,
+        )
+        PanelCard {
+            EmptyStateMark("▤", Gold)
+            Text("Task journal is not active in this build.", color = Paper, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Persistent tasks, checkpoints, resumable execution and task history have not been implemented in the Android app. Nothing is being run in the background.",
+                color = Muted, fontSize = 13.sp, lineHeight = 20.sp,
+            )
+        }
+        SectionHeading("PLANNED TASK RECORD", "The intended task lifecycle")
+        PanelCard {
+            CapabilityRow("01", "Request received and scoped", Blue)
+            DividerLine()
+            CapabilityRow("02", "Observation and context captured", Blue)
+            DividerLine()
+            CapabilityRow("03", "Approval required for consequential actions", Gold)
+            DividerLine()
+            CapabilityRow("04", "Execution, checkpoint and final report", Mint)
+        }
+    }
+}
+
+@Composable
+private fun ApprovalsPage(
+    gate: ExecutionGateSnapshot,
+    onOpenAccessibilitySettings: () -> Unit,
+    onArmGate: () -> Unit,
+    onEmergencyStop: () -> Unit,
+) {
+    ScrollPage {
+        HeroPanel(
+            "SAFETY / 03",
+            "Nothing moves\nwithout consent.",
+            "The execution gate is deliberately fail-closed. This build does not yet expose a device-action dispatcher.",
+            if (gate.emergencyStopped) "STOPPED" else if (gate.canDispatch) "TEST GATE ARMED" else "DISARMED",
+            if (gate.emergencyStopped) Danger else if (gate.canDispatch) Gold else Mint,
+        )
+        PanelCard {
+            SectionHeading("DEVICE ACCESS", "Current Android service state")
+            StateLine("Accessibility enabled", if (gate.accessibilityEnabled) "Yes" else "No")
+            StateLine("Service connection", if (gate.serviceConnected) "Connected" else "Disconnected")
+            StateLine("Session gate", when {
+                gate.emergencyStopped -> "Emergency stop active"
+                gate.canDispatch -> "Armed — test gate only"
+                else -> "Disarmed"
+            })
+            Button(
+                onClick = onOpenAccessibilitySettings, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink),
+                shape = RoundedCornerShape(14.dp),
+            ) { Text("Open Android access settings", fontWeight = FontWeight.SemiBold) }
+            Button(
+                onClick = onArmGate, modifier = Modifier.fillMaxWidth(), enabled = gate.canArm,
+                colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Paper),
+                shape = RoundedCornerShape(14.dp),
+            ) { Text("Arm test session gate") }
+            OutlinedButton(
+                onClick = onEmergencyStop, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+            ) { Text("Emergency stop") }
+        }
+        PanelCard {
+            StatusPill("APPROVAL QUEUE NOT IMPLEMENTED", Gold)
+            Text("No pending approvals", color = Paper, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Exact-action approval cards, fresh screen observations and an action policy engine are not connected yet. The armed state shown above is only a test gate; it cannot authorize or dispatch device actions.",
+                color = Muted, fontSize = 12.sp, lineHeight = 19.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActivityPage(
+    gate: ExecutionGateSnapshot,
+    localModel: LocalModelUiState,
+    inferenceStatus: String,
+) {
+    ScrollPage {
+        HeroPanel(
+            "OBSERVABILITY / 04",
+            "Know what\nactually happened.",
+            "A transparent local event stream is planned for model activity, observations, approvals, stops and recovery.",
+            "JOURNAL OFFLINE",
+            Gold,
+        )
+        PanelCard {
+            EmptyStateMark("≋", Blue)
+            Text("No event history is available yet.", color = Paper, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "The durable activity journal has not been implemented. This screen does not invent events or claim to record actions that the app does not perform.",
+                color = Muted, fontSize = 13.sp, lineHeight = 20.sp,
+            )
+        }
+        SectionHeading("LIVE STATUS SNAPSHOT", "Read-only state, not event history")
+        PanelCard {
+            StateLine("Local model", if (localModel.engineReady) "Engine initialized" else "Not initialized")
+            StateLine("Device service", if (gate.serviceConnected) "Connected" else "Disconnected")
+            StateLine("Session gate", if (gate.canDispatch) "Armed (test only)" else "Disarmed")
+            StateLine("Last inference status", inferenceStatus)
+        }
+    }
+}
+
+@Composable
+private fun SettingsPage(
+    gate: ExecutionGateSnapshot,
+    localModel: LocalModelUiState,
+    modelStatus: String,
+    availableModelStorage: String,
+    availableModelMemory: String,
+    isInitializingModel: Boolean,
+    isRunningInference: Boolean,
+    onModelSelected: () -> Unit,
+    onCancelModelImport: () -> Unit,
+    onInitializeModel: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
+    onArmGate: () -> Unit,
+    onEmergencyStop: () -> Unit,
+    onOpenGemmaModel: () -> Unit,
+    onOpenGemmaTerms: () -> Unit,
+) {
+    ScrollPage {
+        HeroPanel(
+            "PREFERENCES / 05",
+            "Your device.\nYour controls.",
+            "Manage the local model, permissions and safety state. Model files stay inside app-private storage.",
+            "ON-DEVICE",
+            Mint,
+        )
+
+        SectionHeading("LOCAL MODEL", "Import and verify a compatible .litertlm file")
+        PanelCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(localModel.displayName ?: "No model selected", color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (localModel.sizeBytes > 0L) formatBytes(localModel.sizeBytes) else "Model weights are downloaded separately",
+                        color = Muted, fontSize = 11.sp,
+                    )
+                }
+                StatusPill(
+                    if (localModel.engineReady) "READY" else if (localModel.integrityVerified) "VERIFIED" else "EMPTY",
+                    if (localModel.engineReady) Mint else Gold,
+                )
+            }
+            StateLine("SHA-256", if (localModel.integrityVerified) "Verified" else "Not verified")
+            StateLine("LiteRT-LM engine", if (isInitializingModel) "Initializing…" else if (localModel.engineReady) "Initialized" else "Not initialized")
+            StateLine("Available app storage", availableModelStorage)
+            StateLine("Available / total RAM", availableModelMemory)
+            Text(modelStatus, color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+
+            if (localModel.isImporting) {
+                Text("Import progress · \${localModel.progressPercent}%", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Button(
+                    onClick = onCancelModelImport, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Paper),
+                ) { Text("Cancel import") }
+            }
+
+            Button(
+                onClick = onModelSelected, modifier = Modifier.fillMaxWidth(),
+                enabled = !localModel.isImporting && !isInitializingModel && !isRunningInference,
+                colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink),
+                shape = RoundedCornerShape(14.dp),
+            ) { Text(if (localModel.displayName == null) "Choose model file" else "Replace model file", fontWeight = FontWeight.SemiBold) }
+            OutlinedButton(
+                onClick = onInitializeModel, modifier = Modifier.fillMaxWidth(),
+                enabled = localModel.displayName != null && !localModel.isImporting && !isInitializingModel && !isRunningInference && !localModel.engineReady,
+            ) { Text("Verify and initialize engine") }
+            Text(
+                "Model weights are not included in the APK. A successful file import or engine initialization does not prove that generation works on this phone.",
+                color = Muted, fontSize = 11.sp, lineHeight = 17.sp,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onOpenGemmaModel, modifier = Modifier.weight(1f)) { Text("Model source") }
+                OutlinedButton(onClick = onOpenGemmaTerms, modifier = Modifier.weight(1f)) { Text("Gemma terms") }
+            }
+        }
+
+        SectionHeading("DEVICE PERMISSIONS", "User-controlled Android access")
+        PanelCard {
+            StateLine("Accessibility", if (gate.accessibilityEnabled) "Enabled" else "Not enabled")
+            StateLine("Service connection", if (gate.serviceConnected) "Connected" else "Disconnected")
+            Button(
+                onClick = onOpenAccessibilitySettings, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Paper),
+            ) { Text("Open accessibility settings") }
+            Text(
+                "This build only reports the service connection. It does not read screen content, capture screenshots or perform device actions.",
+                color = Muted, fontSize = 11.sp, lineHeight = 17.sp,
+            )
+        }
+
+        SectionHeading("SAFETY", "Fail-closed session controls")
+        PanelCard {
+            StateLine("Session gate", when {
+                gate.emergencyStopped -> "Emergency stop active"
+                gate.canDispatch -> "Armed — test only"
+                else -> "Disarmed"
+            })
+            Button(
+                onClick = onArmGate, modifier = Modifier.fillMaxWidth(), enabled = gate.canArm,
+                colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Paper),
+            ) { Text("Arm test gate") }
+            OutlinedButton(
+                onClick = onEmergencyStop, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+            ) { Text("Emergency stop") }
+        }
+
+        SectionHeading("BUILD INFORMATION", "Development channel")
+        PanelCard {
+            StateLine("Application", "NEXUS Skydive")
+            StateLine("Version", "0.1.0-alpha.15")
+            StateLine("Package", "com.bochishido.nexus.skydive")
+            StateLine("Inference", "Local-only / CPU-first")
+            StateLine("Network permission", "Not declared")
+            StateLine("Signing", "Debug certificate")
+        }
+    }
+}
+
+@Composable
+private fun ScrollPage(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 19.dp, vertical = 17.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun HeroPanel(eyebrow: String, title: String, description: String, badge: String, badgeColor: Color) {
+    val shape = RoundedCornerShape(25.dp)
+    Box(
+        modifier = Modifier.fillMaxWidth().clip(shape).background(
+            Brush.linearGradient(
+                colors = listOf(Color(0xFF1B3540), Color(0xFF172637), Color(0xFF111B2A)),
+                start = Offset.Zero,
+                end = Offset(720f, 520f),
+            ),
+        ).border(1.dp, Color.White.copy(alpha = 0.08f), shape),
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val step = 38.dp.toPx()
+            var x = 0f
+            while (x < size.width) {
+                drawLine(Color.White.copy(alpha = 0.035f), Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+                x += step
+            }
+            var y = 0f
+            while (y < size.height) {
+                drawLine(Color.White.copy(alpha = 0.025f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                y += step
+            }
+            drawCircle(Mint.copy(alpha = 0.08f), size.minDimension * 0.42f, Offset(size.width * 0.92f, size.height * 0.12f))
+        }
+        Column(Modifier.padding(21.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            Text(eyebrow, color = Mint, fontSize = 9.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = Paper, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold)
+            Text(description, color = Color(0xFFB6C4D0), fontSize = 12.sp, lineHeight = 18.sp)
+            StatusPill(badge, badgeColor)
+        }
+    }
+}
+
+@Composable
+private fun PanelCard(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = Panel,
+        shape = RoundedCornerShape(21.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+        tonalElevation = 0.dp,
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp), content = content)
+    }
+}
+
+@Composable
+private fun SectionHeading(title: String, detail: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(title, color = Mint, fontSize = 9.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
+        Text(detail, color = Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun MetricPanel(modifier: Modifier, label: String, value: String, accent: Color) {
+    Surface(modifier, color = Panel, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Line)) {
+        Column(Modifier.padding(horizontal = 11.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(label, color = Muted, fontSize = 8.sp, letterSpacing = 0.7.sp, maxLines = 1)
+            Text(value, color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun StatusPill(text: String, color: Color) {
+    Surface(
+        color = color.copy(alpha = 0.11f),
+        shape = CircleShape,
+        border = androidx.compose.foundation.BorderStroke(1.dp, color.copy(alpha = 0.28f)),
+    ) {
+        Text(
+            text, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = color,
+            fontSize = 8.sp, letterSpacing = 0.7.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun CapabilityRow(label: String, description: String, color: Color) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(label, color = color, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(description, Modifier.weight(1f), color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+    }
+}
+
+@Composable
+private fun StateLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+        Text(label, Modifier.weight(0.9f), color = Muted, fontSize = 11.sp)
+        Spacer(Modifier.width(9.dp))
+        Text(
+            value, Modifier.weight(1.1f), color = Paper, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+            maxLines = 3, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun EmptyStateMark(glyph: String, color: Color) {
+    Box(
+        Modifier.size(51.dp).clip(RoundedCornerShape(16.dp)).background(color.copy(alpha = 0.10f)),
+        contentAlignment = Alignment.Center,
+    ) { Text(glyph, color = color, fontSize = 25.sp) }
+}
+
+@Composable
+private fun DividerLine() {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+}
+
+private fun formatBytes(bytes: Long): String =
+    String.format(Locale.US, "%.2f GB", bytes.toDouble() / 1_000_000_000.0)
