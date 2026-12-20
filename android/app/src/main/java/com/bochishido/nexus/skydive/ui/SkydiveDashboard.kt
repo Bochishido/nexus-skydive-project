@@ -1879,6 +1879,10 @@ private fun TasksPage(
                 Text("Arguments: " + approval.normalizedArguments.toSortedMap().entries.joinToString(" · ") { "${it.key}=${it.value}" }, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
                 Text("Risk: ${approval.risk.name}", color = if (approval.risk == AgentTaskRisk.READ_ONLY) SeaGlass else Copper, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 Text(
+                    "Why approval is required: every native tool dispatch crosses the Android execution boundary and must be explicitly authorized for this exact task, target and argument set.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp,
+                )
+                Text(
                     if (approval.risk == AgentTaskRisk.DEVICE_CONTROL)
                         "Consequence: Android will receive a launch request for the exact installed package. The resulting app state will remain unverified."
                     else
