@@ -91,7 +91,10 @@ class AgentTaskExecutionJournal(
             throw AgentTaskExecutionJournalException("FINAL_RECEIPT_STATE_REQUIRED")
         }
         if (nowElapsedRealtimeMs < 0L) throw AgentTaskExecutionJournalException("RECEIPT_TIME_INVALID")
-        if (platformResult != null && platformResult.length > MAX_RESULT_CHARS) {
+        if (platformResult.isNullOrBlank()) {
+            throw AgentTaskExecutionJournalException("PLATFORM_RESULT_REQUIRED")
+        }
+        if (platformResult.length > MAX_RESULT_CHARS) {
             throw AgentTaskExecutionJournalException("PLATFORM_RESULT_TOO_LARGE")
         }
         val snapshot = readSnapshot()
