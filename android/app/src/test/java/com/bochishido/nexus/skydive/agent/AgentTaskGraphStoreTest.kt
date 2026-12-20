@@ -39,22 +39,18 @@ class AgentTaskGraphStoreTest {
     ): AgentTaskGraph {
         var value = graph(id)
         store.create(value)
-        fun persist(next: AgentTaskGraph) {
-            store.checkpoint(next, expectedRevision = value.checkpointRevision)
-            value = next
-        }
-        persist(AgentTaskGraphPolicy.transitionTask(value, AgentTaskStatus.PLANNED, now + 1, value.checkpointRevision))
-        persist(AgentTaskGraphPolicy.transitionTask(value, AgentTaskStatus.AWAITING_APPROVAL, now + 2, value.checkpointRevision))
-        persist(AgentTaskGraphPolicy.transitionStep(
-            value, "read-status", AgentTaskStepStatus.AWAITING_APPROVAL, now + 3, value.checkpointRevision,
-        ))
-        persist(AgentTaskGraphPolicy.transitionStep(
-            value, "read-status", AgentTaskStepStatus.APPROVED, now + 4, value.checkpointRevision,
-        ))
-        persist(AgentTaskGraphPolicy.transitionTask(value, AgentTaskStatus.RUNNING, now + 5, value.checkpointRevision))
-        persist(AgentTaskGraphPolicy.transitionStep(
-            value, "read-status", AgentTaskStepStatus.DISPATCHED, now + 6, value.checkpointRevision,
-        ))
+        value = store.transitionTask(value.id, AgentTaskStatus.PLANNED, now + 1, value.checkpointRevision)
+        value = store.transitionTask(value.id, AgentTaskStatus.AWAITING_APPROVAL, now + 2, value.checkpointRevision)
+        value = store.transitionStep(
+            value.id, "read-status", AgentTaskStepStatus.AWAITING_APPROVAL, now + 3, value.checkpointRevision,
+        )
+        value = store.transitionStep(
+            value.id, "read-status", AgentTaskStepStatus.APPROVED, now + 4, value.checkpointRevision,
+        )
+        value = store.transitionTask(value.id, AgentTaskStatus.RUNNING, now + 5, value.checkpointRevision)
+        value = store.transitionStep(
+            value.id, "read-status", AgentTaskStepStatus.DISPATCHED, now + 6, value.checkpointRevision,
+        )
         return value
     }
 
@@ -84,20 +80,17 @@ class AgentTaskGraphStoreTest {
     }
 
     @Test
-    fun checkpointUsesCompareAndSetRevisionAndPersistsNextRevision() {
+    fun policyTransitionUsesCompareAndSetRevisionAndPersistsNextRevision() {
         val file = tempFile()
         try {
             val store = AgentTaskGraphStore(file, sessionA)
             val original = graph()
             store.create(original)
-            val planned = AgentTaskGraphPolicy.transitionTask(
-                original, AgentTaskStatus.PLANNED, now + 1, original.checkpointRevision,
-            )
+            val planned = store.transitionTask(original.id, AgentTaskStatus.PLANNED, now + 1, 1)
             assertEquals(2L, planned.checkpointRevision)
-            store.checkpoint(planned, expectedRevision = 1)
             assertEquals(planned, store.get(original.id))
             expectStoreCode("CHECKPOINT_CONFLICT") {
-                store.checkpoint(planned.copy(checkpointRevision = 3), expectedRevision = 1)
+                store.transitionTask(original.id, AgentTaskStatus.AWAITING_APPROVAL, now + 2, 1)
             }
         } finally {
             file.delete()
@@ -105,37 +98,48 @@ class AgentTaskGraphStoreTest {
     }
 
     @Test
-    fun checkpointRejectsSkippedRevision() {
+    fun createRejectsGraphsThatDidNotStartAsFreshProposals() {
         val file = tempFile()
         try {
-            val store = AgentTaskGraphStore(file, sessionA)
-            val original = graph()
-            store.create(original)
-            val planned = AgentTaskGraphPolicy.transitionTask(original, AgentTaskStatus.PLANNED, now + 1, 1)
-            expectStoreCode("CHECKPOINT_REVISION_INVALID") {
-                store.checkpoint(planned.copy(checkpointRevision = 3), expectedRevision = 1)
-            }
-        } finally {
-            file.delete()
-        }
-    }
-
-    @Test
-    fun checkpointRejectsChangesToTheOriginalPlan() {
-        val file = tempFile()
-        try {
-            val store = AgentTaskGraphStore(file, sessionA)
-            val original = graph()
-            store.create(original)
-            val tampered = original.copy(
-                objective = "A different objective that was never approved",
-                updatedAtEpochMs = now + 1,
-                checkpointRevision = 2,
+            val source = graph()
+            var dispatched = AgentTaskGraphPolicy.transitionTask(
+                source, AgentTaskStatus.PLANNED, now + 1, 1,
             )
-            assertNull(AgentTaskGraphPolicy.validate(tampered))
-            expectStoreCode("IMMUTABLE_TASK_PLAN_CHANGED") {
-                store.checkpoint(tampered, expectedRevision = 1)
+            dispatched = AgentTaskGraphPolicy.transitionTask(
+                dispatched, AgentTaskStatus.AWAITING_APPROVAL, now + 2, 2,
+            )
+            dispatched = AgentTaskGraphPolicy.transitionStep(
+                dispatched, "read-status", AgentTaskStepStatus.AWAITING_APPROVAL, now + 3, 3,
+            )
+            dispatched = AgentTaskGraphPolicy.transitionStep(
+                dispatched, "read-status", AgentTaskStepStatus.APPROVED, now + 4, 4,
+            )
+            dispatched = AgentTaskGraphPolicy.transitionTask(
+                dispatched, AgentTaskStatus.RUNNING, now + 5, 5,
+            )
+            dispatched = AgentTaskGraphPolicy.transitionStep(
+                dispatched, "read-status", AgentTaskStepStatus.DISPATCHED, now + 6, 6,
+            )
+            assertNull(AgentTaskGraphPolicy.validate(dispatched))
+            expectStoreCode("TASK_INITIAL_STATE_INVALID") {
+                AgentTaskGraphStore(tempFile(), sessionA).create(dispatched)
             }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun storeTransitionApiCannotRewriteImmutablePlanFields() {
+        val file = tempFile()
+        try {
+            val store = AgentTaskGraphStore(file, sessionA)
+            val original = graph()
+            store.create(original)
+            val planned = store.transitionTask(original.id, AgentTaskStatus.PLANNED, now + 1, 1)
+            assertEquals(original.objective, planned.objective)
+            assertEquals(original.steps, planned.steps)
+            assertEquals(original.successCriteria, planned.successCriteria)
         } finally {
             file.delete()
         }
@@ -299,10 +303,9 @@ class AgentTaskGraphStoreTest {
             expectStoreCode("ACTIVE_TASK_CANNOT_BE_DELETED") {
                 store.deleteTerminalTask(initial.id, expectedRevision = 1)
             }
-            val cancelled = AgentTaskGraphPolicy.transitionTask(
-                initial, AgentTaskStatus.CANCELLED, now + 1, 1,
+            val cancelled = store.transitionTask(
+                initial.id, AgentTaskStatus.CANCELLED, now + 1, expectedRevision = 1,
             )
-            store.checkpoint(cancelled, expectedRevision = 1)
             store.deleteTerminalTask(cancelled.id, expectedRevision = 2)
             assertTrue(store.list().isEmpty())
         } finally {
