@@ -831,15 +831,25 @@ class AgentTaskExecutionCoordinatorTest {
             assertEquals(1, accepted.graph.steps.single().attemptCount)
             assertTrue(accepted.graph.verificationEvidence.isEmpty())
 
-            val second = fixture(taskId = "nx-m14-02")
-            try {
-                expectCoordinatorCode("UNRESOLVED_DEVICE_ACTION_EXISTS") {
-                    request(second)
-                }
-                assertEquals(0, second.dispatchCount.get())
-            } finally {
-                second.close()
+            val secondProposal = f.coordinator.createLocalTask(
+                input(id = "nx-m14-02"),
+                wallNow + 10,
+            )
+            val secondPlanned = f.coordinator.acceptLocalTask(
+                secondProposal.id, secondProposal.checkpointRevision, wallNow + 11,
+            )
+            expectCoordinatorCode("UNRESOLVED_DEVICE_ACTION_EXISTS") {
+                f.coordinator.requestApproval(
+                    secondPlanned.id,
+                    secondPlanned.steps.single().id,
+                    secondPlanned.checkpointRevision,
+                    wallNow + 12,
+                    elapsedNow + 2,
+                )
             }
+            assertEquals(AgentTaskStatus.PLANNED, f.taskStore.get(secondPlanned.id)!!.status)
+            assertTrue(f.approvalStore.records().none { it.binding.taskId == secondPlanned.id })
+            assertEquals(1, f.dispatchCount.get())
         } finally {
             f.close()
         }
