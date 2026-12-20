@@ -22,6 +22,7 @@ class AgentTaskExecutionCoordinatorTest {
     @Before
     fun resetProcessApproval() {
         AgentTaskExecutionCoordinator.resetForTests()
+        fThrowingAdapterCounter.set(0)
     }
 
     private fun statusPlan(timeoutMs: Long = 30_000L) = AgentTaskStepPlan(
@@ -389,7 +390,7 @@ class AgentTaskExecutionCoordinatorTest {
             val newProcess = AgentApprovalCapabilityStore(file, sessionB)
             val recovered = newProcess.recoverAfterProcessRestart()
             assertEquals(AgentApprovalCapabilityState.REVOKED, recovered.single().state)
-            assertNull(recovered.single().binding.processSessionId.takeIf { it == sessionB })
+            assertEquals(sessionA, recovered.single().binding.processSessionId)
             assertEquals(AgentApprovalCapabilityState.REVOKED, newProcess.records().single().state)
         } finally {
             file.delete()
@@ -638,18 +639,21 @@ class AgentTaskExecutionCoordinatorTest {
         val f = fixture()
         try {
             val approval = request(f)
-            expectStoreCode("TASK_TRANSITION_REJECTED:TASK_TRANSITION_NOT_ALLOWED") {
-                f.taskStore.transitionTask(
-                    approval.taskId, AgentTaskStatus.PAUSED,
-                    wallNow + 3, approval.checkpointRevision,
-                )
-            }
+            val paused = f.taskStore.transitionTask(
+                approval.taskId, AgentTaskStatus.PAUSED,
+                wallNow + 3, approval.checkpointRevision,
+            )
             expectCoordinatorCode("CHECKPOINT_CONFLICT") {
                 f.coordinator.approve(
-                    approval.taskId, approval.stepId, approval.checkpointRevision - 1,
+                    approval.taskId, approval.stepId, approval.checkpointRevision,
                     wallNow + 4, elapsedNow + 2,
                 )
             }
+            val cancelled = f.coordinator.cancel(
+                approval.taskId, paused.checkpointRevision, wallNow + 5,
+            )
+            assertEquals(AgentTaskStatus.CANCELLED, cancelled.status)
+            assertEquals(AgentApprovalCapabilityState.REVOKED, f.approvalStore.records().single().state)
             assertEquals(0, f.dispatchCount.get())
         } finally {
             f.close()
