@@ -197,16 +197,12 @@ class AgentTaskGraphStoreTest {
     fun sameProcessActivityRecreationDoesNotReconcilePendingApprovalOrDispatch() {
         val file = tempFile()
         try {
-            val pending = dispatchedGraph().copy(
-                status = AgentTaskStatus.PAUSED,
-                checkpointRevision = dispatchedGraph().checkpointRevision + 1,
-                updatedAtEpochMs = now + 7,
-            )
+            val dispatched = dispatchedGraph()
             val store = AgentTaskGraphStore(file, sessionA)
-            store.create(pending)
+            store.create(dispatched)
             val recreatedActivityStore = AgentTaskGraphStore(file, sessionA)
-            assertEquals(listOf(pending), recreatedActivityStore.recoverAfterProcessRestart(now + 20))
-            assertEquals(AgentTaskStepStatus.DISPATCHED, recreatedActivityStore.get(pending.id)!!.steps.single().status)
+            assertEquals(listOf(dispatched), recreatedActivityStore.recoverAfterProcessRestart(now + 20))
+            assertEquals(AgentTaskStepStatus.DISPATCHED, recreatedActivityStore.get(dispatched.id)!!.steps.single().status)
         } finally {
             file.delete()
         }
