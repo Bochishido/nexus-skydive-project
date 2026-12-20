@@ -468,7 +468,7 @@ class AgentTaskExecutionCoordinator(
     ): AgentTaskApprovalView = synchronized(COORDINATOR_LOCK) {
         requireCapabilityStoreHealthy()
         if (activeCapability != null) reject("ANOTHER_APPROVAL_PENDING")
-        ensureNoUnresolvedDeviceAction(excludingTaskId = taskId)
+        ensureNoUnresolvedDeviceAction()
         var graph = currentTask(taskId, expectedRevision)
         if (graph.status !in setOf(AgentTaskStatus.PLANNED, AgentTaskStatus.RUNNING)) {
             reject("TASK_NOT_READY_FOR_APPROVAL")
@@ -865,7 +865,7 @@ class AgentTaskExecutionCoordinator(
         return graph
     }
 
-    private fun ensureNoUnresolvedDeviceAction(excludingTaskId: String) {
+    private fun ensureNoUnresolvedDeviceAction() {
         val inFlight = setOf(
             AgentTaskStepStatus.DISPATCHED,
             AgentTaskStepStatus.ACCEPTED_UNVERIFIED,
@@ -876,7 +876,7 @@ class AgentTaskExecutionCoordinator(
             AgentTaskStepStatus.OUTCOME_UNKNOWN,
         )
         val occupied = taskStore.list().any { graph ->
-            graph.id != excludingTaskId && graph.steps.any { it.status in inFlight }
+            graph.steps.any { it.status in inFlight }
         }
         if (occupied) reject("UNRESOLVED_DEVICE_ACTION_EXISTS")
     }
