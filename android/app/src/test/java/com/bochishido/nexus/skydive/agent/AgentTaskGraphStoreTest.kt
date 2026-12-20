@@ -30,20 +30,29 @@ class AgentTaskGraphStoreTest {
             now,
         )
 
-    private fun dispatchedGraph(id: String = "nx-store-02"): AgentTaskGraph {
+    private fun createStoredDispatchedGraph(
+        store: AgentTaskGraphStore,
+        id: String = "nx-store-02",
+    ): AgentTaskGraph {
         var value = graph(id)
-        value = AgentTaskGraphPolicy.transitionTask(value, AgentTaskStatus.PLANNED, now + 1, 1)
-        value = AgentTaskGraphPolicy.transitionTask(value, AgentTaskStatus.AWAITING_APPROVAL, now + 2, 2)
-        value = AgentTaskGraphPolicy.transitionStep(
-            value, "read-status", AgentTaskStepStatus.AWAITING_APPROVAL, now + 3, 3,
-        )
-        value = AgentTaskGraphPolicy.transitionStep(
-            value, "read-status", AgentTaskStepStatus.APPROVED, now + 4, 4,
-        )
-        value = AgentTaskGraphPolicy.transitionTask(value, AgentTaskStatus.RUNNING, now + 5, 5)
-        return AgentTaskGraphPolicy.transitionStep(
-            value, "read-status", AgentTaskStepStatus.DISPATCHED, now + 6, 6,
-        )
+        store.create(value)
+        fun persist(next: AgentTaskGraph) {
+            store.checkpoint(next, expectedRevision = value.checkpointRevision)
+            value = next
+        }
+        persist(AgentTaskGraphPolicy.transitionTask(value, AgentTaskStatus.PLANNED, now + 1, value.checkpointRevision))
+        persist(AgentTaskGraphPolicy.transitionTask(value, AgentTaskStatus.AWAITING_APPROVAL, now + 2, value.checkpointRevision))
+        persist(AgentTaskGraphPolicy.transitionStep(
+            value, "read-status", AgentTaskStepStatus.AWAITING_APPROVAL, now + 3, value.checkpointRevision,
+        ))
+        persist(AgentTaskGraphPolicy.transitionStep(
+            value, "read-status", AgentTaskStepStatus.APPROVED, now + 4, value.checkpointRevision,
+        ))
+        persist(AgentTaskGraphPolicy.transitionTask(value, AgentTaskStatus.RUNNING, now + 5, value.checkpointRevision))
+        persist(AgentTaskGraphPolicy.transitionStep(
+            value, "read-status", AgentTaskStepStatus.DISPATCHED, now + 6, value.checkpointRevision,
+        ))
+        return value
     }
 
     private fun expectStoreCode(code: String, block: () -> Unit) {
@@ -197,9 +206,8 @@ class AgentTaskGraphStoreTest {
     fun sameProcessActivityRecreationDoesNotReconcilePendingApprovalOrDispatch() {
         val file = tempFile()
         try {
-            val dispatched = dispatchedGraph()
             val store = AgentTaskGraphStore(file, sessionA)
-            store.create(dispatched)
+            val dispatched = createStoredDispatchedGraph(store)
             val recreatedActivityStore = AgentTaskGraphStore(file, sessionA)
             assertEquals(listOf(dispatched), recreatedActivityStore.recoverAfterProcessRestart(now + 20))
             assertEquals(AgentTaskStepStatus.DISPATCHED, recreatedActivityStore.get(dispatched.id)!!.steps.single().status)
@@ -212,8 +220,8 @@ class AgentTaskGraphStoreTest {
     fun newProcessReconcilesDispatchedWorkToOutcomeUnknownAndIsIdempotent() {
         val file = tempFile()
         try {
-            val original = dispatchedGraph()
-            AgentTaskGraphStore(file, sessionA).create(original)
+            val oldProcessStore = AgentTaskGraphStore(file, sessionA)
+            val original = createStoredDispatchedGraph(oldProcessStore)
             val newProcessStore = AgentTaskGraphStore(file, sessionB)
             val recovered = newProcessStore.recoverAfterProcessRestart(now + 20).single()
             assertEquals(AgentTaskStatus.OUTCOME_UNKNOWN, recovered.status)
