@@ -434,4 +434,77 @@ class AgentTaskGraphPolicyTest {
         assertEquals("VERIFIED_STEP_EVIDENCE_MISSING", AgentTaskGraphPolicy.validate(tampered))
     }
 
+
+    @Test
+    fun dispatchCannotBypassUnverifiedDependenciesByCallingTransitionDirectly() {
+        val initial = graph(
+            steps = listOf(
+                statusStep("first-step"),
+                statusStep("second-step", dependsOn = listOf("first-step")),
+            ),
+        )
+        val running = initial.copy(
+            status = AgentTaskStatus.RUNNING,
+            steps = initial.steps.map {
+                if (it.id == "second-step") it.copy(status = AgentTaskStepStatus.APPROVED) else it
+            },
+        )
+        expectCode("DEPENDENCY_NOT_VERIFIED") {
+            AgentTaskGraphPolicy.transitionStep(
+                running,
+                "second-step",
+                AgentTaskStepStatus.DISPATCHED,
+                now + 1,
+                running.checkpointRevision,
+            )
+        }
+    }
+
+    @Test
+    fun dispatchTransitionRejectsConcurrentUnresolvedStep() {
+        val initial = graph(
+            steps = listOf(statusStep("first-step"), statusStep("second-step")),
+        )
+        val running = initial.copy(
+            status = AgentTaskStatus.RUNNING,
+            toolCallsUsed = 1,
+            steps = initial.steps.map {
+                when (it.id) {
+                    "first-step" -> it.copy(status = AgentTaskStepStatus.DISPATCHED, attemptCount = 1)
+                    "second-step" -> it.copy(status = AgentTaskStepStatus.APPROVED)
+                    else -> it
+                }
+            },
+        )
+        expectCode("TASK_STEP_ALREADY_IN_FLIGHT") {
+            AgentTaskGraphPolicy.transitionStep(
+                running,
+                "second-step",
+                AgentTaskStepStatus.DISPATCHED,
+                now + 1,
+                running.checkpointRevision,
+            )
+        }
+    }
+
+    @Test
+    fun explicitDenialIsTerminalAndCannotBecomeAnApproval() {
+        val initial = graph(steps = listOf(statusStep()))
+        val planned = AgentTaskGraphPolicy.transitionTask(initial, AgentTaskStatus.PLANNED, now + 1, 1)
+        val awaiting = AgentTaskGraphPolicy.transitionTask(planned, AgentTaskStatus.AWAITING_APPROVAL, now + 2, 2)
+        val approvalCard = AgentTaskGraphPolicy.transitionStep(
+            awaiting, "read-status", AgentTaskStepStatus.AWAITING_APPROVAL, now + 3, 3,
+        )
+        val denied = AgentTaskGraphPolicy.transitionStep(
+            approvalCard, "read-status", AgentTaskStepStatus.DENIED, now + 4, 4,
+        )
+        assertEquals(AgentTaskStepStatus.DENIED, denied.steps.single().status)
+        assertFalse(AgentTaskGraphPolicy.canTransitionStep(AgentTaskStepStatus.DENIED, AgentTaskStepStatus.APPROVED))
+        val cancelled = AgentTaskGraphPolicy.transitionTask(
+            denied, AgentTaskStatus.CANCELLED, now + 5, 5,
+        )
+        assertEquals(AgentTaskStatus.CANCELLED, cancelled.status)
+        assertTrue(cancelled.cancellationRequested)
+    }
+
 }
