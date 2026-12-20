@@ -88,34 +88,96 @@ class ScreenObservationStoreTest {
     @Before fun resetBefore() = ScreenObservationStore.resetForTests()
     @After fun resetAfter() = ScreenObservationStore.resetForTests()
 
+    private fun captureClaim(
+        packageName: String = "com.example.browser",
+        windowGeneration: Long = 1L,
+        claimedAt: Long = 1_003L,
+    ): ScreenObservationClaim {
+        assertTrue(ScreenObservationStore.requestOneShot(1_000L))
+        return ScreenObservationStore.claimForExternalWindow(
+            packageName, "com.bochishido.nexus.skydive", claimedAt, windowGeneration,
+        )!!
+    }
+
+    private fun observation(claim: ScreenObservationClaim) = ScreenObservationPolicy.create(
+        claim.packageName, claim.claimedAtElapsedRealtimeMs, claim.windowGeneration,
+        listOf(ScreenNodeCandidate("0", "android.widget.TextView", 0, null, text = "Example page")),
+    )
+
     @Test fun requestIsExplicitAndCanBeClaimedOnlyOnce() {
         assertTrue(ScreenObservationStore.requestOneShot(1_000))
         assertFalse(ScreenObservationStore.requestOneShot(1_001))
         val own = "com.bochishido.nexus.skydive"
-        assertFalse(ScreenObservationStore.claimForExternalWindow(own, own, 1_002))
-        assertTrue(ScreenObservationStore.claimForExternalWindow("com.example.mail", own, 1_003))
-        assertFalse(ScreenObservationStore.claimForExternalWindow("com.example.browser", own, 1_004))
+        assertNull(ScreenObservationStore.claimForExternalWindow(own, own, 1_002))
+        assertNotNull(ScreenObservationStore.claimForExternalWindow("com.example.mail", own, 1_003))
+        assertNull(ScreenObservationStore.claimForExternalWindow("com.example.browser", own, 1_004))
     }
 
     @Test fun ignoresLauncherAndSystemUiWithoutConsumingRequest() {
         assertTrue(ScreenObservationStore.requestOneShot(10))
         val own = "com.bochishido.nexus.skydive"
-        assertFalse(ScreenObservationStore.claimForExternalWindow("com.android.systemui", own, 11))
-        assertFalse(ScreenObservationStore.claimForExternalWindow("com.example.launcher", own, 12))
-        assertTrue(ScreenObservationStore.claimForExternalWindow("com.example.browser", own, 13))
+        assertNull(ScreenObservationStore.claimForExternalWindow("com.android.systemui", own, 11))
+        assertNull(ScreenObservationStore.claimForExternalWindow("com.example.launcher", own, 12))
+        assertNotNull(ScreenObservationStore.claimForExternalWindow("com.example.browser", own, 13))
     }
 
     @Test fun requestExpiryPreventsDelayedCapture() {
         assertTrue(ScreenObservationStore.requestOneShot(0))
-        assertFalse(ScreenObservationStore.claimForExternalWindow("com.example.browser", "com.bochishido.nexus.skydive", 60_000))
+        assertNull(ScreenObservationStore.claimForExternalWindow(
+            "com.example.browser", "com.bochishido.nexus.skydive", 60_000,
+        ))
         assertTrue(ScreenObservationStore.status(60_000).contains("expired"))
     }
 
+    @Test fun clearRevokesAClaimBeforeDelayedCaptureCanPublish() {
+        val claim = captureClaim()
+        ScreenObservationStore.clear()
+        assertFalse(ScreenObservationStore.publish(claim, observation(claim), 1_004L))
+        assertNull(ScreenObservationStore.latest(1_004L))
+        assertTrue(ScreenObservationStore.status(1_004L).contains("cleared"))
+    }
+
+    @Test fun aNewRequestRevokesAnOlderClaim() {
+        val oldClaim = captureClaim()
+        assertTrue(ScreenObservationStore.requestOneShot(1_004L))
+        val newClaim = ScreenObservationStore.claimForExternalWindow(
+            "com.example.mail", "com.bochishido.nexus.skydive", 1_005L, 2L,
+        )!!
+        assertFalse(ScreenObservationStore.publish(oldClaim, observation(oldClaim), 1_006L))
+        assertTrue(ScreenObservationStore.publish(newClaim, observation(newClaim), 1_006L))
+        assertEquals("com.example.mail", ScreenObservationStore.latest(1_006L)?.packageName)
+    }
+
+    @Test fun claimCannotPublishForAnotherPackageOrWindowGeneration() {
+        val claim = captureClaim()
+        val wrongPackage = ScreenObservationPolicy.create(
+            "com.example.other", claim.claimedAtElapsedRealtimeMs, claim.windowGeneration,
+            listOf(ScreenNodeCandidate("0", "android.widget.TextView", 0, null, text = "Wrong app")),
+        )
+        assertFalse(ScreenObservationStore.publish(claim, wrongPackage, 1_004L))
+        assertNull(ScreenObservationStore.latest(1_004L))
+
+        val secondClaim = captureClaim(windowGeneration = 3L)
+        val wrongWindow = ScreenObservationPolicy.create(
+            secondClaim.packageName, secondClaim.claimedAtElapsedRealtimeMs, 4L,
+            listOf(ScreenNodeCandidate("0", "android.widget.TextView", 0, null, text = "Wrong window")),
+        )
+        assertFalse(ScreenObservationStore.publish(secondClaim, wrongWindow, 1_004L))
+        assertNull(ScreenObservationStore.latest(1_004L))
+    }
+
+    @Test fun claimExpiresBeforeDelayedCaptureCanPublish() {
+        val claim = captureClaim()
+        val expiredAt = claim.claimedAtElapsedRealtimeMs + ScreenObservationPolicy.MAX_OBSERVATION_AGE_MS + 1L
+        assertFalse(ScreenObservationStore.isClaimActive(claim, expiredAt))
+        assertFalse(ScreenObservationStore.publish(claim, observation(claim), expiredAt))
+        assertNull(ScreenObservationStore.latest(1_004L))
+    }
+
     @Test fun observationStaysInMemoryAndExpiresAfterTwoMinutes() {
-        val s = ScreenObservationPolicy.create("com.example.browser", 1_000, 1, listOf(
-            ScreenNodeCandidate("0", "android.widget.TextView", 0, null, text = "Example page"),
-        ))
-        ScreenObservationStore.publish(s)
+        val claim = captureClaim()
+        val s = observation(claim)
+        assertTrue(ScreenObservationStore.publish(claim, s, 1_004L))
         assertNotNull(ScreenObservationStore.latest(2_000))
         assertTrue(ScreenObservationStore.status(2_000).contains("Captured"))
         assertNull(ScreenObservationStore.latest(121_001))

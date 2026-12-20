@@ -13,7 +13,7 @@ import com.bochishido.nexus.skydive.runtime.ExecutionGate
 /** User-initiated one-shot screen observer. No gestures, clicks, typing, or global actions. */
 class SkydiveAccessibilityService : AccessibilityService() {
     @Volatile private var windowGeneration = 0L
-    @Volatile private var claimedPackageName: String? = null
+    @Volatile private var claimedObservation: ScreenObservationClaim? = null
     private val handler = Handler(Looper.getMainLooper())
 
     override fun onServiceConnected() {
@@ -24,45 +24,88 @@ class SkydiveAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        windowGeneration += 1L
-        val externalPackage = event.packageName?.toString()
-        val claimed = ScreenObservationStore.claimForExternalWindow(
-            externalPackage, packageName, SystemClock.elapsedRealtime(),
-        )
-        if (claimed) {
-            claimedPackageName = externalPackage
-            handler.postDelayed({ captureClaimedWindow() }, CAPTURE_SETTLE_DELAY_MS)
-        }
+        val generation = ++windowGeneration
+        val claim = ScreenObservationStore.claimForExternalWindow(
+            event.packageName?.toString(),
+            packageName,
+            SystemClock.elapsedRealtime(),
+            generation,
+        ) ?: return
+        claimedObservation = claim
+        handler.postDelayed({ captureClaimedWindow(claim) }, CAPTURE_SETTLE_DELAY_MS)
     }
 
-    private fun captureClaimedWindow() {
-        val expectedPackage = claimedPackageName
-        claimedPackageName = null
+    private fun captureClaimedWindow(claim: ScreenObservationClaim) {
+        // A newer request/claim may already have superseded this delayed callback.
+        if (claimedObservation != claim) return
+        claimedObservation = null
+
+        val captureStartedAt = SystemClock.elapsedRealtime()
+        if (!ScreenObservationStore.isClaimActive(claim, captureStartedAt)) return
+        if (windowGeneration != claim.windowGeneration) {
+            ScreenObservationStore.markFailure(
+                "The selected app changed before capture. No screen content was retained.",
+                claim,
+            )
+            return
+        }
+
         val root = rootInActiveWindow
         if (root == null) {
-            ScreenObservationStore.markFailure("The selected app did not expose an active accessibility window.")
+            ScreenObservationStore.markFailure(
+                "The selected app did not expose an active accessibility window.",
+                claim,
+            )
             return
         }
 
         val capturedAt = SystemClock.elapsedRealtime()
         val actualPackage = root.packageName?.toString().orEmpty()
-        if (actualPackage.isBlank() || actualPackage == packageName || actualPackage != expectedPackage) {
+        if (actualPackage.isBlank() || actualPackage == packageName ||
+            actualPackage != claim.packageName || windowGeneration != claim.windowGeneration
+        ) {
             root.recycle()
-            ScreenObservationStore.markFailure("The active app changed before capture. No screen content was retained.")
+            ScreenObservationStore.markFailure(
+                "The active app changed before capture. No screen content was retained.",
+                claim,
+            )
             return
         }
 
         val candidates = ArrayList<ScreenNodeCandidate>(ScreenObservationPolicy.MAX_NODES)
         try {
             collectVisibleNodes(root, 0, "0", candidates)
+        } catch (_: RuntimeException) {
+            candidates.clear()
+            ScreenObservationStore.markFailure(
+                "The selected screen changed during capture. Try again.",
+                claim,
+            )
+            return
         } finally {
             root.recycle()
         }
+
+        if (windowGeneration != claim.windowGeneration ||
+            !ScreenObservationStore.isClaimActive(claim, SystemClock.elapsedRealtime())
+        ) {
+            candidates.clear()
+            ScreenObservationStore.markFailure(
+                "The selected app changed during capture. No screen content was retained.",
+                claim,
+            )
+            return
+        }
+
         val observation = ScreenObservationPolicy.create(
-            actualPackage, capturedAt, windowGeneration, candidates,
+            actualPackage,
+            capturedAt,
+            claim.windowGeneration,
+            candidates,
         )
         candidates.clear()
-        ScreenObservationStore.publish(observation)
+        // Clear/new-request races are rejected by the claim check inside publish().
+        ScreenObservationStore.publish(claim, observation, SystemClock.elapsedRealtime())
     }
 
     private fun collectVisibleNodes(
@@ -96,7 +139,7 @@ class SkydiveAccessibilityService : AccessibilityService() {
             if (output.size >= RAW_NODE_LIMIT) return
             val child = node.getChild(index) ?: continue
             try {
-                collectVisibleNodes(child, depth + 1, "$targetKey.$index", output)
+                collectVisibleNodes(child, depth + 1, "$"+"{targetKey}.$"+"{index}", output)
             } finally {
                 child.recycle()
             }
@@ -104,12 +147,14 @@ class SkydiveAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
+        claimedObservation = null
         ScreenObservationStore.markFailure("Accessibility observation interrupted.")
         ExecutionGate.onServiceDisconnected()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
         if (instance === this) instance = null
+        claimedObservation = null
         ScreenObservationStore.markFailure("Accessibility service disconnected; observation was discarded.")
         ExecutionGate.onServiceDisconnected()
         return super.onUnbind(intent)
@@ -117,6 +162,7 @@ class SkydiveAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        claimedObservation = null
         if (instance === this) instance = null
         ScreenObservationStore.markFailure("Accessibility service stopped; observation was discarded.")
         ExecutionGate.onServiceDisconnected()
