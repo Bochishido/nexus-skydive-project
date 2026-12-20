@@ -263,9 +263,11 @@ class MainActivity : ComponentActivity() {
         modelRuntime = runtimeViewModel.runtime
         agentActionJournal = AgentActionJournal(File(filesDir, "activity/agent-actions.v1.json"))
         agentTaskGraphStore = AgentTaskGraphStore(File(filesDir, "agent/tasks.v1.json"))
+        agentTaskExecutionJournal = AgentTaskExecutionJournal(File(filesDir, "agent/task-execution-receipts.v1.json"))
         agentTaskExecutionCoordinator = AgentTaskExecutionCoordinator(
             taskStore = agentTaskGraphStore,
             capabilityStore = AgentTaskApprovalCapabilityStore(File(filesDir, "agent/approvals.v1.json")),
+            executionJournal = agentTaskExecutionJournal,
             gateSnapshot = { ExecutionGate.snapshot() },
             adapter = RegisteredAndroidTaskToolAdapter(::dispatchNativeTaskStep),
         )
@@ -1747,6 +1749,8 @@ class MainActivity : ComponentActivity() {
             }
         } catch (failure: AgentTaskGraphStoreException) {
             agentTaskStorageStatus = "Task records are unavailable (${failure.code}); the existing snapshot was preserved."
+        } catch (failure: AgentTaskExecutionJournalException) {
+            taskExecutionStatus = "Execution receipt journal unavailable (${failure.code}); no result was inferred or reconstructed."
         }
     }
 
