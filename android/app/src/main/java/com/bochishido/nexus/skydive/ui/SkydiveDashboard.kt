@@ -91,6 +91,7 @@ import com.bochishido.nexus.skydive.character.CompanionIdentity
 import com.bochishido.nexus.skydive.tts.NaraTtsVoiceCatalog
 import com.bochishido.nexus.skydive.model.LocalModelUiState
 import com.bochishido.nexus.skydive.runtime.ExecutionGateSnapshot
+import com.bochishido.nexus.skydive.agent.AgentToolProposal
 import java.util.Locale
 
 private val Ink = Color(0xFF0A0D12)
@@ -148,6 +149,8 @@ fun SkydiveDashboard(
     gate: ExecutionGateSnapshot,
     screenObservationStatus: String,
     screenObservationText: String,
+    pendingAgentTool: AgentToolProposal?,
+    agentToolStatus: String,
     localModel: LocalModelUiState,
     modelStatus: String,
     availableModelStorage: String,
@@ -194,6 +197,8 @@ fun SkydiveDashboard(
     onRequestScreenObservation: () -> Unit,
     onClearScreenObservation: () -> Unit,
     onUseScreenObservation: () -> Unit,
+    onApproveAgentTool: () -> Unit,
+    onDenyAgentTool: () -> Unit,
     onModelSelected: (Uri) -> Unit,
     onCancelModelImport: () -> Unit,
     onInitializeModel: () -> Unit,
@@ -479,12 +484,16 @@ fun SkydiveDashboard(
                         gate = gate,
                         screenObservationStatus = screenObservationStatus,
                         screenObservationText = screenObservationText,
+                        pendingAgentTool = pendingAgentTool,
+                        agentToolStatus = agentToolStatus,
                         onOpenAccessibilitySettings = onOpenAccessibilitySettings,
                         onArmGate = onArmGate,
                         onEmergencyStop = onEmergencyStop,
                         onRequestScreenObservation = onRequestScreenObservation,
                         onClearScreenObservation = onClearScreenObservation,
                         onUseScreenObservation = onUseScreenObservation,
+                        onApproveAgentTool = onApproveAgentTool,
+                        onDenyAgentTool = onDenyAgentTool,
                     )
                     SkydiveDestination.ACTIVITY -> ActivityPage(gate, localModel, inferenceStatus)
                     SkydiveDestination.SETTINGS -> SettingsPage(
@@ -1735,18 +1744,22 @@ private fun ApprovalsPage(
     gate: ExecutionGateSnapshot,
     screenObservationStatus: String,
     screenObservationText: String,
+    pendingAgentTool: AgentToolProposal?,
+    agentToolStatus: String,
     onOpenAccessibilitySettings: () -> Unit,
     onArmGate: () -> Unit,
     onEmergencyStop: () -> Unit,
     onRequestScreenObservation: () -> Unit,
     onClearScreenObservation: () -> Unit,
     onUseScreenObservation: () -> Unit,
+    onApproveAgentTool: () -> Unit,
+    onDenyAgentTool: () -> Unit,
 ) {
     ScrollPage {
         PageIntro(
             "03 / SAFETY",
             "Control stays yours",
-            "The gate is fail-closed. This app build has no device-action dispatcher.",
+            "The gate is fail-closed. Only individually approved app launches are dispatched; taps, typing, swipes and scrolling remain disabled.",
         )
         PanelCard {
             Row(
@@ -1773,7 +1786,7 @@ private fun ApprovalsPage(
                 )
             }
             Text(
-                "Emergency stop is always available. Arming this test gate does not authorize or dispatch device actions.",
+                "Emergency stop is always available. Arming enables only the allowlisted app-launch request; every launch still requires a separate approval.",
                 color = Muted,
                 fontSize = 11.sp,
                 lineHeight = 16.sp,
@@ -1791,7 +1804,7 @@ private fun ApprovalsPage(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = gate.canArm,
                 colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Paper),
-            ) { Text("Arm test session gate", fontSize = 12.sp) }
+            ) { Text("Arm device-action session", fontSize = 12.sp) }
         }
         SectionHeading("DEVICE ACCESS", "Android system permission state")
         PanelCard {
@@ -1845,22 +1858,41 @@ private fun ApprovalsPage(
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
             ) { Text("Cancel / clear observation", fontSize = 11.sp) }
         }
+        SectionHeading("LOCAL AI TOOL APPROVAL", "One request at a time · no automatic execution")
         PanelCard {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("APPROVAL QUEUE", color = Copper, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
-                StatusPill("NOT CONNECTED", Muted)
+            if (pendingAgentTool != null) {
+                Text("WAITING FOR YOUR DECISION", color = Copper, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
+                Text(pendingAgentTool.title, color = Paper, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(pendingAgentTool.summary, color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+                if (pendingAgentTool.requiresArmedSession) {
+                    Text(
+                        "This action also requires the device-action session gate to be armed. Your approval is still required for this exact request.",
+                        color = Danger,
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
+                Button(
+                    onClick = onApproveAgentTool,
+                    enabled = !pendingAgentTool.requiresArmedSession || gate.canDispatch,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
+                ) { Text("Approve this exact request", fontSize = 12.sp) }
+                OutlinedButton(
+                    onClick = onDenyAgentTool,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+                ) { Text("Reject request", fontSize = 12.sp) }
+            } else {
+                Text("No pending approvals", color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(agentToolStatus, color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+                Text(
+                    "LiteRT-LM automatic tool execution is disabled. Unsupported and multi-action tool requests are rejected. Device changes require an individually approved request.",
+                    color = Muted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
             }
-            Text("No pending approvals", color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                "Exact-action approval cards and a policy engine are not implemented. This screen does not invent approval requests.",
-                color = Muted,
-                fontSize = 11.sp,
-                lineHeight = 17.sp,
-            )
         }
     }
 }

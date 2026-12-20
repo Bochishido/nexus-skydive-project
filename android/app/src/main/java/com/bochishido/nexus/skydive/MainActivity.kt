@@ -34,6 +34,12 @@ import androidx.compose.runtime.setValue
 import com.bochishido.nexus.skydive.accessibility.SkydiveAccessibilityService
 import com.bochishido.nexus.skydive.accessibility.ScreenObservationPolicy
 import com.bochishido.nexus.skydive.accessibility.ScreenObservationStore
+import com.bochishido.nexus.skydive.agent.AgentToolPolicy
+import com.bochishido.nexus.skydive.agent.AgentToolProposal
+import com.bochishido.nexus.skydive.model.ToolResponseInput
+import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.ToolCall
+import kotlinx.coroutines.flow.Flow
 import com.bochishido.nexus.skydive.character.CompanionIdentity
 import com.bochishido.nexus.skydive.camera.CameraCapturePolicy
 import com.bochishido.nexus.skydive.camera.CameraXStillCaptureSession
@@ -100,6 +106,11 @@ class MainActivity : ComponentActivity() {
     private var gateState by mutableStateOf(ExecutionGate.snapshot())
     private var screenObservationStatus by mutableStateOf(ScreenObservationStore.status(SystemClock.elapsedRealtime()))
     private var screenObservationText by mutableStateOf("")
+    private var pendingAgentToolProposal by mutableStateOf<AgentToolProposal?>(null)
+    private var pendingAgentToolResponseId by mutableStateOf<String?>(null)
+    private var agentToolStatus by mutableStateOf("No pending local AI tool requests.")
+    private var agentToolApprovalsThisTurn = 0
+    private val deniedAgentToolFingerprints = mutableSetOf<String>()
     private var localModelState by mutableStateOf(LocalModelUiState())
     private var modelStatus by mutableStateOf("No local model imported. Download a compatible .litertlm file, then select it here.")
     private var availableModelStorage by mutableStateOf("Checking...")
@@ -316,6 +327,8 @@ class MainActivity : ComponentActivity() {
                 gate = gateState,
                 screenObservationStatus = screenObservationStatus,
                 screenObservationText = screenObservationText,
+                pendingAgentTool = pendingAgentToolProposal,
+                agentToolStatus = agentToolStatus,
                 localModel = localModelState,
                 modelStatus = modelStatus,
                 availableModelStorage = availableModelStorage,
@@ -370,6 +383,8 @@ class MainActivity : ComponentActivity() {
                 onRequestScreenObservation = ::requestOneShotScreenObservation,
                 onClearScreenObservation = ::clearScreenObservation,
                 onUseScreenObservation = ::prepareScreenObservationForLocalChat,
+                onApproveAgentTool = ::approvePendingAgentTool,
+                onDenyAgentTool = ::denyPendingAgentTool,
                 onModelSelected = ::importModel,
                 onCancelModelImport = {
                     importJob?.cancel()
@@ -446,6 +461,259 @@ class MainActivity : ComponentActivity() {
         chatStatus = "Screen context prepared as a draft. Review it in Chat before pressing Send."
         screenObservationStatus = "Prepared a local-chat draft. Nothing has been sent."
     }
+    private enum class AgentTurnOutcome { COMPLETED, AWAITING_APPROVAL, BLOCKED }
+
+    private fun toolFingerprint(proposal: AgentToolProposal): String =
+        proposal.name + ":" + proposal.arguments.toSortedMap().entries.joinToString("|") {
+            "${it.key}=${it.value}"
+        }
+
+    /**
+     * LiteRT-LM automatic tool execution is disabled. Every ToolCall is
+     * revalidated here; supported calls become one approval card at a time.
+     */
+    private suspend fun collectAgentTurn(
+        runtime: LiteRtMultimodalRuntime,
+        startingFlow: Flow<Message>,
+        responseId: String,
+        accumulator: LocalInferenceResponseAccumulator,
+        onFirstReadableText: (() -> Unit)? = null,
+    ): AgentTurnOutcome {
+        var activeFlow = startingFlow
+        var rejectedRounds = 0
+        while (true) {
+            val calls = mutableListOf<ToolCall>()
+            activeFlow.collect { message ->
+                if (message.toolCalls.isNotEmpty()) {
+                    calls.addAll(message.toolCalls)
+                } else {
+                    val wasBlank = accumulator.text.isBlank()
+                    accumulator.accept(message)
+                    if (wasBlank && accumulator.text.isNotBlank()) onFirstReadableText?.invoke()
+                    if (accumulator.text.isNotBlank()) {
+                        runtimeViewModel.updateChatMessage(responseId, accumulator.text)
+                    }
+                }
+            }
+            if (calls.isEmpty()) return AgentTurnOutcome.COMPLETED
+
+            val proposal = calls.singleOrNull()?.let(AgentToolPolicy::parse)
+            val fingerprint = proposal?.let(::toolFingerprint)
+            if (proposal != null && fingerprint !in deniedAgentToolFingerprints &&
+                agentToolApprovalsThisTurn < AgentToolPolicy.MAX_TOOL_APPROVALS_PER_TURN
+            ) {
+                agentToolApprovalsThisTurn += 1
+                pendingAgentToolProposal = proposal
+                pendingAgentToolResponseId = responseId
+                agentToolStatus = "Waiting for your decision. No tool action has run."
+                runtimeViewModel.updateChatMessage(
+                    responseId,
+                    "Approval required: ${proposal.title}. Nothing has been executed.",
+                )
+                return AgentTurnOutcome.AWAITING_APPROVAL
+            }
+
+            val denial = when {
+                calls.size > 1 ->
+                    "NEXUS rejected this multi-tool batch. One tool request at a time is allowed. No action was executed."
+                proposal == null ->
+                    "NEXUS rejected this unsupported or malformed tool request. No action was executed."
+                fingerprint in deniedAgentToolFingerprints ->
+                    "The user already rejected this exact request. Do not repeat it. No action was executed."
+                else ->
+                    "NEXUS reached its four-proposal limit for this turn. No further tool action was executed."
+            }
+            if (rejectedRounds >= MAX_REJECTED_AGENT_TOOL_ROUNDS) {
+                runtime.resetConversation()
+                runtimeViewModel.markChatContextNeedsRestore()
+                runtimeViewModel.updateChatMessage(
+                    responseId,
+                    "NEXUS stopped repeated or unsupported tool requests. No device action was executed.",
+                )
+                agentToolStatus = "Tool requests halted by the safety policy. Start a new chat turn to continue."
+                return AgentTurnOutcome.BLOCKED
+            }
+            rejectedRounds += 1
+            activeFlow = runtime.streamToolResponses(
+                calls.take(MAX_AGENT_TOOL_BATCH_SIZE).map { ToolResponseInput(it.name, denial) },
+            )
+        }
+    }
+
+    private fun approvePendingAgentTool() = decidePendingAgentTool(approved = true)
+
+    private fun denyPendingAgentTool() = decidePendingAgentTool(approved = false)
+
+    private fun decidePendingAgentTool(approved: Boolean) {
+        val proposal = pendingAgentToolProposal ?: return
+        val responseId = pendingAgentToolResponseId ?: return
+        if (isSendingChat) {
+            agentToolStatus = "Another local model operation is already active."
+            return
+        }
+        pendingAgentToolProposal = null
+        pendingAgentToolResponseId = null
+        if (!approved) deniedAgentToolFingerprints.add(toolFingerprint(proposal))
+
+        val result = if (approved) {
+            executeApprovedAgentTool(proposal)
+        } else {
+            agentToolStatus = "The requested tool action was denied. Nothing was executed."
+            "DENIED_BY_USER: The user rejected this exact tool request. Do not retry it."
+        }
+        resumeAgentTurnWithToolResponse(proposal.name, result, responseId)
+    }
+
+    /** Executes only the allowlisted request displayed in the user approval card. */
+    private fun executeApprovedAgentTool(proposal: AgentToolProposal): String =
+        when (proposal.name) {
+            "request_screen_observation" -> {
+                if (!gateState.accessibilityEnabled || !gateState.serviceConnected) {
+                    agentToolStatus = "Screen observation was not started. Enable and connect Accessibility first."
+                    "NOT_EXECUTED: The NEXUS accessibility service is not enabled and connected."
+                } else if (!ScreenObservationStore.requestOneShot(SystemClock.elapsedRealtime())) {
+                    agentToolStatus = "A screen-observation request is already pending."
+                    "NOT_EXECUTED: Another one-shot screen-observation request is already pending."
+                } else {
+                    refreshScreenObservationUi()
+                    agentToolStatus = "One-shot observation armed. Switch to the app you want NEXUS to inspect."
+                    "REQUEST_ARMED: One external app may be observed after the user switches to it. The request expires in 60 seconds; no screen has been read yet."
+                }
+            }
+            "read_current_screen_observation" -> {
+                val latest = ScreenObservationStore.latest(SystemClock.elapsedRealtime())
+                if (latest == null) {
+                    agentToolStatus = "No current screen observation is available."
+                    "NO_OBSERVATION: The user must request and capture a screen observation first."
+                } else {
+                    refreshScreenObservationUi()
+                    agentToolStatus = "The existing screen observation was shared with the local model."
+                    ScreenObservationPolicy.formatForLocalChat(latest).take(2_800)
+                }
+            }
+            "clear_current_screen_observation" -> {
+                ScreenObservationStore.clear()
+                refreshScreenObservationUi()
+                agentToolStatus = "In-memory screen observation cleared."
+                "CLEARED: The in-memory screen observation was removed."
+            }
+            "get_skydive_status" -> {
+                agentToolStatus = "Local Skydive status was read."
+                buildString {
+                    append("Local model ready: ").append(modelRuntime?.isReady == true).append('\n')
+                    append("Accessibility enabled: ").append(gateState.accessibilityEnabled).append('\n')
+                    append("Accessibility service connected: ").append(gateState.serviceConnected).append('\n')
+                    append("Device-action session armed: ").append(gateState.canDispatch).append('\n')
+                    append("Nara SAR installed: ").append(naraSarInstalled).append('\n')
+                    append("Nara TTS installed: ").append(ttsVoiceInstalled).append('\n')
+                    append("Android-reported available memory: ").append(availableModelMemory)
+                }.take(1_200)
+            }
+            "open_installed_app" -> {
+                val packageName = proposal.arguments["package_name"].orEmpty()
+                val currentGate = ExecutionGate.snapshot()
+                if (!currentGate.canDispatch) {
+                    agentToolStatus = "App launch blocked. Arm the device-action session first."
+                    "BLOCKED: The device-action session is not armed. No app was opened."
+                } else if (packageName.isBlank() || packageName == this.packageName) {
+                    agentToolStatus = "The requested app target is invalid."
+                    "BLOCKED: NEXUS cannot launch itself or an invalid package."
+                } else {
+                    val appInfo = runCatching {
+                        packageManager.getApplicationInfo(packageName, 0)
+                    }.getOrNull()
+                    val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+                    if (appInfo == null || launchIntent == null) {
+                        agentToolStatus = "The requested package is not an installed launchable app."
+                        "NOT_EXECUTED: No launchable installed app was found for package $packageName."
+                    } else {
+                        val appLabel = packageManager.getApplicationLabel(appInfo).toString().take(100)
+                        try {
+                            startActivity(launchIntent)
+                            agentToolStatus = "Android accepted the launch request for $appLabel."
+                            "LAUNCH_ACCEPTED: Android accepted a launch request for $appLabel ($packageName). NEXUS has not independently verified the resulting app screen."
+                        } catch (_: Exception) {
+                            agentToolStatus = "Android did not accept the app launch request."
+                            "LAUNCH_FAILED: Android rejected the launch request for $appLabel. No successful launch is claimed."
+                        }
+                    }
+                }
+            }
+            else -> {
+                agentToolStatus = "Tool request was rejected as unsupported."
+                "BLOCKED: NEXUS does not implement this tool."
+            }
+        }
+
+    private fun resumeAgentTurnWithToolResponse(
+        toolName: String,
+        result: String,
+        responseId: String,
+    ) {
+        val runtime = modelRuntime
+        if (runtime?.isReady != true) {
+            agentToolStatus = "The local model runtime is not available. The action result was not sent to the model."
+            runtimeViewModel.updateChatMessage(responseId, "Approved action result: $result")
+            return
+        }
+        isSendingChat = true
+        chatStatus = "Returning the approved tool result to the local model…"
+        chatJob = activityScope.launch {
+            var completedNormally = false
+            val accumulator = LocalInferenceResponseAccumulator()
+            try {
+                val outcome = collectAgentTurn(
+                    runtime = runtime,
+                    startingFlow = runtime.streamToolResponses(
+                        listOf(ToolResponseInput(toolName, result.take(5_800))),
+                    ),
+                    responseId = responseId,
+                    accumulator = accumulator,
+                )
+                when (outcome) {
+                    AgentTurnOutcome.COMPLETED -> {
+                        completedNormally = true
+                        runtimeViewModel.markChatContextHydrated()
+                        val finalOutcome = accumulator.outcomeAfterNormalCompletion()
+                        chatStatus = when (finalOutcome) {
+                            LocalInferenceResponseOutcome.COMPLETE -> "Approved tool result processed by the local model."
+                            LocalInferenceResponseOutcome.DISPLAY_TRUNCATED -> "Local response reached the transcript display cap."
+                            LocalInferenceResponseOutcome.EMPTY_RESPONSE -> "Tool result returned; the local model produced no readable follow-up."
+                            LocalInferenceResponseOutcome.INTERRUPTED -> "Local follow-up was interrupted."
+                        }
+                        if (NaraTtsAutoSpeakPolicy.shouldSpeakReply(autoSpeakReplies, ttsVoiceInstalled, finalOutcome)) {
+                            speakChatMessage(responseId, accumulator.text)
+                        }
+                    }
+                    AgentTurnOutcome.AWAITING_APPROVAL -> {
+                        completedNormally = true
+                        chatStatus = agentToolStatus
+                    }
+                    AgentTurnOutcome.BLOCKED -> {
+                        completedNormally = true
+                        chatStatus = agentToolStatus
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                runtimeViewModel.updateChatMessage(responseId, "Approved tool result processing was cancelled.")
+                chatStatus = "Tool result processing cancelled."
+                throw cancelled
+            } catch (_: Exception) {
+                runtimeViewModel.updateChatMessage(responseId, "NEXUS could not complete the local tool response.")
+                chatStatus = "Local tool response failed. No additional device action was attempted."
+            } finally {
+                if (!completedNormally) runtimeViewModel.markChatContextNeedsRestore()
+                val transcript = runtimeViewModel.chatMessages.toList()
+                withContext(NonCancellable + Dispatchers.IO) {
+                    runCatching { chatHistoryStore.write(transcript) }
+                }
+                isSendingChat = false
+                chatJob = null
+            }
+        }
+    }
+
+
 
 
     private fun restoreCoreCredentials() {
@@ -1898,6 +2166,12 @@ class MainActivity : ComponentActivity() {
             return
         }
 
+        if (pendingAgentToolProposal != null) {
+            chatStatus = "Approve or reject the pending AI tool request in the Approvals screen before starting another turn."
+            return
+        }
+        agentToolApprovalsThisTurn = 0
+        deniedAgentToolFingerprints.clear()
         val prompt = typedPrompt.ifBlank { "Please describe the attached photo." }
         val transcriptPrompt = if (imageUri != null) prompt + "\n[Photo attached]" else prompt
         val userId = UUID.randomUUID().toString()
@@ -1946,14 +2220,23 @@ class MainActivity : ComponentActivity() {
                 } else {
                     runtime.streamText(runtimePrompt)
                 }
-                responseFlow.collect { message ->
-                    accumulator.accept(message)
-                    if (firstTokenElapsedMs == null && accumulator.text.isNotBlank()) {
-                        firstTokenElapsedMs = SystemClock.elapsedRealtime() - responseStartedAtMs
-                    }
-                    if (accumulator.text.isNotBlank()) {
-                        runtimeViewModel.updateChatMessage(responseId, accumulator.text)
-                    }
+                val turnOutcome = collectAgentTurn(
+                    runtime = runtime,
+                    startingFlow = responseFlow,
+                    responseId = responseId,
+                    accumulator = accumulator,
+                    onFirstReadableText = {
+                        if (firstTokenElapsedMs == null) {
+                            firstTokenElapsedMs = SystemClock.elapsedRealtime() - responseStartedAtMs
+                        }
+                    },
+                )
+                if (turnOutcome == AgentTurnOutcome.AWAITING_APPROVAL ||
+                    turnOutcome == AgentTurnOutcome.BLOCKED
+                ) {
+                    completedNormally = true
+                    chatStatus = agentToolStatus
+                    return@launch
                 }
                 completedNormally = true
                 runtimeViewModel.markChatContextHydrated()
@@ -2167,6 +2450,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
+        const val MAX_REJECTED_AGENT_TOOL_ROUNDS = 2
+        const val MAX_AGENT_TOOL_BATCH_SIZE = 4
         const val TTS_PREFERENCES = "nexus_tts_settings"
         const val TTS_VOICE_KEY = "voice_id"
         const val AUTO_SPEAK_KEY = "auto_speak_replies"

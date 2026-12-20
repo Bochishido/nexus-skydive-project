@@ -5,7 +5,7 @@
 **Product:** NEXUS Skydive Android  
 **Package:** `com.bochishido.nexus.skydive`  
 **Target:** HONOR ALI-AN00 / Android 15 / ARM64  
-**Current development version:** 0.1.0-alpha.31 (integration branch; CI pending)  
+**Current development version:** 0.1.0-alpha.32 (integration branch; CI pending)  
 **Current integration branch:** `feature/gotcha-observation-adoption`  
 **Current branch head at handoff creation:** `d5b4c4136a21488ac0ca6fb8c5fd9d701431b494`  
 **Base:** Nocturne Observatory head `ab948c736da18c45a0ab9b69ffd88e7f23701c46`
@@ -23,7 +23,7 @@
 
 ## Latest implementation checkpoint
 
-Alpha.29 adds bounded offline Nara SAR backpressure. Alpha.30 adds model startup/first-token performance summaries. Alpha.31 adds a Gotcha-referenced, independently implemented one-shot accessibility text observer.
+Alpha.29 adds bounded offline Nara SAR backpressure. Alpha.30 adds model startup/first-token performance summaries. Alpha.31 adds a Gotcha-referenced, independently implemented one-shot accessibility text observer. Alpha.32 adds Box/LiteRT-LM-inspired local tool calling with automatic tool execution disabled and explicit per-request approval.
 
 - New `BoundedAudioChunkQueue<T>` implements a synchronized bounded FIFO.
 - Offline Nara SAR allows one active decode and one pending completed chunk.
@@ -45,7 +45,8 @@ Alpha.29 adds bounded offline Nara SAR backpressure. Alpha.30 adds model startup
 - Nara TTS offline voice packs, manual Speak/Stop and optional completed-reply readout. Not live token-streaming TTS.
 - CameraX foreground preview and one-shot still input. Not video.
 - Core task-plan proposals only.
-- AccessibilityService: one-shot user-requested external-window text observation with bounded extraction and editable/password-value omission; no screenshot capture or action dispatch.
+- LiteRT-LM `ConversationConfig(automaticToolCalling=false)` with bounded NEXUS tool descriptors. Model tool calls are routed to the Approvals UI; only individually approved, allowlisted requests run. `open_installed_app` requires the device-action gate.
+- AccessibilityService: one-shot user-requested external-window text observation with bounded extraction and editable/password-value omission. Approved app launch is available only with an armed session gate; no click, typing, or scroll executor is included.
 - Execution gate/emergency stop state, but no general device action executor.
 
 ## Device and model constraints

@@ -1,4 +1,4 @@
-# Open-source operator adoption — Gotcha reference, Alpha.31
+# Open-source operator adoption — Gotcha + Box references, Alpha.32
 
 **Review date:** 2026-12-20  
 **Target:** NEXUS Skydive Android  
@@ -16,7 +16,7 @@ Gotcha is the strongest direct Android operator reference found: native Kotlin, 
 
 ## Reuse decision
 
-This Alpha.31 change is an **independent implementation of a narrow capability**, not a wholesale copy or binary dependency on Gotcha. No Gotcha Kotlin source, assets, branding, or dependencies are copied. The current NEXUS repository has no root-level license declaring that the complete app may be relicensed as AGPL; importing a coupled AGPL subsystem without resolving that boundary would create avoidable licensing risk.
+Alpha.31 independently implemented the one-shot observation boundary. Alpha.32 adds an independent NEXUS tool broker that uses the already-installed LiteRT-LM 0.20.1 API, not a wholesale copy of either app. No Gotcha Kotlin source, assets, branding, or dependencies are copied. The current NEXUS repository has no root-level license declaring that the complete app may be relicensed as AGPL; importing a coupled AGPL subsystem without resolving that boundary would create avoidable licensing risk.
 
 NEXUS adopts the public architecture ideas in NEXUS-owned code:
 1. Accessibility events are ignored unless a user explicitly arms a one-shot request.
@@ -29,8 +29,18 @@ NEXUS adopts the public architecture ideas in NEXUS-owned code:
 
 ## Other candidates not copied
 
-- [jegly/Box](https://github.com/jegly/Box): repository metadata reports `NOASSERTION` for its license; code reuse remains `REVIEW_REQUIRED`.
+- [jegly/Box](https://github.com/jegly/Box), release [3.5.8](https://github.com/jegly/Box/releases/tag/3.5.8), reviewed repository commit `86284bc8a807e83cd1b24f4ce4c4bb01c370b415`: the checked-in `LICENSE` is Apache License 2.0 even though GitHub metadata reports `NOASSERTION`. Reviewed `AgentChatTaskModule.kt`, `AgentTools.kt`, `MobileActionsTools.kt`, `LiveCameraView.kt`, and `LlmChatModelHelper.kt`. No Box source files, assets, model weights, llama.cpp/Whisper/Stable-Diffusion modules, or branding are copied. Its `ToolProvider` / `OpenApiTool` patterns informed NEXUS-owned tools; NEXUS keeps its existing LiteRT-LM dependency.
 - [moonoops/Droy](https://github.com/moonoops/Droy): AGPL-3.0 Android agent; its public release documentation does not establish physical HONOR device acceptance.
+
+## Alpha.32 tool architecture
+
+- LiteRT-LM conversation registers five NEXUS-owned tool descriptors and sets `automaticToolCalling=false` plus a persistent approval-focused system instruction.
+- The model returns `ToolCall` objects to the Android host; tool calls are not execution results.
+- NEXUS validates tool names and arguments, then displays one exact approval card in the Approvals screen.
+- Only user-approved `open_installed_app` is dispatched; it requires the separately armed device-action session gate, checks that the target is a launchable installed package, and reports only that Android accepted the launch request. The destination screen is not claimed as independently verified.
+- Screen observation request/read/clear and device status are separately approved and remain bounded/local.
+- Unknown, malformed or multi-tool batches are rejected. LiteRT-LM's `execute()` fallback is a hard-stop stub and automatic tool calling remains disabled in all Conversation creation/recovery paths.
+- No general tap/swipe/text-entry executor or post-action verification is included yet.
 
 ## Conditions before direct source reuse
 
@@ -49,4 +59,5 @@ Any future direct import must carry AGPL-3.0 and copyright notices, mark modific
 
 - Base Alpha.30 Android CI: [run 50485318522](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50485318522)
 - Base Alpha.30 Node CI: [run 50485318592](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50485318592)
-- New Alpha.31 exact-head CI must pass before this change is CI-qualified.
+- Alpha.31 exact-head Android CI passed: [run 50569007976](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50569007976). Debug APK artifact `17342188653` and test-report artifact `17342198596`.
+- Alpha.32 exact-head CI is required before the new tool broker is CI-qualified.

@@ -18,8 +18,8 @@ android {
         ndk {
             abiFilters += setOf("arm64-v8a")
         }
-        versionCode = 31
-        versionName = "0.1.0-alpha.31"
+        versionCode = 32
+        versionName = "0.1.0-alpha.32"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
