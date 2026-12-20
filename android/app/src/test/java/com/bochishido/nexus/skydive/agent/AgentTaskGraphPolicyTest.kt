@@ -120,7 +120,17 @@ class AgentTaskGraphPolicyTest {
         )
         assertNull(AgentTaskGraphPolicy.nextStepReadyForApproval(observedOnly, now))
         val verified = initial.copy(
+            updatedAtEpochMs = now + 10,
             steps = initial.steps.map { if (it.id == "read-status") it.copy(status = AgentTaskStepStatus.VERIFIED) else it },
+            verificationEvidence = listOf(
+                AgentTaskVerificationEvidence(
+                    id = "read-status",
+                    source = "status-read",
+                    target = "device-runtime",
+                    observedAtEpochMs = now + 5,
+                    digestSha256 = "a".repeat(64),
+                ),
+            ),
         )
         assertEquals("open-settings", AgentTaskGraphPolicy.nextStepReadyForApproval(verified, now)?.id)
     }
@@ -254,4 +264,180 @@ class AgentTaskGraphPolicyTest {
         )
         assertEquals("INVALID_TASK_ID", runCatching { graph(id = "../bad") }.exceptionOrNull()?.let { (it as AgentTaskGraphException).code })
     }
+
+    @Test
+    fun taskTransitionsUseAnExplicitAllowlistAndCheckpointRevision() {
+        val initial = graph()
+        val planned = AgentTaskGraphPolicy.transitionTask(initial, AgentTaskStatus.PLANNED, now + 1, 1)
+        val awaiting = AgentTaskGraphPolicy.transitionTask(planned, AgentTaskStatus.AWAITING_APPROVAL, now + 2, 2)
+        val running = AgentTaskGraphPolicy.transitionTask(awaiting, AgentTaskStatus.RUNNING, now + 3, 3)
+        val paused = AgentTaskGraphPolicy.transitionTask(running, AgentTaskStatus.PAUSED, now + 4, 4)
+        val resumed = AgentTaskGraphPolicy.transitionTask(paused, AgentTaskStatus.RUNNING, now + 5, 5)
+        assertEquals(AgentTaskStatus.RUNNING, resumed.status)
+        assertEquals(6L, resumed.checkpointRevision)
+        assertEquals(false, AgentTaskGraphPolicy.canTransitionTask(AgentTaskStatus.COMPLETED, AgentTaskStatus.RUNNING))
+        assertEquals(false, AgentTaskGraphPolicy.canTransitionTask(AgentTaskStatus.INTERRUPTED, AgentTaskStatus.RUNNING))
+    }
+
+    @Test
+    fun taskTransitionsRejectSkippedStatesAndStaleRevisions() {
+        val initial = graph()
+        expectCode("TASK_TRANSITION_NOT_ALLOWED") {
+            AgentTaskGraphPolicy.transitionTask(initial, AgentTaskStatus.RUNNING, now + 1, 1)
+        }
+        expectCode("STALE_CHECKPOINT_REVISION") {
+            AgentTaskGraphPolicy.transitionTask(initial, AgentTaskStatus.PLANNED, now + 1, 0)
+        }
+        expectCode("TASK_TIMESTAMP_REGRESSION") {
+            AgentTaskGraphPolicy.transitionTask(initial, AgentTaskStatus.PLANNED, now - 1, 1)
+        }
+    }
+
+    @Test
+    fun completionRequiresVerifiedStepsAndExplicitUserAcceptance() {
+        val initial = graph()
+        expectCode("TASK_TRANSITION_NOT_ALLOWED") {
+            AgentTaskGraphPolicy.transitionTask(initial, AgentTaskStatus.READY_FOR_REVIEW, now + 1, 1)
+        }
+        val verified = initial.copy(
+            status = AgentTaskStatus.RUNNING,
+            updatedAtEpochMs = now + 10,
+            steps = initial.steps.map { it.copy(status = AgentTaskStepStatus.VERIFIED) },
+            verificationEvidence = initial.steps.map { step ->
+                AgentTaskVerificationEvidence(
+                    id = step.id,
+                    source = "independent-check",
+                    target = step.targetIdentity,
+                    observedAtEpochMs = now + 5,
+                    digestSha256 = "b".repeat(64),
+                )
+            },
+        )
+        val ready = AgentTaskGraphPolicy.transitionTask(verified, AgentTaskStatus.READY_FOR_REVIEW, now + 11, 1)
+        expectCode("EXPLICIT_COMPLETION_REVIEW_REQUIRED") {
+            AgentTaskGraphPolicy.transitionTask(ready, AgentTaskStatus.COMPLETED, now + 12, 2)
+        }
+        val completed = AgentTaskGraphPolicy.transitionTask(
+            ready,
+            AgentTaskStatus.COMPLETED,
+            now + 12,
+            2,
+            userAcceptedCompletion = true,
+        )
+        assertEquals(AgentTaskStatus.COMPLETED, completed.status)
+    }
+
+    @Test
+    fun dispatchedStepConsumesBudgetOnceAndRequiresRunningTask() {
+        val initial = graph(steps = listOf(statusStep()))
+        val planned = AgentTaskGraphPolicy.transitionTask(initial, AgentTaskStatus.PLANNED, now + 1, 1)
+        val awaiting = AgentTaskGraphPolicy.transitionTask(planned, AgentTaskStatus.AWAITING_APPROVAL, now + 2, 2)
+        val queued = AgentTaskGraphPolicy.transitionStep(
+            awaiting, "read-status", AgentTaskStepStatus.AWAITING_APPROVAL, now + 3, 3,
+        )
+        val approved = AgentTaskGraphPolicy.transitionStep(
+            queued, "read-status", AgentTaskStepStatus.APPROVED, now + 4, 4,
+        )
+        expectCode("TASK_NOT_RUNNING") {
+            AgentTaskGraphPolicy.transitionStep(
+                approved, "read-status", AgentTaskStepStatus.DISPATCHED, now + 5, 5,
+            )
+        }
+        val running = AgentTaskGraphPolicy.transitionTask(approved, AgentTaskStatus.RUNNING, now + 5, 5)
+        val dispatched = AgentTaskGraphPolicy.transitionStep(
+            running, "read-status", AgentTaskStepStatus.DISPATCHED, now + 6, 6,
+        )
+        assertEquals(1, dispatched.toolCallsUsed)
+        assertEquals(1, dispatched.steps.single().attemptCount)
+        expectCode("STEP_TRANSITION_NOT_ALLOWED") {
+            AgentTaskGraphPolicy.transitionStep(
+                dispatched, "read-status", AgentTaskStepStatus.DISPATCHED, now + 7, 7,
+            )
+        }
+    }
+
+    @Test
+    fun verifiedStepRequiresFreshEvidenceBoundToItsExactTarget() {
+        val base = graph(steps = listOf(statusStep())).copy(
+            status = AgentTaskStatus.RUNNING,
+            updatedAtEpochMs = now + 10,
+            steps = listOf(statusStep().let {
+                AgentTaskGraphPolicy.create(
+                    AgentTaskGraphInput(
+                        objective = "Read a local device status",
+                        successCriteria = "The returned status is independently checked",
+                        steps = listOf(it),
+                        id = "nx-evidence-fixture",
+                    ),
+                    now,
+                ).steps.single().copy(status = AgentTaskStepStatus.VERIFYING)
+            }),
+        )
+        expectCode("VERIFICATION_EVIDENCE_REQUIRED") {
+            AgentTaskGraphPolicy.transitionStep(
+                base, "read-status", AgentTaskStepStatus.VERIFIED, now + 20, 1,
+            )
+        }
+        val wrongTarget = AgentTaskVerificationEvidence(
+            id = "read-status",
+            source = "independent-check",
+            target = "com.android.settings",
+            observedAtEpochMs = now + 15,
+            digestSha256 = "c".repeat(64),
+        )
+        expectCode("VERIFICATION_TARGET_MISMATCH") {
+            AgentTaskGraphPolicy.transitionStep(
+                base, "read-status", AgentTaskStepStatus.VERIFIED, now + 20, 1, wrongTarget,
+            )
+        }
+        val futureEvidence = wrongTarget.copy(target = "device-runtime", observedAtEpochMs = now + 21)
+        expectCode("STALE_VERIFICATION_EVIDENCE") {
+            AgentTaskGraphPolicy.transitionStep(
+                base, "read-status", AgentTaskStepStatus.VERIFIED, now + 20, 1, futureEvidence,
+            )
+        }
+        val validEvidence = wrongTarget.copy(target = "device-runtime", observedAtEpochMs = now + 15)
+        val verified = AgentTaskGraphPolicy.transitionStep(
+            base, "read-status", AgentTaskStepStatus.VERIFIED, now + 20, 1, validEvidence,
+        )
+        assertEquals(AgentTaskStepStatus.VERIFIED, verified.steps.single().status)
+        assertEquals(null, AgentTaskGraphPolicy.validate(verified))
+    }
+
+    @Test
+    fun evidenceCannotBeAttachedToNonVerificationTransitions() {
+        val base = graph(steps = listOf(statusStep()))
+        val evidence = AgentTaskVerificationEvidence(
+            id = "read-status",
+            source = "check",
+            target = "device-runtime",
+            observedAtEpochMs = now,
+            digestSha256 = "d".repeat(64),
+        )
+        expectCode("UNEXPECTED_VERIFICATION_EVIDENCE") {
+            AgentTaskGraphPolicy.transitionStep(
+                base, "read-status", AgentTaskStepStatus.AWAITING_APPROVAL, now + 1, 1, evidence,
+            )
+        }
+    }
+
+    @Test
+    fun deadlineAllowsOnlyFailClosedTerminalReconciliation() {
+        val base = graph(steps = listOf(statusStep()))
+        expectCode("TASK_DEADLINE_EXCEEDED") {
+            AgentTaskGraphPolicy.transitionTask(base, AgentTaskStatus.PLANNED, base.deadlineAtEpochMs, 1)
+        }
+        val failed = AgentTaskGraphPolicy.transitionTask(
+            base, AgentTaskStatus.CANCELLED, base.deadlineAtEpochMs, 1,
+        )
+        assertTrue(failed.cancellationRequested)
+    }
+
+    @Test
+    fun verifiedStatesWithoutTargetBoundEvidenceAreRejected() {
+        val base = graph(steps = listOf(statusStep()))
+        val tampered = base.copy(steps = base.steps.map { it.copy(status = AgentTaskStepStatus.VERIFIED) })
+        assertEquals("VERIFIED_STEP_EVIDENCE_MISSING", AgentTaskGraphPolicy.validate(tampered))
+    }
+
 }
