@@ -14,7 +14,7 @@ enum class AgentActionJournalStatus(val label: String, val terminal: Boolean) {
     DENIED("Rejected by user", true),
     APPROVED("Approved by user", false),
     ACTION_STARTED("Action dispatch started", false),
-    COMPLETED("Completed / Android accepted", true),
+    COMPLETED("Completed · result explicitly confirmed", true),
     ACCEPTED_UNVERIFIED("Android accepted · resulting state not verified", false),
     ACCEPTED_PENDING_OBSERVATION("Request accepted · observation pending", false),
     FAILED("Not completed", true),
