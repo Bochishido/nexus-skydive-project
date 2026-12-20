@@ -1,6 +1,6 @@
 # NEXUS Skydive — M1.4 Safe Local Task Execution
 
-**Status:** automated qualification passed on code head `6f4edd9`; ready for controlled device testing; physical HONOR validation pending  
+**Status:** source-level automated qualification passed on code head `637cb3f7b44992efdc2f00104b6e914fb639a239`; physical HONOR ALI-AN00 / Android 15 and on-device UI interaction testing remain unverified  
 **Branch:** `feature/m1-4-safe-execution`  
 **Stacked PR:** #23 targeting `feature/m1-3-durable-task-store`  
 **Prerequisite:** M1.3 code-bearing checkpoint `b3a22ba6042efd0c293d7abb6ad45d25cfa00cbc` passed Android push/PR qualification. Its later documentation-only descendant is the base for this branch; its Android documentation reruns were still pending when M1.4 work began.
@@ -117,3 +117,14 @@ APK identity: version `0.1.0-alpha.33`, package `com.bochishido.nexus.skydive.m1
 ## Qualification rule
 
 Keep PR #23 as a draft until the complete adversarial test suite, Android `testDebugUnitTest`, `lintDebug`, `assembleDebug`, APK identity/ABI/manifest/signature/checksum inspection and Node CI all pass on the same exact head. Inspect the XML test report and uploaded artifacts; a green workflow summary alone is insufficient. Keep PR #22 unmerged as the M1.3 prerequisite. Do not create a release from a debug APK.
+
+
+## UI routing correction and follow-up qualification — 2026-12-20
+
+Commit `637cb3f7b44992efdc2f00104b6e914fb639a239` fixes two concrete M1.4 presentation/routing defects: native one-shot task approval is now available on the dedicated Approvals destination with a live monotonic expiry countdown, and Activity now renders durable M1.4 task execution receipts in addition to the legacy action journal. Tasks routes pending approvals to the canonical Approvals destination.
+
+All four exact-code-head workflows passed: Android push `50675704112`, Node push `50675704084`, Android PR `50675710554`, and Node PR `50675710542`. Android reports contain 268 tests, 0 failures, 0 errors and 0 skipped; lint and APK checks passed. Node totals and the two environment-dependent network-namespace skips are recorded in `docs/ENGINEERING_EVIDENCE_LEDGER.md`.
+
+The installable push artifact is a debug-only, ARM64 `0.1.0-alpha.33` APK with package `com.bochishido.nexus.skydive.m14test`, distinct from the existing release package. Its SHA-256 is `f0f225af1a64a254906006ca139ddaada17ca7d93b791928a672ec2651df9826`. The ephemeral CI signing identity is not a production signing key.
+
+No runtime-device qualification is claimed. A cloud Android 15 device started, but the runner upload endpoint could not be resolved from the execution environment; no APK installation, tap test, or HONOR-device run was completed. The user reported additional bugs, but they have not yet been independently reproduced. Continue with physical-device diagnostics and Compose UI instrumentation. Keep PR #23 draft and unmerged.
