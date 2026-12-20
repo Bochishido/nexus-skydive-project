@@ -507,4 +507,25 @@ class AgentTaskGraphPolicyTest {
         assertTrue(cancelled.cancellationRequested)
     }
 
+
+    @Test
+    fun pausedTaskCanTransitionToOutcomeUnknownAfterRestartReconciliation() {
+        val base = graph(steps = listOf(statusStep())).copy(
+            status = AgentTaskStatus.PAUSED,
+            steps = listOf(
+                graph(steps = listOf(statusStep())).steps.single().copy(
+                    status = AgentTaskStepStatus.OUTCOME_UNKNOWN,
+                    attemptCount = 1,
+                ),
+            ),
+        )
+        val unknown = AgentTaskGraphPolicy.transitionTask(
+            base,
+            AgentTaskStatus.OUTCOME_UNKNOWN,
+            now + 1,
+            base.checkpointRevision,
+        )
+        assertEquals(AgentTaskStatus.OUTCOME_UNKNOWN, unknown.status)
+    }
+
 }
