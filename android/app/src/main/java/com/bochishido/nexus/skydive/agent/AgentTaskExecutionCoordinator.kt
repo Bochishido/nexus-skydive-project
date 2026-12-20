@@ -708,7 +708,7 @@ class AgentTaskExecutionCoordinator(
         }
         val step = graph.steps.firstOrNull { it.id == stepId } ?: reject("TASK_STEP_NOT_FOUND")
         if (step.status != AgentTaskStepStatus.AWAITING_APPROVAL) reject("TASK_STEP_NOT_AWAITING_APPROVAL")
-        capabilityStore.revoke(taskId, stepId)
+        revokeCapabilitySafely(taskId, stepId)
         activeCapability = null
         val denied = taskStore.transitionStep(
             taskId, stepId, AgentTaskStepStatus.DENIED, nowEpochMs, graph.checkpointRevision,
@@ -725,7 +725,7 @@ class AgentTaskExecutionCoordinator(
     ): AgentTaskGraph = synchronized(COORDINATOR_LOCK) {
         var graph = currentTask(taskId, expectedRevision)
         activeCapability?.takeIf { it.view.taskId == taskId }?.let {
-            capabilityStore.revoke(it.view.taskId, it.view.stepId)
+            revokeCapabilitySafely(it.view.taskId, it.view.stepId)
             activeCapability = null
         }
         val inFlight = graph.steps.firstOrNull {
@@ -785,7 +785,7 @@ class AgentTaskExecutionCoordinator(
             }
         ) reject("TASK_HAS_UNRESOLVED_ACTION_OUTCOME")
         activeCapability?.takeIf { it.view.taskId == taskId }?.let {
-            capabilityStore.revoke(it.view.taskId, it.view.stepId)
+            revokeCapabilitySafely(it.view.taskId, it.view.stepId)
             activeCapability = null
         }
         val pending = graph.steps.firstOrNull { it.status == AgentTaskStepStatus.AWAITING_APPROVAL }
@@ -829,7 +829,7 @@ class AgentTaskExecutionCoordinator(
         ExecutionGate.emergencyStop()
         val issued = activeCapability ?: return@synchronized
         try {
-            capabilityStore.revoke(issued.view.taskId, issued.view.stepId)
+            revokeCapabilitySafely(issued.view.taskId, issued.view.stepId)
             val graph = taskStore.get(issued.view.taskId)
             if (graph != null &&
                 graph.status in setOf(AgentTaskStatus.AWAITING_APPROVAL, AgentTaskStatus.RUNNING) &&
@@ -844,6 +844,17 @@ class AgentTaskExecutionCoordinator(
 
     fun pendingApproval(): AgentTaskApprovalView? = synchronized(COORDINATOR_LOCK) {
         if (capabilityStoreFailureCode != null) null else activeCapability?.view
+    }
+
+    private fun revokeCapabilitySafely(taskId: String, stepId: String) {
+        try {
+            capabilityStore.revoke(taskId, stepId)
+        } catch (failure: Exception) {
+            capabilityStoreFailureCode =
+                (failure as? AgentApprovalCapabilityException)?.code ?: "APPROVAL_STORE_UNAVAILABLE"
+            // Dropping the process-only nonce prevents a stale in-memory approval from being reused.
+            activeCapability = null
+        }
     }
 
     private fun cancelAwaitingApproval(graph: AgentTaskGraph, nowEpochMs: Long): AgentTaskGraph {
