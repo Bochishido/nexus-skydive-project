@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">NEXUS Skydive M1.4 Test</string>
+    <string name="accessibility_service_label">NEXUS Skydive M1.4 Test device access</string>
 </resources>
