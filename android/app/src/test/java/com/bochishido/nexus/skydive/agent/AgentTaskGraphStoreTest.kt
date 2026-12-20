@@ -2,6 +2,9 @@ package com.bochishido.nexus.skydive.agent
 
 import java.io.File
 import org.json.JSONObject
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -164,6 +167,39 @@ class AgentTaskGraphStoreTest {
             expectStoreCode("TASK_CAPACITY_EXCEEDED") {
                 store.create(graph("nx-store-overflow"))
             }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun separateStoreInstancesSerializeConcurrentUpdatesForTheSameFile() {
+        val file = tempFile()
+        try {
+            val ready = CountDownLatch(4)
+            val start = CountDownLatch(1)
+            val failures = CopyOnWriteArrayList<Throwable>()
+            val workers = (0 until 4).map { index ->
+                Thread {
+                    ready.countDown()
+                    try {
+                        if (!start.await(5, TimeUnit.SECONDS)) {
+                            throw IllegalStateException("Concurrent store test start timed out.")
+                        }
+                        AgentTaskGraphStore(file, sessionA).create(
+                            graph("nx-concurrent-" + index),
+                        )
+                    } catch (failure: Throwable) {
+                        failures += failure
+                    }
+                }.also { it.start() }
+            }
+            assertTrue(ready.await(5, TimeUnit.SECONDS))
+            start.countDown()
+            workers.forEach { it.join(5_000) }
+            assertTrue("All store writers must finish.", workers.none { it.isAlive })
+            assertTrue("Concurrent store writes failed: $failures", failures.isEmpty())
+            assertEquals(4, AgentTaskGraphStore(file, sessionA).list().size)
         } finally {
             file.delete()
         }
