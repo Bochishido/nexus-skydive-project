@@ -695,7 +695,7 @@ class AgentTaskExecutionCoordinator(
         val pending = graph.steps.firstOrNull { it.status == AgentTaskStepStatus.AWAITING_APPROVAL }
         if (pending != null) {
             graph = taskStore.transitionStep(
-                taskId, pending.id, AgentTaskStepStatus.CANCELLED, nowEpochMs, graph.checkpointRevision,
+                taskId, pending.id, AgentTaskStepStatus.QUEUED, nowEpochMs, graph.checkpointRevision,
             )
         }
         taskStore.transitionTask(
