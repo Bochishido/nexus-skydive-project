@@ -78,7 +78,9 @@ object AgentTaskGraphRecoveryPolicy {
             AgentTaskStatus.PAUSED -> when {
                 hasUnknown -> AgentTaskStatus.OUTCOME_UNKNOWN
                 hasFailed -> AgentTaskStatus.FAILED
-                else -> null // Preserve an explicit user pause across process death.
+                allVerified -> null // Preserve the user pause while awaiting completion review.
+                recovered.steps.any { it.status == AgentTaskStepStatus.QUEUED } -> null
+                else -> AgentTaskStatus.CANCELLED // A pending/approved step was invalidated and no safe work remains.
             }
 
             AgentTaskStatus.INTERRUPTED -> if (hasUnknown) {
