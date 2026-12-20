@@ -51,14 +51,6 @@ class AgentActionOutcomePolicyTest {
     }
 
     @Test
-    fun userDenialRemainsDenied() {
-        assertEquals(
-            AgentActionJournalStatus.DENIED,
-            AgentActionOutcomePolicy.statusFor("DENIED_BY_USER: Rejected."),
-        )
-    }
-
-    @Test
     fun unknownOrUnstructuredOutputNeverBecomesCompleted() {
         listOf(
             "",
@@ -66,6 +58,7 @@ class AgentActionOutcomePolicyTest {
             "unknown: some output",
             "LAUNCH_ACCEPTED without a delimiter",
             "COMPLETED: model says so",
+            "DENIED_BY_USER: this decision must be journaled before dispatch",
         ).forEach { result ->
             assertEquals(
                 "result=$result",

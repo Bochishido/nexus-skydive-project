@@ -15,7 +15,6 @@ object AgentActionOutcomePolicy {
             "OBSERVATION_READ",
             "STATUS_READ",
             "CLEARED" -> AgentActionJournalStatus.COMPLETED
-            "DENIED_BY_USER" -> AgentActionJournalStatus.DENIED
             "BLOCKED",
             "NOT_EXECUTED",
             "LAUNCH_FAILED",

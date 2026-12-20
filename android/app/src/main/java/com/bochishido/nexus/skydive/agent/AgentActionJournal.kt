@@ -15,8 +15,8 @@ enum class AgentActionJournalStatus(val label: String, val terminal: Boolean) {
     APPROVED("Approved by user", false),
     ACTION_STARTED("Action dispatch started", false),
     COMPLETED("Completed / Android accepted", true),
-    ACCEPTED_UNVERIFIED("Android accepted · resulting state not verified", true),
-    ACCEPTED_PENDING_OBSERVATION("Request accepted · observation pending", true),
+    ACCEPTED_UNVERIFIED("Android accepted · resulting state not verified", false),
+    ACCEPTED_PENDING_OBSERVATION("Request accepted · observation pending", false),
     FAILED("Not completed", true),
     CANCELLED_AFTER_RESTART("Cancelled after process restart", true),
     OUTCOME_UNKNOWN("Outcome unknown · verify manually", true),
@@ -105,7 +105,9 @@ class AgentActionJournal(private val file: File) {
             val recoveredStatus = when (latest.status) {
                 AgentActionJournalStatus.ACTION_STARTED -> AgentActionJournalStatus.OUTCOME_UNKNOWN
                 AgentActionJournalStatus.PROPOSED,
-                AgentActionJournalStatus.APPROVED -> AgentActionJournalStatus.CANCELLED_AFTER_RESTART
+                AgentActionJournalStatus.APPROVED,
+                AgentActionJournalStatus.ACCEPTED_PENDING_OBSERVATION -> AgentActionJournalStatus.CANCELLED_AFTER_RESTART
+                AgentActionJournalStatus.ACCEPTED_UNVERIFIED -> AgentActionJournalStatus.OUTCOME_UNKNOWN
                 else -> return@forEach
             }
             updated = (updated + latest.copy(
@@ -232,6 +234,10 @@ class AgentActionJournal(private val file: File) {
                 next == AgentActionJournalStatus.ACCEPTED_PENDING_OBSERVATION ||
                 next == AgentActionJournalStatus.FAILED ||
                 next == AgentActionJournalStatus.OUTCOME_UNKNOWN
+        AgentActionJournalStatus.ACCEPTED_UNVERIFIED ->
+            next == AgentActionJournalStatus.OUTCOME_UNKNOWN
+        AgentActionJournalStatus.ACCEPTED_PENDING_OBSERVATION ->
+            next == AgentActionJournalStatus.CANCELLED_AFTER_RESTART
         else -> false
     }
 

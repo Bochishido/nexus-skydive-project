@@ -127,6 +127,8 @@ class AgentActionJournalTest {
             assertEquals(AgentActionJournalStatus.ACCEPTED_UNVERIFIED, accepted.last().status)
             assertTrue(accepted.last().summary.contains("not verified"))
             assertEquals(accepted, AgentActionJournal(file).recent())
+            val recovered = journal.recoverInterrupted(200)
+            assertEquals(AgentActionJournalStatus.OUTCOME_UNKNOWN, recovered.last().status)
             assertThrows(IllegalArgumentException::class.java) {
                 journal.append(actionId, "open_installed_app", "com.android.settings",
                     AgentActionJournalStatus.COMPLETED, 104)
@@ -153,6 +155,8 @@ class AgentActionJournalTest {
 
             assertEquals(AgentActionJournalStatus.ACCEPTED_PENDING_OBSERVATION, accepted.last().status)
             assertTrue(accepted.last().summary.contains("observation pending"))
+            val recovered = journal.recoverInterrupted(200)
+            assertEquals(AgentActionJournalStatus.CANCELLED_AFTER_RESTART, recovered.last().status)
         } finally {
             file.delete()
         }
