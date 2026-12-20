@@ -496,14 +496,21 @@ class AgentTaskExecutionCoordinator(
     ): AgentTaskExecutionResult = synchronized(COORDINATOR_LOCK) {
         val issued = activeCapability ?: reject("APPROVAL_NOT_PENDING")
         if (issued.view.taskId != taskId || issued.view.stepId != stepId) reject("STALE_APPROVAL_UI")
-        val graph = currentTask(taskId, expectedRevision)
-        if (graph.status !in setOf(AgentTaskStatus.AWAITING_APPROVAL, AgentTaskStatus.RUNNING) ||
+        val graph = taskStore.get(taskId) ?: reject("TASK_NOT_FOUND")
+        if (graph.checkpointRevision != expectedRevision ||
             graph.checkpointRevision != issued.view.checkpointRevision
         ) {
             capabilityStore.revoke(taskId, stepId)
             activeCapability = null
-            if (graph.status == AgentTaskStatus.AWAITING_APPROVAL) cancelAwaitingApproval(graph, nowEpochMs)
+            if (graph.status in setOf(AgentTaskStatus.AWAITING_APPROVAL, AgentTaskStatus.RUNNING) &&
+                graph.steps.any { it.id == stepId && it.status == AgentTaskStepStatus.AWAITING_APPROVAL }
+            ) cancelAwaitingApproval(graph, nowEpochMs)
             reject("STALE_APPROVAL_REVISION")
+        }
+        if (graph.status !in setOf(AgentTaskStatus.AWAITING_APPROVAL, AgentTaskStatus.RUNNING)) {
+            capabilityStore.revoke(taskId, stepId)
+            activeCapability = null
+            reject("TASK_NOT_AWAITING_APPROVAL")
         }
         if (nowEpochMs >= graph.deadlineAtEpochMs) {
             capabilityStore.revoke(taskId, stepId)
@@ -677,6 +684,8 @@ class AgentTaskExecutionCoordinator(
         expectedRevision: Long,
         nowEpochMs: Long,
     ): AgentTaskGraph = synchronized(COORDINATOR_LOCK) {
+        val issued = activeCapability ?: reject("APPROVAL_NOT_PENDING")
+        if (issued.view.taskId != taskId || issued.view.stepId != stepId) reject("STALE_APPROVAL_UI")
         val graph = currentTask(taskId, expectedRevision)
         if (graph.status !in setOf(AgentTaskStatus.AWAITING_APPROVAL, AgentTaskStatus.RUNNING)) {
             reject("TASK_NOT_AWAITING_APPROVAL")
