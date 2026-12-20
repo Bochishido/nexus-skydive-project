@@ -63,6 +63,24 @@ class ScreenObservationPolicyTest {
         assertTrue(s.truncated)
     }
 
+    @Test fun stripsAllBidiControlsAndPreservesMyanmarJoiners() {
+        val bidiControls = "\\u061C\\u200E\\u200F\\u202A\\u202B\\u202C\\u202D\\u202E" +
+            "\\u2066\\u2067\\u2068\\u2069"
+        val myanmarShapingControls = "\\u1000\\u200C\\u1001\\u200D\\u1002"
+        val sourceLabel = "before$bidiControls$myanmarShapingControls after"
+
+        val observation = ScreenObservationPolicy.create(
+            "com.example.app", 1_000, 1,
+            listOf(candidate("0", sourceLabel)),
+        )
+
+        val sanitized = observation.nodes.single().label
+        assertEquals("before$myanmarShapingControls after", sanitized)
+        assertFalse(sanitized.any { it in bidiControls })
+        assertTrue(sanitized.contains('\\u200C'))
+        assertTrue(sanitized.contains('\\u200D'))
+    }
+
     @Test fun freshnessRequiresMatchingAgePackageAndGeneration() {
         val s = ScreenObservationPolicy.create("com.example.app", 1_000, 7, listOf(candidate("0")))
         assertTrue(ScreenObservationPolicy.isFresh(s, 2_000, "com.example.app", 7))
