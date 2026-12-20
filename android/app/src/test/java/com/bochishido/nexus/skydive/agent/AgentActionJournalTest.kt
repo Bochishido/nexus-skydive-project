@@ -108,6 +108,56 @@ class AgentActionJournalTest {
         }
     }
 
+
+    @Test
+    fun acceptedLaunchIsNotRecordedAsVerifiedCompletion() {
+        val file = tempFile()
+        try {
+            val journal = AgentActionJournal(file)
+            val actionId = id()
+            journal.append(actionId, "open_installed_app", "com.android.settings",
+                AgentActionJournalStatus.PROPOSED, 100)
+            journal.append(actionId, "open_installed_app", "com.android.settings",
+                AgentActionJournalStatus.APPROVED, 101)
+            journal.append(actionId, "open_installed_app", "com.android.settings",
+                AgentActionJournalStatus.ACTION_STARTED, 102)
+            val accepted = journal.append(actionId, "open_installed_app", "com.android.settings",
+                AgentActionJournalStatus.ACCEPTED_UNVERIFIED, 103)
+
+            assertEquals(AgentActionJournalStatus.ACCEPTED_UNVERIFIED, accepted.last().status)
+            assertTrue(accepted.last().summary.contains("not verified"))
+            assertEquals(accepted, AgentActionJournal(file).recent())
+            assertThrows(IllegalArgumentException::class.java) {
+                journal.append(actionId, "open_installed_app", "com.android.settings",
+                    AgentActionJournalStatus.COMPLETED, 104)
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun observationRequestIsRecordedAsPendingRatherThanCompleted() {
+        val file = tempFile()
+        try {
+            val journal = AgentActionJournal(file)
+            val actionId = id()
+            journal.append(actionId, "request_screen_observation", null,
+                AgentActionJournalStatus.PROPOSED, 100)
+            journal.append(actionId, "request_screen_observation", null,
+                AgentActionJournalStatus.APPROVED, 101)
+            journal.append(actionId, "request_screen_observation", null,
+                AgentActionJournalStatus.ACTION_STARTED, 102)
+            val accepted = journal.append(actionId, "request_screen_observation", null,
+                AgentActionJournalStatus.ACCEPTED_PENDING_OBSERVATION, 103)
+
+            assertEquals(AgentActionJournalStatus.ACCEPTED_PENDING_OBSERVATION, accepted.last().status)
+            assertTrue(accepted.last().summary.contains("observation pending"))
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test
     fun capsJournalAtOneHundredEntries() {
         val file = tempFile()

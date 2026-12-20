@@ -39,6 +39,7 @@ import com.bochishido.nexus.skydive.agent.AgentToolProposal
 import com.bochishido.nexus.skydive.agent.AgentActionJournal
 import com.bochishido.nexus.skydive.agent.AgentActionJournalEntry
 import com.bochishido.nexus.skydive.agent.AgentActionJournalStatus
+import com.bochishido.nexus.skydive.agent.AgentActionOutcomePolicy
 import com.bochishido.nexus.skydive.model.ToolResponseInput
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.ToolCall
@@ -640,12 +641,7 @@ class MainActivity : ComponentActivity() {
                     }
                     dispatchStarted = true
                     result = executeApprovedAgentTool(proposal)
-                    val terminalStatus = when {
-                        result.startsWith("LAUNCH_ACCEPTED") -> AgentActionJournalStatus.COMPLETED
-                        result.startsWith("BLOCKED") || result.startsWith("NOT_EXECUTED") ||
-                            result.startsWith("LAUNCH_FAILED") -> AgentActionJournalStatus.FAILED
-                        else -> AgentActionJournalStatus.COMPLETED
-                    }
+                    val terminalStatus = AgentActionOutcomePolicy.statusFor(result)
                     agentActionJournalEntries = withContext(Dispatchers.IO) {
                         agentActionJournal.append(
                             proposal.approvalId,
@@ -716,7 +712,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     refreshScreenObservationUi()
                     agentToolStatus = "The existing screen observation was shared with the local model."
-                    ScreenObservationPolicy.formatForLocalChat(latest).take(2_800)
+                    "OBSERVATION_READ: " + ScreenObservationPolicy.formatForLocalChat(latest).take(2_800)
                 }
             }
             "clear_current_screen_observation" -> {
@@ -727,7 +723,7 @@ class MainActivity : ComponentActivity() {
             }
             "get_skydive_status" -> {
                 agentToolStatus = "Local Skydive status was read."
-                buildString {
+                "STATUS_READ: " + buildString {
                     append("Local model ready: ").append(modelRuntime?.isReady == true).append('\n')
                     append("Accessibility enabled: ").append(gateState.accessibilityEnabled).append('\n')
                     append("Accessibility service connected: ").append(gateState.serviceConnected).append('\n')
