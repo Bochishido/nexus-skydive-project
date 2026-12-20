@@ -497,6 +497,17 @@ class MainActivity : ComponentActivity() {
             }
             if (calls.isEmpty()) return AgentTurnOutcome.COMPLETED
 
+            if (calls.size > MAX_AGENT_TOOL_BATCH_SIZE) {
+                runtime.resetConversation()
+                runtimeViewModel.markChatContextNeedsRestore()
+                runtimeViewModel.updateChatMessage(
+                    responseId,
+                    "NEXUS rejected an oversized tool batch. No tool was executed.",
+                )
+                agentToolStatus = "Oversized tool batch rejected and the local conversation was safely reset."
+                return AgentTurnOutcome.BLOCKED
+            }
+
             val proposal = calls.singleOrNull()?.let(AgentToolPolicy::parse)
             val fingerprint = proposal?.let(::toolFingerprint)
             if (proposal != null && fingerprint !in deniedAgentToolFingerprints &&
