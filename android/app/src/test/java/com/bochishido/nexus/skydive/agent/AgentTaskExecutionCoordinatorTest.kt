@@ -651,7 +651,7 @@ class AgentTaskExecutionCoordinatorTest {
                 approval.taskId, AgentTaskStatus.PAUSED,
                 wallNow + 3, approval.checkpointRevision,
             )
-            expectCoordinatorCode("CHECKPOINT_CONFLICT") {
+            expectCoordinatorCode("STALE_APPROVAL_REVISION") {
                 f.coordinator.approve(
                     approval.taskId, approval.stepId, approval.checkpointRevision,
                     wallNow + 4, elapsedNow + 2,
