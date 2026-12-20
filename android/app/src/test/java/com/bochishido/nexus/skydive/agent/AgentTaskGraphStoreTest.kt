@@ -33,6 +33,22 @@ class AgentTaskGraphStoreTest {
             now,
         )
 
+    private fun createStoredApprovalPendingGraph(
+        store: AgentTaskGraphStore,
+        id: String = "nx-store-03",
+    ): AgentTaskGraph {
+        var value = graph(id)
+        store.create(value)
+        value = store.transitionTask(value.id, AgentTaskStatus.PLANNED, now + 1, value.checkpointRevision)
+        value = store.transitionTask(
+            value.id, AgentTaskStatus.AWAITING_APPROVAL, now + 2, value.checkpointRevision,
+        )
+        return store.transitionStep(
+            value.id, "read-status", AgentTaskStepStatus.AWAITING_APPROVAL,
+            now + 3, value.checkpointRevision,
+        )
+    }
+
     private fun createStoredDispatchedGraph(
         store: AgentTaskGraphStore,
         id: String = "nx-store-02",
@@ -299,14 +315,27 @@ class AgentTaskGraphStoreTest {
     }
 
     @Test
-    fun sameProcessActivityRecreationDoesNotReconcilePendingApprovalOrDispatch() {
+    fun sameProcessActivityRecreationPreservesPendingApprovalAndDispatchedState() {
         val file = tempFile()
         try {
             val store = AgentTaskGraphStore(file, sessionA)
-            val dispatched = createStoredDispatchedGraph(store)
+            val pending = createStoredApprovalPendingGraph(store, "nx-store-pending")
+            val dispatched = createStoredDispatchedGraph(store, "nx-store-dispatched")
             val recreatedActivityStore = AgentTaskGraphStore(file, sessionA)
-            assertEquals(listOf(dispatched), recreatedActivityStore.recoverAfterProcessRestart(now + 20))
-            assertEquals(AgentTaskStepStatus.DISPATCHED, recreatedActivityStore.get(dispatched.id)!!.steps.single().status)
+
+            val recovered = recreatedActivityStore.recoverAfterProcessRestart(now + 20)
+            assertEquals(2, recovered.size)
+            val pendingAfterRecreation = recreatedActivityStore.get(pending.id)!!
+            assertEquals(AgentTaskStatus.AWAITING_APPROVAL, pendingAfterRecreation.status)
+            assertEquals(AgentTaskStepStatus.AWAITING_APPROVAL, pendingAfterRecreation.steps.single().status)
+            assertEquals(0, pendingAfterRecreation.toolCallsUsed)
+            assertEquals(0, pendingAfterRecreation.steps.single().attemptCount)
+
+            val dispatchedAfterRecreation = recreatedActivityStore.get(dispatched.id)!!
+            assertEquals(AgentTaskStatus.RUNNING, dispatchedAfterRecreation.status)
+            assertEquals(AgentTaskStepStatus.DISPATCHED, dispatchedAfterRecreation.steps.single().status)
+            assertEquals(1, dispatchedAfterRecreation.toolCallsUsed)
+            assertEquals(1, dispatchedAfterRecreation.steps.single().attemptCount)
         } finally {
             file.delete()
         }
@@ -335,23 +364,11 @@ class AgentTaskGraphStoreTest {
         val file = tempFile()
         try {
             val oldProcessStore = AgentTaskGraphStore(file, sessionA)
-            var value = graph()
-            oldProcessStore.create(value)
-
-            value = oldProcessStore.transitionTask(
-                value.id, AgentTaskStatus.PLANNED, now + 1, value.checkpointRevision,
-            )
-            value = oldProcessStore.transitionTask(
-                value.id, AgentTaskStatus.AWAITING_APPROVAL, now + 2, value.checkpointRevision,
-            )
-            value = oldProcessStore.transitionStep(
-                value.id, "read-status", AgentTaskStepStatus.AWAITING_APPROVAL,
-                now + 3, value.checkpointRevision,
-            )
-            assertEquals(value, oldProcessStore.get(value.id))
-            assertEquals(AgentTaskStepStatus.AWAITING_APPROVAL, value.steps.single().status)
-            assertEquals(0, value.toolCallsUsed)
-            assertEquals(0, value.steps.single().attemptCount)
+            val pending = createStoredApprovalPendingGraph(oldProcessStore)
+            assertEquals(pending, oldProcessStore.get(pending.id))
+            assertEquals(AgentTaskStepStatus.AWAITING_APPROVAL, pending.steps.single().status)
+            assertEquals(0, pending.toolCallsUsed)
+            assertEquals(0, pending.steps.single().attemptCount)
 
             val newProcessStore = AgentTaskGraphStore(file, sessionB)
             val recovered = newProcessStore.recoverAfterProcessRestart(now + 10).single()
