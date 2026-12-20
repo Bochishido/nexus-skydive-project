@@ -271,9 +271,11 @@ class AgentTaskGraphStore(
                     temporary.toPath(), file.toPath(),
                     StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING,
                 )
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            } catch (error: AtomicMoveNotSupportedException) {
+                throw AgentTaskGraphStoreException("TASK_STORE_ATOMIC_REPLACE_UNSUPPORTED", error)
             }
+        } catch (error: AgentTaskGraphStoreException) {
+            throw error
         } catch (error: Exception) {
             throw AgentTaskGraphStoreException("TASK_STORE_WRITE_FAILED", error)
         } finally {
