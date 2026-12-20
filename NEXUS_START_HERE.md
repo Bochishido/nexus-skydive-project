@@ -1,80 +1,86 @@
 # NEXUS SKYDIVE — CANONICAL CONTINUATION HANDOFF
 
 **Snapshot date:** 2026-12-20  
-**Repository:** Bochishido/nexus-skydive-project  
+**Repository:** `Bochishido/nexus-skydive-project`  
 **Product:** NEXUS Skydive Android  
 **Package:** `com.bochishido.nexus.skydive`  
 **Target:** HONOR ALI-AN00 / Android 15 / ARM64  
-**Current development version:** `0.1.0-alpha.33` (integration / CI qualification)  
-**Current integration branch:** `feature/gotcha-observation-adoption`  
-**Latest implementation commit:** `fe2e693483a83ba3689d7938962890333ef55987`  
-**Draft integration PR:** [#18](https://github.com/Bochishido/nexus-skydive-project/pull/18)
+**App version:** `0.1.0-alpha.33` (development/debug; no production release)  
+**Active branch:** `feature/m1-3-durable-task-store`  
+**Draft PR:** [#22 — M1.3 durable Android task snapshots](https://github.com/Bochishido/nexus-skydive-project/pull/22)  
+**PR base:** `feature/m1-2-native-task-graph`  
+**Current code-bearing M1.3 checkpoint:** `b3a22ba6042efd0c293d7abb6ad45d25cfa00cbc`  
+**Original PR head at start of this stabilization:** `daa8324b8aa8e89faf94b6b7931f0ea1118d3442`
 
-## Operating constraints
+## Authority and cost boundaries
 
-1. Continue from the live integration branch and PR #18, not the legacy `main` tree.
-2. Refresh branch head, PR base and exact-head Android/Node CI before every edit.
-3. Preserve LiteRT-LM 0.20.1, Nara SAR/TTS, Core client, CameraX and Nocturne Observatory UI.
-4. Keep Android-first, free-first and local-first. No mandatory paid APIs or automatic paid fallback.
-5. Do not upload model weights, user recordings, personal photos, tokens or secrets to GitHub.
-6. Do not infer HONOR runtime success from source code, JVM tests or APK assembly.
-7. Any device action must remain user-approved, allowlisted, fail-closed and independently reconciled after process death.
+- NEXUS Core remains authoritative for cloud Agent Runs and is the default connected intelligence route when the user explicitly configures a Workers Free Core endpoint.
+- Android owns local device permissions, task persistence, Activity/process lifecycle, local approval UI, the Android `ExecutionGate`, emergency stop and any device execution.
+- Core plans are proposals. They never become executable Android tasks automatically, and Android local task recovery does not depend on cloud availability.
+- LiteRT-LM 0.20.1 remains the on-device/offline model runtime when a compatible model is installed. Cloud connection is optional for app launch and local operations.
+- No paid API, paid plan, mandatory cloud account or paid fallback is allowed. A source-side or Worker-side Free-plan flag is not independent proof of the account's billing plan; the account owner must verify billing and usage.
 
-## Implemented checkpoints
+## Implemented source checkpoints
 
-- **Alpha.29:** bounded one-item offline Nara SAR audio backlog; rejects overflow and scrubs PCM buffers.
-- **Alpha.30:** model startup and first-token performance summaries; CPU-first LiteRT-LM lifecycle.
-- **Alpha.31:** Gotcha-referenced, independently implemented one-shot external-app text observation. Traversal is bounded; password/editable values are omitted; content is held in memory temporarily.
-- **Alpha.32:** Box/LiteRT-inspired local tool calling using the existing LiteRT-LM runtime. Five bounded tool descriptors; automatic tool calling is disabled; proposals require individual approval. Only app launch is a device action, and it also requires the armed execution gate.
-- **Alpha.33:** bounded, atomic, app-private action journal. Records proposal/approval/dispatch/outcome metadata only. Unfinished actions after process death become cancelled or outcome-unknown; none are replayed. Activity now displays recent journal events.
+- **Alpha.29:** bounded one-item offline Nara SAR completed-chunk backlog; rejects overflow and scrubs PCM buffers.
+- **Alpha.30:** local model startup and first-token performance summaries; CPU-first LiteRT-LM lifecycle.
+- **Alpha.31:** explicit one-shot external-app text observation, bounded traversal and omission of password/editable field values.
+- **Alpha.32:** bounded LiteRT-LM tool proposals with automatic execution disabled; proposal handling requires user decisions, while app launch also requires the armed gate and exact installed-package validation.
+- **Alpha.33:** bounded app-private action journal; interrupted dispatches become unknown and are never replayed.
+- **M1.2:** bounded native task graph policy; policy-derived lifecycle transitions, dependencies, deadlines, tool budgets, per-step approval requirement and verification metadata. It does not dispatch.
+- **M1.3 source implementation:** bounded app-private task snapshots, strict versioned JSON parsing, corruption checksum, atomic replacement (fail closed if unsupported), compare-and-set checkpoint revisions, pristine proposal admission, single-process path synchronization, session-aware read/write gating, and conservative restart reconciliation. The Tasks UI remains read-only.
 
-## Current capability boundaries
+## M1.3 stabilization changes relative to the original PR head
 
-- Local LiteRT-LM text chat streams responses; image input is one-shot/local.
-- Burmese/English Nara SAR remains chunked 1–10 second ASR, not streaming ASR.
-- Nara TTS reads completed responses; token-streaming speech output is not implemented.
-- CameraX supports foreground preview and one-shot still capture, not continuous video.
-- Accessibility observation is user-triggered and one-shot. It is not a general screen-reading service.
-- Local tool broker can request/read/clear an observation, read bounded Skydive status, and request an installed-app launch. Device launch requires exact approval and the separate armed gate.
-- The action journal is not a full multi-step task engine. No generic taps, swipes, typing, screenshots, MediaProjection, target re-verification, multi-step idempotency or task checkpoint/replay is implemented.
-- Core planning remains proposal-only on Android.
+The original Android report on run `50583396264` contained 211 tests across 33 suites: 209 passed and two failed. Root causes were test-contract defects, not a reason to weaken store admission:
+1. The restart test submitted an already-transitioned graph to a store that only accepts a pristine revision-1 proposal. It now creates a proposal through `create()`, advances through public store transitions, then tests restart reconciliation.
+2. The admission test mixed a non-initial checkpoint revision with an invalid lifecycle state. Revision validation correctly returned `NEW_TASK_REVISION_INVALID`; the regression cases now isolate the lifecycle, revision, cancellation flag, tool-call count, step state, attempt count and verification-evidence invariants separately.
 
-## Verified CI baseline before Alpha.33
+Additional source fixes:
+- `get()` and `list()` now fail closed before process-restart reconciliation, as do writes.
+- Atomic snapshot replacement no longer silently degrades to non-atomic replacement.
+- Same-process Activity recreation tests preserve pending-approval and dispatched snapshots; a different process session cancels an unconsumed approval and marks an uncertain dispatched outcome unknown without replay.
 
-Alpha.32 exact-head commit `c86b4ca031b57f9da2aba4ad6895b62e7aba9935`:
-- Android CI passed: [run 50571391588](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50571391588).
-- Node CI passed: [run 50571391609](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50571391609).
-- Inspected Android XML reports: 136 tests, 28 suites, zero failures, zero errors and zero skipped.
-- Debug APK artifact: `17343697851`.
-- APK SHA-256: `49f9edd0fcf6c8d8db4ff4225a3bc20a58572f709543419b552907d1ae30c4fa`.
-- Alpha.32 package was `0.1.0-alpha.32`, package `com.bochishido.nexus.skydive`, ARM64 only, debug-signed. CI Build Info was found to contain a stale Alpha.30 version string; Alpha.33 corrects that metadata.
+The store test class currently contains 21 tests. Overall Android test totals must be taken from the current exact-head XML report, not inferred from earlier runs.
 
-Alpha.33 exact-head CI is pending at the time of this handoff. Do not call Alpha.33 CI-qualified until Android and Node checks complete on the current PR head, APK metadata/checksum are inspected, and test reports are reviewed.
+## Qualification status at this snapshot
 
-## Device and model constraints
+- Node push CI: [run 50586705953](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50586705953) — **passed**.
+- Node PR CI: [run 50586709433](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50586709433) — **passed**.
+- Android push CI: [run 50586705952](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50586705952) — was still in `testDebugUnitTest lintDebug assembleDebug` at snapshot time.
+- Android PR CI: [run 50586709434](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50586709434) — was still in `testDebugUnitTest lintDebug assembleDebug` at snapshot time.
+- APK package/version/ABI/manifest/signature/checksum and report archive inspection: **pending**. Do not use an older Alpha.33 artifact as proof for this head.
+- Emulator installation and physical HONOR ALI-AN00 testing: **NOT TESTED**.
+- Device model inference, camera/audio behavior, performance, thermal and battery acceptance: **NOT TESTED**.
+- Android-only product runtime acceptance score: **0/100** until device-level release gates pass. CI-only work does not earn physical runtime points.
+- No published GitHub Release exists; a successful debug artifact is a test build, not a production release.
 
-- Model import ceiling: 3,000,000,000 bytes.
-- LiteRT-LM memory admission requires available RAM >= model file size + 1 GiB. This is a conservative heuristic, not measured fit.
-- LiteRT-LM remains CPU-first on a dedicated native dispatcher. Do not change GPU/NPU policy or raise admission bounds without HONOR measurements.
-- The exact model artifact, download size, SHA-256, license, peak RAM and cold/warm startup must be verified before recommending it.
-- Device runtime acceptance is **0/100** until physical HONOR installation, actual local-model output, camera/audio behavior, performance, thermal and long-run stability are evidenced.
+## M1.3 implementation boundary and limitations
 
-## Next milestones
+- Store file: `filesDir/agent/tasks.v1.json`; max 20 tasks; 1 MiB payload; 1.5 MiB envelope.
+- Strict schemas, process-local same-path lock, expected-revision checkpoint writes and SHA-256 corruption detection.
+- SHA-256 is not encryption or a keyed authenticity guarantee. This initial JSON snapshot is not SQLite/Room and is not separately encrypted with Android Keystore.
+- The store assumes a single Android process; it does not claim parent-directory fsync or cross-process locking.
+- The store persists task metadata only. It does not persist screenshots, raw screen text, microphone buffers, credentials or raw model output.
+- Process restart invalidates pending approvals and reconciles uncertain side effects without replay.
+- M1.3 does not provide an executor, background task scheduler, automatic retries or task-driven device dispatch.
 
-1. Complete and inspect Alpha.33 exact-head Android/Node CI, including the 142-test expected JVM report after the six journal tests are included.
-2. Qualify the one-shot observation and action-journal recovery on Android 15 emulator and HONOR.
-3. Implement screenshot capture and redaction under explicit MediaProjection/consent rules.
-4. Add a task planner with immutable per-step requests, exact action approvals, target freshness checks, cancellation, and post-action verification.
-5. Implement only a narrowly allowlisted action subset after tests and physical-device qualification; keep typing/payment/security settings out of the first operator milestone.
-6. Profile local model cold/warm initialization, first token, peak memory, battery and thermals on HONOR. Do not optimize for an unsupported paper benchmark.
-7. Add streaming Burmese/English ASR only after evaluating a model/runtime that demonstrates Burmese/code-switch quality.
-8. Add MediaProjection, local video sampling and timestamped A/V fusion as separate acceptance milestones.
-9. Complete emulator + HONOR UI, accessibility, font scaling, memory, thermal, battery, stability, signing and release checks.
+## Next gates
 
-## Project references
+1. Finish Android push and PR CI on the exact current branch head; inspect the XML report, lint outputs, APK manifest/identity/ABI/signature/checksum and uploaded artifacts.
+2. Repair any genuine failure and repeat full exact-head Android plus Node push/PR checks.
+3. Keep PR #22 draft and stacked on PR #21. Do not merge or force-push.
+4. Only after M1.3 Android qualification passes, create M1.4 as a separate branch from the qualified M1.3 head and a separate draft PR targeting this branch.
+5. M1.4 must reuse the existing `ExecutionGate`, the native task graph store and only the registered tools `get_skydive_status` and `open_installed_app`. It must not add a parallel authorization service or generic gesture/shell automation.
+6. M1.5 remains responsible for fresh target-bound platform observations and independent verification. Android accepting a launch request is not proof that the requested outcome occurred.
+7. Obtain Android 15 emulator and physical HONOR evidence separately. Measure actual model output, memory, first-token latency, thermal behavior, battery and long-run stability before any hardware performance claim.
+
+## Core references
 
 - [Android engineering guide](android/README.md)
+- [Android-only product scope and latest cloud-first amendment](docs/ANDROID_ONLY_SCOPE.md)
 - [Android-only acceptance register](docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md)
-- [Open-source operator adoption review](docs/GOTCHA_OPERATOR_ADOPTION_ALPHA31.md)
+- [M1.2 native task graph](docs/M1_2_NATIVE_TASK_GRAPH.md)
+- [M1.3 durable task store](docs/M1_3_DURABLE_TASK_STORE.md)
+- [ADR-0001 Android runtime architecture](docs/ADR-0001-ANDROID-LOCAL-RUNTIME.md)
 - [Alpha.33 action journal record](docs/AGENT_ACTION_JOURNAL_ALPHA33.md)
-- [Nocturne Observatory design research](docs/NOCTURNE_OBSERVATORY_DESIGN_RESEARCH.md)

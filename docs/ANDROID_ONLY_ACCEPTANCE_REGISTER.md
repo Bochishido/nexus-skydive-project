@@ -1,5 +1,35 @@
 # NEXUS Skydive — Android-only acceptance register
 
+**Register version:** 2.1 (current M1.3 overlay; historical Alpha records retained)  
+**Snapshot:** 20 December 2026  
+**Target:** HONOR ALI-AN00 / Android 15  
+**Current source branch:** `feature/m1-3-durable-task-store`  
+**Current draft:** [PR #22](https://github.com/Bochishido/nexus-skydive-project/pull/22), based on `feature/m1-2-native-task-graph`  
+**Current code-bearing SHA:** `b3a22ba6042efd0c293d7abb6ad45d25cfa00cbc`  
+**Android-only product runtime score:** **0 / 100**
+
+This register is evidence-gated. Source implementation and JVM/CI results do not establish emulator or physical-device behavior. Historical Alpha records below are preserved as records of their original checkpoints; they are not claims about the current branch head.
+
+## Current M1.3 milestone overlay
+
+| Gate | Current state | Evidence / boundary |
+|---|---|---|
+| Repository and PR lineage | VERIFIED | PRs #18–#22 remain open drafts in a stacked chain. PR #22 targets the M1.2 branch. No merge or force-push performed. |
+| M1.3 store implementation | SOURCE IMPLEMENTED; CI PENDING | Bounded JSON snapshots (20 tasks; 1 MiB payload; 1.5 MiB envelope), strict schema/version validation, compare-and-set revisions, pristine admission, same-process path locking, session-aware reads/writes, atomic replace with fail-closed unsupported-filesystem behavior, corruption preservation and no-replay restart reconciliation. |
+| Regression coverage | SOURCE UPDATED; CI PENDING | Store test class contains 21 tests. Covers isolated admission failures, process-session reads/writes, same-process Activity recreation, approval invalidation, uncertain dispatch recovery, corruption preservation and concurrent store instances. Overall suite totals must be read from the exact-head XML report. |
+| Node CI | PASSED on code SHA | Push run [50586705953](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50586705953) and PR run [50586709433](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50586709433) succeeded on `b3a22ba6042efd0c293d7abb6ad45d25cfa00cbc`. |
+| Android CI | PENDING at this snapshot | Push run [50586705952](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50586705952) and PR run [50586709434](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50586709434) were in `testDebugUnitTest lintDebug assembleDebug`. APK identity, manifest, ABI, signature, checksum and artifacts were not yet inspected. |
+| M1.4 execution | NOT STARTED | M1.3 qualification is a hard prerequisite. The native task graph UI remains read-only; no task graph executor or one-shot approval capability is implemented here. |
+| Emulator | NOT TESTED | No emulator installation/runtime evidence recorded for this milestone. |
+| Physical HONOR | NOT TESTED | No physical HONOR ALI-AN00 / Android 15 test evidence recorded. |
+| Performance / thermal / battery | NOT TESTED | No real-model latency, RAM, thermal, battery or long-run measurement recorded. |
+| GitHub Release / production signing | NOT AVAILABLE | No published release found. Debug APKs are test artifacts, not production releases. |
+
+M1.3 persistence uses an app-private JSON snapshot, not SQLite/Room and not Android Keystore encryption. SHA-256 is a corruption checksum only; it is not encryption or keyed authenticity. The store assumes one Android process and does not claim parent-directory fsync or cross-process locking. This milestone does not earn Android-only runtime points; the product runtime score remains **0/100** until device-level requirements pass.
+
+---
+
+
 **Register version:** 2.0  
 **Date:** 2026-12-20  
 **Target:** HONOR ALI-AN00 / Android 15  

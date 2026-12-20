@@ -1,6 +1,6 @@
 # M1.3 — Durable local task snapshots and process-death reconciliation
 
-**Status:** implementation candidate; automated Android qualification is pending for the current branch head. This slice persists native task graphs and conservatively reconciles process death. It does not implement task dispatch or claim autonomous execution.
+**Status:** source implementation on `feature/m1-3-durable-task-store`; exact-head Android qualification pending. Current code-bearing checkpoint: `b3a22ba6042efd0c293d7abb6ad45d25cfa00cbc`. This slice persists native task graphs and conservatively reconciles process death. It does not implement task dispatch or claim autonomous execution.
 
 ## Architecture boundary
 
@@ -15,11 +15,11 @@ Android owns the local task snapshot, device permission state, Activity/process 
 - Maximum 20 task graphs, with a 1 MiB serialized payload limit and 1.5 MiB envelope limit.
 - Exact JSON keys and schema versions are checked on load; unknown fields and unsupported versions fail closed.
 - SHA-256 covers the serialized payload inside a Base64 envelope. This detects accidental corruption and truncation. It is **not** a keyed authenticity guarantee against compromised application code or an attacker already able to write app-private files.
-- Writes use a temporary file, \`FileDescriptor.sync()\`, and atomic replacement where the filesystem supports it.
+- Writes use a temporary file, `FileDescriptor.sync()`, and `ATOMIC_MOVE` replacement. If atomic replacement is unsupported, the store fails closed with `TASK_STORE_ATOMIC_REPLACE_UNSUPPORTED`; it does not silently fall back to a non-atomic overwrite. The temporary file is cleaned up.
 - Each persisted transition uses an expected checkpoint revision (compare-and-set); stale revisions fail with \`CHECKPOINT_CONFLICT\`.
 - Task creation accepts only a fresh \`PROPOSED\` graph: revision 1, no consumed tool calls, no evidence, no cancellation, timestamps unchanged from creation, and every step \`QUEUED\` with zero attempts.
 - Callers do not submit replacement graphs to the store. The public transition API accepts task/step identifiers and desired next states; the store derives the new graph through \`AgentTaskGraphPolicy\`, validates the resulting revision and immutable plan, then persists it.
-- A shared per-path process lock serializes read-modify-write operations across separate store instances created during Activity recreation. The current implementation assumes the app runs in one Android process; it does not claim multi-process file-lock coordination.
+- A shared per-path process lock serializes read-modify-write operations across separate store instances created during Activity recreation. `get()` and `list()` are also gated on the current process-session ID; a new process cannot read old task records until reconciliation completes. The current implementation assumes the app runs in one Android process; it does not claim multi-process file-lock coordination.
 
 The snapshot contains only task metadata, bounded tool arguments, statuses, target identities, checkpoint counters, and verification metadata. It does not store screenshots, accessibility node text, microphone data, credentials, or raw model output.
 
@@ -50,6 +50,10 @@ The existing Jetpack Compose Tasks page now displays read-only local task record
 
 The UI continues to label execution \`NOT ENABLED\`. No inactive approve/dispatch/pause/resume controls were added. No task is created simply because a Core proposal was returned.
 
+## Implementation deviation and known limitations
+
+The accepted architecture ADR describes SQLite/Room-backed atomic persistence and Android Keystore protection as the target. M1.3 currently uses a deliberately bounded app-private JSON snapshot file to establish schema validation, revision control and no-replay recovery. It is **not** SQLite/Room, and its SHA-256 checksum is not an HMAC, encryption or authenticity mechanism. The store has a single-process lock and does not claim parent-directory fsync or multi-process support. These are explicit gaps, not completed acceptance items.
+
 ## Security and known limitations
 
 - This slice contains no task executor, no Android device-action dispatch path, and no new permission or AccessibilityService automation.
@@ -75,7 +79,10 @@ The UI continues to label execution \`NOT ENABLED\`. No inactive approve/dispatc
 \`AgentTaskGraphStoreTest.kt\` covers:
 - complete graph round-trip;
 - policy-derived transitions and optimistic revision conflict;
-- fresh-task admission only;
+- fresh-task admission only, including separate lifecycle, revision, cancellation, tool-call-count, step-status, attempt-count and verification-evidence rejection cases;
+- read/list/create blocking before process-restart reconciliation;
+- same-process Activity recreation preserving pending approval and dispatched states;
+- fail-closed process-restart cancellation of unconsumed approval without action replay;
 - immutable plan fields through the transition-only API;
 - duplicate IDs, bounded capacity and individual terminal deletion;
 - checksum corruption and unsupported schema rejection;

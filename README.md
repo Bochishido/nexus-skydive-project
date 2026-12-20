@@ -1,15 +1,15 @@
 # NEXUS Skydive
 
 **Product:** Android-first personal AI companion  
-**Current development checkpoint:** 0.1.0-alpha.33 (integration / CI qualification)  
-**Current working branch:** `feature/gotcha-observation-adoption`  
-**Source base:** Nocturne Observatory UI at `ab948c736da18c45a0ab9b69ffd88e7f23701c46`  
-**Latest implementation commit:** `fe2e693483a83ba3689d7938962890333ef55987`  
+**Current development checkpoint:** 0.1.0-alpha.33 · M1.3 durable-store qualification  
+**Current working branch:** `feature/m1-3-durable-task-store`  
+**Current draft PR:** [#22 — M1.3 durable Android task snapshots](https://github.com/Bochishido/nexus-skydive-project/pull/22), stacked on PR #21  
+**Latest code-bearing commit:** `b3a22ba6042efd0c293d7abb6ad45d25cfa00cbc`  
 **Package:** `com.bochishido.nexus.skydive`  
 **Target:** HONOR ALI-AN00 · Android 15 · ARM64  
-**Policy:** Free-first, Android-only, no paid inference fallback
+**Policy:** Android-only, free-first; NEXUS Core Workers Free is the default connected intelligence route when user-configured, while LiteRT-LM is the optional on-device/offline route; no paid fallback
 
-NEXUS Skydive is a native Kotlin/Jetpack Compose Android application. NEXUS Core and the legacy Node/desktop source remain in the repository as supporting control-plane and historical components; the Android app does not require a PC, ADB host, root or Shizuku for normal operation.
+NEXUS Skydive is a native Kotlin/Jetpack Compose Android application. NEXUS Core remains authoritative for cloud Agent Runs and connected intelligence; Android owns local permissions, local task snapshots, process lifecycle, the device-action gate and any local device execution. A Core plan is only a proposal and never becomes an executable Android task automatically. The app does not require a PC, ADB host, root or Shizuku for normal operation. The app remains launchable without Core configuration; connected cloud use requires the user-configured Core Worker, and local LiteRT-LM use remains available offline when a compatible model is installed.
 
 ## Current implementation
 
@@ -24,6 +24,7 @@ The current Android branch contains:
 - **Camera:** user-started CameraX preview and one-shot still capture into the local model path. No continuous video or audio/video fusion.
 - **Local model management:** bounded SAF import, SHA-256 verification, content-addressed storage, atomic activation, RAM admission guard and serialized CPU-first LiteRT-LM lifecycle.
 - **Safety and local agent tools:** explicit one-shot screen observation, bounded and redacted accessibility extraction, LiteRT-LM tool proposals with automatic execution disabled, per-request approvals, a separately armed app-launch gate, and a bounded private action journal with restart reconciliation.
+- **M1.3 durable task store (source implementation):** up to 20 app-private task graphs, strict versioned JSON envelope, SHA-256 corruption detection, compare-and-set checkpoint revisions, policy-derived transitions, pristine-proposal admission, process-session reconciliation, and no approval/action replay. The M1.3 Tasks view remains read-only; a task-graph executor is not yet enabled.
 
 ## Alpha.29 change
 
@@ -44,7 +45,7 @@ Do not describe the application as a completed live multimodal assistant or univ
 1. True streaming ASR, partial hypotheses, voice activity detection, turn detection, barge-in, echo handling and natural live voice turn-taking.
 2. Continuous camera/video analysis, local video-file decoding, timestamped audio/video fusion and Android MediaProjection screen sharing.
 3. Real model compatibility/inference and cold-start/first-token/RAM/thermal/battery measurements on HONOR ALI-AN00.
-4. General taps, swipes, text entry, screenshot/MediaProjection sharing, post-action target verification and multi-step task recovery. Alpha.33 journals approval and app-launch outcomes, but is not yet a full task orchestrator.
+4. **M1.4 is not yet qualified or enabled:** one-shot task-step approval capabilities and task-graph dispatch through the existing ExecutionGate are still pending. The existing alpha-era app-launch approval/journal path is not a substitute for M1.4 graph execution. General taps, swipes, text entry, screenshot/MediaProjection sharing and independently verified post-action results remain out of scope until separate milestones.
 5. Physical HONOR acceptance, visual review, font scaling, keyboard/insets, frame pacing, memory and long-run stability.
 6. Stable production signing, upgrade preservation and a production release.
 
@@ -66,7 +67,7 @@ gradle -p android testDebugUnitTest lintDebug assembleDebug --no-daemon
 
 GitHub Actions runs JVM tests, lint, debug APK assembly, package/version and permission checks, ARM64 verification, APK signature verification, SHA-256 generation and artifact upload. CI success is **not** emulator or physical-device acceptance.
 
-The Alpha.29 Android workflow for the current development head is being qualified. Use only the APK artifact attached to the successful workflow for the exact source SHA. Debug artifacts are test builds, not production releases.
+M1.3 source checkpoint `b3a22ba6042efd0c293d7abb6ad45d25cfa00cbc` has passing Node push/PR CI (runs `50586705953` / `50586709433`). Android push/PR runs `50586705952` / `50586709434` were still in the Gradle test/lint/build step at the time of this update; no M1.3 APK is considered qualified until the exact final head passes the remaining APK identity/signature/checksum and report-inspection steps. Debug artifacts are test builds, not production releases.
 
 ## Canonical project handoff
 

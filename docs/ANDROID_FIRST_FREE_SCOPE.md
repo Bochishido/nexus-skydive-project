@@ -1,5 +1,7 @@
 # NEXUS Skydive — Android-Only, Free-First Product Scope
 
+> **Historical scope record.** This revision records the earlier local-first direction and is retained for provenance. The later approved Alpha.17 amendment in [ANDROID_ONLY_SCOPE.md](ANDROID_ONLY_SCOPE.md) supersedes it for connected intelligence: NEXUS Core on a user-configured Workers Free endpoint is the cloud-first connected route, while LiteRT-LM remains the optional on-device/offline route. The Android phone remains authoritative for local permissions, task persistence, device-action approvals, stop and local execution. No paid fallback is permitted.
+
 **Scope revision:** 0.2  
 **Approved direction:** 16 December 2026 (Asia/Yangon)  
 **Canonical repository:** `Bochishido/nexus-skydive-project`  

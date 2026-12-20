@@ -5,7 +5,7 @@
 **Minimum Android:** API 30  
 **Compile / target SDK:** 36 / 35  
 **Target handset:** HONOR ALI-AN00 · Android 15 · ARM64  
-**Runtime policy:** local-first, optional user-consented cloud, no paid fallback
+**Runtime policy:** free-first; cloud-first for connected intelligence through an explicitly user-configured NEXUS Core Workers Free endpoint; LiteRT-LM is the optional on-device/offline path; no paid fallback
 
 ## Build
 
@@ -41,6 +41,22 @@ The Android GitHub Actions workflow runs JVM tests, lint, APK assembly, manifest
 - Nocturne Observatory Compose redesign with Chat, Overview, Tasks, Approvals, Activity and Settings routes, one-tap Safety access and a persistent in-app portal companion.
 - In-app portal is not native HONOR Magic Capsule integration.
 
+## M1.3 native task graph and durable store
+
+The current `feature/m1-3-durable-task-store` branch (draft PR #22) adds `AgentTaskGraphStore` at `filesDir/agent/tasks.v1.json`:
+
+- At most 20 task graphs; serialized payload is capped at 1 MiB and the complete envelope at 1.5 MiB.
+- Strict JSON key sets and schema/envelope versions; malformed, unsupported or checksum-invalid snapshots fail closed and are preserved rather than reset.
+- SHA-256 is a corruption checksum only. It is not encryption, a keyed authenticity guarantee or protection against code already able to modify app-private files.
+- Writes are synchronized within the single Android process, written to a temporary file, `FileDescriptor.sync()`-ed, then replaced with `ATOMIC_MOVE`. If the filesystem does not support atomic replacement, the store fails closed rather than falling back to a potentially non-atomic overwrite. Parent-directory fsync and multi-process coordination are not claimed.
+- New task admission accepts only pristine revision-1 proposals. Every subsequent checkpoint is derived through `AgentTaskGraphPolicy` with compare-and-set revisions; arbitrary graph replacement is not exposed.
+- A process-session UUID distinguishes Activity recreation from process death. Reads and writes are blocked until a new process completes recovery. Pending approvals are cancelled; dispatched or otherwise uncertain side effects become `OUTCOME_UNKNOWN`; no action is replayed.
+- The store contains bounded task metadata only—not screenshots, raw Accessibility text, microphone buffers, credentials or raw model output. The existing process-local path lock assumes a single app process.
+
+This is the M1.3 persistence layer, not the M1.4 execution coordinator. The Tasks UI remains read-only. The JSON snapshot is a deliberately bounded initial implementation and is not the SQLite/Room plus Android Keystore-backed persistence target described by ADR-0001; that gap is explicit and not counted as complete. M1.4 must reuse the existing `ExecutionGate` and the exact Android tool allowlist, while M1.5 must provide fresh platform observations and independent verification.
+
+M1.3 code-bearing commit: `b3a22ba6042efd0c293d7abb6ad45d25cfa00cbc`. At the time of this documentation update, Node push and PR CI passed (runs `50586705953` and `50586709433`). Android push/PR runs `50586705952` and `50586709434` had not yet completed the combined tests/lint/build step; treat qualification as pending until exact-head checks and artifacts are inspected.
+
 ## Model admission and performance boundaries
 
 Model file import ceiling: 3,000,000,000 bytes. Engine initialization currently requires Android-reported available RAM of at least the model file size plus 1 GiB. This is a conservative preflight heuristic, not a guarantee that the runtime will fit. A model's disk size does not equal peak resident memory.
@@ -65,7 +81,8 @@ The engine is currently CPU-first and initializes on a dedicated native dispatch
 
 - True streaming ASR, partial hypotheses, VAD, voice activity/end-of-turn detection, barge-in, echo cancellation and live duplex voice conversation.
 - Continuous camera/video understanding, local video decoding, timestamped A/V fusion and MediaProjection screen sharing.
-- General app interaction (tap, swipe, text entry), screenshot/MediaProjection sharing, target re-verification, full multi-step task journaling and idempotent task recovery.
+- M1.4 one-shot task-graph execution and exact task-step approval capabilities. The M1.3 graph store is read-only to the UI and does not dispatch tools.
+- General app interaction (tap, swipe, text entry), screenshot/MediaProjection sharing, target re-verification and M1.5 independent post-action verification.
 - Real local model output, Burmese-English recognition/speech quality and latency on HONOR ALI-AN00.
 - Physical-device installation, camera/microphone interaction, font scaling, accessibility, memory, thermal, battery and long-run stability on HONOR.
 - Production signing and Play Store release.
