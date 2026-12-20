@@ -241,7 +241,7 @@ class MainActivity : ComponentActivity() {
             if (interruptedApproval != null) {
                 runtimeViewModel.updateChatMessage(
                     interruptedApproval.id,
-                    "This approval was cancelled when NEXUS restarted. No device action was executed. Ask again if you still need it.",
+                    "The previous tool request was interrupted by a process restart. Its outcome may be unknown; NEXUS will not replay it. Check the target app before asking again.",
                 )
                 chatStatus = "A pending approval was safely cancelled after process restart."
             }

@@ -40,7 +40,7 @@ NEXUS adopts the public architecture ideas in NEXUS-owned code:
 - Only user-approved `open_installed_app` is dispatched; it requires the separately armed device-action session gate, checks that the target is a launchable installed package, and reports only that Android accepted the launch request. The destination screen is not claimed as independently verified.
 - Screen observation request/read/clear and device status are separately approved and remain bounded/local.
 - Unknown, malformed or multi-tool batches are rejected. LiteRT-LM's `execute()` fallback is a hard-stop stub and automatic tool calling remains disabled in all Conversation creation/recovery paths.
-- Pending approval state is retained in the ViewModel across Activity recreation, but is not serialized to disk. A process restart therefore cancels pending approval; it does not replay an action.
+- Pending approval state is retained in the ViewModel across Activity recreation, but is not serialized to disk. After process restart, interrupted requests are never replayed. If termination occurs after Android accepted a launch but before NEXUS saved the result, the outcome is unknown and the user must check the target app.
 - No general tap/swipe/text-entry executor or post-action verification is included yet.
 
 ## Conditions before direct source reuse

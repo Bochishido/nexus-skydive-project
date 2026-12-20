@@ -45,7 +45,7 @@ Alpha.29 adds bounded offline Nara SAR backpressure. Alpha.30 adds model startup
 - Nara TTS offline voice packs, manual Speak/Stop and optional completed-reply readout. Not live token-streaming TTS.
 - CameraX foreground preview and one-shot still input. Not video.
 - Core task-plan proposals only.
-- LiteRT-LM `ConversationConfig(automaticToolCalling=false)` with bounded NEXUS tool descriptors. Model tool calls are routed to the Approvals UI; only individually approved, allowlisted requests run. `open_installed_app` requires the device-action gate. Pending approvals survive Activity recreation in the ViewModel but are intentionally not persisted across process death; interrupted requests are marked cancelled and never replayed.
+- LiteRT-LM `ConversationConfig(automaticToolCalling=false)` with bounded NEXUS tool descriptors. Model tool calls are routed to the Approvals UI; only individually approved, allowlisted requests run. `open_installed_app` requires the device-action gate. Pending approvals survive Activity recreation in the ViewModel but are intentionally not persisted across process death. Interrupted requests are never replayed; if the process ends after an approved action dispatch but before its result is saved, the outcome is reported as unknown and must be checked manually.
 - AccessibilityService: one-shot user-requested external-window text observation with bounded extraction and editable/password-value omission. Approved app launch is available only with an armed session gate; no click, typing, or scroll executor is included.
 - Execution gate/emergency stop state, but no general device action executor.
 
