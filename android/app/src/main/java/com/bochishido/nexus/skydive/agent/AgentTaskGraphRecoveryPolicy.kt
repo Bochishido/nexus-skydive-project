@@ -79,8 +79,16 @@ object AgentTaskGraphRecoveryPolicy {
                 hasUnknown -> AgentTaskStatus.OUTCOME_UNKNOWN
                 hasFailed -> AgentTaskStatus.FAILED
                 allVerified -> null // Preserve the user pause while awaiting completion review.
+                graph.steps.any {
+                    it.status in setOf(
+                        AgentTaskStepStatus.AWAITING_APPROVAL,
+                        AgentTaskStepStatus.APPROVED,
+                        AgentTaskStepStatus.OBSERVATION_PENDING,
+                        AgentTaskStepStatus.DENIED,
+                    )
+                } -> AgentTaskStatus.CANCELLED // A required approval/observation was invalidated.
                 recovered.steps.any { it.status == AgentTaskStepStatus.QUEUED } -> null
-                else -> AgentTaskStatus.CANCELLED // A pending/approved step was invalidated and no safe work remains.
+                else -> AgentTaskStatus.CANCELLED
             }
 
             AgentTaskStatus.INTERRUPTED -> if (hasUnknown) {
