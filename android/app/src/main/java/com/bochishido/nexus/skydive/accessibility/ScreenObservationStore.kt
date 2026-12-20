@@ -33,7 +33,7 @@ object ScreenObservationStore {
 
     /** Atomically claims one eligible external window and returns its unique authorization token. */
     @Synchronized
-    fun claimForExternalWindow(
+    internal fun claimForExternalWindow(
         observedPackageName: String?,
         ownPackageName: String,
         nowElapsedRealtimeMs: Long,
@@ -56,7 +56,7 @@ object ScreenObservationStore {
     }
 
     @Synchronized
-    fun isClaimActive(claim: ScreenObservationClaim, nowElapsedRealtimeMs: Long): Boolean {
+    internal fun isClaimActive(claim: ScreenObservationClaim, nowElapsedRealtimeMs: Long): Boolean {
         if (activeClaim != claim) return false
         if (claimAgeIsExpired(claim, nowElapsedRealtimeMs)) {
             activeClaim = null
@@ -68,7 +68,7 @@ object ScreenObservationStore {
 
     /** Only the still-active claim for the same package/window may publish a snapshot. */
     @Synchronized
-    fun publish(
+    internal fun publish(
         claim: ScreenObservationClaim,
         observation: ScreenObservation,
         nowElapsedRealtimeMs: Long,
@@ -97,7 +97,7 @@ object ScreenObservationStore {
 
     /** A claim-scoped failure cannot cancel or overwrite a newer request. */
     @Synchronized
-    fun markFailure(reason: String, claim: ScreenObservationClaim? = null): Boolean {
+    internal fun markFailure(reason: String, claim: ScreenObservationClaim? = null): Boolean {
         if (claim != null && activeClaim != claim) return false
         pending = null
         activeClaim = null
