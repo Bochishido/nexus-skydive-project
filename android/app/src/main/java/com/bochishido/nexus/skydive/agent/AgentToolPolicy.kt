@@ -1,5 +1,7 @@
 package com.bochishido.nexus.skydive.agent
 
+import com.bochishido.nexus.skydive.security.UntrustedTextPolicy
+
 import com.google.ai.edge.litertlm.OpenApiTool
 import com.google.ai.edge.litertlm.ToolProvider
 import com.google.ai.edge.litertlm.tool
@@ -50,7 +52,8 @@ object AgentToolPolicy {
                 val packageName = args["package_name"] as? String ?: return null
                 val reason = args["reason"] as? String ?: return null
                 if (!packagePattern.matches(packageName)) return null
-                val safeReason = reason.filter { !it.isISOControl() }.trim().take(180)
+                val safeReason = UntrustedTextPolicy.stripBidiFormattingControls(reason)
+                    .filter { !it.isISOControl() }.trim().take(180)
                 if (safeReason.length !in 4..180) return null
                 AgentToolProposal(
                     name, "Open installed app",

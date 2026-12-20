@@ -1,5 +1,7 @@
 package com.bochishido.nexus.skydive.accessibility
 
+import com.bochishido.nexus.skydive.security.UntrustedTextPolicy
+
 /** Bounded, privacy-filtered representation of one user-requested Android window. */
 data class ScreenBounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
@@ -141,10 +143,8 @@ object ScreenObservationPolicy {
 
     private fun sanitizeLabel(value: String?): String {
         if (value.isNullOrBlank()) return ""
-        return value.filter {
-            !it.isISOControl() && it != '\u202A' && it != '\u202B' &&
-                it != '\u202D' && it != '\u202E' && it != '\u2066' &&
-                it != '\u2067' && it != '\u2068' && it != '\u2069'
-        }.replace(Regex("\\s+"), " ").trim().take(MAX_LABEL_CHARACTERS)
+        return UntrustedTextPolicy.stripBidiFormattingControls(value)
+            .filter { !it.isISOControl() }
+            .replace(Regex("\\s+"), " ").trim().take(MAX_LABEL_CHARACTERS)
     }
 }
