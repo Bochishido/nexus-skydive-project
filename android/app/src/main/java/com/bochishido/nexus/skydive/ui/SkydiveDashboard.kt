@@ -520,12 +520,15 @@ fun SkydiveDashboard(
                         onPlanObjectiveChange = onPlanObjectiveChange,
                         onCreatePlan = onCreatePlan,
                         onOpenSettings = { destination = SkydiveDestination.SETTINGS },
+                        onOpenApprovals = { destination = SkydiveDestination.APPROVALS },
                     )
                     SkydiveDestination.APPROVALS -> ApprovalsPage(
                         gate = gate,
                         screenObservationStatus = screenObservationStatus,
                         screenObservationText = screenObservationText,
                         pendingAgentTool = pendingAgentTool,
+                        pendingTaskApproval = pendingTaskApproval,
+                        isExecutingTask = isExecutingTask,
                         isResolvingAgentTool = isResolvingAgentTool,
                         agentToolStatus = agentToolStatus,
                         onOpenAccessibilitySettings = onOpenAccessibilitySettings,
@@ -536,8 +539,12 @@ fun SkydiveDashboard(
                         onUseScreenObservation = onUseScreenObservation,
                         onApproveAgentTool = onApproveAgentTool,
                         onDenyAgentTool = onDenyAgentTool,
+                        onApproveTaskStep = onApproveTaskStep,
+                        onDenyTaskStep = onDenyTaskStep,
                     )
-                    SkydiveDestination.ACTIVITY -> ActivityPage(gate, localModel, inferenceStatus, agentActionJournalEntries)
+                    SkydiveDestination.ACTIVITY -> ActivityPage(
+                        gate, localModel, inferenceStatus, agentActionJournalEntries, taskExecutionReceipts,
+                    )
                     SkydiveDestination.SETTINGS -> SettingsPage(
                         gate = gate,
                         localModel = localModel,
@@ -1708,6 +1715,7 @@ private fun TasksPage(
     onPlanObjectiveChange: (String) -> Unit,
     onCreatePlan: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenApprovals: () -> Unit,
 ) {
     ScrollPage {
         PageIntro(
@@ -1867,43 +1875,18 @@ private fun TasksPage(
         }
 
         if (pendingTaskApproval != null) {
-            val approval = pendingTaskApproval
-            val secondsRemaining = ((approval.expiresAtElapsedRealtimeMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L) / 1_000L)
             PanelCard {
-                Text("EXPLICIT USER APPROVAL REQUIRED", color = Copper, fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.SemiBold)
-                Text(approval.objective, color = Paper, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text(approval.stepDescription, color = Paper, fontSize = 13.sp)
-                DividerLine()
-                Text("Operation: ${approval.toolName}", color = Paper, fontSize = 11.sp)
-                Text("Target: ${approval.targetIdentity}", color = Paper, fontSize = 11.sp)
-                Text("Arguments: " + approval.normalizedArguments.toSortedMap().entries.joinToString(" · ") { "${it.key}=${it.value}" }, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
-                Text("Risk: ${approval.risk.name}", color = if (approval.risk == AgentTaskRisk.READ_ONLY) SeaGlass else Copper, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("NATIVE TASK APPROVAL PENDING", color = Copper, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
+                Text("A task is waiting for your one-time decision.", color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Why approval is required: every native tool dispatch crosses the Android execution boundary and must be explicitly authorized for this exact task, target and argument set.",
-                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp,
-                )
-                Text(
-                    if (approval.risk == AgentTaskRisk.DEVICE_CONTROL)
-                        "Consequence: Android will receive a launch request for the exact installed package. The resulting app state will remain unverified."
-                    else
-                        "Consequence: Skydive will read its current local runtime status. The result is returned as an unverified task outcome.",
+                    "Review the exact operation, target, arguments and expiry on the Approvals screen. No action is dispatched until you approve it there.",
                     color = Muted, fontSize = 11.sp, lineHeight = 16.sp,
                 )
-                Text("Checkpoint revision: ${approval.checkpointRevision} · approval expires in approximately ${secondsRemaining}s", color = Muted, fontSize = 10.sp)
-                Text("Approval exists only for this task, step, target, arguments, process session and short expiry. The model cannot approve it.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = { onApproveTaskStep(approval.taskId, approval.stepId, approval.checkpointRevision) },
-                        modifier = Modifier.weight(1f).heightIn(min = 46.dp),
-                        enabled = !isExecutingTask && secondsRemaining > 0,
-                        colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
-                    ) { Text("Approve once", fontSize = 11.sp) }
-                    OutlinedButton(
-                        onClick = { onDenyTaskStep(approval.taskId, approval.stepId, approval.checkpointRevision) },
-                        modifier = Modifier.weight(1f).heightIn(min = 46.dp),
-                        enabled = !isExecutingTask,
-                    ) { Text("Deny", fontSize = 11.sp) }
-                }
+                OutlinedButton(
+                    onClick = onOpenApprovals,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = SeaGlass),
+                ) { Text("Review pending approval", fontSize = 12.sp) }
             }
         }
 
@@ -2070,6 +2053,8 @@ private fun ApprovalsPage(
     screenObservationStatus: String,
     screenObservationText: String,
     pendingAgentTool: AgentToolProposal?,
+    pendingTaskApproval: AgentTaskApprovalView?,
+    isExecutingTask: Boolean,
     isResolvingAgentTool: Boolean,
     agentToolStatus: String,
     onOpenAccessibilitySettings: () -> Unit,
@@ -2080,7 +2065,20 @@ private fun ApprovalsPage(
     onUseScreenObservation: () -> Unit,
     onApproveAgentTool: () -> Unit,
     onDenyAgentTool: () -> Unit,
+    onApproveTaskStep: (String, String, Long) -> Unit,
+    onDenyTaskStep: (String, String, Long) -> Unit,
 ) {
+    var approvalElapsedNow by remember { mutableStateOf(0L) }
+    val approvalExpiry = pendingTaskApproval?.expiresAtElapsedRealtimeMs
+    LaunchedEffect(approvalExpiry) {
+        if (approvalExpiry == null) return@LaunchedEffect
+        while (true) {
+            val now = SystemClock.elapsedRealtime()
+            approvalElapsedNow = now
+            if (now >= approvalExpiry) break
+            kotlinx.coroutines.delay(250L)
+        }
+    }
     ScrollPage {
         PageIntro(
             "03 / SAFETY",
@@ -2184,6 +2182,63 @@ private fun ApprovalsPage(
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
             ) { Text("Cancel / clear observation", fontSize = 11.sp) }
         }
+        SectionHeading("NATIVE TASK APPROVAL", "M1.4 · task-bound · one-time authorization")
+        PanelCard {
+            val approval = pendingTaskApproval
+            if (approval == null) {
+                Text("No pending native task approval", color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Create and accept a local task in Tasks. Any step requiring execution approval will appear here.",
+                    color = Muted, fontSize = 11.sp, lineHeight = 16.sp,
+                )
+            } else {
+                val secondsRemaining = ((approval.expiresAtElapsedRealtimeMs - approvalElapsedNow).coerceAtLeast(0L) / 1_000L)
+                Text("WAITING FOR YOUR DECISION", color = Copper, fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.SemiBold)
+                Text(approval.objective, color = Paper, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(approval.stepDescription, color = Paper, fontSize = 13.sp)
+                DividerLine()
+                Text("Operation: ${approval.toolName}", color = Paper, fontSize = 11.sp)
+                Text("Target: ${approval.targetIdentity}", color = Paper, fontSize = 11.sp)
+                Text(
+                    "Arguments: " + approval.normalizedArguments.toSortedMap().entries.joinToString(" · ") { "${it.key}=${it.value}" },
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp,
+                )
+                Text(
+                    "Risk: ${approval.risk.name}",
+                    color = if (approval.risk == AgentTaskRisk.READ_ONLY) SeaGlass else Copper,
+                    fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    if (approval.risk == AgentTaskRisk.DEVICE_CONTROL)
+                        "Consequence: Android will receive a launch request for this exact package. The resulting app state remains unverified."
+                    else
+                        "Consequence: Skydive will read its current local runtime status. This is not independent verification.",
+                    color = Muted, fontSize = 11.sp, lineHeight = 16.sp,
+                )
+                Text(
+                    "Revision ${approval.checkpointRevision} · expires in approximately ${secondsRemaining}s",
+                    color = if (secondsRemaining > 0) Muted else Danger,
+                    fontSize = 10.sp,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = { onApproveTaskStep(approval.taskId, approval.stepId, approval.checkpointRevision) },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        enabled = !isExecutingTask && secondsRemaining > 0,
+                        colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
+                    ) { Text(if (isExecutingTask) "Processing…" else "Approve once", fontSize = 11.sp) }
+                    OutlinedButton(
+                        onClick = { onDenyTaskStep(approval.taskId, approval.stepId, approval.checkpointRevision) },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        enabled = !isExecutingTask,
+                    ) { Text("Deny", fontSize = 11.sp) }
+                }
+                Text(
+                    "The approval is bound to this task, step, target and argument set. It expires shortly and cannot be reused.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp,
+                )
+            }
+        }
         SectionHeading("LOCAL AI TOOL APPROVAL", "One request at a time · no automatic execution")
         PanelCard {
             if (isResolvingAgentTool) {
@@ -2233,6 +2288,7 @@ private fun ActivityPage(
     localModel: LocalModelUiState,
     inferenceStatus: String,
     journalEntries: List<AgentActionJournalEntry>,
+    taskExecutionReceipts: List<AgentTaskExecutionReceipt>,
 ) {
     ScrollPage {
         PageIntro(
@@ -2289,6 +2345,36 @@ private fun ActivityPage(
                     }
                     Spacer(Modifier.height(8.dp))
                 }
+            }
+        }
+        SectionHeading("NATIVE TASK EXECUTION", "Durable Android adapter receipts · not independent outcome verification")
+        PanelCard {
+            if (taskExecutionReceipts.isEmpty()) {
+                Text("No native task receipts yet.", color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "After an approved M1.4 task is dispatched, its durable adapter receipt will appear here.",
+                    color = Muted, fontSize = 11.sp, lineHeight = 16.sp,
+                )
+            } else {
+                taskExecutionReceipts.takeLast(12).asReversed().forEach { receipt ->
+                    val receiptColor = when (receipt.state.name) {
+                        "FAILED_WITHOUT_SIDE_EFFECT", "OUTCOME_UNKNOWN" -> Danger
+                        "DISPATCH_STARTED" -> Copper
+                        else -> SeaGlass
+                    }
+                    Text(receipt.state.name.replace('_', ' '), color = receiptColor, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
+                    Text("${receipt.toolName} · ${receipt.targetIdentity}", color = Paper, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    Text("Task ${receipt.taskId.take(8)} · step ${receipt.stepId} · revision ${receipt.checkpointRevision}", color = Muted, fontSize = 9.sp)
+                    Text(
+                        receipt.platformResult ?: "Dispatch started; no final adapter result is recorded.",
+                        color = Muted, fontSize = 10.sp, lineHeight = 15.sp, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                    )
+                    DividerLine()
+                }
+                Text(
+                    "ACCEPTED_UNVERIFIED means Android accepted the launch request; it does not prove the target app reached the requested state.",
+                    color = Copper, fontSize = 10.sp, lineHeight = 15.sp,
+                )
             }
         }
         SectionHeading("CURRENT STATE", "Live values · not historical events")
