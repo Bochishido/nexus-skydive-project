@@ -102,7 +102,7 @@ class AgentTaskGraphStoreTest {
         val pristine = graph()
         val planned = AgentTaskGraphPolicy.transitionTask(
             pristine, AgentTaskStatus.PLANNED, now + 1, pristine.checkpointRevision,
-        ).copy(checkpointRevision = AgentTaskGraphStore.INITIAL_REVISION)
+        ).copy(checkpointRevision = 1L)
 
         assertNull(AgentTaskGraphPolicy.validate(planned))
         expectStoreCode("TASK_INITIAL_STATE_INVALID") {
@@ -113,7 +113,7 @@ class AgentTaskGraphStoreTest {
     @Test
     fun createRejectsNonInitialRevisionOnAnOtherwisePristineProposal() {
         val invalidRevision = graph().copy(
-            checkpointRevision = AgentTaskGraphStore.INITIAL_REVISION + 1,
+            checkpointRevision = 2L,
         )
 
         assertNull(AgentTaskGraphPolicy.validate(invalidRevision))
