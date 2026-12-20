@@ -98,6 +98,7 @@ import com.bochishido.nexus.skydive.agent.AgentActionJournalStatus
 import com.bochishido.nexus.skydive.agent.AgentTaskGraph
 import com.bochishido.nexus.skydive.agent.AgentTaskGraphPolicy
 import com.bochishido.nexus.skydive.agent.AgentTaskApprovalView
+import com.bochishido.nexus.skydive.agent.AgentTaskExecutionReceipt
 import com.bochishido.nexus.skydive.agent.AgentTaskRisk
 import com.bochishido.nexus.skydive.agent.AgentTaskStepStatus
 import com.bochishido.nexus.skydive.agent.AgentTaskStatus
@@ -237,6 +238,7 @@ fun SkydiveDashboard(
     pendingTaskApproval: AgentTaskApprovalView?,
     isExecutingTask: Boolean,
     taskExecutionStatus: String,
+    taskExecutionReceipts: List<AgentTaskExecutionReceipt>,
     onCreateLocalTask: (String, String, String, String, String) -> Unit,
     onAcceptLocalTask: (String, Long) -> Unit,
     onRequestTaskApproval: (String, String, Long) -> Unit,
@@ -506,6 +508,7 @@ fun SkydiveDashboard(
                         pendingTaskApproval = pendingTaskApproval,
                         isExecutingTask = isExecutingTask,
                         taskExecutionStatus = taskExecutionStatus,
+                        taskExecutionReceipts = taskExecutionReceipts,
                         onCreateLocalTask = onCreateLocalTask,
                         onAcceptLocalTask = onAcceptLocalTask,
                         onRequestTaskApproval = onRequestTaskApproval,
@@ -1693,6 +1696,7 @@ private fun TasksPage(
     pendingTaskApproval: AgentTaskApprovalView?,
     isExecutingTask: Boolean,
     taskExecutionStatus: String,
+    taskExecutionReceipts: List<AgentTaskExecutionReceipt>,
     onCreateLocalTask: (String, String, String, String, String) -> Unit,
     onAcceptLocalTask: (String, Long) -> Unit,
     onRequestTaskApproval: (String, String, Long) -> Unit,
@@ -1904,6 +1908,19 @@ private fun TasksPage(
             Text(taskExecutionStatus, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
             Text("Android device-action gate: ${if (gate.canDispatch) "ARMED" else "DISARMED"}", color = if (gate.canDispatch) SeaGlass else Copper, fontSize = 10.sp)
             Text("No automatic retries. A dispatched or timed-out action may require manual inspection; NEXUS will not replay it.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+        }
+
+        if (taskExecutionReceipts.isNotEmpty()) {
+            PanelCard {
+                Text("DURABLE PLATFORM RECEIPTS", color = Copper, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
+                Text("These are Android adapter results, not independent verification of the resulting app state.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                taskExecutionReceipts.takeLast(8).asReversed().forEach { receipt ->
+                    DividerLine()
+                    Text("${receipt.toolName} · ${receipt.state.name}", color = Paper, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Task ${receipt.taskId} / step ${receipt.stepId} · target ${receipt.targetIdentity}", color = Muted, fontSize = 10.sp)
+                    Text(receipt.platformResult ?: "Dispatch was started; no final platform result was recorded.", color = Paper, fontSize = 10.sp, lineHeight = 15.sp)
+                }
+            }
         }
 
         PanelCard {
