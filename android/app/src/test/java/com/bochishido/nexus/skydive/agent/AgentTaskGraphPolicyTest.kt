@@ -114,7 +114,9 @@ class AgentTaskGraphPolicyTest {
     @Test
     fun schedulerRequiresEveryDependencyToBeVerified() {
         val initial = graph()
-        assertEquals("read-status", AgentTaskGraphPolicy.nextStepReadyForApproval(initial, now)?.id)
+        assertNull(AgentTaskGraphPolicy.nextStepReadyForApproval(initial, now))
+        val planned = AgentTaskGraphPolicy.transitionTask(initial, AgentTaskStatus.PLANNED, now + 1, 1)
+        assertEquals("read-status", AgentTaskGraphPolicy.nextStepReadyForApproval(planned, now + 1)?.id)
         val observedOnly = initial.copy(
             steps = initial.steps.map { if (it.id == "read-status") it.copy(status = AgentTaskStepStatus.OBSERVED) else it },
         )
@@ -358,20 +360,11 @@ class AgentTaskGraphPolicyTest {
 
     @Test
     fun verifiedStepRequiresFreshEvidenceBoundToItsExactTarget() {
-        val base = graph(steps = listOf(statusStep())).copy(
+        val initial = graph(steps = listOf(statusStep()), id = "nx-evidence-fixture")
+        val base = initial.copy(
             status = AgentTaskStatus.RUNNING,
             updatedAtEpochMs = now + 10,
-            steps = listOf(statusStep().let {
-                AgentTaskGraphPolicy.create(
-                    AgentTaskGraphInput(
-                        objective = "Read a local device status",
-                        successCriteria = "The returned status is independently checked",
-                        steps = listOf(it),
-                        id = "nx-evidence-fixture",
-                    ),
-                    now,
-                ).steps.single().copy(status = AgentTaskStepStatus.VERIFYING)
-            }),
+            steps = initial.steps.map { it.copy(status = AgentTaskStepStatus.VERIFYING) },
         )
         expectCode("VERIFICATION_EVIDENCE_REQUIRED") {
             AgentTaskGraphPolicy.transitionStep(
