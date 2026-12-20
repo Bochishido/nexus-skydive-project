@@ -401,7 +401,7 @@ object AgentTaskGraphPolicy {
         }
         return when (from) {
             AgentTaskStepStatus.QUEUED -> to == AgentTaskStepStatus.AWAITING_APPROVAL
-            AgentTaskStepStatus.AWAITING_APPROVAL -> to in setOf(AgentTaskStepStatus.APPROVED, AgentTaskStepStatus.DENIED)
+            AgentTaskStepStatus.AWAITING_APPROVAL -> to in setOf(AgentTaskStepStatus.QUEUED, AgentTaskStepStatus.APPROVED, AgentTaskStepStatus.DENIED)
             AgentTaskStepStatus.APPROVED -> to == AgentTaskStepStatus.DISPATCHED
             AgentTaskStepStatus.DISPATCHED -> to in setOf(
                 AgentTaskStepStatus.ACCEPTED_UNVERIFIED, AgentTaskStepStatus.OBSERVATION_PENDING,
