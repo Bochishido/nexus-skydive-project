@@ -1709,7 +1709,7 @@ private fun TasksPage(
         PageIntro(
             "02 / PLANNER",
             "Task proposals",
-            "Describe the objective. Review the proposal. Nothing is executed from this screen.",
+            "NEXUS Core plans remain proposals. Local Android tasks are separate and require explicit acceptance and one-step approval.",
         )
         Row(
             Modifier.fillMaxWidth(),
