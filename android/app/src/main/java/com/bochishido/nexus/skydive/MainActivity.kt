@@ -54,6 +54,7 @@ import com.bochishido.nexus.skydive.agent.AgentTaskExecutionCoordinator
 import com.bochishido.nexus.skydive.agent.AgentTaskExecutionResult
 import com.bochishido.nexus.skydive.agent.AgentTaskDispatchResult
 import com.bochishido.nexus.skydive.agent.AgentTaskExecutionJournal
+import com.bochishido.nexus.skydive.agent.AgentTaskExecutionJournalException
 import com.bochishido.nexus.skydive.agent.AgentTaskExecutionReceipt
 import com.bochishido.nexus.skydive.agent.RegisteredAndroidTaskToolAdapter
 import com.bochishido.nexus.skydive.model.ToolResponseInput
