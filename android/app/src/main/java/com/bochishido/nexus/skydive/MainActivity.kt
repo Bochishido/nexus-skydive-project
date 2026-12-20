@@ -1793,8 +1793,8 @@ class MainActivity : ComponentActivity() {
             taskExecutionStatus = when {
                 cleanupResult.isFailure ->
                     "Emergency stop remains engaged. Pending approval cleanup failed; inspect local task state before starting another action."
-                taskSnapshot.isFailure ->
-                    "Emergency stop remains engaged and pending approval cleanup ran, but the task snapshot could not be refreshed. Inspect local task state before another action."
+                taskSnapshot.isFailure || receiptSnapshot.isFailure ->
+                    "Emergency stop remains engaged and pending approval cleanup ran, but local task or receipt data could not be refreshed. Inspect local state before another action."
                 else ->
                     "Emergency stop remains engaged. The gate is disarmed and any unconsumed task approval was revoked. A platform call already in progress cannot be forcibly interrupted; its final app state remains unverified."
             }
