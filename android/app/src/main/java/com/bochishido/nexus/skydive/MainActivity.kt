@@ -53,6 +53,8 @@ import com.bochishido.nexus.skydive.agent.AgentTaskApprovalView
 import com.bochishido.nexus.skydive.agent.AgentTaskExecutionCoordinator
 import com.bochishido.nexus.skydive.agent.AgentTaskExecutionResult
 import com.bochishido.nexus.skydive.agent.AgentTaskDispatchResult
+import com.bochishido.nexus.skydive.agent.AgentTaskExecutionJournal
+import com.bochishido.nexus.skydive.agent.AgentTaskExecutionReceipt
 import com.bochishido.nexus.skydive.agent.RegisteredAndroidTaskToolAdapter
 import com.bochishido.nexus.skydive.model.ToolResponseInput
 import com.google.ai.edge.litertlm.Message
@@ -132,6 +134,7 @@ class MainActivity : ComponentActivity() {
     private var pendingTaskApproval by mutableStateOf<AgentTaskApprovalView?>(null)
     private var isExecutingLocalTask by mutableStateOf(false)
     private var taskExecutionStatus by mutableStateOf("Native task execution is idle. Create and accept a local task to request a one-shot approval.")
+    private var agentTaskExecutionReceipts by mutableStateOf<List<AgentTaskExecutionReceipt>>(emptyList())
     private var agentToolApprovalsThisTurn = 0
     private val deniedAgentToolFingerprints = mutableSetOf<String>()
     private var localModelState by mutableStateOf(LocalModelUiState())
@@ -238,6 +241,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var agentActionJournal: AgentActionJournal
     private lateinit var agentTaskGraphStore: AgentTaskGraphStore
     private lateinit var agentTaskExecutionCoordinator: AgentTaskExecutionCoordinator
+    private lateinit var agentTaskExecutionJournal: AgentTaskExecutionJournal
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val nativeCleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var naraSarCleanupJob: Job? = null
@@ -506,6 +510,7 @@ class MainActivity : ComponentActivity() {
                 pendingTaskApproval = pendingTaskApproval,
                 isExecutingTask = isExecutingLocalTask,
                 taskExecutionStatus = taskExecutionStatus,
+                taskExecutionReceipts = agentTaskExecutionReceipts,
                 onCreateLocalTask = ::createNativeLocalTask,
                 onAcceptLocalTask = ::acceptNativeLocalTask,
                 onRequestTaskApproval = ::requestNativeTaskApproval,
@@ -1734,6 +1739,7 @@ class MainActivity : ComponentActivity() {
     private fun refreshNativeTaskList() {
         try {
             agentTaskGraphs = agentTaskGraphStore.list()
+            agentTaskExecutionReceipts = agentTaskExecutionJournal.records()
             agentTaskStorageStatus = if (agentTaskGraphs.isEmpty()) {
                 "App-private task storage is ready. No native task graphs have been accepted yet."
             } else {
