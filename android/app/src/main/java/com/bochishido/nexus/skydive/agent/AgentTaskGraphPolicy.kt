@@ -294,7 +294,7 @@ object AgentTaskGraphPolicy {
         if (validate(graph) != null) return null
         if (graph.cancellationRequested || nowEpochMs < graph.createdAtEpochMs || nowEpochMs >= graph.deadlineAtEpochMs) return null
         if (graph.toolCallsUsed >= graph.budget.maxToolCalls) return null
-        if (graph.status !in setOf(AgentTaskStatus.PROPOSED, AgentTaskStatus.PLANNED, AgentTaskStatus.RUNNING)) return null
+        if (graph.status !in setOf(AgentTaskStatus.PLANNED, AgentTaskStatus.RUNNING)) return null
         // The first native execution slice is intentionally serial. Never surface
         // a second approval candidate while any step has an unresolved outcome.
         if (graph.steps.any { it.status !in setOf(AgentTaskStepStatus.QUEUED, AgentTaskStepStatus.VERIFIED) }) return null
