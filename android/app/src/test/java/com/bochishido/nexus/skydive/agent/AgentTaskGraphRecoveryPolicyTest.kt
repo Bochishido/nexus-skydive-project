@@ -136,6 +136,18 @@ class AgentTaskGraphRecoveryPolicyTest {
     }
 
     @Test
+    fun pausedTaskWithOnlyAnInvalidatedApprovalIsCancelledInsteadOfSticking() {
+        val awaiting = awaitingApproval()
+        val paused = AgentTaskGraphPolicy.transitionTask(
+            awaiting, AgentTaskStatus.PAUSED, now + 4, awaiting.checkpointRevision,
+        )
+        val recovered = AgentTaskGraphRecoveryPolicy.reconcileAfterProcessRestart(paused, now + 10)
+        assertEquals(AgentTaskStatus.CANCELLED, recovered.status)
+        assertEquals(AgentTaskStepStatus.CANCELLED, recovered.steps.single().status)
+        assertNull(AgentTaskGraphPolicy.nextStepReadyForApproval(recovered, now + 11))
+    }
+
+    @Test
     fun pausedTaskWithUncertainDispatchBecomesOutcomeUnknown() {
         val started = dispatched()
         val paused = AgentTaskGraphPolicy.transitionTask(
