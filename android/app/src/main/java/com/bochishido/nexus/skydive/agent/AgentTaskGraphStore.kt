@@ -11,6 +11,7 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** Stable for an Activity lifetime and all Activity recreations in one app process. */
 object AgentTaskProcessSession {
@@ -36,14 +37,15 @@ class AgentTaskGraphStore(
     private val file: File,
     private val sessionId: String = AgentTaskProcessSession.id,
 ) {
+    private val storeLock = PROCESS_LOCKS.computeIfAbsent(file.absoluteFile.toPath().normalize().toString()) { Any() }
+
     init {
         if (runCatching { UUID.fromString(sessionId) }.isFailure) {
             throw IllegalArgumentException("A valid process-session UUID is required.")
         }
     }
 
-    @Synchronized
-    fun create(graph: AgentTaskGraph): AgentTaskGraph {
+    fun create(graph: AgentTaskGraph): AgentTaskGraph = synchronized(storeLock) {
         validateGraph(graph)
         if (graph.checkpointRevision != INITIAL_REVISION) fail("NEW_TASK_REVISION_INVALID")
         val state = readSnapshot()
@@ -54,19 +56,17 @@ class AgentTaskGraphStore(
         return graph
     }
 
-    @Synchronized
-    fun get(taskId: String): AgentTaskGraph? {
+    fun get(taskId: String): AgentTaskGraph? = synchronized(storeLock) {
         validateTaskId(taskId)
         return readSnapshot().tasks.firstOrNull { it.id == taskId }
     }
 
-    @Synchronized
-    fun list(): List<AgentTaskGraph> = readSnapshot().tasks
-        .sortedWith(compareByDescending<AgentTaskGraph> { it.updatedAtEpochMs }.thenBy { it.id })
+    fun list(): List<AgentTaskGraph> = synchronized(storeLock) {
+        readSnapshot().tasks.sortedWith(compareByDescending<AgentTaskGraph> { it.updatedAtEpochMs }.thenBy { it.id })
+    }
 
     /** Only lifecycle state, evidence and counters may change after plan creation. */
-    @Synchronized
-    fun checkpoint(graph: AgentTaskGraph, expectedRevision: Long): AgentTaskGraph {
+    fun checkpoint(graph: AgentTaskGraph, expectedRevision: Long): AgentTaskGraph = synchronized(storeLock) {
         validateGraph(graph)
         if (expectedRevision < INITIAL_REVISION) fail("EXPECTED_REVISION_INVALID")
         val state = readSnapshot()
@@ -88,8 +88,7 @@ class AgentTaskGraphStore(
     }
 
     /** Individual deletion is limited to terminal, reconciled tasks. */
-    @Synchronized
-    fun deleteTerminalTask(taskId: String, expectedRevision: Long) {
+    fun deleteTerminalTask(taskId: String, expectedRevision: Long) = synchronized(storeLock) {
         validateTaskId(taskId)
         val state = readSnapshot()
         requireCurrentSession(state)
@@ -106,8 +105,7 @@ class AgentTaskGraphStore(
      * Run once during process startup. A matching session means this is only an
      * Activity recreation; a different session triggers conservative recovery.
      */
-    @Synchronized
-    fun recoverAfterProcessRestart(nowEpochMs: Long): List<AgentTaskGraph> {
+    fun recoverAfterProcessRestart(nowEpochMs: Long): List<AgentTaskGraph> = synchronized(storeLock) {
         if (nowEpochMs < 0L) fail("RECOVERY_TIMESTAMP_INVALID")
         val state = readSnapshot()
         if (state.sessionId == sessionId) return state.tasks
@@ -428,6 +426,7 @@ class AgentTaskGraphStore(
     private fun fail(code: String): Nothing = throw AgentTaskGraphStoreException(code)
 
     companion object {
+        private val PROCESS_LOCKS = ConcurrentHashMap<String, Any>()
         const val MAX_TASKS = 20
         const val MAX_FILE_BYTES = 1_500_000
         const val MAX_PAYLOAD_BYTES = 1_000_000
