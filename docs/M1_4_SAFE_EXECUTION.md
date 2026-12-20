@@ -73,6 +73,10 @@ The M1.4 test classes cover approval nonce secrecy, expiry boundaries, single co
 
 Test totals and pass/fail counts must be taken from the exact-head CI report. Source test count is not qualification evidence.
 
+## Test APK installation identity
+
+The debug build uses the application ID `com.bochishido.nexus.skydive.m14test` and launcher label **NEXUS Skydive M1.4 Test**. The release application ID remains `com.bochishido.nexus.skydive`. This is intentional: CI debug signing keys are ephemeral and differ between workflow runs, so a test APK must not replace an existing app installation or risk deleting its app-private data. The M1.4 test APK can be installed alongside the existing Skydive package. It has a separate app data area and must be configured/tested independently.
+
 ## Known limitations and non-claims
 
 1. M1.4 is not complete until exact-head Android and Node push/PR workflows pass, reports are inspected and the APK is verified.
