@@ -1,7 +1,6 @@
 package com.bochishido.nexus.skydive.agent
 
 import com.google.ai.edge.litertlm.OpenApiTool
-import com.google.ai.edge.litertlm.ToolCall
 import com.google.ai.edge.litertlm.ToolProvider
 import com.google.ai.edge.litertlm.tool
 
@@ -17,29 +16,32 @@ object AgentToolPolicy {
     const val MAX_TOOL_APPROVALS_PER_TURN = 4
     private val packagePattern = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
 
-    fun parse(call: ToolCall): AgentToolProposal? {
-        val args = call.arguments
-        return when (call.name) {
+    /**
+     * Pure argument validator. This API intentionally has no LiteRT-LM type
+     * in its public signature so JVM unit tests do not load the Android runtime.
+     */
+    fun parse(name: String, args: Map<String, Any?>): AgentToolProposal? {
+        return when (name) {
             "request_screen_observation" -> {
                 if (args.isNotEmpty()) return null
-                AgentToolProposal(call.name, "Inspect one external app",
+                AgentToolProposal(name, "Inspect one external app",
                     "Arm a one-shot text observation. You must still switch to the app yourself.",
                     emptyMap(), false)
             }
             "read_current_screen_observation" -> {
                 if (args.isNotEmpty()) return null
-                AgentToolProposal(call.name, "Read the existing screen observation",
+                AgentToolProposal(name, "Read the existing screen observation",
                     "Share the current, user-requested screen snapshot with the local model.",
                     emptyMap(), false)
             }
             "clear_current_screen_observation" -> {
                 if (args.isNotEmpty()) return null
-                AgentToolProposal(call.name, "Clear the current screen observation",
+                AgentToolProposal(name, "Clear the current screen observation",
                     "Delete the in-memory screen snapshot.", emptyMap(), false)
             }
             "get_skydive_status" -> {
                 if (args.isNotEmpty()) return null
-                AgentToolProposal(call.name, "Read Skydive device status",
+                AgentToolProposal(name, "Read Skydive device status",
                     "Read non-sensitive local runtime and permission status.", emptyMap(), false)
             }
             "open_installed_app" -> {
@@ -50,7 +52,7 @@ object AgentToolPolicy {
                 val safeReason = reason.filter { !it.isISOControl() }.trim().take(180)
                 if (safeReason.length !in 4..180) return null
                 AgentToolProposal(
-                    call.name, "Open installed app",
+                    name, "Open installed app",
                     "Target: $packageName\nReason: $safeReason",
                     mapOf("package_name" to packageName, "reason" to safeReason), true,
                 )

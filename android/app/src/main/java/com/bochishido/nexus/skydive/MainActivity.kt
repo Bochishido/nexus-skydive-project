@@ -517,7 +517,7 @@ class MainActivity : ComponentActivity() {
                 return AgentTurnOutcome.BLOCKED
             }
 
-            val proposal = calls.singleOrNull()?.let(AgentToolPolicy::parse)
+            val proposal = calls.singleOrNull()?.let { AgentToolPolicy.parse(it.name, it.arguments) }
             val proposalWasDenied = proposal?.let { deniedAgentToolFingerprints.contains(toolFingerprint(it)) } == true
             if (proposal != null && !proposalWasDenied &&
                 agentToolApprovalsThisTurn < AgentToolPolicy.MAX_TOOL_APPROVALS_PER_TURN
