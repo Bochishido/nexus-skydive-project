@@ -1,6 +1,6 @@
 # NEXUS Skydive — M1.4 Safe Local Task Execution
 
-**Status:** implementation candidate; automated qualification pending  
+**Status:** automated qualification passed on code head `6f4edd9`; ready for controlled device testing; physical HONOR validation pending  
 **Branch:** `feature/m1-4-safe-execution`  
 **Stacked PR:** #23 targeting `feature/m1-3-durable-task-store`  
 **Prerequisite:** M1.3 code-bearing checkpoint `b3a22ba6042efd0c293d7abb6ad45d25cfa00cbc` passed Android push/PR qualification. Its later documentation-only descendant is the base for this branch; its Android documentation reruns were still pending when M1.4 work began.
@@ -77,9 +77,35 @@ Test totals and pass/fail counts must be taken from the exact-head CI report. So
 
 The debug build uses the application ID `com.bochishido.nexus.skydive.m14test` and launcher label **NEXUS Skydive M1.4 Test**. The release application ID remains `com.bochishido.nexus.skydive`. This is intentional: CI debug signing keys are ephemeral and differ between workflow runs, so a test APK must not replace an existing app installation or risk deleting its app-private data. The M1.4 test APK can be installed alongside the existing Skydive package. It has a separate app data area and must be configured/tested independently.
 
+## Automated qualification evidence — 2026-12-20
+
+**Qualified source head:** `6f4edd931e84ce5e512d6e9231d697ccd996090d` (parent `72812dd7768af3a62835f5a55aa84606fbc613fa`). All four required push/PR workflows below ran against this exact source head and passed.
+
+| Check | Push workflow | Pull-request workflow |
+|---|---|---|
+| Android build, tests, lint, APK verification | [50673193779 — success](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50673193779) | [50673199523 — success](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50673199523) |
+| Node CI | [50673194697 — success](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50673194697) | [50673199520 — success](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50673199520) |
+
+Android test reports from both Android runs each contain 268 tests, 0 failures, 0 errors and 0 skipped. The push report artifact is ID `17385430963`; the PR report artifact is ID `17385038287`. Android CI completed `testDebugUnitTest`, `lintDebug`, `assembleDebug`, APK identity/permission/ABI/signature/checksum verification and artifact uploads.
+
+Node CI on both paths reports:
+- Skydive normal and strict: 116/118 passed, 0 failed, 2 skipped in each mode.
+- Durable task suite: 32/32.
+- Core root suite: 360/360.
+- Sequential integration suite: 173/173.
+- Core–Skydive API integration: 4/4.
+
+The push-side installable artifact is ID `17385092366` (`nexus-skydive-m14-test-alpha-33-debug`); artifact ZIP SHA-256 `6cb5159bd921a0499dac177a415d06d2ba137c04a9d5b9ea7e4c776c48e1eff6`. The APK's independently re-computed SHA-256 is `62ba6291700326a3a054af195be888dca494025e296829ec3021251795489f1a`.
+
+APK identity: version `0.1.0-alpha.33`, package `com.bochishido.nexus.skydive.m14test`, debug/test-only, min SDK 30, target SDK 35, compile SDK 36, ARM64 `arm64-v8a` only. The Android v2 APK signature verifies. Push-run signer certificate SHA-256: `71ca62fc10ca5693d39133dfe3c32ea2f56c77f098cbe7fbec67e3a5e5f10d2a`. CI debug certificates are ephemeral and differ between runs. The `.m14test` ID and debug-only launcher/accessibility labels let the test app coexist with the existing `com.bochishido.nexus.skydive` app without uninstalling or replacing it. The release application ID is unchanged.
+
+`lintDebug` passed. The SARIF report contains 19 advisory findings (including UseKtx, UsableSpace, GradleDependency, NewerVersionAvailable, OldTargetApi, ChromeOsAbiSupport and AutoboxingStateCreation); they are recorded rather than hidden.
+
+**Device qualification is not claimed.** No emulator or physical HONOR ALI-AN00 / Android 15 runtime test has been performed by CI or recorded here. PR #23 remains open/draft and PR #22 remains an unmerged prerequisite. This is a debug device-test candidate, not a production release.
+
 ## Known limitations and non-claims
 
-1. M1.4 is not complete until exact-head Android and Node push/PR workflows pass, reports are inspected and the APK is verified.
+1. Automated CI qualification passed on code head `6f4edd9`; M1.4 remains in device-validation status until a physical HONOR ALI-AN00 / Android 15 test is recorded.
 2. No emulator installation or physical HONOR ALI-AN00 runtime test is recorded here.
 3. The approval store and execution journal use bounded app-private JSON, not SQLite/Room or Android Keystore encryption. SHA-256 digests are not keyed authenticity guarantees.
 4. The stores rely on the existing single-process app assumption. No multi-process file lock is claimed.
