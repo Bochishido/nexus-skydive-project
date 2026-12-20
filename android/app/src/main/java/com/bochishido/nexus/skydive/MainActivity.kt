@@ -1920,7 +1920,6 @@ class MainActivity : ComponentActivity() {
                 }
                 val packageName = validated.arguments["package_name"]
                     ?: return AgentTaskDispatchResult.FailedWithoutSideEffect("The exact package name is missing.")
-                if (packageName == packageName /* placeholder */) Unit
                 if (packageName == this.packageName) {
                     return AgentTaskDispatchResult.FailedWithoutSideEffect("Opening Skydive itself is not allowed by this tool.")
                 }
