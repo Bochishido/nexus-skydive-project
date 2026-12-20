@@ -454,13 +454,17 @@ class AgentTaskExecutionCoordinator(
         if (activeCapability != null) reject("ANOTHER_APPROVAL_PENDING")
         ensureNoUnresolvedDeviceAction(excludingTaskId = taskId)
         var graph = currentTask(taskId, expectedRevision)
-        if (graph.status != AgentTaskStatus.PLANNED) reject("TASK_NOT_READY_FOR_APPROVAL")
+        if (graph.status !in setOf(AgentTaskStatus.PLANNED, AgentTaskStatus.RUNNING)) {
+            reject("TASK_NOT_READY_FOR_APPROVAL")
+        }
         val candidate = AgentTaskGraphPolicy.nextStepReadyForApproval(graph, nowEpochMs)
             ?: reject("TASK_STEP_NOT_READY")
         if (candidate.id != stepId) reject("TASK_STEP_NOT_READY")
-        graph = taskStore.transitionTask(
-            taskId, AgentTaskStatus.AWAITING_APPROVAL, nowEpochMs, graph.checkpointRevision,
-        )
+        if (graph.status == AgentTaskStatus.PLANNED) {
+            graph = taskStore.transitionTask(
+                taskId, AgentTaskStatus.AWAITING_APPROVAL, nowEpochMs, graph.checkpointRevision,
+            )
+        }
         graph = taskStore.transitionStep(
             taskId, stepId, AgentTaskStepStatus.AWAITING_APPROVAL, nowEpochMs, graph.checkpointRevision,
         )
@@ -492,7 +496,7 @@ class AgentTaskExecutionCoordinator(
         val issued = activeCapability ?: reject("APPROVAL_NOT_PENDING")
         if (issued.view.taskId != taskId || issued.view.stepId != stepId) reject("STALE_APPROVAL_UI")
         val graph = currentTask(taskId, expectedRevision)
-        if (graph.status != AgentTaskStatus.AWAITING_APPROVAL ||
+        if (graph.status !in setOf(AgentTaskStatus.AWAITING_APPROVAL, AgentTaskStatus.RUNNING) ||
             graph.checkpointRevision != issued.view.checkpointRevision
         ) {
             capabilityStore.revoke(taskId, stepId)
@@ -603,7 +607,9 @@ class AgentTaskExecutionCoordinator(
         nowEpochMs: Long,
     ): AgentTaskGraph = synchronized(COORDINATOR_LOCK) {
         val graph = currentTask(taskId, expectedRevision)
-        if (graph.status != AgentTaskStatus.AWAITING_APPROVAL) reject("TASK_NOT_AWAITING_APPROVAL")
+        if (graph.status !in setOf(AgentTaskStatus.AWAITING_APPROVAL, AgentTaskStatus.RUNNING)) {
+            reject("TASK_NOT_AWAITING_APPROVAL")
+        }
         val step = graph.steps.firstOrNull { it.id == stepId } ?: reject("TASK_STEP_NOT_FOUND")
         if (step.status != AgentTaskStepStatus.AWAITING_APPROVAL) reject("TASK_STEP_NOT_AWAITING_APPROVAL")
         capabilityStore.revoke(taskId, stepId)
@@ -694,6 +700,30 @@ class AgentTaskExecutionCoordinator(
         }
         taskStore.transitionTask(
             taskId, AgentTaskStatus.PAUSED, nowEpochMs, graph.checkpointRevision,
+        )
+    }
+
+    fun resume(
+        taskId: String,
+        expectedRevision: Long,
+        nowEpochMs: Long,
+    ): AgentTaskGraph = synchronized(COORDINATOR_LOCK) {
+        val graph = currentTask(taskId, expectedRevision)
+        if (graph.status != AgentTaskStatus.PAUSED) reject("TASK_NOT_PAUSED")
+        if (graph.steps.any {
+                it.status in setOf(
+                    AgentTaskStepStatus.DISPATCHED,
+                    AgentTaskStepStatus.ACCEPTED_UNVERIFIED,
+                    AgentTaskStepStatus.OBSERVATION_PENDING,
+                    AgentTaskStepStatus.OBSERVED,
+                    AgentTaskStepStatus.VERIFYING,
+                    AgentTaskStepStatus.INTERRUPTED,
+                    AgentTaskStepStatus.OUTCOME_UNKNOWN,
+                )
+            }
+        ) reject("TASK_HAS_UNRESOLVED_ACTION_OUTCOME")
+        taskStore.transitionTask(
+            taskId, AgentTaskStatus.RUNNING, nowEpochMs, graph.checkpointRevision,
         )
     }
 
