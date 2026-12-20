@@ -247,7 +247,7 @@ class AgentApprovalCapabilityStore(
                         risk = runCatching { AgentTaskRisk.valueOf(bindingJson.getString("risk")) }
                             .getOrElse { throw AgentApprovalCapabilityException("APPROVAL_RISK_INVALID") },
                     )
-                    validateBinding(binding)
+                    validateBinding(binding, requireCurrentSession = false)
                     val state = runCatching {
                         AgentApprovalCapabilityState.valueOf(item.getString("state"))
                     }.getOrElse { throw AgentApprovalCapabilityException("APPROVAL_STATE_INVALID") }
@@ -342,7 +342,7 @@ class AgentApprovalCapabilityStore(
         }
     }
 
-    private fun validateBinding(binding: AgentTaskApprovalBinding) {
+    private fun validateBinding(binding: AgentTaskApprovalBinding, requireCurrentSession: Boolean = true) {
         if (binding.taskId.isBlank() || binding.taskId.length > 64 ||
             !binding.stepId.matches(Regex("[a-z][a-z0-9-]{1,39}")) ||
             !binding.toolName.matches(Regex("[a-z_]{1,64}")) ||
@@ -350,7 +350,7 @@ class AgentApprovalCapabilityStore(
             binding.targetIdentity.isBlank() || binding.targetIdentity.length > 240 ||
             binding.checkpointRevision < 1L ||
             runCatching { UUID.fromString(binding.processSessionId) }.isFailure ||
-            binding.processSessionId != processSessionId
+            (requireCurrentSession && binding.processSessionId != processSessionId)
         ) throw AgentApprovalCapabilityException("APPROVAL_BINDING_INVALID")
     }
 
@@ -420,7 +420,7 @@ sealed interface AgentTaskExecutionResult {
 class AgentTaskExecutionCoordinator(
     private val taskStore: AgentTaskGraphStore,
     private val capabilityStore: AgentApprovalCapabilityStore,
-    private val gateSnapshot: () -> ExecutionGateSnapshot = ExecutionGate::snapshot,
+    private val gateSnapshot: () -> ExecutionGateSnapshot = { ExecutionGate.snapshot() },
     private val adapter: RegisteredAndroidTaskToolAdapter,
     private val processSessionId: String = AgentTaskProcessSession.id,
 ) {
@@ -469,7 +469,7 @@ class AgentTaskExecutionCoordinator(
         val issued = try {
             capabilityStore.issue(binding, nowElapsedRealtimeMs, ttlMs)
         } catch (failure: Exception) {
-            val failed = cancelAwaitingApproval(graph, nowEpochMs)
+            cancelAwaitingApproval(graph, nowEpochMs)
             activeCapability = null
             throw failure
         }
@@ -509,7 +509,12 @@ class AgentTaskExecutionCoordinator(
         val step = graph.steps.firstOrNull { it.id == stepId } ?: reject("TASK_STEP_NOT_FOUND")
         if (step.status != AgentTaskStepStatus.AWAITING_APPROVAL ||
             !AgentTaskGraphPolicy.approvalBindingMatches(graph, stepId, step.arguments)
-        ) reject("APPROVAL_TASK_BINDING_INVALID")
+        ) {
+            capabilityStore.revoke(taskId, stepId)
+            activeCapability = null
+            if (graph.status == AgentTaskStatus.AWAITING_APPROVAL) cancelAwaitingApproval(graph, nowEpochMs)
+            reject("APPROVAL_TASK_BINDING_INVALID")
+        }
         if (step.dependsOn.any { dependency ->
                 graph.steps.firstOrNull { it.id == dependency }?.status != AgentTaskStepStatus.VERIFIED
             }
@@ -653,6 +658,45 @@ class AgentTaskExecutionCoordinator(
         }
     }
 
+    fun pause(
+        taskId: String,
+        expectedRevision: Long,
+        nowEpochMs: Long,
+    ): AgentTaskGraph = synchronized(COORDINATOR_LOCK) {
+        var graph = currentTask(taskId, expectedRevision)
+        if (graph.status !in setOf(
+                AgentTaskStatus.PLANNED,
+                AgentTaskStatus.AWAITING_APPROVAL,
+                AgentTaskStatus.RUNNING,
+            )
+        ) reject("TASK_NOT_PAUSABLE")
+        if (graph.steps.any {
+                it.status in setOf(
+                    AgentTaskStepStatus.DISPATCHED,
+                    AgentTaskStepStatus.ACCEPTED_UNVERIFIED,
+                    AgentTaskStepStatus.OBSERVATION_PENDING,
+                    AgentTaskStepStatus.OBSERVED,
+                    AgentTaskStepStatus.VERIFYING,
+                    AgentTaskStepStatus.INTERRUPTED,
+                    AgentTaskStepStatus.OUTCOME_UNKNOWN,
+                )
+            }
+        ) reject("TASK_HAS_UNRESOLVED_ACTION_OUTCOME")
+        activeCapability?.takeIf { it.view.taskId == taskId }?.let {
+            capabilityStore.revoke(it.view.taskId, it.view.stepId)
+            activeCapability = null
+        }
+        val pending = graph.steps.firstOrNull { it.status == AgentTaskStepStatus.AWAITING_APPROVAL }
+        if (pending != null) {
+            graph = taskStore.transitionStep(
+                taskId, pending.id, AgentTaskStepStatus.CANCELLED, nowEpochMs, graph.checkpointRevision,
+            )
+        }
+        taskStore.transitionTask(
+            taskId, AgentTaskStatus.PAUSED, nowEpochMs, graph.checkpointRevision,
+        )
+    }
+
     fun emergencyStop() {
         ExecutionGate.emergencyStop()
     }
@@ -717,6 +761,10 @@ class AgentTaskExecutionCoordinator(
         // Survives Activity recreation within this process; lost on process death.
         // Raw nonces remain process memory only and are never exposed to UI/model state.
         private var activeCapability: IssuedAgentApprovalCapability? = null
+
+        internal fun resetForTests() {
+            synchronized(COORDINATOR_LOCK) { activeCapability = null }
+        }
     }
 }
 
