@@ -180,7 +180,9 @@ class ScreenObservationStoreTest {
         assertTrue(ScreenObservationStore.publish(claim, s, 1_004L))
         assertNotNull(ScreenObservationStore.latest(2_000))
         assertTrue(ScreenObservationStore.status(2_000).contains("Captured"))
-        assertNull(ScreenObservationStore.latest(121_001))
-        assertTrue(ScreenObservationStore.status(121_001).contains("expired"))
+        val expiredAt = claim.claimedAtElapsedRealtimeMs +
+            ScreenObservationPolicy.MAX_DISPLAY_AGE_MS + 1L
+        assertNull(ScreenObservationStore.latest(expiredAt))
+        assertTrue(ScreenObservationStore.status(expiredAt).contains("expired"))
     }
 }
