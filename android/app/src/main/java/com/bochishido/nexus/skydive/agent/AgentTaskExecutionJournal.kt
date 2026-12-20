@@ -5,7 +5,6 @@ import java.io.FileOutputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONArray
@@ -59,11 +58,9 @@ class AgentTaskExecutionJournal(
     ): AgentTaskExecutionReceipt = synchronized(lock) {
         validateContext(graph, step, nowElapsedRealtimeMs)
         val snapshot = readSnapshot()
-        if (snapshot.any {
-                it.taskId == graph.id && it.stepId == step.id &&
-                    it.state == AgentTaskExecutionReceiptState.DISPATCH_STARTED
-            }
-        ) throw AgentTaskExecutionJournalException("DUPLICATE_DISPATCH_START")
+        if (snapshot.any { it.taskId == graph.id && it.stepId == step.id }) {
+            throw AgentTaskExecutionJournalException("DUPLICATE_TASK_STEP_RECEIPT")
+        }
         val receipt = AgentTaskExecutionReceipt(
             receiptId = UUID.randomUUID().toString(),
             taskId = graph.id,
@@ -184,7 +181,8 @@ class AgentTaskExecutionJournal(
                             (record.completedAtElapsedRealtimeMs != null || record.platformResult != null)) ||
                         (record.state != AgentTaskExecutionReceiptState.DISPATCH_STARTED &&
                             (record.completedAtElapsedRealtimeMs == null ||
-                                record.completedAtElapsedRealtimeMs < record.startedAtElapsedRealtimeMs)) ||
+                                record.completedAtElapsedRealtimeMs < record.startedAtElapsedRealtimeMs ||
+                                record.platformResult.isNullOrBlank())) ||
                         (record.platformResult != null && record.platformResult.length > MAX_RESULT_CHARS)
                     ) throw AgentTaskExecutionJournalException("EXECUTION_RECEIPT_INVALID")
                     add(record)
