@@ -757,6 +757,28 @@ class AgentTaskExecutionCoordinatorTest {
     }
 
     @Test
+    fun toolCallBudgetExhaustionPreventsNextApproval() {
+        val f = fixture(
+            plans = listOf(statusPlan(), openAppPlan()),
+            budget = AgentTaskBudget(maxSteps = 2, maxToolCalls = 1, maxElapsedMs = 60_000L),
+        )
+        try {
+            val exhausted = f.planned.copy(toolCallsUsed = f.planned.budget.maxToolCalls)
+            assertNull(AgentTaskGraphPolicy.nextStepReadyForApproval(exhausted, wallNow + 2))
+            expectCoordinatorCode("TASK_STEP_NOT_READY") {
+                f.coordinator.requestApproval(
+                    f.planned.id, "read-status", f.planned.checkpointRevision,
+                    wallNow + 2, elapsedNow,
+                )
+            }
+            assertTrue(f.approvalStore.records().isEmpty())
+            assertEquals(0, f.dispatchCount.get())
+        } finally {
+            f.close()
+        }
+    }
+
+    @Test
     fun taskDeadlineExhaustionPreventsApproval() {
         val f = fixture(
             plans = listOf(statusPlan(timeoutMs = 1_000L)),
