@@ -1750,6 +1750,7 @@ private fun ApprovalsPage(
     screenObservationStatus: String,
     screenObservationText: String,
     pendingAgentTool: AgentToolProposal?,
+    isResolvingAgentTool: Boolean,
     agentToolStatus: String,
     onOpenAccessibilitySettings: () -> Unit,
     onArmGate: () -> Unit,
