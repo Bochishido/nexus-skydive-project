@@ -65,11 +65,15 @@ class AgentTaskGraphStore(
 
     fun get(taskId: String): AgentTaskGraph? = synchronized(storeLock) {
         validateTaskId(taskId)
-        return readSnapshot().tasks.firstOrNull { it.id == taskId }
+        val state = readSnapshot()
+        requireCurrentSession(state)
+        return state.tasks.firstOrNull { it.id == taskId }
     }
 
     fun list(): List<AgentTaskGraph> = synchronized(storeLock) {
-        readSnapshot().tasks.sortedWith(compareByDescending<AgentTaskGraph> { it.updatedAtEpochMs }.thenBy { it.id })
+        val state = readSnapshot()
+        requireCurrentSession(state)
+        state.tasks.sortedWith(compareByDescending<AgentTaskGraph> { it.updatedAtEpochMs }.thenBy { it.id })
     }
 
     /** Persist a single task transition derived by the deterministic lifecycle policy. */
