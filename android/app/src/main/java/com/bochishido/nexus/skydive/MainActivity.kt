@@ -1965,12 +1965,12 @@ class MainActivity : ComponentActivity() {
                 val completed = CountDownLatch(1)
                 val cancelledBeforeLaunch = AtomicBoolean(false)
                 val dispatched = AtomicReference<AgentTaskDispatchResult?>()
-                val dispatchFailure = AtomicReference<Throwable?>()
+                val dispatchFailure = AtomicReference<Exception?>()
                 val posted = Handler(Looper.getMainLooper()).post {
                     try {
-                        if (cancelledBeforeLaunch.get()) {
+                        if (cancelledBeforeLaunch.get() || isFinishing || isDestroyed) {
                             dispatched.set(AgentTaskDispatchResult.FailedWithoutSideEffect(
-                                "The launch handoff expired before Android received the launch request.",
+                                "The Activity stopped or the bounded handoff expired before Android received the launch request.",
                             ))
                         } else if (!ExecutionGate.snapshot().canDispatch) {
                             dispatched.set(AgentTaskDispatchResult.FailedWithoutSideEffect(
@@ -1983,7 +1983,7 @@ class MainActivity : ComponentActivity() {
                                 "Android accepted the launch request for $packageName. The resulting app screen is not independently verified.",
                             ))
                         }
-                    } catch (failure: Throwable) {
+                    } catch (failure: Exception) {
                         dispatchFailure.set(failure)
                     } finally {
                         completed.countDown()
