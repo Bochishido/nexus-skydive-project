@@ -99,8 +99,8 @@ class AgentApprovalCapabilityStore(
         nowElapsedRealtimeMs: Long,
         ttlMs: Long = DEFAULT_TTL_MS,
     ): IssuedAgentApprovalCapability = synchronized(lock) {
-        require(nowElapsedRealtimeMs >= 0L) { "APPROVAL_CLOCK_INVALID" }
-        require(ttlMs in 1_000L..MAX_TTL_MS) { "APPROVAL_TTL_INVALID" }
+        if (nowElapsedRealtimeMs < 0L) throw AgentApprovalCapabilityException("APPROVAL_CLOCK_INVALID")
+        if (ttlMs !in 1_000L..MAX_TTL_MS) throw AgentApprovalCapabilityException("APPROVAL_TTL_INVALID")
         val snapshot = readSnapshot()
         requireCurrentSession(snapshot)
         if (snapshot.records.any { it.state == AgentApprovalCapabilityState.PENDING }) {
