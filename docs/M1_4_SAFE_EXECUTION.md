@@ -64,7 +64,7 @@ The Tasks UI displays recent durable receipts and explicitly identifies them as 
 - Pausing before dispatch re-queues the unconsumed step; resuming requires a fresh approval.
 - Planned and paused tasks expose cancellation controls.
 - A dispatched or accepted-unverified task cannot be represented as safely cancelled; stopping it moves the outcome to `OUTCOME_UNKNOWN`.
-- The dashboard emergency-stop action disarms the existing `ExecutionGate` synchronously, then asks the coordinator to revoke pending in-process approval on an IO dispatcher. Cleanup never delays the gate disarm or blocks the UI.
+- The dashboard emergency-stop action disarms the existing `ExecutionGate` synchronously, then asks the coordinator to revoke pending in-process approval on the process-level IO cleanup scope. This survives Activity teardown; UI refresh is skipped after destruction. Cleanup never delays the gate disarm or blocks the UI.
 - No background retry, generic shell access, arbitrary tapping, swiping, typing, file access or unrestricted Accessibility execution is introduced.
 
 ## Tests added
