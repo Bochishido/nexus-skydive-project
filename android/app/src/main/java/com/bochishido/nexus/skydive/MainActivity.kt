@@ -50,9 +50,10 @@ import com.bochishido.nexus.skydive.agent.AgentTaskStepStatus
 import com.bochishido.nexus.skydive.agent.AgentTaskGraphInput
 import com.bochishido.nexus.skydive.agent.AgentTaskStepPlan
 import com.bochishido.nexus.skydive.agent.AgentTaskBudget
-import com.bochishido.nexus.skydive.agent.AgentTaskApprovalCapabilityStore
+import com.bochishido.nexus.skydive.agent.AgentApprovalCapabilityStore
 import com.bochishido.nexus.skydive.agent.AgentTaskApprovalView
 import com.bochishido.nexus.skydive.agent.AgentTaskExecutionCoordinator
+import com.bochishido.nexus.skydive.agent.AgentTaskExecutionCoordinatorException
 import com.bochishido.nexus.skydive.agent.AgentTaskExecutionResult
 import com.bochishido.nexus.skydive.agent.AgentTaskDispatchResult
 import com.bochishido.nexus.skydive.agent.AgentTaskExecutionJournal
@@ -274,7 +275,7 @@ class MainActivity : ComponentActivity() {
         agentTaskExecutionJournal = AgentTaskExecutionJournal(File(filesDir, "agent/task-execution-receipts.v1.json"))
         agentTaskExecutionCoordinator = AgentTaskExecutionCoordinator(
             taskStore = agentTaskGraphStore,
-            capabilityStore = AgentTaskApprovalCapabilityStore(File(filesDir, "agent/approvals.v1.json")),
+            capabilityStore = AgentApprovalCapabilityStore(File(filesDir, "agent/approvals.v1.json")),
             executionJournal = agentTaskExecutionJournal,
             gateSnapshot = { ExecutionGate.snapshot() },
             adapter = RegisteredAndroidTaskToolAdapter(::dispatchNativeTaskStep),
@@ -1935,7 +1936,7 @@ class MainActivity : ComponentActivity() {
         }
         return when (step.toolName) {
             "get_skydive_status" -> {
-                val snapshot = "model=${localModelState.status}; accessibilityEnabled=${gateState.accessibilityEnabled}; " +
+                val snapshot = "model=${localModelState.displayName ?: "not imported"}; accessibilityEnabled=${gateState.accessibilityEnabled}; " +
                     "accessibilityConnected=${gateState.serviceConnected}; actionSessionArmed=${gateState.sessionArmed}; " +
                     "emergencyStopped=${gateState.emergencyStopped}; naraSarInstalled=$naraSarInstalled; " +
                     "ttsVoiceInstalled=$ttsVoiceInstalled; availableMemory=$availableModelMemory"
