@@ -98,34 +98,90 @@ class AgentTaskGraphStoreTest {
     }
 
     @Test
-    fun createRejectsGraphsThatDidNotStartAsFreshProposals() {
-        val file = tempFile()
-        try {
-            val source = graph()
-            var dispatched = AgentTaskGraphPolicy.transitionTask(
-                source, AgentTaskStatus.PLANNED, now + 1, 1,
-            )
-            dispatched = AgentTaskGraphPolicy.transitionTask(
-                dispatched, AgentTaskStatus.AWAITING_APPROVAL, now + 2, 2,
-            )
-            dispatched = AgentTaskGraphPolicy.transitionStep(
-                dispatched, "read-status", AgentTaskStepStatus.AWAITING_APPROVAL, now + 3, 3,
-            )
-            dispatched = AgentTaskGraphPolicy.transitionStep(
-                dispatched, "read-status", AgentTaskStepStatus.APPROVED, now + 4, 4,
-            )
-            dispatched = AgentTaskGraphPolicy.transitionTask(
-                dispatched, AgentTaskStatus.RUNNING, now + 5, 5,
-            )
-            dispatched = AgentTaskGraphPolicy.transitionStep(
-                dispatched, "read-status", AgentTaskStepStatus.DISPATCHED, now + 6, 6,
-            )
-            assertNull(AgentTaskGraphPolicy.validate(dispatched))
-            expectStoreCode("TASK_INITIAL_STATE_INVALID") {
-                AgentTaskGraphStore(tempFile(), sessionA).create(dispatched)
-            }
-        } finally {
-            file.delete()
+    fun createRejectsNonPristineLifecycleStateWithAnOtherwiseValidInitialRevision() {
+        val pristine = graph()
+        val planned = AgentTaskGraphPolicy.transitionTask(
+            pristine, AgentTaskStatus.PLANNED, now + 1, pristine.checkpointRevision,
+        ).copy(checkpointRevision = AgentTaskGraphStore.INITIAL_REVISION)
+
+        assertNull(AgentTaskGraphPolicy.validate(planned))
+        expectStoreCode("TASK_INITIAL_STATE_INVALID") {
+            AgentTaskGraphStore(tempFile(), sessionA).create(planned)
+        }
+    }
+
+    @Test
+    fun createRejectsNonInitialRevisionOnAnOtherwisePristineProposal() {
+        val invalidRevision = graph().copy(
+            checkpointRevision = AgentTaskGraphStore.INITIAL_REVISION + 1,
+        )
+
+        assertNull(AgentTaskGraphPolicy.validate(invalidRevision))
+        expectStoreCode("NEW_TASK_REVISION_INVALID") {
+            AgentTaskGraphStore(tempFile(), sessionA).create(invalidRevision)
+        }
+    }
+
+    @Test
+    fun createRejectsCancellationFlagOnNonCancelledProposal() {
+        val invalidCancellation = graph().copy(cancellationRequested = true)
+
+        expectStoreCode("TASK_GRAPH_INVALID:CANCELLATION_FLAG_STATE_MISMATCH") {
+            AgentTaskGraphStore(tempFile(), sessionA).create(invalidCancellation)
+        }
+    }
+
+    @Test
+    fun createRejectsConsumedToolCallOnOtherwiseValidProposal() {
+        val consumedCall = graph().copy(toolCallsUsed = 1)
+
+        assertNull(AgentTaskGraphPolicy.validate(consumedCall))
+        expectStoreCode("TASK_INITIAL_STATE_INVALID") {
+            AgentTaskGraphStore(tempFile(), sessionA).create(consumedCall)
+        }
+    }
+
+    @Test
+    fun createRejectsNonQueuedStepOnOtherwiseValidProposal() {
+        val pristine = graph()
+        val nonQueued = pristine.copy(
+            steps = pristine.steps.map { it.copy(status = AgentTaskStepStatus.AWAITING_APPROVAL) },
+        )
+
+        assertNull(AgentTaskGraphPolicy.validate(nonQueued))
+        expectStoreCode("TASK_INITIAL_STATE_INVALID") {
+            AgentTaskGraphStore(tempFile(), sessionA).create(nonQueued)
+        }
+    }
+
+    @Test
+    fun createRejectsPreviouslyAttemptedQueuedStep() {
+        val pristine = graph()
+        val attempted = pristine.copy(
+            steps = pristine.steps.map { it.copy(attemptCount = 1) },
+        )
+
+        assertNull(AgentTaskGraphPolicy.validate(attempted))
+        expectStoreCode("TASK_INITIAL_STATE_INVALID") {
+            AgentTaskGraphStore(tempFile(), sessionA).create(attempted)
+        }
+    }
+
+    @Test
+    fun createRejectsNonEmptyVerificationEvidenceOnProposal() {
+        val pristine = graph()
+        val evidence = AgentTaskVerificationEvidence(
+            id = pristine.steps.single().id,
+            source = "test-observer",
+            target = pristine.steps.single().targetIdentity,
+            observedAtEpochMs = now,
+            digestSha256 = "a".repeat(64),
+        )
+        val proposalWithEvidence = pristine.copy(verificationEvidence = listOf(evidence))
+
+        assertNull(AgentTaskGraphPolicy.validate(proposalWithEvidence))
+        expectStoreCode("TASK_INITIAL_STATE_INVALID") {
+            AgentTaskGraphStore(tempFile(), sessionA).create(proposalWithEvidence)
         }
     }
 
@@ -278,16 +334,34 @@ class AgentTaskGraphStoreTest {
     fun processRestartCancelsUnconsumedApprovalWithoutReplayingIt() {
         val file = tempFile()
         try {
+            val oldProcessStore = AgentTaskGraphStore(file, sessionA)
             var value = graph()
-            value = AgentTaskGraphPolicy.transitionTask(value, AgentTaskStatus.PLANNED, now + 1, 1)
-            value = AgentTaskGraphPolicy.transitionTask(value, AgentTaskStatus.AWAITING_APPROVAL, now + 2, 2)
-            value = AgentTaskGraphPolicy.transitionStep(
-                value, "read-status", AgentTaskStepStatus.AWAITING_APPROVAL, now + 3, 3,
+            oldProcessStore.create(value)
+
+            value = oldProcessStore.transitionTask(
+                value.id, AgentTaskStatus.PLANNED, now + 1, value.checkpointRevision,
             )
-            AgentTaskGraphStore(file, sessionA).create(value)
-            val recovered = AgentTaskGraphStore(file, sessionB).recoverAfterProcessRestart(now + 10).single()
+            value = oldProcessStore.transitionTask(
+                value.id, AgentTaskStatus.AWAITING_APPROVAL, now + 2, value.checkpointRevision,
+            )
+            value = oldProcessStore.transitionStep(
+                value.id, "read-status", AgentTaskStepStatus.AWAITING_APPROVAL,
+                now + 3, value.checkpointRevision,
+            )
+            assertEquals(value, oldProcessStore.get(value.id))
+            assertEquals(AgentTaskStepStatus.AWAITING_APPROVAL, value.steps.single().status)
+            assertEquals(0, value.toolCallsUsed)
+            assertEquals(0, value.steps.single().attemptCount)
+
+            val newProcessStore = AgentTaskGraphStore(file, sessionB)
+            val recovered = newProcessStore.recoverAfterProcessRestart(now + 10).single()
+
             assertEquals(AgentTaskStatus.CANCELLED, recovered.status)
             assertEquals(AgentTaskStepStatus.CANCELLED, recovered.steps.single().status)
+            assertEquals(0, recovered.toolCallsUsed)
+            assertEquals(0, recovered.steps.single().attemptCount)
+            assertNull(AgentTaskGraphPolicy.nextStepReadyForApproval(recovered, now + 11))
+            assertEquals(recovered, newProcessStore.recoverAfterProcessRestart(now + 12).single())
         } finally {
             file.delete()
         }
