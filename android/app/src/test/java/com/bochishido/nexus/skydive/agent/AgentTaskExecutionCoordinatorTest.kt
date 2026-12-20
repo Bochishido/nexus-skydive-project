@@ -107,8 +107,10 @@ class AgentTaskExecutionCoordinatorTest {
     private data class Fixture(
         val taskFile: File,
         val approvalFile: File,
+        val journalFile: File,
         val taskStore: AgentTaskGraphStore,
         val approvalStore: AgentApprovalCapabilityStore,
+        val executionJournal: AgentTaskExecutionJournal,
         val coordinator: AgentTaskExecutionCoordinator,
         val dispatchCount: AtomicInteger,
         val initial: AgentTaskGraph,
@@ -127,11 +129,13 @@ class AgentTaskExecutionCoordinatorTest {
     ): Fixture {
         val taskFile = tempFile()
         val approvalFile = tempFile()
+        val journalFile = tempFile()
         val dispatchCount = AtomicInteger()
         var currentGate = ExecutionGateSnapshot()
         val gate = gateProvider ?: { currentGate }
         val taskStore = AgentTaskGraphStore(taskFile, session)
         val approvalStore = AgentApprovalCapabilityStore(approvalFile, session)
+        val executionJournal = AgentTaskExecutionJournal(journalFile, session)
         val actualAdapter = adapter ?: RegisteredAndroidTaskToolAdapter {
             dispatchCount.incrementAndGet()
             AgentTaskDispatchResult.AcceptedUnverified("platform accepted request")
@@ -139,6 +143,7 @@ class AgentTaskExecutionCoordinatorTest {
         val coordinator = AgentTaskExecutionCoordinator(
             taskStore = taskStore,
             capabilityStore = approvalStore,
+            executionJournal = executionJournal,
             gateSnapshot = gate,
             adapter = actualAdapter,
             processSessionId = session,
@@ -146,13 +151,15 @@ class AgentTaskExecutionCoordinatorTest {
         val initial = coordinator.createLocalTask(input(taskId, plans, budget), wallNow)
         val planned = coordinator.acceptLocalTask(initial.id, initial.checkpointRevision, wallNow + 1)
         return Fixture(
-            taskFile, approvalFile, taskStore, approvalStore, coordinator,
+            taskFile, approvalFile, journalFile, taskStore, approvalStore, executionJournal, coordinator,
             dispatchCount, initial, planned, gate,
         ) {
             taskFile.delete()
             approvalFile.delete()
+            journalFile.delete()
             File(taskFile.parentFile, taskFile.name + ".tmp").delete()
             File(approvalFile.parentFile, approvalFile.name + ".tmp").delete()
+            File(journalFile.parentFile, journalFile.name + ".tmp").delete()
         }
     }
 
@@ -451,6 +458,7 @@ class AgentTaskExecutionCoordinatorTest {
             val recreated = AgentTaskExecutionCoordinator(
                 f.taskStore,
                 f.approvalStore,
+                f.executionJournal,
                 gateSnapshot = f.gate,
                 adapter = RegisteredAndroidTaskToolAdapter {
                     f.dispatchCount.incrementAndGet()
@@ -733,6 +741,29 @@ class AgentTaskExecutionCoordinatorTest {
     }
 
     @Test
+    fun acceptedPlatformResultIsDurablyRecordedBeforeReturningUnverifiedState() {
+        val f = fixture()
+        try {
+            val approval = request(f)
+            val result = f.coordinator.approve(
+                approval.taskId, approval.stepId, approval.checkpointRevision,
+                wallNow + 3, elapsedNow + 1,
+            ) as AgentTaskExecutionResult.AcceptedUnverified
+
+            assertEquals(AgentTaskStepStatus.ACCEPTED_UNVERIFIED, result.graph.steps.single().status)
+            val receipt = f.executionJournal.records().single()
+            assertEquals(AgentTaskExecutionReceiptState.ACCEPTED_UNVERIFIED, receipt.state)
+            assertEquals("platform accepted request", receipt.platformResult)
+            assertTrue(receipt.startedAtElapsedRealtimeMs <= receipt.completedAtElapsedRealtimeMs!!)
+            assertEquals("get_skydive_status", receipt.toolName)
+            assertEquals("device-runtime", receipt.targetIdentity)
+            assertEquals(result.graph.checkpointRevision - 1, receipt.checkpointRevision)
+        } finally {
+            f.close()
+        }
+    }
+
+    @Test
     fun dispatchTimeoutIsReconciledAsUnknownRatherThanRetried() {
         val f = fixture(
             plans = listOf(statusPlan(timeoutMs = 1_000L)),
@@ -763,8 +794,9 @@ class AgentTaskExecutionCoordinatorTest {
             val recoveredTask = newTaskStore.recoverAfterProcessRestart(wallNow + 4).single()
             val newApprovalStore = AgentApprovalCapabilityStore(f.approvalFile, sessionB)
             val recoveredApprovals = newApprovalStore.recoverAfterProcessRestart()
+            val newJournal = AgentTaskExecutionJournal(f.journalFile, sessionB)
             val afterRestart = AgentTaskExecutionCoordinator(
-                newTaskStore, newApprovalStore,
+                newTaskStore, newApprovalStore, newJournal,
                 gateSnapshot = f.gate,
                 adapter = RegisteredAndroidTaskToolAdapter {
                     f.dispatchCount.incrementAndGet()
