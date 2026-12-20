@@ -311,6 +311,157 @@ object AgentTaskGraphPolicy {
             approvalFingerprint(graph.id, step.id, step.toolName, target, normalized) == step.approvalFingerprintSha256
     }
 
+
+    fun canTransitionTask(from: AgentTaskStatus, to: AgentTaskStatus): Boolean {
+        if (to == AgentTaskStatus.CANCELLED) {
+            return from !in setOf(AgentTaskStatus.COMPLETED, AgentTaskStatus.FAILED, AgentTaskStatus.CANCELLED)
+        }
+        return when (from) {
+            AgentTaskStatus.PROPOSED -> to == AgentTaskStatus.PLANNED
+            AgentTaskStatus.PLANNED -> to in setOf(AgentTaskStatus.AWAITING_APPROVAL, AgentTaskStatus.PAUSED, AgentTaskStatus.FAILED)
+            AgentTaskStatus.AWAITING_APPROVAL -> to in setOf(AgentTaskStatus.PLANNED, AgentTaskStatus.RUNNING, AgentTaskStatus.PAUSED, AgentTaskStatus.FAILED)
+            AgentTaskStatus.RUNNING -> to in setOf(
+                AgentTaskStatus.AWAITING_APPROVAL, AgentTaskStatus.PAUSED,
+                AgentTaskStatus.INTERRUPTED, AgentTaskStatus.READY_FOR_REVIEW,
+                AgentTaskStatus.FAILED, AgentTaskStatus.OUTCOME_UNKNOWN,
+            )
+            AgentTaskStatus.PAUSED -> to in setOf(AgentTaskStatus.RUNNING, AgentTaskStatus.FAILED)
+            AgentTaskStatus.INTERRUPTED -> to in setOf(AgentTaskStatus.OUTCOME_UNKNOWN, AgentTaskStatus.FAILED)
+            AgentTaskStatus.READY_FOR_REVIEW -> to in setOf(AgentTaskStatus.COMPLETED, AgentTaskStatus.FAILED)
+            AgentTaskStatus.OUTCOME_UNKNOWN -> to == AgentTaskStatus.FAILED
+            AgentTaskStatus.COMPLETED, AgentTaskStatus.FAILED, AgentTaskStatus.CANCELLED -> false
+        }
+    }
+
+    fun canTransitionStep(from: AgentTaskStepStatus, to: AgentTaskStepStatus): Boolean {
+        if (to == AgentTaskStepStatus.CANCELLED) {
+            return from !in setOf(AgentTaskStepStatus.VERIFIED, AgentTaskStepStatus.FAILED, AgentTaskStepStatus.CANCELLED)
+        }
+        return when (from) {
+            AgentTaskStepStatus.QUEUED -> to == AgentTaskStepStatus.AWAITING_APPROVAL
+            AgentTaskStepStatus.AWAITING_APPROVAL -> to == AgentTaskStepStatus.APPROVED
+            AgentTaskStepStatus.APPROVED -> to == AgentTaskStepStatus.DISPATCHED
+            AgentTaskStepStatus.DISPATCHED -> to in setOf(
+                AgentTaskStepStatus.ACCEPTED_UNVERIFIED, AgentTaskStepStatus.OBSERVATION_PENDING,
+                AgentTaskStepStatus.OBSERVED, AgentTaskStepStatus.FAILED,
+                AgentTaskStepStatus.INTERRUPTED, AgentTaskStepStatus.OUTCOME_UNKNOWN,
+            )
+            AgentTaskStepStatus.ACCEPTED_UNVERIFIED -> to in setOf(
+                AgentTaskStepStatus.OBSERVATION_PENDING, AgentTaskStepStatus.OUTCOME_UNKNOWN,
+                AgentTaskStepStatus.FAILED,
+            )
+            AgentTaskStepStatus.OBSERVATION_PENDING -> to in setOf(
+                AgentTaskStepStatus.OBSERVED, AgentTaskStepStatus.OUTCOME_UNKNOWN,
+            )
+            AgentTaskStepStatus.OBSERVED -> to in setOf(AgentTaskStepStatus.VERIFYING, AgentTaskStepStatus.OUTCOME_UNKNOWN)
+            AgentTaskStepStatus.VERIFYING -> to in setOf(
+                AgentTaskStepStatus.VERIFIED, AgentTaskStepStatus.FAILED, AgentTaskStepStatus.OUTCOME_UNKNOWN,
+            )
+            AgentTaskStepStatus.INTERRUPTED -> to == AgentTaskStepStatus.OUTCOME_UNKNOWN
+            AgentTaskStepStatus.OUTCOME_UNKNOWN -> to == AgentTaskStepStatus.FAILED
+            AgentTaskStepStatus.VERIFIED, AgentTaskStepStatus.FAILED, AgentTaskStepStatus.CANCELLED -> false
+        }
+    }
+
+    /**
+     * Applies one deterministic task-state transition using optimistic checkpoint revision.
+     * This records lifecycle state only; it is not an approval token or permission to dispatch.
+     */
+    fun transitionTask(
+        graph: AgentTaskGraph,
+        next: AgentTaskStatus,
+        nowEpochMs: Long,
+        expectedRevision: Long,
+        userAcceptedCompletion: Boolean = false,
+    ): AgentTaskGraph {
+        validate(graph)?.let { throw AgentTaskGraphException(it) }
+        requireCode(expectedRevision == graph.checkpointRevision, "STALE_CHECKPOINT_REVISION")
+        requireCode(nowEpochMs >= graph.updatedAtEpochMs, "TASK_TIMESTAMP_REGRESSION")
+        requireCode(canTransitionTask(graph.status, next), "TASK_TRANSITION_NOT_ALLOWED")
+        requireCode(userAcceptedCompletion == (next == AgentTaskStatus.COMPLETED), "EXPLICIT_COMPLETION_REVIEW_REQUIRED")
+        if (nowEpochMs >= graph.deadlineAtEpochMs) {
+            requireCode(next in setOf(AgentTaskStatus.FAILED, AgentTaskStatus.CANCELLED, AgentTaskStatus.OUTCOME_UNKNOWN), "TASK_DEADLINE_EXCEEDED")
+        }
+        if (next == AgentTaskStatus.READY_FOR_REVIEW || next == AgentTaskStatus.COMPLETED) {
+            requireCode(graph.steps.all { it.status == AgentTaskStepStatus.VERIFIED }, "TASK_REVIEW_REQUIRES_VERIFIED_STEPS")
+        }
+        val nextRevision = try {
+            Math.addExact(graph.checkpointRevision, 1L)
+        } catch (_: ArithmeticException) {
+            throw AgentTaskGraphException("CHECKPOINT_REVISION_OVERFLOW")
+        }
+        val updated = graph.copy(
+            status = next,
+            updatedAtEpochMs = nowEpochMs,
+            cancellationRequested = graph.cancellationRequested || next == AgentTaskStatus.CANCELLED,
+            checkpointRevision = nextRevision,
+        )
+        validate(updated)?.let { throw AgentTaskGraphException(it) }
+        return updated
+    }
+
+    /**
+     * Applies one step-state transition. DISPATCHED consumes a call before the host
+     * can perform a side effect. VERIFIED requires fresh, step/target-bound evidence.
+     * A host must still independently enforce ExecutionGate and durable approval.
+     */
+    fun transitionStep(
+        graph: AgentTaskGraph,
+        stepId: String,
+        next: AgentTaskStepStatus,
+        nowEpochMs: Long,
+        expectedRevision: Long,
+        evidence: AgentTaskVerificationEvidence? = null,
+    ): AgentTaskGraph {
+        validate(graph)?.let { throw AgentTaskGraphException(it) }
+        requireCode(expectedRevision == graph.checkpointRevision, "STALE_CHECKPOINT_REVISION")
+        requireCode(nowEpochMs >= graph.updatedAtEpochMs, "STEP_TIMESTAMP_REGRESSION")
+        val index = graph.steps.indexOfFirst { it.id == stepId }
+        requireCode(index >= 0, "STEP_NOT_FOUND")
+        val step = graph.steps[index]
+        requireCode(canTransitionStep(step.status, next), "STEP_TRANSITION_NOT_ALLOWED")
+        requireCode(evidence == null || next == AgentTaskStepStatus.VERIFIED, "UNEXPECTED_VERIFICATION_EVIDENCE")
+        if (nowEpochMs >= graph.deadlineAtEpochMs) {
+            requireCode(next in setOf(AgentTaskStepStatus.FAILED, AgentTaskStepStatus.INTERRUPTED, AgentTaskStepStatus.OUTCOME_UNKNOWN, AgentTaskStepStatus.CANCELLED), "TASK_DEADLINE_EXCEEDED")
+        }
+        var callsUsed = graph.toolCallsUsed
+        var attemptCount = step.attemptCount
+        if (next == AgentTaskStepStatus.DISPATCHED) {
+            requireCode(graph.status == AgentTaskStatus.RUNNING, "TASK_NOT_RUNNING")
+            requireCode(step.attemptCount < step.maxAttempts, "STEP_ATTEMPTS_EXHAUSTED")
+            requireCode(graph.toolCallsUsed < graph.budget.maxToolCalls, "TOOL_CALL_BUDGET_EXCEEDED")
+            attemptCount += 1
+            callsUsed += 1
+        }
+        var updatedEvidence = graph.verificationEvidence
+        if (next == AgentTaskStepStatus.VERIFIED) {
+            val supplied = evidence ?: throw AgentTaskGraphException("VERIFICATION_EVIDENCE_REQUIRED")
+            requireCode(supplied.id == step.id, "VERIFICATION_STEP_MISMATCH")
+            requireCode(supplied.target == step.targetIdentity, "VERIFICATION_TARGET_MISMATCH")
+            requireCode(supplied.source.isNotBlank() && supplied.source.length <= 80, "INVALID_VERIFICATION_SOURCE")
+            requireCode(supplied.observedAtEpochMs in graph.createdAtEpochMs..nowEpochMs, "STALE_VERIFICATION_EVIDENCE")
+            requireCode(supplied.digestSha256.matches(digestPattern), "INVALID_VERIFICATION_DIGEST")
+            updatedEvidence = graph.verificationEvidence.filterNot { it.id == step.id } + supplied
+        }
+        val updatedSteps = graph.steps.toMutableList().also { steps ->
+            steps[index] = step.copy(status = next, attemptCount = attemptCount)
+        }
+        val nextRevision = try {
+            Math.addExact(graph.checkpointRevision, 1L)
+        } catch (_: ArithmeticException) {
+            throw AgentTaskGraphException("CHECKPOINT_REVISION_OVERFLOW")
+        }
+        val updated = graph.copy(
+            updatedAtEpochMs = nowEpochMs,
+            toolCallsUsed = callsUsed,
+            checkpointRevision = nextRevision,
+            verificationEvidence = updatedEvidence,
+            steps = updatedSteps,
+        )
+        validate(updated)?.let { throw AgentTaskGraphException(it) }
+        return updated
+    }
+
     private fun validateBudget(budget: AgentTaskBudget) {
         requireCode(budget.maxSteps in 1..MAX_STEPS, "BUDGET_STEPS_OUT_OF_RANGE")
         requireCode(budget.maxToolCalls in 1..MAX_TOOL_CALLS, "BUDGET_TOOL_CALLS_OUT_OF_RANGE")
