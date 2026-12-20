@@ -28,6 +28,7 @@ class AgentTaskEmergencyStopConcurrencyTest {
         var gateSubscription: AutoCloseable? = null
 
         try {
+            AgentTaskExecutionCoordinator.resetForTests()
             ExecutionGate.resetForTests()
             ExecutionGate.updateAccessibilityEnabled(true)
             ExecutionGate.onServiceConnected()
@@ -131,6 +132,80 @@ class AgentTaskEmergencyStopConcurrencyTest {
             releaseAdapter.countDown()
             gateSubscription?.close()
             executor.shutdownNow()
+            AgentTaskExecutionCoordinator.resetForTests()
+            ExecutionGate.resetForTests()
+            taskFile.delete()
+            approvalFile.delete()
+            journalFile.delete()
+            File(taskFile.parentFile, taskFile.name + ".tmp").delete()
+            File(approvalFile.parentFile, approvalFile.name + ".tmp").delete()
+            File(journalFile.parentFile, journalFile.name + ".tmp").delete()
+        }
+    }
+
+    @Test
+    fun emergencyStopRevokesPendingApprovalAndCancelsBeforeDispatch() {
+        val taskFile = tempFile()
+        val approvalFile = tempFile()
+        val journalFile = tempFile()
+        val dispatchCount = java.util.concurrent.atomic.AtomicInteger()
+        try {
+            AgentTaskExecutionCoordinator.resetForTests()
+            ExecutionGate.resetForTests()
+
+            val taskStore = AgentTaskGraphStore(taskFile)
+            val approvalStore = AgentApprovalCapabilityStore(approvalFile)
+            val journal = AgentTaskExecutionJournal(journalFile)
+            val coordinator = AgentTaskExecutionCoordinator(
+                taskStore = taskStore,
+                capabilityStore = approvalStore,
+                executionJournal = journal,
+                adapter = RegisteredAndroidTaskToolAdapter {
+                    dispatchCount.incrementAndGet()
+                    AgentTaskDispatchResult.AcceptedUnverified("must not run after emergency stop")
+                },
+            )
+            val baseTime = System.currentTimeMillis() - 10_000L
+            val proposal = coordinator.createLocalTask(
+                AgentTaskGraphInput(
+                    objective = "Read the local runtime status",
+                    successCriteria = "A status result is returned by the registered read-only adapter",
+                    steps = listOf(
+                        AgentTaskStepPlan(
+                            id = "read-status",
+                            description = "Read local runtime status",
+                            acceptanceCriteria = "The local status adapter returns a bounded result",
+                            toolName = "get_skydive_status",
+                            timeoutMs = 10_000L,
+                        ),
+                    ),
+                    budget = AgentTaskBudget(maxSteps = 1, maxToolCalls = 1, maxElapsedMs = 30_000L),
+                    id = "nx-stop-02",
+                ),
+                baseTime,
+            )
+            val planned = coordinator.acceptLocalTask(
+                proposal.id,
+                proposal.checkpointRevision,
+                baseTime + 1,
+            )
+            val approval = coordinator.requestApproval(
+                taskId = planned.id,
+                stepId = planned.steps.single().id,
+                expectedRevision = planned.checkpointRevision,
+                nowEpochMs = baseTime + 2,
+                nowElapsedRealtimeMs = elapsedNow,
+            )
+
+            coordinator.emergencyStop()
+
+            assertEquals(null, coordinator.pendingApproval())
+            assertEquals(AgentTaskStatus.CANCELLED, taskStore.get(approval.taskId)!!.status)
+            assertEquals(AgentTaskStepStatus.CANCELLED, taskStore.get(approval.taskId)!!.steps.single().status)
+            assertEquals(AgentApprovalCapabilityState.REVOKED, approvalStore.records().single().state)
+            assertEquals(0, dispatchCount.get())
+        } finally {
+            AgentTaskExecutionCoordinator.resetForTests()
             ExecutionGate.resetForTests()
             taskFile.delete()
             approvalFile.delete()
