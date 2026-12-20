@@ -76,6 +76,28 @@ class AgentTaskGraphRecoveryPolicyTest {
     }
 
     @Test
+    fun consumedApprovalCrashBeforeTaskRunningCheckpointIsCancelledWithoutReplay() {
+        var awaiting = awaitingApproval()
+        awaiting = AgentTaskGraphPolicy.transitionStep(
+            awaiting, "read-status", AgentTaskStepStatus.APPROVED,
+            now + 4, awaiting.checkpointRevision,
+        )
+
+        // The task remains AWAITING_APPROVAL while the step has already consumed approval.
+        assertEquals(AgentTaskStatus.AWAITING_APPROVAL, awaiting.status)
+        assertEquals(AgentTaskStepStatus.APPROVED, awaiting.steps.single().status)
+        assertEquals(0, awaiting.toolCallsUsed)
+        assertEquals(0, awaiting.steps.single().attemptCount)
+
+        val recovered = AgentTaskGraphRecoveryPolicy.reconcileAfterProcessRestart(awaiting, now + 10)
+        assertEquals(AgentTaskStatus.CANCELLED, recovered.status)
+        assertEquals(AgentTaskStepStatus.CANCELLED, recovered.steps.single().status)
+        assertEquals(0, recovered.toolCallsUsed)
+        assertEquals(0, recovered.steps.single().attemptCount)
+        assertNull(AgentTaskGraphPolicy.nextStepReadyForApproval(recovered, now + 11))
+    }
+
+    @Test
     fun dispatchedActionWithoutDurableResultBecomesOutcomeUnknown() {
         val recovered = AgentTaskGraphRecoveryPolicy.reconcileAfterProcessRestart(dispatched(), now + 10)
         assertEquals(AgentTaskStatus.OUTCOME_UNKNOWN, recovered.status)
