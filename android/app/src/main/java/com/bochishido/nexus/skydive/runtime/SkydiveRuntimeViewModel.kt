@@ -1,6 +1,10 @@
 package com.bochishido.nexus.skydive.runtime
 
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.bochishido.nexus.skydive.agent.AgentToolProposal
 import androidx.lifecycle.ViewModel
 import com.bochishido.nexus.skydive.chat.ChatHistoryPolicy
 import com.bochishido.nexus.skydive.chat.SkydiveChatMessage
@@ -21,6 +25,23 @@ class SkydiveRuntimeViewModel : ViewModel() {
     var runtime: LiteRtMultimodalRuntime? = null
 
     val chatMessages = mutableStateListOf<SkydiveChatMessage>()
+
+    /** Pending approvals survive Activity recreation, but not process death. */
+    var pendingAgentToolProposal by mutableStateOf<AgentToolProposal?>(null)
+        private set
+
+    var pendingAgentToolResponseId by mutableStateOf<String?>(null)
+        private set
+
+    fun setPendingAgentTool(proposal: AgentToolProposal, responseId: String) {
+        pendingAgentToolProposal = proposal
+        pendingAgentToolResponseId = responseId
+    }
+
+    fun clearPendingAgentTool() {
+        pendingAgentToolProposal = null
+        pendingAgentToolResponseId = null
+    }
 
     @Volatile
     private var chatContextHydrated = false
@@ -109,6 +130,7 @@ class SkydiveRuntimeViewModel : ViewModel() {
     }
 
     override fun onCleared() {
+        clearPendingAgentTool()
         val activeRuntime = runtime
         runtime = null
 

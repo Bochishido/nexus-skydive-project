@@ -106,8 +106,6 @@ class MainActivity : ComponentActivity() {
     private var gateState by mutableStateOf(ExecutionGate.snapshot())
     private var screenObservationStatus by mutableStateOf(ScreenObservationStore.status(SystemClock.elapsedRealtime()))
     private var screenObservationText by mutableStateOf("")
-    private var pendingAgentToolProposal by mutableStateOf<AgentToolProposal?>(null)
-    private var pendingAgentToolResponseId by mutableStateOf<String?>(null)
     private var agentToolStatus by mutableStateOf("No pending local AI tool requests.")
     private var agentToolApprovalsThisTurn = 0
     private val deniedAgentToolFingerprints = mutableSetOf<String>()
@@ -237,6 +235,17 @@ class MainActivity : ComponentActivity() {
             ?: CompanionIdentity.DEFAULT_NAME
         chatHistoryStore = SkydiveChatHistoryStore(File(filesDir, "chat/history.v1"))
         runtimeViewModel.restoreChatMessages(chatHistoryStore.read())
+        if (runtimeViewModel.pendingAgentToolProposal == null) {
+            val interruptedApproval = runtimeViewModel.chatMessages.lastOrNull()
+                ?.takeIf { it.role != SkydiveChatRole.USER && it.text.startsWith("Approval required:") }
+            if (interruptedApproval != null) {
+                runtimeViewModel.updateChatMessage(
+                    interruptedApproval.id,
+                    "This approval was cancelled when NEXUS restarted. No device action was executed. Ask again if you still need it.",
+                )
+                chatStatus = "A pending approval was safely cancelled after process restart."
+            }
+        }
         ttsVoiceId = getSharedPreferences(TTS_PREFERENCES, MODE_PRIVATE)
             .getString(TTS_VOICE_KEY, "shoon")
             ?.takeIf { NaraTtsVoiceCatalog.find(it) != null }
@@ -327,7 +336,7 @@ class MainActivity : ComponentActivity() {
                 gate = gateState,
                 screenObservationStatus = screenObservationStatus,
                 screenObservationText = screenObservationText,
-                pendingAgentTool = pendingAgentToolProposal,
+                pendingAgentTool = runtimeViewModel.pendingAgentToolProposal,
                 agentToolStatus = agentToolStatus,
                 localModel = localModelState,
                 modelStatus = modelStatus,
@@ -509,13 +518,13 @@ class MainActivity : ComponentActivity() {
             }
 
             val proposal = calls.singleOrNull()?.let(AgentToolPolicy::parse)
-            val fingerprint = proposal?.let(::toolFingerprint)
-            if (proposal != null && fingerprint !in deniedAgentToolFingerprints &&
+            val proposalWasDenied = proposal?.let { deniedAgentToolFingerprints.contains(toolFingerprint(it)) } == true
+            if (proposal != null && !proposalWasDenied &&
                 agentToolApprovalsThisTurn < AgentToolPolicy.MAX_TOOL_APPROVALS_PER_TURN
             ) {
                 agentToolApprovalsThisTurn += 1
-                pendingAgentToolProposal = proposal
-                pendingAgentToolResponseId = responseId
+                runtimeViewModel.setPendingAgentTool(proposal, responseId)
+                runtimeViewModel.markChatContextHydrated()
                 agentToolStatus = "Waiting for your decision. No tool action has run."
                 runtimeViewModel.updateChatMessage(
                     responseId,
@@ -529,7 +538,7 @@ class MainActivity : ComponentActivity() {
                     "NEXUS rejected this multi-tool batch. One tool request at a time is allowed. No action was executed."
                 proposal == null ->
                     "NEXUS rejected this unsupported or malformed tool request. No action was executed."
-                fingerprint in deniedAgentToolFingerprints ->
+                proposalWasDenied ->
                     "The user already rejected this exact request. Do not repeat it. No action was executed."
                 else ->
                     "NEXUS reached its four-proposal limit for this turn. No further tool action was executed."
@@ -556,14 +565,13 @@ class MainActivity : ComponentActivity() {
     private fun denyPendingAgentTool() = decidePendingAgentTool(approved = false)
 
     private fun decidePendingAgentTool(approved: Boolean) {
-        val proposal = pendingAgentToolProposal ?: return
-        val responseId = pendingAgentToolResponseId ?: return
+        val proposal = runtimeViewModel.pendingAgentToolProposal ?: return
+        val responseId = runtimeViewModel.pendingAgentToolResponseId ?: return
         if (isSendingChat) {
             agentToolStatus = "Another local model operation is already active."
             return
         }
-        pendingAgentToolProposal = null
-        pendingAgentToolResponseId = null
+        runtimeViewModel.clearPendingAgentTool()
         if (!approved) deniedAgentToolFingerprints.add(toolFingerprint(proposal))
 
         val result = if (approved) {
@@ -2177,7 +2185,7 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        if (pendingAgentToolProposal != null) {
+        if (runtimeViewModel.pendingAgentToolProposal != null) {
             chatStatus = "Approve or reject the pending AI tool request in the Approvals screen before starting another turn."
             return
         }
