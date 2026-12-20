@@ -51,6 +51,7 @@ internal data class IssuedAgentApprovalCapability(
     val view: AgentTaskApprovalView,
     internal val nonce: String,
     internal val approvalId: String,
+    internal val processSessionId: String,
 )
 
 data class AgentApprovalCapabilityRecord internal constructor(
@@ -139,6 +140,7 @@ class AgentApprovalCapabilityStore(
             ),
             nonce = nonce,
             approvalId = record.approvalId,
+            processSessionId = binding.processSessionId,
         )
     }
 
@@ -431,11 +433,20 @@ class AgentTaskExecutionCoordinator(
     init {
         try {
             capabilityStore.recoverAfterProcessRestart()
+            synchronized(COORDINATOR_LOCK) {
+                if (activeCapability?.processSessionId != null &&
+                    activeCapability?.processSessionId != processSessionId
+                ) {
+                    // A coordinator created for a new process session must not expose
+                    // an approval nonce retained by an old in-process test/session.
+                    activeCapability = null
+                }
+            }
         } catch (failure: Exception) {
             // Corrupt approval metadata must disable execution, not crash the app.
             capabilityStoreFailureCode = (failure as? AgentApprovalCapabilityException)?.code
                 ?: "APPROVAL_STORE_UNAVAILABLE"
-            activeCapability = null
+            synchronized(COORDINATOR_LOCK) { activeCapability = null }
         }
     }
 
