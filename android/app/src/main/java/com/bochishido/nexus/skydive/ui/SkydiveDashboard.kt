@@ -1975,17 +1975,28 @@ private fun TasksPage(
                                     colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
                                 ) { Text("Request approval for: ${ready.description}", fontSize = 11.sp) }
                             }
-                            OutlinedButton(
-                                onClick = { onPauseLocalTask(task.id, task.checkpointRevision) },
-                                enabled = !isExecutingTask,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("Pause task", fontSize = 11.sp) }
-                            if (task.steps.any { it.status in setOf(AgentTaskStepStatus.DISPATCHED, AgentTaskStepStatus.ACCEPTED_UNVERIFIED) }) {
+                            val actionUnresolved = task.steps.any {
+                                it.status in setOf(
+                                    AgentTaskStepStatus.DISPATCHED,
+                                    AgentTaskStepStatus.ACCEPTED_UNVERIFIED,
+                                    AgentTaskStepStatus.OBSERVATION_PENDING,
+                                    AgentTaskStepStatus.OBSERVED,
+                                    AgentTaskStepStatus.VERIFYING,
+                                    AgentTaskStepStatus.INTERRUPTED,
+                                )
+                            }
+                            if (actionUnresolved) {
                                 OutlinedButton(
                                     onClick = { onCancelLocalTask(task.id, task.checkpointRevision) },
                                     enabled = !isExecutingTask,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { Text("Stop and mark outcome unknown", fontSize = 11.sp) }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { onPauseLocalTask(task.id, task.checkpointRevision) },
+                                    enabled = !isExecutingTask,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("Pause task", fontSize = 11.sp) }
                             }
                         }
                         AgentTaskStatus.PAUSED -> OutlinedButton(
