@@ -142,9 +142,19 @@ object ScreenObservationPolicy {
     private fun sanitizeLabel(value: String?): String {
         if (value.isNullOrBlank()) return ""
         return value.filter {
-            !it.isISOControl() && it != '\u202A' && it != '\u202B' &&
-                it != '\u202D' && it != '\u202E' && it != '\u2066' &&
-                it != '\u2067' && it != '\u2068' && it != '\u2069'
+            !it.isISOControl() && !it.isBidiFormattingControl()
         }.replace(Regex("\\s+"), " ").trim().take(MAX_LABEL_CHARACTERS)
     }
+
+    /**
+     * Removes the Unicode Bidi_Control characters from untrusted UI labels.
+     * ZWNJ/ZWJ are intentionally preserved because they are meaningful for
+     * shaping scripts such as Myanmar and must not be stripped as a blanket
+     * Unicode-format cleanup.
+     */
+    private fun Char.isBidiFormattingControl(): Boolean =
+        this == '\u061C' ||
+            this == '\u200E' || this == '\u200F' ||
+            this in '\u202A'..'\u202E' ||
+            this in '\u2066'..'\u2069'
 }
