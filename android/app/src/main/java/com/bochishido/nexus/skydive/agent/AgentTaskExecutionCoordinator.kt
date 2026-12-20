@@ -424,8 +424,6 @@ class AgentTaskExecutionCoordinator(
     private val adapter: RegisteredAndroidTaskToolAdapter,
     private val processSessionId: String = AgentTaskProcessSession.id,
 ) {
-    private var activeCapability: IssuedAgentApprovalCapability? = null
-
     init {
         capabilityStore.recoverAfterProcessRestart()
     }
@@ -496,7 +494,18 @@ class AgentTaskExecutionCoordinator(
         val graph = currentTask(taskId, expectedRevision)
         if (graph.status != AgentTaskStatus.AWAITING_APPROVAL ||
             graph.checkpointRevision != issued.view.checkpointRevision
-        ) reject("STALE_APPROVAL_REVISION")
+        ) {
+            capabilityStore.revoke(taskId, stepId)
+            activeCapability = null
+            if (graph.status == AgentTaskStatus.AWAITING_APPROVAL) cancelAwaitingApproval(graph, nowEpochMs)
+            reject("STALE_APPROVAL_REVISION")
+        }
+        if (nowEpochMs >= graph.deadlineAtEpochMs) {
+            capabilityStore.revoke(taskId, stepId)
+            activeCapability = null
+            cancelAwaitingApproval(graph, nowEpochMs)
+            reject("TASK_DEADLINE_EXCEEDED")
+        }
         val step = graph.steps.firstOrNull { it.id == stepId } ?: reject("TASK_STEP_NOT_FOUND")
         if (step.status != AgentTaskStepStatus.AWAITING_APPROVAL ||
             !AgentTaskGraphPolicy.approvalBindingMatches(graph, stepId, step.arguments)
@@ -536,6 +545,7 @@ class AgentTaskExecutionCoordinator(
             taskId, stepId, AgentTaskStepStatus.DISPATCHED, nowEpochMs, current.checkpointRevision,
         )
 
+        val dispatchStartedAt = monotonicNowMs()
         val dispatchResult = try {
             if (step.requiresArmedSession && !gateSnapshot().canDispatch) {
                 AgentTaskDispatchResult.FailedWithoutSideEffect("Device-action gate was disarmed before dispatch.")
@@ -545,8 +555,10 @@ class AgentTaskExecutionCoordinator(
         } catch (failure: Exception) {
             null
         }
+        val dispatchElapsedMs = (monotonicNowMs() - dispatchStartedAt).coerceAtLeast(0L)
+        val boundedResult = if (dispatchElapsedMs > step.timeoutMs) null else dispatchResult
 
-        when (dispatchResult) {
+        when (boundedResult) {
             is AgentTaskDispatchResult.AcceptedUnverified -> {
                 val updated = taskStore.transitionStep(
                     taskId, stepId, AgentTaskStepStatus.ACCEPTED_UNVERIFIED,
@@ -698,8 +710,13 @@ class AgentTaskExecutionCoordinator(
 
     private fun reject(code: String): Nothing = throw AgentTaskExecutionCoordinatorException(code)
 
+    private fun monotonicNowMs(): Long = System.nanoTime() / 1_000_000L
+
     companion object {
         private val COORDINATOR_LOCK = Any()
+        // Survives Activity recreation within this process; lost on process death.
+        // Raw nonces remain process memory only and are never exposed to UI/model state.
+        private var activeCapability: IssuedAgentApprovalCapability? = null
     }
 }
 
