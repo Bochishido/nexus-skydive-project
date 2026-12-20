@@ -1,10 +1,10 @@
 # NEXUS Skydive
 
 **Product:** Android-first personal AI companion  
-**Current development checkpoint:** 0.1.0-alpha.29 (qualification in progress)  
-**Current working branch:** `feature/alpha29-bounded-offline-asr`  
+**Current development checkpoint:** 0.1.0-alpha.33 (integration / CI qualification)  
+**Current working branch:** `feature/gotcha-observation-adoption`  
 **Source base:** Nocturne Observatory UI at `ab948c736da18c45a0ab9b69ffd88e7f23701c46`  
-**Current development head:** `d5b4c4136a21488ac0ca6fb8c5fd9d701431b494`  
+**Latest implementation commit:** `fe2e693483a83ba3689d7938962890333ef55987`  
 **Package:** `com.bochishido.nexus.skydive`  
 **Target:** HONOR ALI-AN00 · Android 15 · ARM64  
 **Policy:** Free-first, Android-only, no paid inference fallback
@@ -23,7 +23,7 @@ The current Android branch contains:
 - **Offline speech output:** downloadable, checksum-pinned Nara TTS voice packs, manual Speak/Stop and optional automatic reading of completed local replies. This is not low-latency token-streaming TTS.
 - **Camera:** user-started CameraX preview and one-shot still capture into the local model path. No continuous video or audio/video fusion.
 - **Local model management:** bounded SAF import, SHA-256 verification, content-addressed storage, atomic activation, RAM admission guard and serialized CPU-first LiteRT-LM lifecycle.
-- **Safety foundation:** explicit permission flows, an execution gate and an emergency-stop state.
+- **Safety and local agent tools:** explicit one-shot screen observation, bounded and redacted accessibility extraction, LiteRT-LM tool proposals with automatic execution disabled, per-request approvals, a separately armed app-launch gate, and a bounded private action journal with restart reconciliation.
 
 ## Alpha.29 change
 
@@ -44,11 +44,11 @@ Do not describe the application as a completed live multimodal assistant or univ
 1. True streaming ASR, partial hypotheses, voice activity detection, turn detection, barge-in, echo handling and natural live voice turn-taking.
 2. Continuous camera/video analysis, local video-file decoding, timestamped audio/video fusion and Android MediaProjection screen sharing.
 3. Real model compatibility/inference and cold-start/first-token/RAM/thermal/battery measurements on HONOR ALI-AN00.
-4. General AccessibilityService observation, screenshot/redaction policy, exact-action approval, action dispatch, outcome verification, durable task journal and crash-safe recovery.
+4. General taps, swipes, text entry, screenshot/MediaProjection sharing, post-action target verification and multi-step task recovery. Alpha.33 journals approval and app-launch outcomes, but is not yet a full task orchestrator.
 5. Physical HONOR acceptance, visual review, font scaling, keyboard/insets, frame pacing, memory and long-run stability.
 6. Stable production signing, upgrade preservation and a production release.
 
-The AccessibilityService currently reports lifecycle connection state only. It does not inspect app content or dispatch actions. Core planning is proposal-only. A plan is not executed by the Android app.
+The AccessibilityService supports one user-requested, one-shot external-app text observation; it does not capture screenshots or dispatch generic gestures. The only device action currently allowlisted is an individually approved app launch. Core planning remains proposal-only.
 
 ## Model and device constraints
 

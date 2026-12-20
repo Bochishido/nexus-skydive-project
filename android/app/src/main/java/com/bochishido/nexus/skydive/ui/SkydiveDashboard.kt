@@ -91,6 +91,9 @@ import com.bochishido.nexus.skydive.character.CompanionIdentity
 import com.bochishido.nexus.skydive.tts.NaraTtsVoiceCatalog
 import com.bochishido.nexus.skydive.model.LocalModelUiState
 import com.bochishido.nexus.skydive.runtime.ExecutionGateSnapshot
+import com.bochishido.nexus.skydive.agent.AgentToolProposal
+import com.bochishido.nexus.skydive.agent.AgentActionJournalEntry
+import com.bochishido.nexus.skydive.agent.AgentActionJournalStatus
 import java.util.Locale
 
 private val Ink = Color(0xFF0A0D12)
@@ -146,6 +149,12 @@ fun SkydiveDashboard(
     onSpeakMessage: (String, String) -> Unit,
     onStopSpeech: () -> Unit,
     gate: ExecutionGateSnapshot,
+    screenObservationStatus: String,
+    screenObservationText: String,
+    pendingAgentTool: AgentToolProposal?,
+    isResolvingAgentTool: Boolean,
+    agentActionJournalEntries: List<AgentActionJournalEntry>,
+    agentToolStatus: String,
     localModel: LocalModelUiState,
     modelStatus: String,
     availableModelStorage: String,
@@ -189,6 +198,11 @@ fun SkydiveDashboard(
     onOpenAccessibilitySettings: () -> Unit,
     onArmGate: () -> Unit,
     onEmergencyStop: () -> Unit,
+    onRequestScreenObservation: () -> Unit,
+    onClearScreenObservation: () -> Unit,
+    onUseScreenObservation: () -> Unit,
+    onApproveAgentTool: () -> Unit,
+    onDenyAgentTool: () -> Unit,
     onModelSelected: (Uri) -> Unit,
     onCancelModelImport: () -> Unit,
     onInitializeModel: () -> Unit,
@@ -471,9 +485,22 @@ fun SkydiveDashboard(
                         onOpenSettings = { destination = SkydiveDestination.SETTINGS },
                     )
                     SkydiveDestination.APPROVALS -> ApprovalsPage(
-                        gate, onOpenAccessibilitySettings, onArmGate, onEmergencyStop,
+                        gate = gate,
+                        screenObservationStatus = screenObservationStatus,
+                        screenObservationText = screenObservationText,
+                        pendingAgentTool = pendingAgentTool,
+                        isResolvingAgentTool = isResolvingAgentTool,
+                        agentToolStatus = agentToolStatus,
+                        onOpenAccessibilitySettings = onOpenAccessibilitySettings,
+                        onArmGate = onArmGate,
+                        onEmergencyStop = onEmergencyStop,
+                        onRequestScreenObservation = onRequestScreenObservation,
+                        onClearScreenObservation = onClearScreenObservation,
+                        onUseScreenObservation = onUseScreenObservation,
+                        onApproveAgentTool = onApproveAgentTool,
+                        onDenyAgentTool = onDenyAgentTool,
                     )
-                    SkydiveDestination.ACTIVITY -> ActivityPage(gate, localModel, inferenceStatus)
+                    SkydiveDestination.ACTIVITY -> ActivityPage(gate, localModel, inferenceStatus, agentActionJournalEntries)
                     SkydiveDestination.SETTINGS -> SettingsPage(
                         gate = gate,
                         localModel = localModel,
@@ -1720,15 +1747,25 @@ private fun TasksPage(
 @Composable
 private fun ApprovalsPage(
     gate: ExecutionGateSnapshot,
+    screenObservationStatus: String,
+    screenObservationText: String,
+    pendingAgentTool: AgentToolProposal?,
+    isResolvingAgentTool: Boolean,
+    agentToolStatus: String,
     onOpenAccessibilitySettings: () -> Unit,
     onArmGate: () -> Unit,
     onEmergencyStop: () -> Unit,
+    onRequestScreenObservation: () -> Unit,
+    onClearScreenObservation: () -> Unit,
+    onUseScreenObservation: () -> Unit,
+    onApproveAgentTool: () -> Unit,
+    onDenyAgentTool: () -> Unit,
 ) {
     ScrollPage {
         PageIntro(
             "03 / SAFETY",
             "Control stays yours",
-            "The gate is fail-closed. This app build has no device-action dispatcher.",
+            "The gate is fail-closed. Only individually approved app launches are dispatched; taps, typing, swipes and scrolling remain disabled.",
         )
         PanelCard {
             Row(
@@ -1755,7 +1792,7 @@ private fun ApprovalsPage(
                 )
             }
             Text(
-                "Emergency stop is always available. Arming this test gate does not authorize or dispatch device actions.",
+                "Emergency stop is always available. Arming enables only the allowlisted app-launch request; every launch still requires a separate approval.",
                 color = Muted,
                 fontSize = 11.sp,
                 lineHeight = 16.sp,
@@ -1773,7 +1810,7 @@ private fun ApprovalsPage(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = gate.canArm,
                 colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Paper),
-            ) { Text("Arm test session gate", fontSize = 12.sp) }
+            ) { Text("Arm device-action session", fontSize = 12.sp) }
         }
         SectionHeading("DEVICE ACCESS", "Android system permission state")
         PanelCard {
@@ -1785,28 +1822,87 @@ private fun ApprovalsPage(
                 colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
             ) { Text("Open Android access settings", fontSize = 12.sp) }
             Text(
-                "The current service does not read screen content or perform general device actions.",
+                "Screen text is read only after a one-shot request. Password and editable-field values are omitted. No gestures or device actions are available.",
                 color = Muted,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
             )
         }
+        SectionHeading("SCREEN OBSERVATION", "One external app · one capture · memory only")
         PanelCard {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("APPROVAL QUEUE", color = Copper, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
-                StatusPill("NOT CONNECTED", Muted)
-            }
-            Text("No pending approvals", color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(screenObservationStatus, color = Paper, fontSize = 12.sp, lineHeight = 18.sp)
+            Button(
+                onClick = onRequestScreenObservation,
+                enabled = gate.serviceConnected && gate.accessibilityEnabled,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
+            ) { Text("Inspect next app once", fontSize = 12.sp) }
             Text(
-                "Exact-action approval cards and a policy engine are not implemented. This screen does not invent approval requests.",
+                "After pressing, switch to the app you want inspected. NEXUS ignores its own app, the launcher and System UI, then reads one bounded visible-text snapshot. The request expires after 60 seconds.",
                 color = Muted,
-                fontSize = 11.sp,
-                lineHeight = 17.sp,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
             )
+            if (screenObservationText.isNotBlank()) {
+                Text(
+                    screenObservationText,
+                    color = Paper,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                    maxLines = 24,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                OutlinedButton(
+                    onClick = onUseScreenObservation,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = SeaGlass),
+                ) { Text("Prepare local chat analysis", fontSize = 12.sp) }
+            }
+            OutlinedButton(
+                onClick = onClearScreenObservation,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+            ) { Text("Cancel / clear observation", fontSize = 11.sp) }
+        }
+        SectionHeading("LOCAL AI TOOL APPROVAL", "One request at a time · no automatic execution")
+        PanelCard {
+            if (isResolvingAgentTool) {
+                Text("SAVING DECISION / PROCESSING ONE REQUEST", color = Copper, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
+                Text("Your action is being recorded", color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(agentToolStatus, color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+            } else if (pendingAgentTool != null) {
+                Text("WAITING FOR YOUR DECISION", color = Copper, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
+                Text(pendingAgentTool.title, color = Paper, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(pendingAgentTool.summary, color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+                if (pendingAgentTool.requiresArmedSession) {
+                    Text(
+                        "This action also requires the device-action session gate to be armed. Your approval is still required for this exact request.",
+                        color = Danger,
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
+                Button(
+                    onClick = onApproveAgentTool,
+                    enabled = !pendingAgentTool.requiresArmedSession || gate.canDispatch,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
+                ) { Text("Approve this exact request", fontSize = 12.sp) }
+                OutlinedButton(
+                    onClick = onDenyAgentTool,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+                ) { Text("Reject request", fontSize = 12.sp) }
+            } else {
+                Text("No pending approvals", color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(agentToolStatus, color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+                Text(
+                    "LiteRT-LM automatic tool execution is disabled. Unsupported and multi-action tool requests are rejected. Device changes require an individually approved request.",
+                    color = Muted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                )
+            }
         }
     }
 }
@@ -1816,12 +1912,13 @@ private fun ActivityPage(
     gate: ExecutionGateSnapshot,
     localModel: LocalModelUiState,
     inferenceStatus: String,
+    journalEntries: List<AgentActionJournalEntry>,
 ) {
     ScrollPage {
         PageIntro(
             "04 / RECORD",
             "Activity",
-            "A read-only snapshot is shown until a durable activity journal exists.",
+            "A bounded, local-only record of approvals and action outcomes. Prompts and screen content are never stored.",
         )
         PanelCard {
             Row(
@@ -1832,19 +1929,47 @@ private fun ActivityPage(
                 Text("EVENT JOURNAL", color = Copper, fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.SemiBold)
                 StatusPill("OFFLINE", Copper)
             }
-            Text(
-                "Nothing to report yet.",
-                color = Paper,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Medium,
-                fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
-            )
-            Text(
-                "The durable journal for model runs, observations, approvals, stops and recovery is not implemented. No events are fabricated here.",
-                color = Muted,
-                fontSize = 11.sp,
-                lineHeight = 17.sp,
-            )
+            if (journalEntries.isEmpty()) {
+                Text(
+                    "Nothing to report yet.",
+                    color = Paper,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                )
+                Text(
+                    "Approved tool requests and action outcomes appear here. Prompts, screen text and media are never stored in this journal.",
+                    color = Muted,
+                    fontSize = 11.sp,
+                    lineHeight = 17.sp,
+                )
+            } else {
+                journalEntries.takeLast(12).asReversed().forEach { entry ->
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            entry.status.label.uppercase(),
+                            color = when (entry.status) {
+                                AgentActionJournalStatus.OUTCOME_UNKNOWN,
+                                AgentActionJournalStatus.FAILED -> Danger
+                                AgentActionJournalStatus.DENIED,
+                                AgentActionJournalStatus.CANCELLED_AFTER_RESTART -> Copper
+                                else -> SeaGlass
+                            },
+                            fontSize = 9.sp,
+                            letterSpacing = 1.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(entry.summary, color = Paper, fontSize = 11.sp, lineHeight = 16.sp)
+                        Text(
+                            java.text.SimpleDateFormat("MMM d · HH:mm:ss", Locale.US)
+                                .format(java.util.Date(entry.timestampEpochMs)),
+                            color = Muted,
+                            fontSize = 9.sp,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
         }
         SectionHeading("CURRENT STATE", "Live values · not historical events")
         PanelCard {

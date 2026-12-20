@@ -1,6 +1,6 @@
 # NEXUS Skydive — Android application
 
-**Version:** `0.1.0-alpha.29` (development / CI qualification)  
+**Version:** `0.1.0-alpha.33` (development / CI qualification)  
 **Package:** `com.bochishido.nexus.skydive`  
 **Minimum Android:** API 30  
 **Compile / target SDK:** 36 / 35  
@@ -55,14 +55,16 @@ The engine is currently CPU-first and initializes on a dedicated native dispatch
 - Offline ASR PCM is transient in memory; the Alpha.29 pending-chunk queue is fixed-size and scrubbed.
 - Cloud transcription is opt-in; already transmitted network requests cannot be recalled.
 - Core planning returns a proposal and `executed: false`; the Android app does not execute the plan.
-- AccessibilityService is a lifecycle bootstrap only. It does not inspect screen content, capture screenshots, dispatch gestures or operate arbitrary apps.
-- The execution gate and emergency-stop state are not an action executor.
+- AccessibilityService supports one user-requested external-app text observation; password and editable-field values are omitted, and observations remain in memory only.
+- LiteRT-LM automatic tool execution is disabled. Tool proposals require a separate approval card; `open_installed_app` additionally requires the armed gate and an exact installed-package check.
+- A bounded private action journal stores only action IDs, tool names, package identifiers, states and timestamps. It stores no prompt, screen content, reason text, credential or media. Interrupted dispatches are marked unknown, never replayed.
+- No generic click, swipe, typing, screenshot or continuous screen-share executor is implemented.
 
 ## Not implemented / not accepted
 
 - True streaming ASR, partial hypotheses, VAD, voice activity/end-of-turn detection, barge-in, echo cancellation and live duplex voice conversation.
 - Continuous camera/video understanding, local video decoding, timestamped A/V fusion and MediaProjection screen sharing.
-- General Android app observation/action execution, exact-action approval workflow, durable task journal, idempotency and crash recovery.
+- General app interaction (tap, swipe, text entry), screenshot/MediaProjection sharing, target re-verification, full multi-step task journaling and idempotent task recovery.
 - Real local model output, Burmese-English recognition/speech quality and latency on HONOR ALI-AN00.
 - Physical-device installation, camera/microphone interaction, font scaling, accessibility, memory, thermal, battery and long-run stability on HONOR.
 - Production signing and Play Store release.
