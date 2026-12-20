@@ -495,6 +495,7 @@ fun SkydiveDashboard(
                         onRunInferenceSmokeTest, onCancelInference,
                     )
                     SkydiveDestination.TASKS -> TasksPage(
+                        gate = gate,
                         coreConnectionReady = coreConnectionReady,
                         planObjective = planObjective,
                         planStatus = planStatus,
@@ -1681,6 +1682,7 @@ private fun DashboardPage(
 
 @Composable
 private fun TasksPage(
+    gate: ExecutionGateSnapshot,
     coreConnectionReady: Boolean,
     planObjective: String,
     planStatus: String,
