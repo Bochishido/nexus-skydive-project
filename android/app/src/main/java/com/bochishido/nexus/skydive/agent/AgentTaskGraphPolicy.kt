@@ -461,6 +461,19 @@ object AgentTaskGraphPolicy {
         var attemptCount = step.attemptCount
         if (next == AgentTaskStepStatus.DISPATCHED) {
             requireCode(graph.status == AgentTaskStatus.RUNNING, "TASK_NOT_RUNNING")
+            requireCode(step.dependsOn.all { dependencyId ->
+                graph.steps.firstOrNull { it.id == dependencyId }?.status == AgentTaskStepStatus.VERIFIED
+            }, "DEPENDENCY_NOT_VERIFIED")
+            val unresolved = setOf(
+                AgentTaskStepStatus.DISPATCHED,
+                AgentTaskStepStatus.ACCEPTED_UNVERIFIED,
+                AgentTaskStepStatus.OBSERVATION_PENDING,
+                AgentTaskStepStatus.OBSERVED,
+                AgentTaskStepStatus.VERIFYING,
+                AgentTaskStepStatus.INTERRUPTED,
+                AgentTaskStepStatus.OUTCOME_UNKNOWN,
+            )
+            requireCode(graph.steps.none { it.id != step.id && it.status in unresolved }, "TASK_STEP_ALREADY_IN_FLIGHT")
             requireCode(step.attemptCount < step.maxAttempts, "STEP_ATTEMPTS_EXHAUSTED")
             requireCode(graph.toolCallsUsed < graph.budget.maxToolCalls, "TOOL_CALL_BUDGET_EXCEEDED")
             attemptCount += 1
