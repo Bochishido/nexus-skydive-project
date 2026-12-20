@@ -30,7 +30,12 @@ object AgentTaskGraphRecoveryPolicy {
         // Dispatch without a durable result and accepted-but-unverified work are uncertain.
         for (step in graph.steps) {
             val next = when (step.status) {
-                AgentTaskStepStatus.QUEUED,
+                AgentTaskStepStatus.QUEUED -> if (graph.status == AgentTaskStatus.PAUSED) {
+                    null // A user-paused, never-dispatched step remains safely resumable.
+                } else {
+                    AgentTaskStepStatus.CANCELLED
+                }
+
                 AgentTaskStepStatus.AWAITING_APPROVAL,
                 AgentTaskStepStatus.APPROVED,
                 AgentTaskStepStatus.OBSERVATION_PENDING -> AgentTaskStepStatus.CANCELLED
