@@ -335,7 +335,7 @@ object AgentTaskGraphPolicy {
                 AgentTaskStatus.INTERRUPTED, AgentTaskStatus.READY_FOR_REVIEW,
                 AgentTaskStatus.FAILED, AgentTaskStatus.OUTCOME_UNKNOWN,
             )
-            AgentTaskStatus.PAUSED -> to in setOf(AgentTaskStatus.RUNNING, AgentTaskStatus.FAILED)
+            AgentTaskStatus.PAUSED -> to in setOf(AgentTaskStatus.RUNNING, AgentTaskStatus.FAILED, AgentTaskStatus.OUTCOME_UNKNOWN)
             AgentTaskStatus.INTERRUPTED -> to in setOf(AgentTaskStatus.OUTCOME_UNKNOWN, AgentTaskStatus.FAILED)
             AgentTaskStatus.READY_FOR_REVIEW -> to in setOf(AgentTaskStatus.COMPLETED, AgentTaskStatus.FAILED)
             AgentTaskStatus.OUTCOME_UNKNOWN -> to == AgentTaskStatus.FAILED
