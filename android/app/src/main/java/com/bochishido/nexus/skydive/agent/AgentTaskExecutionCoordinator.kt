@@ -620,7 +620,9 @@ class AgentTaskExecutionCoordinator(
         }
         val dispatchElapsedMs = (monotonicNowMs() - dispatchStartedAt).coerceAtLeast(0L)
         val timedOutAfterReturn = dispatchElapsedMs > step.timeoutMs
-        val boundedResult = if (timedOutAfterReturn) null else dispatchResult
+        // A typed no-side-effect result remains trustworthy even if it arrived late;
+        // only an accepted or absent result after the deadline is ambiguous.
+        val boundedResult = if (timedOutAfterReturn && dispatchResult !is AgentTaskDispatchResult.FailedWithoutSideEffect) null else dispatchResult
 
         val receiptState: AgentTaskExecutionReceiptState
         val receiptResult: String

@@ -215,4 +215,79 @@ class AgentTaskEmergencyStopConcurrencyTest {
             File(journalFile.parentFile, journalFile.name + ".tmp").delete()
         }
     }
+    @Test
+    fun lateExplicitNoSideEffectResultRemainsFailedAndConsistentWithReceipt() {
+        val taskFile = tempFile()
+        val approvalFile = tempFile()
+        val journalFile = tempFile()
+        val dispatchCount = java.util.concurrent.atomic.AtomicInteger()
+        try {
+            AgentTaskExecutionCoordinator.resetForTests()
+            val taskStore = AgentTaskGraphStore(taskFile)
+            val approvalStore = AgentApprovalCapabilityStore(approvalFile)
+            val journal = AgentTaskExecutionJournal(journalFile)
+            val coordinator = AgentTaskExecutionCoordinator(
+                taskStore = taskStore,
+                capabilityStore = approvalStore,
+                executionJournal = journal,
+                adapter = RegisteredAndroidTaskToolAdapter {
+                    dispatchCount.incrementAndGet()
+                    Thread.sleep(1_100L)
+                    AgentTaskDispatchResult.FailedWithoutSideEffect("The package was unavailable; no launch was submitted.")
+                },
+            )
+            val proposal = coordinator.createLocalTask(
+                AgentTaskGraphInput(
+                    objective = "Read the local runtime status",
+                    successCriteria = "The registered adapter returns a bounded status result",
+                    steps = listOf(
+                        AgentTaskStepPlan(
+                            id = "read-status",
+                            description = "Read local runtime status",
+                            acceptanceCriteria = "The read-only adapter returns a status value",
+                            toolName = "get_skydive_status",
+                            timeoutMs = 1_000L,
+                        ),
+                    ),
+                    budget = AgentTaskBudget(maxSteps = 1, maxToolCalls = 1, maxElapsedMs = 5_000L),
+                    id = "nx-late-01",
+                ),
+                wallNow,
+            )
+            val planned = coordinator.acceptLocalTask(
+                proposal.id,
+                proposal.checkpointRevision,
+                wallNow + 1,
+            )
+            val approval = coordinator.requestApproval(
+                taskId = planned.id,
+                stepId = planned.steps.single().id,
+                expectedRevision = planned.checkpointRevision,
+                nowEpochMs = wallNow + 2,
+                nowElapsedRealtimeMs = elapsedNow,
+            )
+
+            val result = coordinator.approve(
+                approval.taskId,
+                approval.stepId,
+                approval.checkpointRevision,
+                wallNow + 3,
+                elapsedNow + 1,
+            )
+
+            assertTrue(result is AgentTaskExecutionResult.Failed)
+            assertEquals(AgentTaskStatus.FAILED, taskStore.get(approval.taskId)!!.status)
+            assertEquals(AgentTaskExecutionReceiptState.FAILED_WITHOUT_SIDE_EFFECT, journal.records().single().state)
+            assertEquals(1, dispatchCount.get())
+        } finally {
+            AgentTaskExecutionCoordinator.resetForTests()
+            taskFile.delete()
+            approvalFile.delete()
+            journalFile.delete()
+            File(taskFile.parentFile, taskFile.name + ".tmp").delete()
+            File(approvalFile.parentFile, approvalFile.name + ".tmp").delete()
+            File(journalFile.parentFile, journalFile.name + ".tmp").delete()
+        }
+    }
+
 }
