@@ -248,9 +248,18 @@ object AgentTaskGraphPolicy {
                     it.observedAtEpochMs > graph.updatedAtEpochMs || !digestPattern.matches(it.digestSha256)
             }) return "INVALID_VERIFICATION_EVIDENCE"
 
+        if (graph.status in setOf(AgentTaskStatus.READY_FOR_REVIEW, AgentTaskStatus.COMPLETED) &&
+            graph.steps.any { it.status != AgentTaskStepStatus.VERIFIED }) return "TASK_REVIEW_REQUIRES_VERIFIED_STEPS"
+        if (graph.status == AgentTaskStatus.COMPLETED && graph.cancellationRequested) return "COMPLETED_TASK_WAS_CANCELLED"
         val ids = graph.steps.map { it.id }
         if (evidenceIds.any { it !in ids }) return "INVALID_VERIFICATION_EVIDENCE"
         if (ids.any { !stepIdPattern.matches(it) } || ids.size != ids.toSet().size) return "INVALID_OR_DUPLICATE_STEP_ID"
+        for (step in graph.steps.filter { it.status == AgentTaskStepStatus.VERIFIED }) {
+            val proof = graph.verificationEvidence.firstOrNull { it.id == step.id }
+                ?: return "VERIFIED_STEP_EVIDENCE_MISSING"
+            if (proof.target != step.targetIdentity) return "VERIFIED_STEP_TARGET_MISMATCH"
+        }
+
         val idSet = ids.toSet()
         for (step in graph.steps) {
             if (step.description.isBlank() || step.description.length > MAX_STEP_DESCRIPTION_CHARS) return "INVALID_STEP_DESCRIPTION"
