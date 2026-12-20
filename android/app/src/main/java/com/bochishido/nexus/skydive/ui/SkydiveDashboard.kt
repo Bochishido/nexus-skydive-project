@@ -2,6 +2,7 @@ package com.bochishido.nexus.skydive.ui
 
 import android.net.Uri
 import androidx.camera.view.PreviewView
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -95,6 +96,10 @@ import com.bochishido.nexus.skydive.agent.AgentToolProposal
 import com.bochishido.nexus.skydive.agent.AgentActionJournalEntry
 import com.bochishido.nexus.skydive.agent.AgentActionJournalStatus
 import com.bochishido.nexus.skydive.agent.AgentTaskGraph
+import com.bochishido.nexus.skydive.agent.AgentTaskGraphPolicy
+import com.bochishido.nexus.skydive.agent.AgentTaskApprovalView
+import com.bochishido.nexus.skydive.agent.AgentTaskRisk
+import com.bochishido.nexus.skydive.agent.AgentTaskStepStatus
 import com.bochishido.nexus.skydive.agent.AgentTaskStatus
 import java.util.Locale
 
@@ -229,6 +234,17 @@ fun SkydiveDashboard(
     isSubmittingPlan: Boolean,
     agentTaskGraphs: List<AgentTaskGraph>,
     agentTaskStorageStatus: String,
+    pendingTaskApproval: AgentTaskApprovalView?,
+    isExecutingTask: Boolean,
+    taskExecutionStatus: String,
+    onCreateLocalTask: (String, String, String, String, String) -> Unit,
+    onAcceptLocalTask: (String, Long) -> Unit,
+    onRequestTaskApproval: (String, String, Long) -> Unit,
+    onApproveTaskStep: (String, String, Long) -> Unit,
+    onDenyTaskStep: (String, String, Long) -> Unit,
+    onPauseLocalTask: (String, Long) -> Unit,
+    onResumeLocalTask: (String, Long) -> Unit,
+    onCancelLocalTask: (String, Long) -> Unit,
     onPlanObjectiveChange: (String) -> Unit,
     onCreatePlan: () -> Unit,
 ) {
@@ -486,6 +502,17 @@ fun SkydiveDashboard(
                         isSubmittingPlan = isSubmittingPlan,
                         agentTaskGraphs = agentTaskGraphs,
                         agentTaskStorageStatus = agentTaskStorageStatus,
+                        pendingTaskApproval = pendingTaskApproval,
+                        isExecutingTask = isExecutingTask,
+                        taskExecutionStatus = taskExecutionStatus,
+                        onCreateLocalTask = onCreateLocalTask,
+                        onAcceptLocalTask = onAcceptLocalTask,
+                        onRequestTaskApproval = onRequestTaskApproval,
+                        onApproveTaskStep = onApproveTaskStep,
+                        onDenyTaskStep = onDenyTaskStep,
+                        onPauseLocalTask = onPauseLocalTask,
+                        onResumeLocalTask = onResumeLocalTask,
+                        onCancelLocalTask = onCancelLocalTask,
                         onPlanObjectiveChange = onPlanObjectiveChange,
                         onCreatePlan = onCreatePlan,
                         onOpenSettings = { destination = SkydiveDestination.SETTINGS },
@@ -1661,6 +1688,17 @@ private fun TasksPage(
     isSubmittingPlan: Boolean,
     agentTaskGraphs: List<AgentTaskGraph>,
     agentTaskStorageStatus: String,
+    pendingTaskApproval: AgentTaskApprovalView?,
+    isExecutingTask: Boolean,
+    taskExecutionStatus: String,
+    onCreateLocalTask: (String, String, String, String, String) -> Unit,
+    onAcceptLocalTask: (String, Long) -> Unit,
+    onRequestTaskApproval: (String, String, Long) -> Unit,
+    onApproveTaskStep: (String, String, Long) -> Unit,
+    onDenyTaskStep: (String, String, Long) -> Unit,
+    onPauseLocalTask: (String, Long) -> Unit,
+    onResumeLocalTask: (String, Long) -> Unit,
+    onCancelLocalTask: (String, Long) -> Unit,
     onPlanObjectiveChange: (String) -> Unit,
     onCreatePlan: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -1732,6 +1770,140 @@ private fun TasksPage(
                 }
             }
         }
+        var localObjective by rememberSaveable { mutableStateOf("Check the local Skydive runtime status") }
+        var localSuccessCriteria by rememberSaveable { mutableStateOf("A current runtime status snapshot is returned to the user") }
+        var selectedLocalTool by rememberSaveable { mutableStateOf("get_skydive_status") }
+        var localPackageName by rememberSaveable { mutableStateOf("com.android.settings") }
+        var localReason by rememberSaveable { mutableStateOf("Open Android Settings at the user's request") }
+
+        PanelCard {
+            Text("NEW LOCAL TASK", color = Copper, fontSize = 9.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold)
+            Text("Create an explicit on-device task", color = Paper, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "This is separate from NEXUS Core cloud plans. A Core response is never imported as an executable phone task. Only these two registered tools are available in this M1.4 slice.",
+                color = Muted, fontSize = 11.sp, lineHeight = 16.sp,
+            )
+            OutlinedTextField(
+                value = localObjective,
+                onValueChange = { localObjective = it.take(500) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Task objective") },
+                minLines = 2,
+                maxLines = 4,
+            )
+            OutlinedTextField(
+                value = localSuccessCriteria,
+                onValueChange = { localSuccessCriteria = it.take(300) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Success criteria") },
+                minLines = 2,
+                maxLines = 3,
+            )
+            Text("REGISTERED TOOL", color = Copper, fontSize = 9.sp, letterSpacing = 1.1.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(
+                    selected = selectedLocalTool == "get_skydive_status",
+                    onClick = { selectedLocalTool = "get_skydive_status" },
+                    enabled = !isExecutingTask,
+                )
+                Text("Read Skydive status", color = Paper, fontSize = 11.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(
+                    selected = selectedLocalTool == "open_installed_app",
+                    onClick = { selectedLocalTool = "open_installed_app" },
+                    enabled = !isExecutingTask,
+                )
+                Text("Open one installed app", color = Paper, fontSize = 11.sp)
+            }
+            if (selectedLocalTool == "open_installed_app") {
+                OutlinedTextField(
+                    value = localPackageName,
+                    onValueChange = { localPackageName = it.take(180) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Exact installed package name") },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = localReason,
+                    onValueChange = { localReason = it.take(180) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Why this app should open") },
+                    minLines = 2,
+                    maxLines = 3,
+                )
+                Text(
+                    "The package is resolved again immediately before dispatch. A launch request is not proof that the app opened successfully.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp,
+                )
+            }
+            Button(
+                onClick = {
+                    onCreateLocalTask(
+                        localObjective.trim(),
+                        localSuccessCriteria.trim(),
+                        selectedLocalTool,
+                        localPackageName.trim(),
+                        localReason.trim(),
+                    )
+                },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                enabled = !isExecutingTask &&
+                    localObjective.trim().length in 8..500 &&
+                    localSuccessCriteria.trim().length in 8..300 &&
+                    (selectedLocalTool != "open_installed_app" ||
+                        (localPackageName.trim().contains('.') && localReason.trim().length in 4..180)),
+                colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
+                shape = RoundedCornerShape(13.dp),
+            ) {
+                Text("Create local task proposal", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        if (pendingTaskApproval != null) {
+            val approval = pendingTaskApproval
+            val secondsRemaining = ((approval.expiresAtElapsedRealtimeMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L) / 1_000L)
+            PanelCard {
+                Text("EXPLICIT USER APPROVAL REQUIRED", color = Copper, fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.SemiBold)
+                Text(approval.objective, color = Paper, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(approval.stepDescription, color = Paper, fontSize = 13.sp)
+                DividerLine()
+                Text("Operation: ${approval.toolName}", color = Paper, fontSize = 11.sp)
+                Text("Target: ${approval.targetIdentity}", color = Paper, fontSize = 11.sp)
+                Text("Arguments: " + approval.normalizedArguments.toSortedMap().entries.joinToString(" · ") { "${it.key}=${it.value}" }, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                Text("Risk: ${approval.risk.name}", color = if (approval.risk == AgentTaskRisk.READ_ONLY) SeaGlass else Copper, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (approval.risk == AgentTaskRisk.DEVICE_CONTROL)
+                        "Consequence: Android will receive a launch request for the exact installed package. The resulting app state will remain unverified."
+                    else
+                        "Consequence: Skydive will read its current local runtime status. The result is returned as an unverified task outcome.",
+                    color = Muted, fontSize = 11.sp, lineHeight = 16.sp,
+                )
+                Text("Checkpoint revision: ${approval.checkpointRevision} · approval expires in approximately ${secondsRemaining}s", color = Muted, fontSize = 10.sp)
+                Text("Approval exists only for this task, step, target, arguments, process session and short expiry. The model cannot approve it.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = { onApproveTaskStep(approval.taskId, approval.stepId, approval.checkpointRevision) },
+                        modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                        enabled = !isExecutingTask && secondsRemaining > 0,
+                        colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
+                    ) { Text("Approve once", fontSize = 11.sp) }
+                    OutlinedButton(
+                        onClick = { onDenyTaskStep(approval.taskId, approval.stepId, approval.checkpointRevision) },
+                        modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                        enabled = !isExecutingTask,
+                    ) { Text("Deny", fontSize = 11.sp) }
+                }
+            }
+        }
+
+        PanelCard {
+            Text("LOCAL EXECUTION STATUS", color = Copper, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
+            Text(taskExecutionStatus, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+            Text("Android device-action gate: ${if (gate.canDispatch) "ARMED" else "DISARMED"}", color = if (gate.canDispatch) SeaGlass else Copper, fontSize = 10.sp)
+            Text("No automatic retries. A dispatched or timed-out action may require manual inspection; NEXUS will not replay it.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+        }
+
         PanelCard {
             Row(
                 Modifier.fillMaxWidth(),
@@ -1744,7 +1916,7 @@ private fun TasksPage(
             Text(agentTaskStorageStatus, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
             if (agentTaskGraphs.isEmpty()) {
                 Text(
-                    "Native task snapshots are stored only after a task is explicitly accepted into the local task engine. Cloud worker proposals are not copied into runnable local tasks.",
+                    "No local task snapshots yet. Create a local task above, then explicitly accept it before requesting a one-shot step approval. Cloud worker proposals remain separate.",
                     color = Muted,
                     fontSize = 11.sp,
                     lineHeight = 17.sp,
@@ -1775,27 +1947,74 @@ private fun TasksPage(
                         )
                         StatusPill(task.status.name.replace('_', ' '), statusColor)
                     }
+                    Text(task.successCriteria, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                    task.steps.forEach { step ->
+                        Text(
+                            "${step.description} · ${step.toolName} · ${step.targetIdentity} · ${step.risk.name} · ${step.status.name}",
+                            color = Muted, fontSize = 10.sp, lineHeight = 15.sp,
+                        )
+                    }
                     task.knownLimitations.firstOrNull()?.let { limitation ->
                         Text("Limit: $limitation", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                    }
+                    when (task.status) {
+                        AgentTaskStatus.PROPOSED -> OutlinedButton(
+                            onClick = { onAcceptLocalTask(task.id, task.checkpointRevision) },
+                            enabled = !isExecutingTask,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Accept this local task", fontSize = 11.sp) }
+                        AgentTaskStatus.PLANNED, AgentTaskStatus.RUNNING -> {
+                            val ready = AgentTaskGraphPolicy.nextStepReadyForApproval(task, System.currentTimeMillis())
+                            if (ready != null) {
+                                Button(
+                                    onClick = { onRequestTaskApproval(task.id, ready.id, task.checkpointRevision) },
+                                    enabled = !isExecutingTask && pendingTaskApproval == null,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
+                                ) { Text("Request approval for: ${ready.description}", fontSize = 11.sp) }
+                            }
+                            OutlinedButton(
+                                onClick = { onPauseLocalTask(task.id, task.checkpointRevision) },
+                                enabled = !isExecutingTask,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Pause task", fontSize = 11.sp) }
+                            if (task.steps.any { it.status in setOf(AgentTaskStepStatus.DISPATCHED, AgentTaskStepStatus.ACCEPTED_UNVERIFIED) }) {
+                                OutlinedButton(
+                                    onClick = { onCancelLocalTask(task.id, task.checkpointRevision) },
+                                    enabled = !isExecutingTask,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("Stop and mark outcome unknown", fontSize = 11.sp) }
+                            }
+                        }
+                        AgentTaskStatus.PAUSED -> OutlinedButton(
+                            onClick = { onResumeLocalTask(task.id, task.checkpointRevision) },
+                            enabled = !isExecutingTask,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Resume task", fontSize = 11.sp) }
+                        AgentTaskStatus.AWAITING_APPROVAL -> if (
+                            pendingTaskApproval?.taskId == task.id
+                        ) {
+                            OutlinedButton(
+                                onClick = { onCancelLocalTask(task.id, task.checkpointRevision) },
+                                enabled = !isExecutingTask,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Cancel pending approval", fontSize = 11.sp) }
+                        }
+                        AgentTaskStatus.OUTCOME_UNKNOWN -> Text(
+                            "Outcome unknown. Inspect the device manually; this task will not be retried automatically.",
+                            color = Danger, fontSize = 10.sp, lineHeight = 15.sp,
+                        )
+                        else -> Unit
                     }
                 }
             }
         }
         PanelCard {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("EXECUTION", color = Copper, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
-                StatusPill("NOT ENABLED", Copper)
-            }
-            Text("A proposal is not a running task.", color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text("M1.4 SAFE EXECUTION BOUNDARY", color = Copper, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
+            Text("One explicit approval. One bounded dispatch.", color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                "This Android build does not have persistent task execution, per-step approvals or recovery dispatch. The proposal must not be mistaken for completed work.",
-                color = Muted,
-                fontSize = 11.sp,
-                lineHeight = 17.sp,
+                "Only get_skydive_status and open_installed_app are registered. Android persists the dispatch boundary before the tool adapter runs. A launch request remains ACCEPTED_UNVERIFIED; no completion is claimed until a later independent verification milestone.",
+                color = Muted, fontSize = 11.sp, lineHeight = 17.sp,
             )
         }
     }
