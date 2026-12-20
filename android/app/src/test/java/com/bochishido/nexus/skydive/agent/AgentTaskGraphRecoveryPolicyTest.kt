@@ -128,7 +128,11 @@ class AgentTaskGraphRecoveryPolicyTest {
         value = AgentTaskGraphPolicy.transitionTask(value, AgentTaskStatus.PAUSED, now + 2, 2)
         val recovered = AgentTaskGraphRecoveryPolicy.reconcileAfterProcessRestart(value, now + 10)
         assertEquals(AgentTaskStatus.PAUSED, recovered.status)
-        assertEquals(AgentTaskStepStatus.CANCELLED, recovered.steps.single().status)
+        assertEquals(AgentTaskStepStatus.QUEUED, recovered.steps.single().status)
+        val resumed = AgentTaskGraphPolicy.transitionTask(
+            recovered, AgentTaskStatus.RUNNING, now + 11, recovered.checkpointRevision,
+        )
+        assertEquals("read-status", AgentTaskGraphPolicy.nextStepReadyForApproval(resumed, now + 11)?.id)
     }
 
     @Test
