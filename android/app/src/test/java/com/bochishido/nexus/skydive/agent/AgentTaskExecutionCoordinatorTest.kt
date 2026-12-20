@@ -671,6 +671,7 @@ class AgentTaskExecutionCoordinatorTest {
     @Test
     fun taskDeadlineExhaustionPreventsApproval() {
         val f = fixture(
+            plans = listOf(statusPlan(timeoutMs = 1_000L)),
             budget = AgentTaskBudget(maxSteps = 1, maxToolCalls = 1, maxElapsedMs = 1_000L),
         )
         try {
