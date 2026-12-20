@@ -388,17 +388,28 @@ class AgentTaskGraphStoreTest {
     }
 
     @Test
-    fun storeRefusesReadsBeforeProcessRestartReconciliation() {
+    fun storeRejectsReadsAndWritesBeforeProcessRestartReconciliation() {
         val file = tempFile()
         try {
-            AgentTaskGraphStore(file, sessionA).create(graph())
+            val original = graph()
+            AgentTaskGraphStore(file, sessionA).create(original)
             val newProcess = AgentTaskGraphStore(file, sessionB)
+
+            expectStoreCode("PROCESS_RESTART_RECONCILIATION_REQUIRED") {
+                newProcess.get(original.id)
+            }
+            expectStoreCode("PROCESS_RESTART_RECONCILIATION_REQUIRED") {
+                newProcess.list()
+            }
             expectStoreCode("PROCESS_RESTART_RECONCILIATION_REQUIRED") {
                 newProcess.create(graph("nx-store-02"))
             }
+
             val recovered = newProcess.recoverAfterProcessRestart(now + 10)
             assertEquals(1, recovered.size)
             assertEquals(AgentTaskStatus.CANCELLED, recovered.single().status)
+            assertEquals(AgentTaskStepStatus.CANCELLED, recovered.single().steps.single().status)
+            assertEquals(recovered.single(), newProcess.get(original.id))
         } finally {
             file.delete()
         }
