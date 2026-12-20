@@ -425,8 +425,22 @@ class AgentTaskExecutionCoordinator(
     private val adapter: RegisteredAndroidTaskToolAdapter,
     private val processSessionId: String = AgentTaskProcessSession.id,
 ) {
+    @Volatile
+    private var capabilityStoreFailureCode: String? = null
+
     init {
-        capabilityStore.recoverAfterProcessRestart()
+        try {
+            capabilityStore.recoverAfterProcessRestart()
+        } catch (failure: Exception) {
+            // Corrupt approval metadata must disable execution, not crash the app.
+            capabilityStoreFailureCode = (failure as? AgentApprovalCapabilityException)?.code
+                ?: "APPROVAL_STORE_UNAVAILABLE"
+            activeCapability = null
+        }
+    }
+
+    private fun requireCapabilityStoreHealthy() {
+        capabilityStoreFailureCode?.let { reject("APPROVAL_STORE_UNAVAILABLE:$it") }
     }
 
     fun createLocalTask(input: AgentTaskGraphInput, nowEpochMs: Long): AgentTaskGraph =
@@ -452,6 +466,7 @@ class AgentTaskExecutionCoordinator(
         nowElapsedRealtimeMs: Long,
         ttlMs: Long = AgentApprovalCapabilityStore.DEFAULT_TTL_MS,
     ): AgentTaskApprovalView = synchronized(COORDINATOR_LOCK) {
+        requireCapabilityStoreHealthy()
         if (activeCapability != null) reject("ANOTHER_APPROVAL_PENDING")
         ensureNoUnresolvedDeviceAction(excludingTaskId = taskId)
         var graph = currentTask(taskId, expectedRevision)
@@ -494,6 +509,7 @@ class AgentTaskExecutionCoordinator(
         nowEpochMs: Long,
         nowElapsedRealtimeMs: Long,
     ): AgentTaskExecutionResult = synchronized(COORDINATOR_LOCK) {
+        requireCapabilityStoreHealthy()
         val issued = activeCapability ?: reject("APPROVAL_NOT_PENDING")
         if (issued.view.taskId != taskId || issued.view.stepId != stepId) reject("STALE_APPROVAL_UI")
         val graph = taskStore.get(taskId) ?: reject("TASK_NOT_FOUND")
@@ -827,7 +843,7 @@ class AgentTaskExecutionCoordinator(
     }
 
     fun pendingApproval(): AgentTaskApprovalView? = synchronized(COORDINATOR_LOCK) {
-        activeCapability?.view
+        if (capabilityStoreFailureCode != null) null else activeCapability?.view
     }
 
     private fun cancelAwaitingApproval(graph: AgentTaskGraph, nowEpochMs: Long): AgentTaskGraph {
