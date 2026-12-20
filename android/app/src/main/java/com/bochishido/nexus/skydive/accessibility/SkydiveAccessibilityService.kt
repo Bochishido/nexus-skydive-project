@@ -139,7 +139,7 @@ class SkydiveAccessibilityService : AccessibilityService() {
             if (output.size >= RAW_NODE_LIMIT) return
             val child = node.getChild(index) ?: continue
             try {
-                collectVisibleNodes(child, depth + 1, "$"+"{targetKey}.$"+"{index}", output)
+                collectVisibleNodes(child, depth + 1, "$targetKey.$index", output)
             } finally {
                 child.recycle()
             }
