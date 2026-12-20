@@ -11,6 +11,8 @@ import android.graphics.Matrix
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.os.Handler
+import android.os.Looper
 import android.os.storage.StorageManager
 import android.provider.OpenableColumns
 import android.provider.Settings
@@ -117,6 +119,11 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.TimeoutException
 import java.io.FileOutputStream
 import java.util.UUID
 import java.util.Locale
@@ -1747,40 +1754,55 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun refreshNativeTaskList() {
-        try {
-            agentTaskGraphs = agentTaskGraphStore.list()
-            agentTaskExecutionReceipts = agentTaskExecutionJournal.records()
-            agentTaskStorageStatus = if (agentTaskGraphs.isEmpty()) {
-                "App-private task storage is ready. No native task graphs have been accepted yet."
-            } else {
-                "Loaded ${agentTaskGraphs.size} local task record(s). No task is resumed automatically."
-            }
-        } catch (failure: AgentTaskGraphStoreException) {
-            agentTaskStorageStatus = "Task records are unavailable (${failure.code}); the existing snapshot was preserved."
-        } catch (failure: AgentTaskExecutionJournalException) {
-            taskExecutionStatus = "Execution receipt journal unavailable (${failure.code}); no result was inferred or reconstructed."
-        }
-    }
-
     private fun runNativeTaskOperation(
         label: String,
-        operation: () -> Unit,
+        operation: () -> String,
     ) {
         if (isExecutingLocalTask) return
         isExecutingLocalTask = true
-        try {
-            operation()
-            refreshNativeTaskList()
-        } catch (failure: AgentTaskGraphStoreException) {
-            taskExecutionStatus = "$label rejected (${failure.code}). No action was automatically retried."
-            refreshNativeTaskList()
-        } catch (failure: Exception) {
-            taskExecutionStatus = "$label failed (${failure.message ?: failure.javaClass.simpleName})."
-            refreshNativeTaskList()
-        } finally {
-            isExecutingLocalTask = false
+        activityScope.launch {
+            val operationResult = withContext(Dispatchers.IO) {
+                runCatching(operation)
+            }
+            val taskSnapshot = withContext(Dispatchers.IO) {
+                runCatching { agentTaskGraphStore.list() }
+            }
+            val receiptSnapshot = withContext(Dispatchers.IO) {
+                runCatching { agentTaskExecutionJournal.records() }
+            }
+            if (operationResult.isSuccess) {
+                taskExecutionStatus = operationResult.getOrThrow()
+            } else {
+                val failure = operationResult.exceptionOrNull()
+                taskExecutionStatus = when (failure) {
+                    is AgentTaskGraphStoreException ->
+                        "$label rejected (${failure.code}). No action was automatically retried."
+                    is AgentTaskExecutionJournalException ->
+                        "$label stopped because the durable execution receipt failed (${failure.code})."
+                    is AgentTaskExecutionCoordinatorException ->
+                        "$label rejected (${failure.code}). No action was automatically retried."
+                    else ->
+                        "$label failed (${failure?.message ?: failure?.javaClass?.simpleName ?: "unknown error"})."
+                }
+            }
+            taskSnapshot.onSuccess { graphs ->
+                agentTaskGraphs = graphs
+                agentTaskStorageStatus = if (graphs.isEmpty()) {
+                    "App-private task storage is ready. No native task graphs have been accepted yet."
+                } else {
+                    "Loaded ${graphs.size} local task record(s). No task is resumed automatically."
+                }
+            }.onFailure { failure ->
+                agentTaskStorageStatus = "Task records are unavailable (${(failure as? AgentTaskGraphStoreException)?.code ?: "TASK_STORE_UNAVAILABLE"}); the existing snapshot was preserved."
+            }
+            receiptSnapshot.onSuccess { receipts ->
+                agentTaskExecutionReceipts = receipts
+            }.onFailure { failure ->
+                agentTaskExecutionReceipts = emptyList()
+                taskExecutionStatus = "Execution receipt journal unavailable (${(failure as? AgentTaskExecutionJournalException)?.code ?: "EXECUTION_JOURNAL_UNAVAILABLE"}); no result was inferred."
+            }
             pendingTaskApproval = agentTaskExecutionCoordinator.pendingApproval()
+            isExecutingLocalTask = false
         }
     }
 
@@ -1795,16 +1817,10 @@ class MainActivity : ComponentActivity() {
             val rawArguments = when (toolName) {
                 "get_skydive_status" -> emptyMap()
                 "open_installed_app" -> mapOf("package_name" to packageName, "reason" to reason)
-                else -> {
-                    taskExecutionStatus = "This task tool is not registered for Android execution."
-                    return@runNativeTaskOperation
-                }
+                else -> throw AgentTaskExecutionCoordinatorException("TOOL_NOT_REGISTERED")
             }
             val proposal = AgentToolPolicy.parse(toolName, rawArguments)
-                ?: run {
-                    taskExecutionStatus = "The selected tool arguments failed the exact registered-tool validation."
-                    return@runNativeTaskOperation
-                }
+                ?: throw AgentTaskExecutionCoordinatorException("TOOL_ARGUMENTS_INVALID")
             val step = AgentTaskStepPlan(
                 id = if (toolName == "get_skydive_status") "read-status" else "open-app",
                 description = proposal.title,
@@ -1826,7 +1842,7 @@ class MainActivity : ComponentActivity() {
                 ),
                 System.currentTimeMillis(),
             )
-            taskExecutionStatus = "Local task ${graph.id} created as PROPOSED. It will not run until you explicitly accept it and approve its exact step."
+            "Local task ${graph.id} created as PROPOSED. It will not run until you explicitly accept it and approve its exact step."
         }
     }
 
@@ -1835,7 +1851,7 @@ class MainActivity : ComponentActivity() {
             val graph = agentTaskExecutionCoordinator.acceptLocalTask(
                 taskId, expectedRevision, System.currentTimeMillis(),
             )
-            taskExecutionStatus = "Task ${graph.id} accepted locally. Request approval for its ready step when you are ready."
+            "Task ${graph.id} accepted locally. Request approval for its ready step when you are ready."
         }
     }
 
@@ -1848,8 +1864,7 @@ class MainActivity : ComponentActivity() {
                 nowEpochMs = System.currentTimeMillis(),
                 nowElapsedRealtimeMs = SystemClock.elapsedRealtime(),
             )
-            pendingTaskApproval = view
-            taskExecutionStatus = "One-shot approval prepared for ${view.toolName}, target ${view.targetIdentity}. It expires after 30 seconds."
+            "One-shot approval prepared for ${view.toolName}, target ${view.targetIdentity}. It expires after 30 seconds."
         }
     }
 
@@ -1862,17 +1877,13 @@ class MainActivity : ComponentActivity() {
                 nowEpochMs = System.currentTimeMillis(),
                 nowElapsedRealtimeMs = SystemClock.elapsedRealtime(),
             )) {
-                is AgentTaskExecutionResult.AcceptedUnverified -> {
-                    taskExecutionStatus = "ACCEPTED_UNVERIFIED: ${result.platformResult}. This is not proof of the requested outcome."
-                }
-                is AgentTaskExecutionResult.Failed -> {
-                    taskExecutionStatus = "FAILED before a confirmed side effect: ${result.reason}"
-                }
-                is AgentTaskExecutionResult.OutcomeUnknown -> {
-                    taskExecutionStatus = "OUTCOME_UNKNOWN: ${result.reason} Manual device inspection is required; no retry was attempted."
-                }
+                is AgentTaskExecutionResult.AcceptedUnverified ->
+                    "ACCEPTED_UNVERIFIED: ${result.platformResult}. This is not proof of the requested outcome."
+                is AgentTaskExecutionResult.Failed ->
+                    "FAILED before a confirmed side effect: ${result.reason}"
+                is AgentTaskExecutionResult.OutcomeUnknown ->
+                    "OUTCOME_UNKNOWN: ${result.reason} Manual device inspection is required; no retry was attempted."
             }
-            pendingTaskApproval = null
         }
     }
 
@@ -1881,8 +1892,7 @@ class MainActivity : ComponentActivity() {
             val graph = agentTaskExecutionCoordinator.deny(
                 taskId, stepId, expectedRevision, System.currentTimeMillis(),
             )
-            pendingTaskApproval = null
-            taskExecutionStatus = "Approval denied. Task ${graph.id} was cancelled; no tool was dispatched."
+            "Approval denied. Task ${graph.id} was cancelled; no tool was dispatched."
         }
     }
 
@@ -1891,8 +1901,7 @@ class MainActivity : ComponentActivity() {
             val graph = agentTaskExecutionCoordinator.pause(
                 taskId, expectedRevision, System.currentTimeMillis(),
             )
-            pendingTaskApproval = null
-            taskExecutionStatus = "Task ${graph.id} paused. Any pending approval was revoked."
+            "Task ${graph.id} paused. Any pending approval was revoked."
         }
     }
 
@@ -1901,7 +1910,7 @@ class MainActivity : ComponentActivity() {
             val graph = agentTaskExecutionCoordinator.resume(
                 taskId, expectedRevision, System.currentTimeMillis(),
             )
-            taskExecutionStatus = "Task ${graph.id} resumed in PAUSED-safe mode. A fresh step approval is required."
+            "Task ${graph.id} resumed in PAUSED-safe mode. A fresh step approval is required."
         }
     }
 
@@ -1910,8 +1919,7 @@ class MainActivity : ComponentActivity() {
             val graph = agentTaskExecutionCoordinator.cancel(
                 taskId, expectedRevision, System.currentTimeMillis(),
             )
-            pendingTaskApproval = null
-            taskExecutionStatus = if (graph.status == AgentTaskStatus.OUTCOME_UNKNOWN) {
+            if (graph.status == AgentTaskStatus.OUTCOME_UNKNOWN) {
                 "OUTCOME_UNKNOWN: dispatch may have occurred. Inspect the device manually. NEXUS will not retry."
             } else {
                 "Task ${graph.id} cancelled. No future dispatch is permitted."
@@ -1954,17 +1962,46 @@ class MainActivity : ComponentActivity() {
                 } ?: return AgentTaskDispatchResult.FailedWithoutSideEffect(
                     "The exact package is not installed or has no launchable activity.",
                 )
-                // Recheck the armed session after package resolution and immediately before the side effect.
-                if (!ExecutionGate.snapshot().canDispatch) {
+                val completed = CountDownLatch(1)
+                val cancelledBeforeLaunch = AtomicBoolean(false)
+                val dispatched = AtomicReference<AgentTaskDispatchResult?>()
+                val dispatchFailure = AtomicReference<Throwable?>()
+                val posted = Handler(Looper.getMainLooper()).post {
+                    try {
+                        if (cancelledBeforeLaunch.get()) {
+                            dispatched.set(AgentTaskDispatchResult.FailedWithoutSideEffect(
+                                "The launch handoff expired before Android received the launch request.",
+                            ))
+                        } else if (!ExecutionGate.snapshot().canDispatch) {
+                            dispatched.set(AgentTaskDispatchResult.FailedWithoutSideEffect(
+                                "The armed device-action session changed during target resolution.",
+                            ))
+                        } else {
+                            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(launchIntent)
+                            dispatched.set(AgentTaskDispatchResult.AcceptedUnverified(
+                                "Android accepted the launch request for $packageName. The resulting app screen is not independently verified.",
+                            ))
+                        }
+                    } catch (failure: Throwable) {
+                        dispatchFailure.set(failure)
+                    } finally {
+                        completed.countDown()
+                    }
+                }
+                if (!posted) {
                     return AgentTaskDispatchResult.FailedWithoutSideEffect(
-                        "The armed device-action session changed during target resolution.",
+                        "The Android main-thread launch handoff is unavailable; no launch was submitted.",
                     )
                 }
-                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(launchIntent)
-                AgentTaskDispatchResult.AcceptedUnverified(
-                    "Android accepted the launch request for $packageName. The resulting app screen is not independently verified.",
-                )
+                if (!completed.await(step.timeoutMs, TimeUnit.MILLISECONDS)) {
+                    cancelledBeforeLaunch.set(true)
+                    throw TimeoutException(
+                        "The bounded launch handoff exceeded ${step.timeoutMs}ms; the outcome is treated as unknown.",
+                    )
+                }
+                dispatchFailure.get()?.let { throw it }
+                dispatched.get() ?: throw IllegalStateException("Android returned no launch handoff result.")
             }
             else -> AgentTaskDispatchResult.FailedWithoutSideEffect("The tool is outside the two-tool M1.4 allowlist.")
         }
