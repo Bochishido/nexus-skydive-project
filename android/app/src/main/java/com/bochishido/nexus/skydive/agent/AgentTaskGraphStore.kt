@@ -48,6 +48,13 @@ class AgentTaskGraphStore(
     fun create(graph: AgentTaskGraph): AgentTaskGraph = synchronized(storeLock) {
         validateGraph(graph)
         if (graph.checkpointRevision != INITIAL_REVISION) fail("NEW_TASK_REVISION_INVALID")
+        if (graph.status != AgentTaskStatus.PROPOSED ||
+            graph.updatedAtEpochMs != graph.createdAtEpochMs ||
+            graph.cancellationRequested ||
+            graph.toolCallsUsed != 0 ||
+            graph.verificationEvidence.isNotEmpty() ||
+            graph.steps.any { it.status != AgentTaskStepStatus.QUEUED || it.attemptCount != 0 }
+        ) fail("TASK_INITIAL_STATE_INVALID")
         val state = readSnapshot()
         requireCurrentSession(state)
         if (state.tasks.any { it.id == graph.id }) fail("TASK_ALREADY_EXISTS")
@@ -65,26 +72,84 @@ class AgentTaskGraphStore(
         readSnapshot().tasks.sortedWith(compareByDescending<AgentTaskGraph> { it.updatedAtEpochMs }.thenBy { it.id })
     }
 
-    /** Only lifecycle state, evidence and counters may change after plan creation. */
-    fun checkpoint(graph: AgentTaskGraph, expectedRevision: Long): AgentTaskGraph = synchronized(storeLock) {
-        validateGraph(graph)
-        if (expectedRevision < INITIAL_REVISION) fail("EXPECTED_REVISION_INVALID")
+    /** Persist a single task transition derived by the deterministic lifecycle policy. */
+    fun transitionTask(
+        taskId: String,
+        next: AgentTaskStatus,
+        nowEpochMs: Long,
+        expectedRevision: Long,
+        userAcceptedCompletion: Boolean = false,
+    ): AgentTaskGraph = synchronized(storeLock) {
+        validateTaskId(taskId)
         val state = readSnapshot()
         requireCurrentSession(state)
-        val index = state.tasks.indexOfFirst { it.id == graph.id }
+        val index = state.tasks.indexOfFirst { it.id == taskId }
         if (index < 0) fail("TASK_NOT_FOUND")
         val current = state.tasks[index]
         if (current.checkpointRevision != expectedRevision) fail("CHECKPOINT_CONFLICT")
+        val updated = try {
+            AgentTaskGraphPolicy.transitionTask(
+                graph = current,
+                next = next,
+                nowEpochMs = nowEpochMs,
+                expectedRevision = expectedRevision,
+                userAcceptedCompletion = userAcceptedCompletion,
+            )
+        } catch (failure: AgentTaskGraphException) {
+            throw AgentTaskGraphStoreException("TASK_TRANSITION_REJECTED:" + failure.code, failure)
+        }
+        persistPolicyTransition(state, index, current, updated, expectedRevision)
+    }
+
+    /** Persist a single step transition derived by the deterministic lifecycle policy. */
+    fun transitionStep(
+        taskId: String,
+        stepId: String,
+        next: AgentTaskStepStatus,
+        nowEpochMs: Long,
+        expectedRevision: Long,
+        evidence: AgentTaskVerificationEvidence? = null,
+    ): AgentTaskGraph = synchronized(storeLock) {
+        validateTaskId(taskId)
+        val state = readSnapshot()
+        requireCurrentSession(state)
+        val index = state.tasks.indexOfFirst { it.id == taskId }
+        if (index < 0) fail("TASK_NOT_FOUND")
+        val current = state.tasks[index]
+        if (current.checkpointRevision != expectedRevision) fail("CHECKPOINT_CONFLICT")
+        val updated = try {
+            AgentTaskGraphPolicy.transitionStep(
+                graph = current,
+                stepId = stepId,
+                next = next,
+                nowEpochMs = nowEpochMs,
+                expectedRevision = expectedRevision,
+                evidence = evidence,
+            )
+        } catch (failure: AgentTaskGraphException) {
+            throw AgentTaskGraphStoreException("STEP_TRANSITION_REJECTED:" + failure.code, failure)
+        }
+        persistPolicyTransition(state, index, current, updated, expectedRevision)
+    }
+
+    private fun persistPolicyTransition(
+        state: Snapshot,
+        index: Int,
+        current: AgentTaskGraph,
+        updated: AgentTaskGraph,
+        expectedRevision: Long,
+    ): AgentTaskGraph {
         val nextRevision = try {
             Math.addExact(expectedRevision, 1L)
         } catch (_: ArithmeticException) {
             fail("CHECKPOINT_REVISION_OVERFLOW")
         }
-        if (graph.checkpointRevision != nextRevision) fail("CHECKPOINT_REVISION_INVALID")
-        if (!samePlan(current, graph)) fail("IMMUTABLE_TASK_PLAN_CHANGED")
-        val updated = state.tasks.toMutableList().also { it[index] = graph }
-        writeSnapshot(updated)
-        return graph
+        if (updated.checkpointRevision != nextRevision) fail("POLICY_REVISION_INVALID")
+        if (!samePlan(current, updated)) fail("IMMUTABLE_TASK_PLAN_CHANGED")
+        validateGraph(updated)
+        val updatedTasks = state.tasks.toMutableList().also { it[index] = updated }
+        writeSnapshot(updatedTasks)
+        return updated
     }
 
     /** Individual deletion is limited to terminal, reconciled tasks. */
