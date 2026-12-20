@@ -3,7 +3,7 @@ package com.bochishido.nexus.skydive.accessibility
 /** Bounded, privacy-filtered representation of one user-requested Android window. */
 data class ScreenBounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
-internal data class ScreenNodeCandidate(
+data class ScreenNodeCandidate(
     val targetKey: String,
     val className: String,
     val depth: Int,
