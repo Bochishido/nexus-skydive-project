@@ -2039,15 +2039,11 @@ private fun TasksPage(
                                 modifier = Modifier.fillMaxWidth(),
                             ) { Text("Cancel paused task", fontSize = 11.sp) }
                         }
-                        AgentTaskStatus.AWAITING_APPROVAL -> if (
-                            pendingTaskApproval?.taskId == task.id
-                        ) {
-                            OutlinedButton(
-                                onClick = { onCancelLocalTask(task.id, task.checkpointRevision) },
-                                enabled = !isExecutingTask,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("Cancel pending approval", fontSize = 11.sp) }
-                        }
+                        AgentTaskStatus.AWAITING_APPROVAL -> OutlinedButton(
+                            onClick = { onCancelLocalTask(task.id, task.checkpointRevision) },
+                            enabled = !isExecutingTask,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Cancel pending approval", fontSize = 11.sp) }
                         AgentTaskStatus.OUTCOME_UNKNOWN -> Text(
                             "Outcome unknown. Inspect the device manually; this task will not be retried automatically.",
                             color = Danger, fontSize = 10.sp, lineHeight = 15.sp,
