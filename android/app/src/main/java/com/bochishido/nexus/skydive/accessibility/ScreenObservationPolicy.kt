@@ -1,5 +1,7 @@
 package com.bochishido.nexus.skydive.accessibility
 
+import com.bochishido.nexus.skydive.security.UntrustedTextPolicy
+
 /** Bounded, privacy-filtered representation of one user-requested Android window. */
 data class ScreenBounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
@@ -141,20 +143,8 @@ object ScreenObservationPolicy {
 
     private fun sanitizeLabel(value: String?): String {
         if (value.isNullOrBlank()) return ""
-        return value.filter {
-            !it.isISOControl() && !it.isBidiFormattingControl()
-        }.replace(Regex("\\s+"), " ").trim().take(MAX_LABEL_CHARACTERS)
+        return UntrustedTextPolicy.stripBidiFormattingControls(value)
+            .filter { !it.isISOControl() }
+            .replace(Regex("\\s+"), " ").trim().take(MAX_LABEL_CHARACTERS)
     }
-
-    /**
-     * Removes the Unicode Bidi_Control characters from untrusted UI labels.
-     * ZWNJ/ZWJ are intentionally preserved because they are meaningful for
-     * shaping scripts such as Myanmar and must not be stripped as a blanket
-     * Unicode-format cleanup.
-     */
-    private fun Char.isBidiFormattingControl(): Boolean =
-        this == '\u061C' ||
-            this == '\u200E' || this == '\u200F' ||
-            this in '\u202A'..'\u202E' ||
-            this in '\u2066'..'\u2069'
 }
