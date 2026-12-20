@@ -420,6 +420,7 @@ sealed interface AgentTaskExecutionResult {
 class AgentTaskExecutionCoordinator(
     private val taskStore: AgentTaskGraphStore,
     private val capabilityStore: AgentApprovalCapabilityStore,
+    private val executionJournal: AgentTaskExecutionJournal,
     private val gateSnapshot: () -> ExecutionGateSnapshot = { ExecutionGate.snapshot() },
     private val adapter: RegisteredAndroidTaskToolAdapter,
     private val processSessionId: String = AgentTaskProcessSession.id,
@@ -553,6 +554,25 @@ class AgentTaskExecutionCoordinator(
         current = taskStore.transitionStep(
             taskId, stepId, AgentTaskStepStatus.DISPATCHED, nowEpochMs, current.checkpointRevision,
         )
+        val dispatchedStep = current.steps.first { it.id == stepId }
+        val receipt = try {
+            executionJournal.recordDispatchStarted(
+                graph = current,
+                step = dispatchedStep,
+                nowElapsedRealtimeMs = nowElapsedRealtimeMs,
+            )
+        } catch (failure: AgentTaskExecutionJournalException) {
+            // No adapter invocation has occurred yet; this is a known pre-dispatch failure.
+            val failed = taskStore.transitionStep(
+                taskId, stepId, AgentTaskStepStatus.FAILED, nowEpochMs, current.checkpointRevision,
+            )
+            val failedTask = taskStore.transitionTask(
+                taskId, AgentTaskStatus.FAILED, nowEpochMs, failed.checkpointRevision,
+            )
+            return@synchronized AgentTaskExecutionResult.Failed(
+                failedTask, "Dispatch was not invoked because its durable receipt could not be written (${failure.code}).",
+            )
+        }
 
         val dispatchStartedAt = monotonicNowMs()
         val dispatchResult = try {
@@ -565,7 +585,53 @@ class AgentTaskExecutionCoordinator(
             null
         }
         val dispatchElapsedMs = (monotonicNowMs() - dispatchStartedAt).coerceAtLeast(0L)
-        val boundedResult = if (dispatchElapsedMs > step.timeoutMs) null else dispatchResult
+        val timedOutAfterReturn = dispatchElapsedMs > step.timeoutMs
+        val boundedResult = if (timedOutAfterReturn) null else dispatchResult
+
+        val receiptState: AgentTaskExecutionReceiptState
+        val receiptResult: String
+        when (dispatchResult) {
+            is AgentTaskDispatchResult.AcceptedUnverified -> {
+                receiptState = if (timedOutAfterReturn) {
+                    AgentTaskExecutionReceiptState.OUTCOME_UNKNOWN
+                } else {
+                    AgentTaskExecutionReceiptState.ACCEPTED_UNVERIFIED
+                }
+                receiptResult = if (timedOutAfterReturn) {
+                    "TIMEOUT_AFTER_RETURN: ${dispatchResult.platformResult}"
+                } else {
+                    dispatchResult.platformResult
+                }
+            }
+            is AgentTaskDispatchResult.FailedWithoutSideEffect -> {
+                receiptState = AgentTaskExecutionReceiptState.FAILED_WITHOUT_SIDE_EFFECT
+                receiptResult = dispatchResult.reason
+            }
+            null -> {
+                receiptState = AgentTaskExecutionReceiptState.OUTCOME_UNKNOWN
+                receiptResult = "NO_TRUSTWORTHY_ADAPTER_RESULT_RETURNED"
+            }
+        }
+        try {
+            executionJournal.recordOutcome(
+                receiptId = receipt.receiptId,
+                state = receiptState,
+                platformResult = receiptResult,
+                nowElapsedRealtimeMs = nowElapsedRealtimeMs + dispatchElapsedMs,
+            )
+        } catch (failure: AgentTaskExecutionJournalException) {
+            val unknown = taskStore.transitionStep(
+                taskId, stepId, AgentTaskStepStatus.OUTCOME_UNKNOWN,
+                nowEpochMs, current.checkpointRevision,
+            )
+            val unknownTask = taskStore.transitionTask(
+                taskId, AgentTaskStatus.OUTCOME_UNKNOWN, nowEpochMs, unknown.checkpointRevision,
+            )
+            return@synchronized AgentTaskExecutionResult.OutcomeUnknown(
+                unknownTask,
+                "The adapter ran, but its exact result could not be durably recorded (${failure.code}). No retry was attempted.",
+            )
+        }
 
         when (boundedResult) {
             is AgentTaskDispatchResult.AcceptedUnverified -> {
@@ -594,7 +660,12 @@ class AgentTaskExecutionCoordinator(
                     taskId, AgentTaskStatus.OUTCOME_UNKNOWN, nowEpochMs, unknown.checkpointRevision,
                 )
                 AgentTaskExecutionResult.OutcomeUnknown(
-                    unknownTask, "The adapter did not return a trustworthy result. No retry was attempted.",
+                    unknownTask,
+                    if (timedOutAfterReturn) {
+                        "The adapter returned after its bounded timeout. The effect may have occurred. No retry was attempted."
+                    } else {
+                        "The adapter did not return a trustworthy result. No retry was attempted."
+                    },
                 )
             }
         }
