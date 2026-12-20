@@ -5,81 +5,76 @@
 **Product:** NEXUS Skydive Android  
 **Package:** `com.bochishido.nexus.skydive`  
 **Target:** HONOR ALI-AN00 / Android 15 / ARM64  
-**Current development version:** 0.1.0-alpha.32 (integration branch; CI pending)  
+**Current development version:** `0.1.0-alpha.33` (integration / CI qualification)  
 **Current integration branch:** `feature/gotcha-observation-adoption`  
-**Current branch head at handoff creation:** `d5b4c4136a21488ac0ca6fb8c5fd9d701431b494`  
-**Base:** Nocturne Observatory head `ab948c736da18c45a0ab9b69ffd88e7f23701c46`
+**Latest implementation commit:** `fe2e693483a83ba3689d7938962890333ef55987`  
+**Draft integration PR:** [#18](https://github.com/Bochishido/nexus-skydive-project/pull/18)
 
-## Operating instructions
+## Operating constraints
 
-1. Refresh the live head of `feature/alpha29-bounded-offline-asr` and exact-head Android/Node CI before editing.
-2. Continue from the latest verified Android implementation branch, not `main`. `main` still carries the historical/legacy tree and does not contain the current Android module.
-3. Do not merge all open draft PRs together. This branch is a child of Nocturne; reconcile the draft branch graph deliberately.
-4. Preserve existing LiteRT-LM, chat history, Nara SAR, Nara TTS, Core client, CameraX and Nocturne UI work.
-5. Do not infer Android runtime success from compilation or JVM tests. Keep physical HONOR acceptance evidence-gated.
-6. Do not claim unsupported live voice, live video, screen sharing, general app automation or native HONOR Capsule behavior.
-7. Keep the app free-first: no mandatory paid APIs, no hidden billing and no automatic paid fallback.
-8. Never upload model weights, user recordings, personal photos, tokens or secrets to GitHub.
+1. Continue from the live integration branch and PR #18, not the legacy `main` tree.
+2. Refresh branch head, PR base and exact-head Android/Node CI before every edit.
+3. Preserve LiteRT-LM 0.20.1, Nara SAR/TTS, Core client, CameraX and Nocturne Observatory UI.
+4. Keep Android-first, free-first and local-first. No mandatory paid APIs or automatic paid fallback.
+5. Do not upload model weights, user recordings, personal photos, tokens or secrets to GitHub.
+6. Do not infer HONOR runtime success from source code, JVM tests or APK assembly.
+7. Any device action must remain user-approved, allowlisted, fail-closed and independently reconciled after process death.
 
-## Latest implementation checkpoint
+## Implemented checkpoints
 
-Alpha.29 adds bounded offline Nara SAR backpressure. Alpha.30 adds model startup/first-token performance summaries. Alpha.31 adds a Gotcha-referenced, independently implemented one-shot accessibility text observer. Alpha.32 adds Box/LiteRT-LM-inspired local tool calling with automatic tool execution disabled and explicit per-request approval.
+- **Alpha.29:** bounded one-item offline Nara SAR audio backlog; rejects overflow and scrubs PCM buffers.
+- **Alpha.30:** model startup and first-token performance summaries; CPU-first LiteRT-LM lifecycle.
+- **Alpha.31:** Gotcha-referenced, independently implemented one-shot external-app text observation. Traversal is bounded; password/editable values are omitted; content is held in memory temporarily.
+- **Alpha.32:** Box/LiteRT-inspired local tool calling using the existing LiteRT-LM runtime. Five bounded tool descriptors; automatic tool calling is disabled; proposals require individual approval. Only app launch is a device action, and it also requires the armed execution gate.
+- **Alpha.33:** bounded, atomic, app-private action journal. Records proposal/approval/dispatch/outcome metadata only. Unfinished actions after process death become cancelled or outcome-unknown; none are replayed. Activity now displays recent journal events.
 
-- New `BoundedAudioChunkQueue<T>` implements a synchronized bounded FIFO.
-- Offline Nara SAR allows one active decode and one pending completed chunk.
-- Chunks that exceed the one-item pending capacity are rejected and counted rather than retained without bound.
-- Accepted chunks are transcribed sequentially.
-- PCM WAV arrays are zeroed after processing, rejected input, queue clear, disabling offline ASR and lifecycle cleanup.
-- Three queue unit tests cover FIFO/capacity, draining and invalid capacity.
-- Version and CI artifact identity are updated to Alpha.29 / versionCode 29.
+## Current capability boundaries
 
-**Current validation boundary:** Node CI has passed on `d5b4c4136a21488ac0ca6fb8c5fd9d701431b494`. Android CI for that exact head was still running at the last status check. Do not mark Alpha.29 CI-qualified or distribute an APK until that exact-head Android workflow succeeds and its artifact/checksum are inspected.
+- Local LiteRT-LM text chat streams responses; image input is one-shot/local.
+- Burmese/English Nara SAR remains chunked 1–10 second ASR, not streaming ASR.
+- Nara TTS reads completed responses; token-streaming speech output is not implemented.
+- CameraX supports foreground preview and one-shot still capture, not continuous video.
+- Accessibility observation is user-triggered and one-shot. It is not a general screen-reading service.
+- Local tool broker can request/read/clear an observation, read bounded Skydive status, and request an installed-app launch. Device launch requires exact approval and the separate armed gate.
+- The action journal is not a full multi-step task engine. No generic taps, swipes, typing, screenshots, MediaProjection, target re-verification, multi-step idempotency or task checkpoint/replay is implemented.
+- Core planning remains proposal-only on Android.
 
-## Implemented source capabilities
+## Verified CI baseline before Alpha.33
 
-- Native Kotlin / Jetpack Compose app with Nocturne Observatory UI.
-- LiteRT-LM 0.20.1 local text-chat streaming, cancellation and bounded history.
-- Local selected image input with bounded normalization and temporary-file cleanup.
-- Nara SAR local **chunked** 1–10 second ASR; Alpha.29 bounded one-item backlog. Not streaming.
-- Optional user-consented Core Worker Whisper request/response transcription. Not streaming and no verified billing-plan check.
-- Nara TTS offline voice packs, manual Speak/Stop and optional completed-reply readout. Not live token-streaming TTS.
-- CameraX foreground preview and one-shot still input. Not video.
-- Core task-plan proposals only.
-- LiteRT-LM `ConversationConfig(automaticToolCalling=false)` with bounded NEXUS tool descriptors. Model tool calls are routed to the Approvals UI; only individually approved, allowlisted requests run. `open_installed_app` requires the device-action gate. Pending approvals survive Activity recreation in the ViewModel but are intentionally not persisted across process death. Interrupted requests are never replayed; if the process ends after an approved action dispatch but before its result is saved, the outcome is reported as unknown and must be checked manually.
-- AccessibilityService: one-shot user-requested external-window text observation with bounded extraction and editable/password-value omission. Approved app launch is available only with an armed session gate; no click, typing, or scroll executor is included.
-- Execution gate/emergency stop state, but no general device action executor.
+Alpha.32 exact-head commit `c86b4ca031b57f9da2aba4ad6895b62e7aba9935`:
+- Android CI passed: [run 50571391588](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50571391588).
+- Node CI passed: [run 50571391609](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50571391609).
+- Inspected Android XML reports: 136 tests, 28 suites, zero failures, zero errors and zero skipped.
+- Debug APK artifact: `17343697851`.
+- APK SHA-256: `49f9edd0fcf6c8d8db4ff4225a3bc20a58572f709543419b552907d1ae30c4fa`.
+- Alpha.32 package was `0.1.0-alpha.32`, package `com.bochishido.nexus.skydive`, ARM64 only, debug-signed. CI Build Info was found to contain a stale Alpha.30 version string; Alpha.33 corrects that metadata.
+
+Alpha.33 exact-head CI is pending at the time of this handoff. Do not call Alpha.33 CI-qualified until Android and Node checks complete on the current PR head, APK metadata/checksum are inspected, and test reports are reviewed.
 
 ## Device and model constraints
 
 - Model import ceiling: 3,000,000,000 bytes.
-- LiteRT-LM memory admission currently requires available RAM >= model file size + 1 GiB. It is a heuristic, not a measured fit guarantee.
-- LiteRT-LM uses a dedicated native dispatcher, CPU-first backend and private cache directory. Do not switch GPU/NPU or raise admission limits without measured target-device qualification.
-- The currently referenced Gemma 3n candidate is above the app's file import ceiling according to earlier project documentation. Verify exact downloadable artifact metadata before recommending it; do not assume it can be imported.
-- The user's device has previously shown low available RAM during model tests. Always measure current available memory on device.
+- LiteRT-LM memory admission requires available RAM >= model file size + 1 GiB. This is a conservative heuristic, not measured fit.
+- LiteRT-LM remains CPU-first on a dedicated native dispatcher. Do not change GPU/NPU policy or raise admission bounds without HONOR measurements.
+- The exact model artifact, download size, SHA-256, license, peak RAM and cold/warm startup must be verified before recommending it.
+- Device runtime acceptance is **0/100** until physical HONOR installation, actual local-model output, camera/audio behavior, performance, thermal and long-run stability are evidenced.
 
-## Release and acceptance status
+## Next milestones
 
-- No production release has been published.
-- Debug CI APKs use a generated debug signing identity; production signing and upgrade continuity are not configured.
-- No current-head physical HONOR ALI-AN00 runtime acceptance has been captured.
-- Android-only acceptance remains **0/100** until installation, real model output, device permissions, UI, camera/audio behavior, performance and stability are evidenced on the target device.
-- No full live duplex voice, VAD, MediaProjection screen sharing, continuous video/A/V fusion, general app operator or durable task journal is complete.
+1. Complete and inspect Alpha.33 exact-head Android/Node CI, including the 142-test expected JVM report after the six journal tests are included.
+2. Qualify the one-shot observation and action-journal recovery on Android 15 emulator and HONOR.
+3. Implement screenshot capture and redaction under explicit MediaProjection/consent rules.
+4. Add a task planner with immutable per-step requests, exact action approvals, target freshness checks, cancellation, and post-action verification.
+5. Implement only a narrowly allowlisted action subset after tests and physical-device qualification; keep typing/payment/security settings out of the first operator milestone.
+6. Profile local model cold/warm initialization, first token, peak memory, battery and thermals on HONOR. Do not optimize for an unsupported paper benchmark.
+7. Add streaming Burmese/English ASR only after evaluating a model/runtime that demonstrates Burmese/code-switch quality.
+8. Add MediaProjection, local video sampling and timestamped A/V fusion as separate acceptance milestones.
+9. Complete emulator + HONOR UI, accessibility, font scaling, memory, thermal, battery, stability, signing and release checks.
 
-## Next milestones (priority order)
+## Project references
 
-1. Complete Alpha.29 exact-head Android CI and inspect its XML test counts, lint report, APK signature, SHA-256 and uploaded artifact.
-2. Update the Android acceptance register with the Alpha.29 source/CI evidence while keeping runtime points at 0/100.
-3. Profile local model SHA verification, cold/warm initialization and first-token latency; measure memory/thermal/battery on HONOR. Do not make unsupported GPU/NPU changes.
-4. Add a separately tested lightweight VAD gate and evaluate streaming ASR runtimes. Preserve Nara SAR for Burmese until a streaming model is demonstrated to support Burmese/code-switching.
-5. Build true streaming voice turn-taking: partial hypotheses, VAD, end-of-turn, TTS streaming, barge-in, echo handling and cancellation.
-6. Add MediaProjection screen sharing, continuous CameraX frame sampling, local video decoding and timestamped audio/video fusion.
-7. Implement the Android operator as separate observation, planner, policy/approval, execution, verifier and durable journal layers. Fail closed on service disconnect, stale target or lost approval.
-8. Add instrumentation/UI tests, emulator install/launch, HONOR screenshots/logs/performance, then release signing and reproducible production package.
-
-## Useful project records
-
-- [Android app engineering guide](android/README.md)
+- [Android engineering guide](android/README.md)
 - [Android-only acceptance register](docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md)
-- [Alpha.29 bounded offline ASR QA](docs/ALPHA29_BOUNDED_OFFLINE_ASR_QA.md)
+- [Open-source operator adoption review](docs/GOTCHA_OPERATOR_ADOPTION_ALPHA31.md)
+- [Alpha.33 action journal record](docs/AGENT_ACTION_JOURNAL_ALPHA33.md)
 - [Nocturne Observatory design research](docs/NOCTURNE_OBSERVATORY_DESIGN_RESEARCH.md)
-- [Android-only product scope](docs/ANDROID_ONLY_SCOPE.md)

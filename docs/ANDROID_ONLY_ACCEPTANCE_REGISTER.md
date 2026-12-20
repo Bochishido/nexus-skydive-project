@@ -1,27 +1,27 @@
 # NEXUS Skydive — Android-only acceptance register
 
-**Register version:** 1.9  
-**Date:** 2026-12-19  
+**Register version:** 2.0  
+**Date:** 2026-12-20  
 **Target:** HONOR ALI-AN00 / Android 15  
 **Scope:** Native phone-only app; no PC connectivity or desktop dependency  
 **Earned score:** **0 / 100**
 
 This register remains evidence-gated. A source implementation or CI build does not establish runtime behavior on Android. Emulator and physical HONOR results are separate acceptance requirements.
 
-## Current source checkpoint — Alpha.29
+## Current source checkpoint — Alpha.33
 
-- Working source branch: `feature/alpha29-bounded-offline-asr`.
-- Exact-head source used for this CI record: `d5b4c4136a21488ac0ca6fb8c5fd9d701431b494`.
-- Alpha.29 is a development/debug build. The feature branch has not been merged into `main` and this is not a production release.
+- Working source branch: `feature/gotcha-observation-adoption`.
+- Latest implementation commit: `fe2e693483a83ba3689d7938962890333ef55987`.
+- Alpha.33 is a development/debug build on a draft PR. It has not been merged into `main` and is not a production release.
 - Android-only runtime score remains **0/100**. CI qualifies source, unit behavior and packaging only; no physical HONOR or emulator runtime evidence is implied.
 
-| ID | Weight | Acceptance area | Alpha.29 state | Earned |
+| ID | Weight | Acceptance area | Alpha.33 state | Earned |
 |---|---:|---|---|---:|
 | A1 | 10 | Native Android app shell, navigation, package identity and repeatable APK | PARTIAL / CI-VERIFIED: Kotlin/Compose app; Alpha.29 exact-head Android CI run `50484531785` passed on `d5b4c4136a21488ac0ca6fb8c5fd9d701431b494`; version 29, package/permission checks, ARM64-only libraries, v2 APK signature, SHA-256 and artifact upload passed. Artifact ID `17308322321`. Emulator installation and physical HONOR validation remain unverified. | 0 |
 | A2 | 15 | Accessibility onboarding, actual enabled/connected state, lifecycle/process restart and fail-closed service | PARTIAL / SOURCE: user-enabled service state, one-shot external-window observation, fail-closed gate and approved app-launch path exist. HONOR lifecycle/OEM behavior is not accepted | 0 |
 | A3 | 15 | Bounded UI-tree observation, screenshot capture, redaction, freshness and target binding | PARTIAL / SOURCE + JVM TESTS: Alpha.31 adds explicit one-shot external-window text observation, bounded tree extraction, password/editable-value omission, in-memory TTL, and a user-reviewed local-chat draft. Screenshot capture, target rebinding/action freshness and HONOR runtime acceptance are not complete. | 0 |
-| A4 | 20 | Exact-action approvals, policy validation, cancellation, emergency stop and user takeover | PARTIAL / SOURCE + JVM TESTS: Alpha.32 adds LiteRT-LM tool proposals with automatic execution disabled, a user-visible approval card, per-turn proposal limits, ViewModel-held transient approvals, fail-closed app launch and bounded allowlisted tool handling. Pending approvals are not persisted/replayed after process death. General actions and physical device verification remain unaccepted. | 0 |
-| A5 | 15 | Native task journal, checkpoints, idempotency, crash recovery and Android Keystore | Not implemented/verified | 0 |
+| A4 | 20 | Exact-action approvals, policy validation, cancellation, emergency stop and user takeover | PARTIAL / SOURCE + JVM TESTS: Alpha.32 adds local LiteRT-LM tool proposals with automatic execution disabled, individual approval cards, per-turn limits and a separately armed app-launch gate. Alpha.33 adds a bounded atomic local action journal and process-restart reconciliation. Only app launching is dispatched. Generic app actions and physical verification remain unaccepted. | 0 |
+| A5 | 15 | Native task journal, checkpoints, idempotency, crash recovery and Android Keystore | PARTIAL / SOURCE + JVM TESTS: Alpha.33 persists up to 100 approval/action events atomically in app-private storage. Interrupted pre-dispatch approvals are cancelled; dispatch-started actions become outcome-unknown and are never replayed. No multi-step task checkpoints, full idempotency engine or Keystore-bound journal encryption is included. | 0 |
 | A6 | 10 | Free local multimodal AI, actual model inference, speech/audio, video frames, timestamped A/V fusion, streaming output and model lifecycle | PARTIAL / SOURCE + CI VERIFIED, DEVICE NOT ACCEPTED: LiteRT-LM import/runtime, local streaming text chat, local one-shot image input, Nara SAR offline 1–10 second chunked ASR and Nara TTS offline voice packs exist in source. Alpha.29 adds a one-item bounded FIFO behind active Nara SAR decode. Explicit-consent Core Whisper remains request/response. Real compatible model output and bilingual ASR/TTS quality remain unverified on HONOR. True streaming ASR, VAD, turn detection, barge-in, continuous video, local video-file decoding, timestamped A/V fusion and MediaProjection remain incomplete. | 0 |
 | A7 | 5 | Battery, thermal, memory, foreground restrictions and long-run stability | RAM/storage diagnostics, low-memory guard, 3 GB model-file ceiling and 1 GiB preflight reserve are implemented; the reserve is a conservative heuristic and actual model memory/thermal/battery benchmarking is pending | 0 |
 | A8 | 10 | Android unit/instrumentation, emulator, HONOR device, screenshots/logs and signed APK evidence | PARTIAL / VERIFIED CI ONLY: Alpha.29 Android CI run `50484531785` passed on `d5b4c4136a21488ac0ca6fb8c5fd9d701431b494`: 116/116 JVM tests across 24 suites, zero failures/errors/skips; lint, APK assembly, package/version, ABI, permissions, v2 signature, SHA-256 and artifact upload passed. Node CI `50484531776` also passed on the same SHA. No emulator or physical HONOR runtime pass is recorded; actual model response, live speech, camera behavior, screenshots and performance remain pending. | 0 |
@@ -191,3 +191,13 @@ A1/A8 remain CI-only/partial until the Android APK is installed and exercised. A
 - Alpha.29 queue behavior is deliberately bounded: one active local decode plus one pending completed chunk; newer chunks are dropped and counted at capacity; pending and completed PCM buffers are cleared/zeroed on cleanup. It remains chunked ASR, not streaming ASR or a live voice session.
 - No emulator installation, physical HONOR ALI-AN00 installation, real compatible local model response, Burmese-English WER/CER benchmark, TTS quality test, camera run or device performance measurement was captured. The earned Android runtime score remains **0/100**.
 - Detailed slice report: [Alpha.29 bounded offline ASR QA](ALPHA29_BOUNDED_OFFLINE_ASR_QA.md).
+
+
+## Alpha.32/33 source and CI evidence
+
+- Alpha.32 exact-head commit: `c86b4ca031b57f9da2aba4ad6895b62e7aba9935`.
+- Android CI passed: [run 50571391588](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50571391588). The inspected XML reports contain 136 tests across 28 suites, zero failures/errors/skips. Debug APK artifact ID `17343697851`; checksum `49f9edd0fcf6c8d8db4ff4225a3bc20a58572f709543419b552907d1ae30c4fa`.
+- Node CI passed: [run 50571391609](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50571391609).
+- Alpha.33 introduces six additional journal tests. Exact-head Android/Node CI for the current Alpha.33 head must pass before marking it CI-qualified.
+- Alpha.33 app version is `0.1.0-alpha.33`, package `com.bochishido.nexus.skydive`, ARM64-only. The workflow Build Info version string is synchronized to the Gradle version.
+- Android runtime acceptance remains **0/100** pending emulator and physical HONOR evidence.
