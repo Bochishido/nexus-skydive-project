@@ -74,4 +74,23 @@ class AgentToolPolicyTest {
             mapOf("package_name" to "com.example.app", "reason" to "  "),
         ))
     }
+
+    @Test
+    fun stripsBidiControlsFromApprovalReasonsButPreservesMyanmarJoiners() {
+        val bidiControls = "\u061C\u200E\u200F\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069"
+        val myanmarShapingControls = "\u1000\u200C\u1001\u200D\u1002"
+        val proposal = parse(
+            "open_installed_app",
+            mapOf(
+                "package_name" to "com.android.settings",
+                "reason" to ("Open " + bidiControls + myanmarShapingControls + " settings"),
+            ),
+        )
+
+        assertNotNull(proposal)
+        assertEquals(
+            "Open " + myanmarShapingControls + " settings",
+            proposal!!.arguments["reason"],
+        )
+    }
 }
