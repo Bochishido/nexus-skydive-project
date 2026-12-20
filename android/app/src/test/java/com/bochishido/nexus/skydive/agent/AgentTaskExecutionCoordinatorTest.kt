@@ -597,7 +597,7 @@ class AgentTaskExecutionCoordinatorTest {
                 approval.taskId, approval.checkpointRevision, wallNow + 3,
             )
             assertEquals(AgentTaskStatus.PAUSED, paused.status)
-            assertEquals(AgentTaskStepStatus.CANCELLED, paused.steps.single().status)
+            assertEquals(AgentTaskStepStatus.QUEUED, paused.steps.single().status)
             assertEquals(AgentApprovalCapabilityState.REVOKED, f.approvalStore.records().single().state)
             assertEquals(0, f.dispatchCount.get())
         } finally {
