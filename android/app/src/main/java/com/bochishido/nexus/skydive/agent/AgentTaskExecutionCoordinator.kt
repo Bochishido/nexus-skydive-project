@@ -582,7 +582,7 @@ class AgentTaskExecutionCoordinator(
             executionJournal.recordDispatchStarted(
                 graph = current,
                 step = dispatchedStep,
-                nowElapsedRealtimeMs = nowElapsedRealtimeMs,
+                nowElapsedRealtimeMs = monotonicNowMs(),
             )
         } catch (failure: AgentTaskExecutionJournalException) {
             // No adapter invocation has occurred yet; this is a known pre-dispatch failure.
@@ -640,7 +640,7 @@ class AgentTaskExecutionCoordinator(
                 receiptId = receipt.receiptId,
                 state = receiptState,
                 platformResult = receiptResult,
-                nowElapsedRealtimeMs = nowElapsedRealtimeMs + dispatchElapsedMs,
+                nowElapsedRealtimeMs = monotonicNowMs(),
             )
         } catch (failure: AgentTaskExecutionJournalException) {
             val unknown = taskStore.transitionStep(
