@@ -148,6 +148,54 @@ class AgentTaskGraphRecoveryPolicyTest {
     }
 
     @Test
+    fun pausedTaskWithInvalidatedApprovalCannotResumeDownstreamSteps() {
+        var value = AgentTaskGraphPolicy.create(
+            AgentTaskGraphInput(
+                objective = "Check a device status and then prepare a settings action",
+                successCriteria = "The approved local sequence is verified step by step",
+                steps = listOf(
+                    AgentTaskStepPlan(
+                        id = "first-step",
+                        description = "Read current device status",
+                        acceptanceCriteria = "The device status is freshly recorded",
+                        toolName = "get_skydive_status",
+                    ),
+                    AgentTaskStepPlan(
+                        id = "second-step",
+                        description = "Open Android Settings",
+                        acceptanceCriteria = "Android accepts the exact launch request",
+                        toolName = "open_installed_app",
+                        arguments = mapOf(
+                            "package_name" to "com.android.settings",
+                            "reason" to "Open network settings for the user task",
+                        ),
+                        dependsOn = listOf("first-step"),
+                    ),
+                ),
+                id = "nx-paused-dependency",
+            ),
+            now,
+        )
+        value = AgentTaskGraphPolicy.transitionTask(value, AgentTaskStatus.PLANNED, now + 1, 1)
+        value = AgentTaskGraphPolicy.transitionTask(value, AgentTaskStatus.AWAITING_APPROVAL, now + 2, 2)
+        value = AgentTaskGraphPolicy.transitionStep(
+            value, "first-step", AgentTaskStepStatus.AWAITING_APPROVAL, now + 3, 3,
+        )
+        value = AgentTaskGraphPolicy.transitionStep(
+            value, "first-step", AgentTaskStepStatus.APPROVED, now + 4, 4,
+        )
+        value = AgentTaskGraphPolicy.transitionTask(
+            value, AgentTaskStatus.PAUSED, now + 5, 5,
+        )
+
+        val recovered = AgentTaskGraphRecoveryPolicy.reconcileAfterProcessRestart(value, now + 10)
+        assertEquals(AgentTaskStatus.CANCELLED, recovered.status)
+        assertEquals(AgentTaskStepStatus.CANCELLED, recovered.steps.first().status)
+        assertEquals(AgentTaskStepStatus.QUEUED, recovered.steps.last().status)
+        assertNull(AgentTaskGraphPolicy.nextStepReadyForApproval(recovered, now + 11))
+    }
+
+    @Test
     fun pausedTaskWithUncertainDispatchBecomesOutcomeUnknown() {
         val started = dispatched()
         val paused = AgentTaskGraphPolicy.transitionTask(
