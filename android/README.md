@@ -56,6 +56,7 @@ The engine is currently CPU-first and initializes on a dedicated native dispatch
 - Cloud transcription is opt-in; already transmitted network requests cannot be recalled.
 - Core planning returns a proposal and `executed: false`; the Android app does not execute the plan.
 - AccessibilityService supports one user-requested external-app text observation; password and editable-field values are omitted, and observations remain in memory only.
+- Untrusted screen labels and model-generated app-launch approval reasons have Unicode bidirectional formatting controls removed before display; Myanmar ZWNJ/ZWJ shaping controls are preserved.
 - LiteRT-LM automatic tool execution is disabled. Tool proposals require a separate approval card; `open_installed_app` additionally requires the armed gate and an exact installed-package check.
 - A bounded private action journal stores only action IDs, tool names, package identifiers, states and timestamps. It stores no prompt, screen content, reason text, credential or media. Interrupted dispatches are marked unknown, never replayed.
 - No generic click, swipe, typing, screenshot or continuous screen-share executor is implemented.
