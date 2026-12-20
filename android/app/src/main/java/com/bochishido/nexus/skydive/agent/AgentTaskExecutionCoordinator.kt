@@ -834,22 +834,25 @@ class AgentTaskExecutionCoordinator(
         )
     }
 
-    fun emergencyStop() = synchronized(COORDINATOR_LOCK) {
-        // Disarm the existing platform gate first. Revocation is secondary and must
-        // never delay the stop signal.
+    fun emergencyStop() {
+        // Disarm before acquiring COORDINATOR_LOCK. approve() holds that lock while
+        // performing bounded synchronous adapter dispatch, so the stop signal must
+        // not wait for the adapter or its main-thread handoff to return.
         ExecutionGate.emergencyStop()
-        val issued = activeCapability ?: return@synchronized
-        try {
-            revokeCapabilitySafely(issued.view.taskId, issued.view.stepId)
-            val graph = taskStore.get(issued.view.taskId)
-            if (graph != null &&
-                graph.status in setOf(AgentTaskStatus.AWAITING_APPROVAL, AgentTaskStatus.RUNNING) &&
-                graph.steps.any { it.id == issued.view.stepId && it.status == AgentTaskStepStatus.AWAITING_APPROVAL }
-            ) {
-                cancelAwaitingApproval(graph, System.currentTimeMillis())
+        synchronized(COORDINATOR_LOCK) {
+            val issued = activeCapability ?: return@synchronized
+            try {
+                revokeCapabilitySafely(issued.view.taskId, issued.view.stepId)
+                val graph = taskStore.get(issued.view.taskId)
+                if (graph != null &&
+                    graph.status in setOf(AgentTaskStatus.AWAITING_APPROVAL, AgentTaskStatus.RUNNING) &&
+                    graph.steps.any { it.id == issued.view.stepId && it.status == AgentTaskStepStatus.AWAITING_APPROVAL }
+                ) {
+                    cancelAwaitingApproval(graph, System.currentTimeMillis())
+                }
+            } finally {
+                activeCapability = null
             }
-        } finally {
-            activeCapability = null
         }
     }
 

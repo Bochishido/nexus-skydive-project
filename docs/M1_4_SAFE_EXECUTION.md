@@ -69,7 +69,7 @@ The Tasks UI displays recent durable receipts and explicitly identifies them as 
 
 ## Tests added
 
-The M1.4 test classes cover approval nonce secrecy, expiry boundaries, single consumption, concurrent duplicate consumption, binding mutation (task, step, tool, arguments, target, revision, process session and risk), corrupt metadata preservation, process restart revocation, Activity recreation, explicit acceptance/denial, stale UI and stale denial isolation, armed-session loss, dependency bypass, deadlines, task pause/cancel, dispatch exceptions, timeout uncertainty, accepted-but-unverified results, unresolved-action exclusion, dispatch receipt persistence and no-replay recovery.
+The M1.4 test classes cover approval nonce secrecy, expiry boundaries, single consumption, concurrent duplicate consumption, binding mutation (task, step, tool, arguments, target, revision, process session and risk), corrupt metadata preservation, process restart revocation, Activity recreation, explicit acceptance/denial, stale UI and stale denial isolation, armed-session loss, dependency bypass, deadlines, task pause/cancel, dispatch exceptions, timeout uncertainty, accepted-but-unverified results, unresolved-action exclusion, dispatch receipt persistence, no-replay recovery, and emergency-stop gate disarming while an adapter call is blocked.
 
 Test totals and pass/fail counts must be taken from the exact-head CI report. Source test count is not qualification evidence.
 

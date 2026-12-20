@@ -1,0 +1,143 @@
+package com.bochishido.nexus.skydive.agent
+
+import com.bochishido.nexus.skydive.runtime.ExecutionGate
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AgentTaskEmergencyStopConcurrencyTest {
+    private val wallNow = 1_800_000_000_000L
+    private val elapsedNow = 25_000L
+
+    private fun tempFile(): File =
+        File.createTempFile("nexus-stop", ".json").also { it.delete() }
+
+    @Test
+    fun emergencyStopDisarmsGateBeforeBlockedAdapterIsReleased() {
+        val taskFile = tempFile()
+        val approvalFile = tempFile()
+        val journalFile = tempFile()
+        val executor = Executors.newFixedThreadPool(2)
+        val adapterEntered = CountDownLatch(1)
+        val releaseAdapter = CountDownLatch(1)
+        var gateSubscription: AutoCloseable? = null
+
+        try {
+            ExecutionGate.resetForTests()
+            ExecutionGate.updateAccessibilityEnabled(true)
+            ExecutionGate.onServiceConnected()
+            assertTrue(ExecutionGate.armSession())
+
+            val taskStore = AgentTaskGraphStore(taskFile)
+            val approvalStore = AgentApprovalCapabilityStore(approvalFile)
+            val journal = AgentTaskExecutionJournal(journalFile)
+            val coordinator = AgentTaskExecutionCoordinator(
+                taskStore = taskStore,
+                capabilityStore = approvalStore,
+                executionJournal = journal,
+                gateSnapshot = { ExecutionGate.snapshot() },
+                adapter = RegisteredAndroidTaskToolAdapter {
+                    adapterEntered.countDown()
+                    if (!releaseAdapter.await(5, TimeUnit.SECONDS)) {
+                        throw IllegalStateException("Test adapter release deadline exceeded.")
+                    }
+                    if (ExecutionGate.snapshot().canDispatch) {
+                        AgentTaskDispatchResult.AcceptedUnverified("adapter completed while gate remained armed")
+                    } else {
+                        AgentTaskDispatchResult.FailedWithoutSideEffect("Emergency stop disarmed the gate before the adapter side effect.")
+                    }
+                },
+            )
+
+            val proposal = coordinator.createLocalTask(
+                AgentTaskGraphInput(
+                    objective = "Open Android Settings through the approved local tool",
+                    successCriteria = "The adapter reports whether Android accepted the launch request",
+                    steps = listOf(
+                        AgentTaskStepPlan(
+                            id = "open-settings",
+                            description = "Open Android Settings",
+                            acceptanceCriteria = "The registered adapter returns a bounded launch result",
+                            toolName = "open_installed_app",
+                            arguments = mapOf(
+                                "package_name" to "com.android.settings",
+                                "reason" to "Verify the emergency-stop dispatch boundary",
+                            ),
+                            timeoutMs = 10_000L,
+                        ),
+                    ),
+                    budget = AgentTaskBudget(maxSteps = 1, maxToolCalls = 1, maxElapsedMs = 30_000L),
+                    id = "nx-stop-01",
+                ),
+                wallNow,
+            )
+            val planned = coordinator.acceptLocalTask(
+                proposal.id,
+                proposal.checkpointRevision,
+                wallNow + 1,
+            )
+            val approval = coordinator.requestApproval(
+                taskId = planned.id,
+                stepId = planned.steps.single().id,
+                expectedRevision = planned.checkpointRevision,
+                nowEpochMs = wallNow + 2,
+                nowElapsedRealtimeMs = elapsedNow,
+            )
+
+            val approvalFuture = executor.submit<AgentTaskExecutionResult> {
+                coordinator.approve(
+                    approval.taskId,
+                    approval.stepId,
+                    approval.checkpointRevision,
+                    wallNow + 3,
+                    elapsedNow + 1,
+                )
+            }
+            assertTrue("The adapter should be entered before the stop request.", adapterEntered.await(3, TimeUnit.SECONDS))
+
+            val stopObserved = CountDownLatch(1)
+            gateSubscription = ExecutionGate.observe { snapshot ->
+                if (!snapshot.canDispatch && snapshot.emergencyStopped) {
+                    stopObserved.countDown()
+                }
+            }
+            val stopFuture = executor.submit {
+                coordinator.emergencyStop()
+            }
+
+            try {
+                assertTrue(
+                    "Emergency stop must disarm the platform gate without waiting for the adapter-held coordinator lock.",
+                    stopObserved.await(1, TimeUnit.SECONDS),
+                )
+            } finally {
+                releaseAdapter.countDown()
+            }
+
+            stopFuture.get(3, TimeUnit.SECONDS)
+            val result = approvalFuture.get(3, TimeUnit.SECONDS)
+            assertTrue(result is AgentTaskExecutionResult.Failed)
+            assertEquals(
+                AgentTaskStatus.FAILED,
+                (result as AgentTaskExecutionResult.Failed).graph.status,
+            )
+            assertFalse(ExecutionGate.snapshot().canDispatch)
+        } finally {
+            releaseAdapter.countDown()
+            gateSubscription?.close()
+            executor.shutdownNow()
+            ExecutionGate.resetForTests()
+            taskFile.delete()
+            approvalFile.delete()
+            journalFile.delete()
+            File(taskFile.parentFile, taskFile.name + ".tmp").delete()
+            File(approvalFile.parentFile, approvalFile.name + ".tmp").delete()
+            File(journalFile.parentFile, journalFile.name + ".tmp").delete()
+        }
+    }
+}
