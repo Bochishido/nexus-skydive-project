@@ -2014,13 +2014,27 @@ private fun TasksPage(
                                     enabled = !isExecutingTask,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { Text("Pause task", fontSize = 11.sp) }
+                                if (task.status == AgentTaskStatus.PLANNED) {
+                                    OutlinedButton(
+                                        onClick = { onCancelLocalTask(task.id, task.checkpointRevision) },
+                                        enabled = !isExecutingTask,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) { Text("Cancel task", fontSize = 11.sp) }
+                                }
                             }
                         }
-                        AgentTaskStatus.PAUSED -> OutlinedButton(
-                            onClick = { onResumeLocalTask(task.id, task.checkpointRevision) },
-                            enabled = !isExecutingTask,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Resume task", fontSize = 11.sp) }
+                        AgentTaskStatus.PAUSED -> {
+                            OutlinedButton(
+                                onClick = { onResumeLocalTask(task.id, task.checkpointRevision) },
+                                enabled = !isExecutingTask,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Resume task", fontSize = 11.sp) }
+                            OutlinedButton(
+                                onClick = { onCancelLocalTask(task.id, task.checkpointRevision) },
+                                enabled = !isExecutingTask,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Cancel paused task", fontSize = 11.sp) }
+                        }
                         AgentTaskStatus.AWAITING_APPROVAL -> if (
                             pendingTaskApproval?.taskId == task.id
                         ) {
