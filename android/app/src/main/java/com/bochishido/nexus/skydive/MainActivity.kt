@@ -1947,7 +1947,19 @@ class MainActivity : ComponentActivity() {
                     packageManager.getLaunchIntentForPackage(packageName)
                 } catch (_: PackageManager.NameNotFoundException) {
                     null
-                } ?: return AgentTaskDispatchResult.FailedWithoutSideEffect("The exact package is not installed or has no launchable activity.")
+                } catch (_: SecurityException) {
+                    return AgentTaskDispatchResult.FailedWithoutSideEffect(
+                        "Android package visibility or permission checks rejected the exact target before dispatch.",
+                    )
+                } ?: return AgentTaskDispatchResult.FailedWithoutSideEffect(
+                    "The exact package is not installed or has no launchable activity.",
+                )
+                // Recheck the armed session after package resolution and immediately before the side effect.
+                if (!ExecutionGate.snapshot().canDispatch) {
+                    return AgentTaskDispatchResult.FailedWithoutSideEffect(
+                        "The armed device-action session changed during target resolution.",
+                    )
+                }
                 launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(launchIntent)
                 AgentTaskDispatchResult.AcceptedUnverified(
