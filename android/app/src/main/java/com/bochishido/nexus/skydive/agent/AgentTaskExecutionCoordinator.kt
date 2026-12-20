@@ -807,8 +807,23 @@ class AgentTaskExecutionCoordinator(
         )
     }
 
-    fun emergencyStop() {
+    fun emergencyStop() = synchronized(COORDINATOR_LOCK) {
+        // Disarm the existing platform gate first. Revocation is secondary and must
+        // never delay the stop signal.
         ExecutionGate.emergencyStop()
+        val issued = activeCapability ?: return@synchronized
+        try {
+            capabilityStore.revoke(issued.view.taskId, issued.view.stepId)
+            val graph = taskStore.get(issued.view.taskId)
+            if (graph != null &&
+                graph.status in setOf(AgentTaskStatus.AWAITING_APPROVAL, AgentTaskStatus.RUNNING) &&
+                graph.steps.any { it.id == issued.view.stepId && it.status == AgentTaskStepStatus.AWAITING_APPROVAL }
+            ) {
+                cancelAwaitingApproval(graph, System.currentTimeMillis())
+            }
+        } finally {
+            activeCapability = null
+        }
     }
 
     fun pendingApproval(): AgentTaskApprovalView? = synchronized(COORDINATOR_LOCK) {
