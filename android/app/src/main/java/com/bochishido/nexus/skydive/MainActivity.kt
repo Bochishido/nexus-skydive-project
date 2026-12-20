@@ -279,6 +279,14 @@ class MainActivity : ComponentActivity() {
                     agentTaskGraphStore.recoverAfterProcessRestart(System.currentTimeMillis())
                 }
                 agentTaskGraphs = taskSnapshot
+                try {
+                    agentTaskExecutionReceipts = withContext(Dispatchers.IO) {
+                        agentTaskExecutionJournal.records()
+                    }
+                } catch (failure: AgentTaskExecutionJournalException) {
+                    agentTaskExecutionReceipts = emptyList()
+                    taskExecutionStatus = "Execution receipts unavailable (${failure.code}); no result was inferred."
+                }
                 val unknownTasks = taskSnapshot.count { graph ->
                     graph.status == AgentTaskStatus.OUTCOME_UNKNOWN ||
                         graph.steps.any { it.status == AgentTaskStepStatus.OUTCOME_UNKNOWN }
