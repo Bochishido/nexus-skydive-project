@@ -117,13 +117,14 @@ class AgentTaskGraphPolicyTest {
         assertNull(AgentTaskGraphPolicy.nextStepReadyForApproval(initial, now))
         val planned = AgentTaskGraphPolicy.transitionTask(initial, AgentTaskStatus.PLANNED, now + 1, 1)
         assertEquals("read-status", AgentTaskGraphPolicy.nextStepReadyForApproval(planned, now + 1)?.id)
-        val observedOnly = initial.copy(
-            steps = initial.steps.map { if (it.id == "read-status") it.copy(status = AgentTaskStepStatus.OBSERVED) else it },
+        val observedOnly = planned.copy(
+            updatedAtEpochMs = now + 2,
+            steps = planned.steps.map { if (it.id == "read-status") it.copy(status = AgentTaskStepStatus.OBSERVED) else it },
         )
-        assertNull(AgentTaskGraphPolicy.nextStepReadyForApproval(observedOnly, now))
-        val verified = initial.copy(
+        assertNull(AgentTaskGraphPolicy.nextStepReadyForApproval(observedOnly, now + 2))
+        val verified = planned.copy(
             updatedAtEpochMs = now + 10,
-            steps = initial.steps.map { if (it.id == "read-status") it.copy(status = AgentTaskStepStatus.VERIFIED) else it },
+            steps = planned.steps.map { if (it.id == "read-status") it.copy(status = AgentTaskStepStatus.VERIFIED) else it },
             verificationEvidence = listOf(
                 AgentTaskVerificationEvidence(
                     id = "read-status",
@@ -134,7 +135,7 @@ class AgentTaskGraphPolicyTest {
                 ),
             ),
         )
-        assertEquals("open-settings", AgentTaskGraphPolicy.nextStepReadyForApproval(verified, now)?.id)
+        assertEquals("open-settings", AgentTaskGraphPolicy.nextStepReadyForApproval(verified, now + 11)?.id)
     }
 
     @Test
