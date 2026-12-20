@@ -94,6 +94,8 @@ import com.bochishido.nexus.skydive.runtime.ExecutionGateSnapshot
 import com.bochishido.nexus.skydive.agent.AgentToolProposal
 import com.bochishido.nexus.skydive.agent.AgentActionJournalEntry
 import com.bochishido.nexus.skydive.agent.AgentActionJournalStatus
+import com.bochishido.nexus.skydive.agent.AgentTaskGraph
+import com.bochishido.nexus.skydive.agent.AgentTaskStatus
 import java.util.Locale
 
 private val Ink = Color(0xFF0A0D12)
@@ -225,6 +227,8 @@ fun SkydiveDashboard(
     planStatus: String,
     planOutput: String,
     isSubmittingPlan: Boolean,
+    agentTaskGraphs: List<AgentTaskGraph>,
+    agentTaskStorageStatus: String,
     onPlanObjectiveChange: (String) -> Unit,
     onCreatePlan: () -> Unit,
 ) {
@@ -480,6 +484,8 @@ fun SkydiveDashboard(
                         planStatus = planStatus,
                         planOutput = planOutput,
                         isSubmittingPlan = isSubmittingPlan,
+                        agentTaskGraphs = agentTaskGraphs,
+                        agentTaskStorageStatus = agentTaskStorageStatus,
                         onPlanObjectiveChange = onPlanObjectiveChange,
                         onCreatePlan = onCreatePlan,
                         onOpenSettings = { destination = SkydiveDestination.SETTINGS },
@@ -1653,6 +1659,8 @@ private fun TasksPage(
     planStatus: String,
     planOutput: String,
     isSubmittingPlan: Boolean,
+    agentTaskGraphs: List<AgentTaskGraph>,
+    agentTaskStorageStatus: String,
     onPlanObjectiveChange: (String) -> Unit,
     onCreatePlan: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -1721,6 +1729,55 @@ private fun TasksPage(
                 SectionHeading("WORKER RESPONSE", "Returned content · proposal only")
                 Surface(Modifier.fillMaxWidth(), color = Ink, shape = RoundedCornerShape(12.dp)) {
                     Text(planOutput, Modifier.padding(13.dp), color = Paper, fontSize = 12.sp, lineHeight = 19.sp)
+                }
+            }
+        }
+        PanelCard {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("LOCAL TASK RECORDS", color = Copper, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
+                StatusPill(if (agentTaskGraphs.isEmpty()) "EMPTY" else "${agentTaskGraphs.size} STORED", if (agentTaskGraphs.isEmpty()) Muted else SeaGlass)
+            }
+            Text(agentTaskStorageStatus, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+            if (agentTaskGraphs.isEmpty()) {
+                Text(
+                    "Native task snapshots are stored only after a task is explicitly accepted into the local task engine. Cloud worker proposals are not copied into runnable local tasks.",
+                    color = Muted,
+                    fontSize = 11.sp,
+                    lineHeight = 17.sp,
+                )
+            } else {
+                agentTaskGraphs.forEach { task ->
+                    DividerLine()
+                    val statusColor = when (task.status) {
+                        AgentTaskStatus.COMPLETED -> SeaGlass
+                        AgentTaskStatus.FAILED,
+                        AgentTaskStatus.CANCELLED,
+                        AgentTaskStatus.OUTCOME_UNKNOWN -> Danger
+                        AgentTaskStatus.PAUSED,
+                        AgentTaskStatus.INTERRUPTED,
+                        AgentTaskStatus.AWAITING_APPROVAL -> Copper
+                        else -> Blue
+                    }
+                    Text(task.objective, color = Paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "${task.steps.size} steps · ${task.toolCallsUsed}/${task.budget.maxToolCalls} tool calls · revision ${task.checkpointRevision}",
+                            color = Muted,
+                            fontSize = 10.sp,
+                        )
+                        StatusPill(task.status.name.replace('_', ' '), statusColor)
+                    }
+                    task.knownLimitations.firstOrNull()?.let { limitation ->
+                        Text("Limit: $limitation", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                    }
                 }
             }
         }
