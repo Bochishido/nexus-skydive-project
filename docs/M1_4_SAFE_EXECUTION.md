@@ -40,7 +40,7 @@ Initial tool scope is exactly:
 
 The installed-app adapter revalidates the registered tool and normalized arguments, checks the exact installed package and launch intent, rejects Skydive's own package, and rechecks `ExecutionGate` immediately before dispatch. The read-only status tool still requires a per-step user approval, but does not require the device-action arm.
 
-Before adapter invocation, the coordinator rechecks task/step status, dependencies, checkpoint revision, target/tool binding, expiry, risk, current gate state, global unresolved-action guard and task deadline. It consumes the capability and persists the task step as `DISPATCHED` before the registered adapter can produce a side effect.
+Before adapter invocation, the coordinator rechecks task/step status, dependencies, checkpoint revision, target/tool binding, expiry, risk, current gate state, global unresolved-action guard and task deadline. Device-control approvals are bound to a monotonically advancing dispatch epoch. Emergency stop, accessibility revocation, and service disconnect/reconnect invalidate approvals and callbacks from earlier epochs; re-arming never revives them. It consumes the capability and persists the task step as `DISPATCHED` before the registered adapter can produce a side effect.
 
 The task graph distinguishes dispatch acceptance from verification. An accepted Android launch request is `ACCEPTED_UNVERIFIED`, not `VERIFIED`. Exceptions and late adapter results become `OUTCOME_UNKNOWN`; no automatic retry occurs. A process restart after dispatch start is reconciled conservatively and never replays the action.
 
@@ -69,7 +69,7 @@ The Tasks UI displays recent durable receipts and explicitly identifies them as 
 
 ## Tests added
 
-The M1.4 test classes cover approval nonce secrecy, expiry boundaries, single consumption, concurrent duplicate consumption, binding mutation (task, step, tool, arguments, target, revision, process session and risk), corrupt metadata preservation, process restart revocation, Activity recreation, explicit acceptance/denial, stale UI and stale denial isolation, armed-session loss, dependency bypass, deadlines, task pause/cancel, dispatch exceptions, timeout uncertainty, accepted-but-unverified results, unresolved-action exclusion, dispatch receipt persistence, no-replay recovery, emergency-stop gate disarming while an adapter call is blocked, revocation/cancellation of a still-pending approval before dispatch, and consistency for late explicit no-side-effect adapter results.
+The M1.4 test classes cover approval nonce secrecy, expiry boundaries, single consumption, concurrent duplicate consumption, binding mutation (task, step, tool, arguments, target, revision, process session and risk), corrupt metadata preservation, process restart revocation, Activity recreation, explicit acceptance/denial, stale UI and stale denial isolation, armed-session loss, dependency bypass, deadlines, task pause/cancel, dispatch exceptions, timeout uncertainty, accepted-but-unverified results, unresolved-action exclusion, dispatch receipt persistence, no-replay recovery, emergency-stop gate disarming while an adapter call is blocked, revocation/cancellation of a still-pending approval before dispatch, and consistency for late explicit no-side-effect adapter results, and stop/re-arm epoch invalidation of an already-approved launch callback.
 
 Test totals and pass/fail counts must be taken from the exact-head CI report. Source test count is not qualification evidence.
 

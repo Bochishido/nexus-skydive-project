@@ -42,15 +42,26 @@ class AgentTaskEmergencyStopConcurrencyTest {
                 capabilityStore = approvalStore,
                 executionJournal = journal,
                 gateSnapshot = { ExecutionGate.snapshot() },
-                adapter = RegisteredAndroidTaskToolAdapter {
-                    adapterEntered.countDown()
-                    if (!releaseAdapter.await(5, TimeUnit.SECONDS)) {
-                        throw IllegalStateException("Test adapter release deadline exceeded.")
-                    }
-                    if (ExecutionGate.snapshot().canDispatch) {
-                        AgentTaskDispatchResult.AcceptedUnverified("adapter completed while gate remained armed")
-                    } else {
-                        AgentTaskDispatchResult.FailedWithoutSideEffect("Emergency stop disarmed the gate before the adapter side effect.")
+                adapter = object : RegisteredAndroidTaskToolAdapter {
+                    override fun dispatch(
+                        step: com.bochishido.nexus.skydive.agent.AgentTaskStep,
+                    ): AgentTaskDispatchResult =
+                        dispatch(step, ExecutionGate.snapshot().dispatchEpoch)
+
+                    override fun dispatch(
+                        step: com.bochishido.nexus.skydive.agent.AgentTaskStep,
+                        dispatchEpoch: Long,
+                    ): AgentTaskDispatchResult {
+                        adapterEntered.countDown()
+                        if (!releaseAdapter.await(5, TimeUnit.SECONDS)) {
+                            throw IllegalStateException("Test adapter release deadline exceeded.")
+                        }
+                        val latestGate = ExecutionGate.snapshot()
+                        return if (latestGate.canDispatch && latestGate.dispatchEpoch == dispatchEpoch) {
+                            AgentTaskDispatchResult.AcceptedUnverified("adapter completed in the same authorized epoch")
+                        } else {
+                            AgentTaskDispatchResult.FailedWithoutSideEffect("Emergency stop invalidated the approved dispatch epoch.")
+                        }
                     }
                 },
             )
@@ -116,6 +127,8 @@ class AgentTaskEmergencyStopConcurrencyTest {
                     "Emergency stop must disarm the platform gate without waiting for the adapter-held coordinator lock.",
                     stopObserved.await(1, TimeUnit.SECONDS),
                 )
+                // Explicit re-arm must not revive the already-approved callback.
+                assertTrue(ExecutionGate.armSession())
             } finally {
                 releaseAdapter.countDown()
             }
@@ -127,7 +140,7 @@ class AgentTaskEmergencyStopConcurrencyTest {
                 AgentTaskStatus.FAILED,
                 (result as AgentTaskExecutionResult.Failed).graph.status,
             )
-            assertFalse(ExecutionGate.snapshot().canDispatch)
+            assertTrue(ExecutionGate.snapshot().canDispatch)
         } finally {
             releaseAdapter.countDown()
             gateSubscription?.close()

@@ -278,7 +278,18 @@ class MainActivity : ComponentActivity() {
             capabilityStore = AgentApprovalCapabilityStore(File(filesDir, "agent/approvals.v1.json")),
             executionJournal = agentTaskExecutionJournal,
             gateSnapshot = { ExecutionGate.snapshot() },
-            adapter = RegisteredAndroidTaskToolAdapter(::dispatchNativeTaskStep),
+            adapter = object : RegisteredAndroidTaskToolAdapter {
+                override fun dispatch(
+                    step: com.bochishido.nexus.skydive.agent.AgentTaskStep,
+                ): AgentTaskDispatchResult =
+                    dispatchNativeTaskStep(step, ExecutionGate.snapshot().dispatchEpoch)
+
+                override fun dispatch(
+                    step: com.bochishido.nexus.skydive.agent.AgentTaskStep,
+                    dispatchEpoch: Long,
+                ): AgentTaskDispatchResult =
+                    dispatchNativeTaskStep(step, dispatchEpoch)
+            },
         )
         pendingTaskApproval = agentTaskExecutionCoordinator.pendingApproval()
         activityScope.launch {
@@ -1977,7 +1988,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun dispatchNativeTaskStep(step: com.bochishido.nexus.skydive.agent.AgentTaskStep): AgentTaskDispatchResult {
+    private fun dispatchNativeTaskStep(
+        step: com.bochishido.nexus.skydive.agent.AgentTaskStep,
+        expectedDispatchEpoch: Long,
+    ): AgentTaskDispatchResult {
         val validated = AgentToolPolicy.parse(step.toolName, step.arguments)
             ?: return AgentTaskDispatchResult.FailedWithoutSideEffect("The registered tool arguments no longer validate.")
         if (validated.arguments != step.arguments) {
@@ -1992,8 +2006,13 @@ class MainActivity : ComponentActivity() {
                 AgentTaskDispatchResult.AcceptedUnverified("STATUS_READ: $snapshot")
             }
             "open_installed_app" -> {
-                if (!ExecutionGate.snapshot().canDispatch) {
-                    return AgentTaskDispatchResult.FailedWithoutSideEffect("The armed device-action session was lost.")
+                val gateAtTargetResolution = ExecutionGate.snapshot()
+                if (!gateAtTargetResolution.canDispatch ||
+                    gateAtTargetResolution.dispatchEpoch != expectedDispatchEpoch
+                ) {
+                    return AgentTaskDispatchResult.FailedWithoutSideEffect(
+                        "The device-action authorization changed before target resolution completed.",
+                    )
                 }
                 val packageName = validated.arguments["package_name"]
                     ?: return AgentTaskDispatchResult.FailedWithoutSideEffect("The exact package name is missing.")
@@ -2022,16 +2041,21 @@ class MainActivity : ComponentActivity() {
                             dispatched.set(AgentTaskDispatchResult.FailedWithoutSideEffect(
                                 "The Activity stopped or the bounded handoff expired before Android received the launch request.",
                             ))
-                        } else if (!ExecutionGate.snapshot().canDispatch) {
-                            dispatched.set(AgentTaskDispatchResult.FailedWithoutSideEffect(
-                                "The armed device-action session changed during target resolution.",
-                            ))
                         } else {
-                            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            startActivity(launchIntent)
-                            dispatched.set(AgentTaskDispatchResult.AcceptedUnverified(
-                                "Android accepted the launch request for $packageName. The resulting app screen is not independently verified.",
-                            ))
+                            val gateAtLaunch = ExecutionGate.snapshot()
+                            if (!gateAtLaunch.canDispatch ||
+                                gateAtLaunch.dispatchEpoch != expectedDispatchEpoch
+                            ) {
+                                dispatched.set(AgentTaskDispatchResult.FailedWithoutSideEffect(
+                                    "The device-action session stopped or changed after approval; this launch was not submitted.",
+                                ))
+                            } else {
+                                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                startActivity(launchIntent)
+                                dispatched.set(AgentTaskDispatchResult.AcceptedUnverified(
+                                    "Android accepted the launch request for $packageName. The resulting app screen is not independently verified.",
+                                ))
+                            }
                         }
                     } catch (failure: Exception) {
                         dispatchFailure.set(failure)

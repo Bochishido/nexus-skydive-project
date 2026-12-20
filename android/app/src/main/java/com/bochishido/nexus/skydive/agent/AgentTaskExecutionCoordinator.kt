@@ -52,6 +52,7 @@ internal data class IssuedAgentApprovalCapability(
     internal val nonce: String,
     internal val approvalId: String,
     internal val processSessionId: String,
+    internal val dispatchEpoch: Long = 0L,
 )
 
 data class AgentApprovalCapabilityRecord internal constructor(
@@ -407,6 +408,13 @@ sealed interface AgentTaskDispatchResult {
 fun interface RegisteredAndroidTaskToolAdapter {
     /** Must be a bounded, synchronous allowlisted adapter; throwing is treated as outcome unknown. */
     fun dispatch(step: AgentTaskStep): AgentTaskDispatchResult
+
+    /**
+     * Carries the authorization epoch captured when the user requested approval.
+     * Legacy/test adapters may ignore it; Android device adapters must recheck it
+     * immediately before the platform side effect.
+     */
+    fun dispatch(step: AgentTaskStep, dispatchEpoch: Long): AgentTaskDispatchResult = dispatch(step)
 }
 
 sealed interface AgentTaskExecutionResult {
@@ -497,8 +505,10 @@ class AgentTaskExecutionCoordinator(
         )
         val step = graph.steps.first { it.id == stepId }
         val binding = bindingFor(graph, step)
+        val approvedDispatchEpoch = gateSnapshot().dispatchEpoch
         val issued = try {
             capabilityStore.issue(binding, nowElapsedRealtimeMs, ttlMs)
+                .copy(dispatchEpoch = approvedDispatchEpoch)
         } catch (failure: Exception) {
             cancelAwaitingApproval(graph, nowEpochMs)
             activeCapability = null
@@ -558,11 +568,20 @@ class AgentTaskExecutionCoordinator(
                 graph.steps.firstOrNull { it.id == dependency }?.status != AgentTaskStepStatus.VERIFIED
             }
         ) reject("DEPENDENCY_NOT_VERIFIED")
-        if (step.requiresArmedSession && !gateSnapshot().canDispatch) {
-            capabilityStore.revoke(taskId, stepId)
-            activeCapability = null
-            cancelAwaitingApproval(graph, nowEpochMs)
-            reject("DEVICE_ACTION_GATE_NOT_ARMED")
+        if (step.requiresArmedSession) {
+            val gateAtApproval = gateSnapshot()
+            if (!gateAtApproval.canDispatch || gateAtApproval.dispatchEpoch != issued.dispatchEpoch) {
+                capabilityStore.revoke(taskId, stepId)
+                activeCapability = null
+                cancelAwaitingApproval(graph, nowEpochMs)
+                reject(
+                    if (!gateAtApproval.canDispatch) {
+                        "DEVICE_ACTION_GATE_NOT_ARMED"
+                    } else {
+                        "DEVICE_ACTION_GATE_SESSION_CHANGED"
+                    },
+                )
+            }
         }
         ensureNoUnresolvedDeviceAction()
 
@@ -610,10 +629,15 @@ class AgentTaskExecutionCoordinator(
 
         val dispatchStartedAt = monotonicNowMs()
         val dispatchResult = try {
-            if (step.requiresArmedSession && !gateSnapshot().canDispatch) {
-                AgentTaskDispatchResult.FailedWithoutSideEffect("Device-action gate was disarmed before dispatch.")
+            val gateBeforeDispatch = gateSnapshot()
+            if (step.requiresArmedSession &&
+                (!gateBeforeDispatch.canDispatch || gateBeforeDispatch.dispatchEpoch != issued.dispatchEpoch)
+            ) {
+                AgentTaskDispatchResult.FailedWithoutSideEffect(
+                    "Device-action authorization changed after approval; no new platform request was submitted.",
+                )
             } else {
-                adapter.dispatch(step)
+                adapter.dispatch(step, issued.dispatchEpoch)
             }
         } catch (failure: Exception) {
             null

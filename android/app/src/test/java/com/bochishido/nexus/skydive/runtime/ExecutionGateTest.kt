@@ -75,6 +75,23 @@ class ExecutionGateTest {
     }
 
     @Test
+    fun emergencyStopAdvancesDispatchEpochAndRearmDoesNotRestoreIt() {
+        ExecutionGate.updateAccessibilityEnabled(true)
+        ExecutionGate.onServiceConnected()
+        assertTrue(ExecutionGate.armSession())
+        val approvalEpoch = ExecutionGate.snapshot().dispatchEpoch
+
+        ExecutionGate.emergencyStop()
+
+        val stoppedEpoch = ExecutionGate.snapshot().dispatchEpoch
+        assertTrue(stoppedEpoch > approvalEpoch)
+        assertTrue(ExecutionGate.snapshot().canArm)
+        assertTrue(ExecutionGate.armSession())
+        assertEquals(stoppedEpoch, ExecutionGate.snapshot().dispatchEpoch)
+        assertTrue(ExecutionGate.snapshot().canDispatch)
+    }
+
+    @Test
     fun serviceReconnectRequiresExplicitRearm() {
         ExecutionGate.updateAccessibilityEnabled(true)
         ExecutionGate.onServiceConnected()
