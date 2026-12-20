@@ -92,6 +92,8 @@ import com.bochishido.nexus.skydive.tts.NaraTtsVoiceCatalog
 import com.bochishido.nexus.skydive.model.LocalModelUiState
 import com.bochishido.nexus.skydive.runtime.ExecutionGateSnapshot
 import com.bochishido.nexus.skydive.agent.AgentToolProposal
+import com.bochishido.nexus.skydive.agent.AgentActionJournalEntry
+import com.bochishido.nexus.skydive.agent.AgentActionJournalStatus
 import java.util.Locale
 
 private val Ink = Color(0xFF0A0D12)
@@ -150,6 +152,8 @@ fun SkydiveDashboard(
     screenObservationStatus: String,
     screenObservationText: String,
     pendingAgentTool: AgentToolProposal?,
+    isResolvingAgentTool: Boolean,
+    agentActionJournalEntries: List<AgentActionJournalEntry>,
     agentToolStatus: String,
     localModel: LocalModelUiState,
     modelStatus: String,
@@ -485,6 +489,7 @@ fun SkydiveDashboard(
                         screenObservationStatus = screenObservationStatus,
                         screenObservationText = screenObservationText,
                         pendingAgentTool = pendingAgentTool,
+                        isResolvingAgentTool = isResolvingAgentTool,
                         agentToolStatus = agentToolStatus,
                         onOpenAccessibilitySettings = onOpenAccessibilitySettings,
                         onArmGate = onArmGate,
@@ -495,7 +500,7 @@ fun SkydiveDashboard(
                         onApproveAgentTool = onApproveAgentTool,
                         onDenyAgentTool = onDenyAgentTool,
                     )
-                    SkydiveDestination.ACTIVITY -> ActivityPage(gate, localModel, inferenceStatus)
+                    SkydiveDestination.ACTIVITY -> ActivityPage(gate, localModel, inferenceStatus, agentActionJournalEntries)
                     SkydiveDestination.SETTINGS -> SettingsPage(
                         gate = gate,
                         localModel = localModel,
@@ -1860,7 +1865,11 @@ private fun ApprovalsPage(
         }
         SectionHeading("LOCAL AI TOOL APPROVAL", "One request at a time · no automatic execution")
         PanelCard {
-            if (pendingAgentTool != null) {
+            if (isResolvingAgentTool) {
+                Text("SAVING DECISION / PROCESSING ONE REQUEST", color = Copper, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
+                Text("Your action is being recorded", color = Paper, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(agentToolStatus, color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+            } else if (pendingAgentTool != null) {
                 Text("WAITING FOR YOUR DECISION", color = Copper, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
                 Text(pendingAgentTool.title, color = Paper, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Text(pendingAgentTool.summary, color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
@@ -1902,12 +1911,13 @@ private fun ActivityPage(
     gate: ExecutionGateSnapshot,
     localModel: LocalModelUiState,
     inferenceStatus: String,
+    journalEntries: List<AgentActionJournalEntry>,
 ) {
     ScrollPage {
         PageIntro(
             "04 / RECORD",
             "Activity",
-            "A read-only snapshot is shown until a durable activity journal exists.",
+            "A bounded, local-only record of approvals and action outcomes. Prompts and screen content are never stored.",
         )
         PanelCard {
             Row(
@@ -1918,19 +1928,47 @@ private fun ActivityPage(
                 Text("EVENT JOURNAL", color = Copper, fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.SemiBold)
                 StatusPill("OFFLINE", Copper)
             }
-            Text(
-                "Nothing to report yet.",
-                color = Paper,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Medium,
-                fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
-            )
-            Text(
-                "The durable journal for model runs, observations, approvals, stops and recovery is not implemented. No events are fabricated here.",
-                color = Muted,
-                fontSize = 11.sp,
-                lineHeight = 17.sp,
-            )
+            if (journalEntries.isEmpty()) {
+                Text(
+                    "Nothing to report yet.",
+                    color = Paper,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                )
+                Text(
+                    "Approved tool requests and action outcomes appear here. Prompts, screen text and media are never stored in this journal.",
+                    color = Muted,
+                    fontSize = 11.sp,
+                    lineHeight = 17.sp,
+                )
+            } else {
+                journalEntries.takeLast(12).asReversed().forEach { entry ->
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            entry.status.label.uppercase(),
+                            color = when (entry.status) {
+                                AgentActionJournalStatus.OUTCOME_UNKNOWN,
+                                AgentActionJournalStatus.FAILED -> Danger
+                                AgentActionJournalStatus.DENIED,
+                                AgentActionJournalStatus.CANCELLED_AFTER_RESTART -> Copper
+                                else -> SeaGlass
+                            },
+                            fontSize = 9.sp,
+                            letterSpacing = 1.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(entry.summary, color = Paper, fontSize = 11.sp, lineHeight = 16.sp)
+                        Text(
+                            java.text.SimpleDateFormat("MMM d · HH:mm:ss", Locale.US)
+                                .format(java.util.Date(entry.timestampEpochMs)),
+                            color = Muted,
+                            fontSize = 9.sp,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
         }
         SectionHeading("CURRENT STATE", "Live values · not historical events")
         PanelCard {

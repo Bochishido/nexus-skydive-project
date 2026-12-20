@@ -36,6 +36,9 @@ import com.bochishido.nexus.skydive.accessibility.ScreenObservationPolicy
 import com.bochishido.nexus.skydive.accessibility.ScreenObservationStore
 import com.bochishido.nexus.skydive.agent.AgentToolPolicy
 import com.bochishido.nexus.skydive.agent.AgentToolProposal
+import com.bochishido.nexus.skydive.agent.AgentActionJournal
+import com.bochishido.nexus.skydive.agent.AgentActionJournalEntry
+import com.bochishido.nexus.skydive.agent.AgentActionJournalStatus
 import com.bochishido.nexus.skydive.model.ToolResponseInput
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.ToolCall
@@ -107,6 +110,8 @@ class MainActivity : ComponentActivity() {
     private var screenObservationStatus by mutableStateOf(ScreenObservationStore.status(SystemClock.elapsedRealtime()))
     private var screenObservationText by mutableStateOf("")
     private var agentToolStatus by mutableStateOf("No pending local AI tool requests.")
+    private var isResolvingAgentTool by mutableStateOf(false)
+    private var agentActionJournalEntries by mutableStateOf<List<AgentActionJournalEntry>>(emptyList())
     private var agentToolApprovalsThisTurn = 0
     private val deniedAgentToolFingerprints = mutableSetOf<String>()
     private var localModelState by mutableStateOf(LocalModelUiState())
@@ -210,6 +215,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var modelStore: LocalModelStore
     private lateinit var runtimeViewModel: SkydiveRuntimeViewModel
     private lateinit var coreCredentialStore: NexusCoreCredentialStore
+    private lateinit var agentActionJournal: AgentActionJournal
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val nativeCleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var naraSarCleanupJob: Job? = null
@@ -229,6 +235,19 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         runtimeViewModel = ViewModelProvider(this)[SkydiveRuntimeViewModel::class.java]
         modelRuntime = runtimeViewModel.runtime
+        agentActionJournal = AgentActionJournal(File(filesDir, "activity/agent-actions.v1.json"))
+        activityScope.launch {
+            val preservedApprovalId = runtimeViewModel.pendingAgentToolProposal?.approvalId
+            agentActionJournalEntries = withContext(Dispatchers.IO) {
+                agentActionJournal.recoverInterrupted(System.currentTimeMillis(), preservedApprovalId)
+            }
+            if (agentActionJournalEntries.any {
+                it.status == AgentActionJournalStatus.OUTCOME_UNKNOWN ||
+                    it.status == AgentActionJournalStatus.CANCELLED_AFTER_RESTART
+            }) {
+                agentToolStatus = "An interrupted tool request was reconciled. No action was replayed; check any target app manually."
+            }
+        }
         companionName = getSharedPreferences(COMPANION_PREFERENCES, MODE_PRIVATE)
             .getString(COMPANION_NAME_KEY, CompanionIdentity.DEFAULT_NAME)
             ?.takeIf(CompanionIdentity::isValidName)
@@ -337,6 +356,8 @@ class MainActivity : ComponentActivity() {
                 screenObservationStatus = screenObservationStatus,
                 screenObservationText = screenObservationText,
                 pendingAgentTool = runtimeViewModel.pendingAgentToolProposal,
+                isResolvingAgentTool = isResolvingAgentTool,
+                agentActionJournalEntries = agentActionJournalEntries,
                 agentToolStatus = agentToolStatus,
                 localModel = localModelState,
                 modelStatus = modelStatus,
@@ -522,6 +543,15 @@ class MainActivity : ComponentActivity() {
             if (proposal != null && !proposalWasDenied &&
                 agentToolApprovalsThisTurn < AgentToolPolicy.MAX_TOOL_APPROVALS_PER_TURN
             ) {
+                agentActionJournalEntries = withContext(Dispatchers.IO) {
+                    agentActionJournal.append(
+                        proposal.approvalId,
+                        proposal.name,
+                        proposal.arguments["package_name"],
+                        AgentActionJournalStatus.PROPOSED,
+                        System.currentTimeMillis(),
+                    )
+                }
                 agentToolApprovalsThisTurn += 1
                 runtimeViewModel.setPendingAgentTool(proposal, responseId)
                 runtimeViewModel.markChatContextHydrated()
@@ -567,20 +597,99 @@ class MainActivity : ComponentActivity() {
     private fun decidePendingAgentTool(approved: Boolean) {
         val proposal = runtimeViewModel.pendingAgentToolProposal ?: return
         val responseId = runtimeViewModel.pendingAgentToolResponseId ?: return
-        if (isSendingChat) {
-            agentToolStatus = "Another local model operation is already active."
+        if (isSendingChat || isResolvingAgentTool) {
+            agentToolStatus = "Another local model or approval operation is already active."
             return
         }
         runtimeViewModel.clearPendingAgentTool()
         if (!approved) deniedAgentToolFingerprints.add(toolFingerprint(proposal))
-
-        val result = if (approved) {
-            executeApprovedAgentTool(proposal)
+        isResolvingAgentTool = true
+        isSendingChat = true
+        agentToolStatus = if (approved) {
+            "Recording your approval before running the requested tool…"
         } else {
-            agentToolStatus = "The requested tool action was denied. Nothing was executed."
-            "DENIED_BY_USER: The user rejected this exact tool request. Do not retry it."
+            "Recording your rejection…"
         }
-        resumeAgentTurnWithToolResponse(proposal.name, result, responseId)
+
+        activityScope.launch {
+            var result = ""
+            var dispatchStarted = false
+            try {
+                agentActionJournalEntries = withContext(Dispatchers.IO) {
+                    agentActionJournal.append(
+                        proposal.approvalId,
+                        proposal.name,
+                        proposal.arguments["package_name"],
+                        if (approved) AgentActionJournalStatus.APPROVED else AgentActionJournalStatus.DENIED,
+                        System.currentTimeMillis(),
+                    )
+                }
+                if (!approved) {
+                    agentToolStatus = "The requested tool action was denied. Nothing was executed."
+                    result = "DENIED_BY_USER: The user rejected this exact tool request. Do not retry it."
+                } else {
+                    // Persist the dispatch boundary before any approved tool side effect.
+                    agentActionJournalEntries = withContext(Dispatchers.IO) {
+                        agentActionJournal.append(
+                            proposal.approvalId,
+                            proposal.name,
+                            proposal.arguments["package_name"],
+                            AgentActionJournalStatus.ACTION_STARTED,
+                            System.currentTimeMillis(),
+                        )
+                    }
+                    dispatchStarted = true
+                    result = executeApprovedAgentTool(proposal)
+                    val terminalStatus = when {
+                        result.startsWith("LAUNCH_ACCEPTED") -> AgentActionJournalStatus.COMPLETED
+                        result.startsWith("BLOCKED") || result.startsWith("NOT_EXECUTED") ||
+                            result.startsWith("LAUNCH_FAILED") -> AgentActionJournalStatus.FAILED
+                        else -> AgentActionJournalStatus.COMPLETED
+                    }
+                    agentActionJournalEntries = withContext(Dispatchers.IO) {
+                        agentActionJournal.append(
+                            proposal.approvalId,
+                            proposal.name,
+                            proposal.arguments["package_name"],
+                            terminalStatus,
+                            System.currentTimeMillis(),
+                        )
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                // Leave ACTION_STARTED nonterminal. The next Activity records OUTCOME_UNKNOWN.
+                throw cancelled
+            } catch (failure: Exception) {
+                result = "FAILED: NEXUS could not safely finish this approved tool request. No retry was attempted."
+                agentToolStatus = if (dispatchStarted) {
+                    "The action outcome could not be durably recorded. Check the target app manually."
+                } else {
+                    "The approval could not be recorded. The tool was not executed."
+                }
+                if (dispatchStarted) {
+                    runCatching {
+                        agentActionJournalEntries = withContext(Dispatchers.IO) {
+                            agentActionJournal.append(
+                                proposal.approvalId,
+                                proposal.name,
+                                proposal.arguments["package_name"],
+                                AgentActionJournalStatus.OUTCOME_UNKNOWN,
+                                System.currentTimeMillis(),
+                            )
+                        }
+                    }
+                }
+            } finally {
+                isResolvingAgentTool = false
+                isSendingChat = false
+                runCatching {
+                    agentActionJournalEntries = withContext(Dispatchers.IO) {
+                        agentActionJournal.recent()
+                    }
+                }
+            }
+            resumeAgentTurnWithToolResponse(proposal.name, result, responseId)
+        }
     }
 
     /** Executes only the allowlisted request displayed in the user approval card. */

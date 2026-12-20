@@ -10,6 +10,7 @@ data class AgentToolProposal(
     val summary: String,
     val arguments: Map<String, String>,
     val requiresArmedSession: Boolean,
+    val approvalId: String = java.util.UUID.randomUUID().toString(),
 )
 
 object AgentToolPolicy {
