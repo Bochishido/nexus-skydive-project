@@ -11,7 +11,9 @@ The Alpha.34 Android dispatcher previously mapped LAUNCH_ACCEPTED to the generic
 - Added ACCEPTED_UNVERIFIED for an Android launch intent accepted by the platform. The app screen is explicitly not verified.
 - Added ACCEPTED_PENDING_OBSERVATION for a one-shot screen-observation request that has been armed but has not yet produced an observation.
 - Added a pure AgentActionOutcomePolicy that recognizes only explicit, allowlisted result markers.
-- Classified explicit read/clear confirmations as COMPLETED; known no-execution outcomes as FAILED; user rejection as DENIED; and all missing, malformed or unknown result markers as OUTCOME_UNKNOWN.
+- Classified explicit read/clear confirmations as COMPLETED; known no-execution outcomes as FAILED; and all missing, malformed or unknown result markers as OUTCOME_UNKNOWN.
+- User denial is journaled as DENIED by the explicit Android approval UI path. The result-string classifier does not infer a denial from model or tool text.
+- The COMPLETED journal label states that a result was explicitly confirmed; Android accepting an intent remains ACCEPTED_UNVERIFIED.
 - Tagged successful local status and observation reads so they can be distinguished from arbitrary model-generated text.
 - Extended persistent journal transition rules without changing the schema version or previously serialized enum values.
 

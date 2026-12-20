@@ -10,7 +10,7 @@ on:
       - "docs/ANDROID_ONLY_SCOPE.md"
       - "docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md"
   pull_request:
-    branches: [main]
+    branches: [main, "feature/**"]
     paths:
       - "android/**"
       - ".github/workflows/android-build.yml"

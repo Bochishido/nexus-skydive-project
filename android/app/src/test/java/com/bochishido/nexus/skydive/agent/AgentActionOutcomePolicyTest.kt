@@ -1,6 +1,8 @@
 package com.bochishido.nexus.skydive.agent
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentActionOutcomePolicyTest {
@@ -66,5 +68,11 @@ class AgentActionOutcomePolicyTest {
                 AgentActionOutcomePolicy.statusFor(result),
             )
         }
+    }
+
+    @Test
+    fun completedJournalLabelRequiresExplicitConfirmation() {
+        assertTrue(AgentActionJournalStatus.COMPLETED.label.contains("explicitly confirmed"))
+        assertFalse(AgentActionJournalStatus.COMPLETED.label.contains("Android accepted"))
     }
 }
