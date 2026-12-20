@@ -573,7 +573,7 @@ class AgentTaskExecutionCoordinator(
                     taskId, stepId, AgentTaskStepStatus.ACCEPTED_UNVERIFIED,
                     nowEpochMs, current.checkpointRevision,
                 )
-                AgentTaskExecutionResult.AcceptedUnverified(updated, dispatchResult.platformResult)
+                AgentTaskExecutionResult.AcceptedUnverified(updated, boundedResult.platformResult)
             }
             is AgentTaskDispatchResult.FailedWithoutSideEffect -> {
                 val updated = taskStore.transitionStep(
@@ -583,7 +583,7 @@ class AgentTaskExecutionCoordinator(
                 val failedTask = taskStore.transitionTask(
                     taskId, AgentTaskStatus.FAILED, nowEpochMs, updated.checkpointRevision,
                 )
-                AgentTaskExecutionResult.Failed(failedTask, dispatchResult.reason)
+                AgentTaskExecutionResult.Failed(failedTask, boundedResult.reason)
             }
             null -> {
                 val unknown = taskStore.transitionStep(
