@@ -622,7 +622,7 @@ class AgentTaskExecutionCoordinatorTest {
     }
 
     @Test
-    fun permissionLossBetweenApprovalAndDispatchPreventsAdapterInvocation() {
+    fun permissionLossAfterApprovalRequestRevokesBeforeDispatch() {
         val reads = AtomicInteger()
         val f = fixture(
             plans = listOf(openAppPlan()),
@@ -633,13 +633,18 @@ class AgentTaskExecutionCoordinatorTest {
         )
         try {
             val approval = request(f)
-            val result = f.coordinator.approve(
-                approval.taskId, approval.stepId, approval.checkpointRevision,
-                wallNow + 3, elapsedNow + 1,
-            )
-            assertTrue(result is AgentTaskExecutionResult.Failed)
+            expectCoordinatorCode("DEVICE_ACTION_GATE_NOT_ARMED") {
+                f.coordinator.approve(
+                    approval.taskId, approval.stepId, approval.checkpointRevision,
+                    wallNow + 3, elapsedNow + 1,
+                )
+            }
+            val graph = f.taskStore.get(approval.taskId)!!
             assertEquals(0, f.dispatchCount.get())
-            assertEquals(AgentTaskStepStatus.FAILED, (result as AgentTaskExecutionResult.Failed).graph.steps.single().status)
+            assertEquals(AgentTaskStatus.CANCELLED, graph.status)
+            assertEquals(AgentTaskStepStatus.CANCELLED, graph.steps.single().status)
+            assertEquals(AgentApprovalCapabilityState.REVOKED, f.approvalStore.records().single().state)
+            assertTrue(f.executionJournal.records().isEmpty())
         } finally {
             f.close()
         }
