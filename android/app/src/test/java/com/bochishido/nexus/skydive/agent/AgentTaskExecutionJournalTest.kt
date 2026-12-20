@@ -172,7 +172,7 @@ class AgentTaskExecutionJournalTest {
             val graph = dispatchedGraph()
             val journal = AgentTaskExecutionJournal(file, session)
             journal.recordDispatchStarted(graph, graph.steps.single(), now)
-            expectCode("DUPLICATE_DISPATCH_START") {
+            expectCode("DUPLICATE_TASK_STEP_RECEIPT") {
                 journal.recordDispatchStarted(graph, graph.steps.single(), now + 1)
             }
             assertEquals(1, journal.records().size)
