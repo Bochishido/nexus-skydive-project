@@ -15,6 +15,8 @@ data class ExecutionGateSnapshot(
     val serviceConnected: Boolean = false,
     val sessionArmed: Boolean = false,
     val emergencyStopped: Boolean = true,
+    /** Changes whenever the current device-action authorization context is invalidated. */
+    val dispatchEpoch: Long = 0L,
 ) {
     val canArm: Boolean
         get() = accessibilityEnabled && serviceConnected
@@ -57,6 +59,7 @@ object ExecutionGate {
                     serviceConnected = false,
                     sessionArmed = false,
                     emergencyStopped = true,
+                    dispatchEpoch = nextDispatchEpoch(state),
                 )
             }
         }
@@ -68,6 +71,7 @@ object ExecutionGate {
                 serviceConnected = true,
                 sessionArmed = false,
                 emergencyStopped = true,
+                dispatchEpoch = nextDispatchEpoch(state),
             )
         }
     }
@@ -78,6 +82,7 @@ object ExecutionGate {
                 serviceConnected = false,
                 sessionArmed = false,
                 emergencyStopped = true,
+                dispatchEpoch = nextDispatchEpoch(state),
             )
         }
     }
@@ -98,7 +103,11 @@ object ExecutionGate {
 
     fun emergencyStop() {
         mutate { state ->
-            state.copy(sessionArmed = false, emergencyStopped = true)
+            state.copy(
+                sessionArmed = false,
+                emergencyStopped = true,
+                dispatchEpoch = nextDispatchEpoch(state),
+            )
         }
     }
 
@@ -114,6 +123,9 @@ object ExecutionGate {
         }
         publish(updated)
     }
+
+    private fun nextDispatchEpoch(state: ExecutionGateSnapshot): Long =
+        if (state.dispatchEpoch == Long.MAX_VALUE) Long.MAX_VALUE else state.dispatchEpoch + 1L
 
     private fun publish(snapshot: ExecutionGateSnapshot) {
         observers.forEach { observer -> notifyOne(observer, snapshot) }

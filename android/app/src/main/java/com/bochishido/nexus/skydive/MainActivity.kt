@@ -11,6 +11,8 @@ import android.graphics.Matrix
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.os.Handler
+import android.os.Looper
 import android.os.storage.StorageManager
 import android.provider.OpenableColumns
 import android.provider.Settings
@@ -45,6 +47,19 @@ import com.bochishido.nexus.skydive.agent.AgentTaskGraphStore
 import com.bochishido.nexus.skydive.agent.AgentTaskGraphStoreException
 import com.bochishido.nexus.skydive.agent.AgentTaskStatus
 import com.bochishido.nexus.skydive.agent.AgentTaskStepStatus
+import com.bochishido.nexus.skydive.agent.AgentTaskGraphInput
+import com.bochishido.nexus.skydive.agent.AgentTaskStepPlan
+import com.bochishido.nexus.skydive.agent.AgentTaskBudget
+import com.bochishido.nexus.skydive.agent.AgentApprovalCapabilityStore
+import com.bochishido.nexus.skydive.agent.AgentTaskApprovalView
+import com.bochishido.nexus.skydive.agent.AgentTaskExecutionCoordinator
+import com.bochishido.nexus.skydive.agent.AgentTaskExecutionCoordinatorException
+import com.bochishido.nexus.skydive.agent.AgentTaskExecutionResult
+import com.bochishido.nexus.skydive.agent.AgentTaskDispatchResult
+import com.bochishido.nexus.skydive.agent.AgentTaskExecutionJournal
+import com.bochishido.nexus.skydive.agent.AgentTaskExecutionJournalException
+import com.bochishido.nexus.skydive.agent.AgentTaskExecutionReceipt
+import com.bochishido.nexus.skydive.agent.RegisteredAndroidTaskToolAdapter
 import com.bochishido.nexus.skydive.model.ToolResponseInput
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.ToolCall
@@ -105,6 +120,11 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.TimeoutException
 import java.io.FileOutputStream
 import java.util.UUID
 import java.util.Locale
@@ -120,6 +140,10 @@ class MainActivity : ComponentActivity() {
     private var agentActionJournalEntries by mutableStateOf<List<AgentActionJournalEntry>>(emptyList())
     private var agentTaskGraphs by mutableStateOf<List<AgentTaskGraph>>(emptyList())
     private var agentTaskStorageStatus by mutableStateOf("Local task store is initializing.")
+    private var pendingTaskApproval by mutableStateOf<AgentTaskApprovalView?>(null)
+    private var isExecutingLocalTask by mutableStateOf(false)
+    private var taskExecutionStatus by mutableStateOf("Native task execution is idle. Create and accept a local task to request a one-shot approval.")
+    private var agentTaskExecutionReceipts by mutableStateOf<List<AgentTaskExecutionReceipt>>(emptyList())
     private var agentToolApprovalsThisTurn = 0
     private val deniedAgentToolFingerprints = mutableSetOf<String>()
     private var localModelState by mutableStateOf(LocalModelUiState())
@@ -225,6 +249,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var coreCredentialStore: NexusCoreCredentialStore
     private lateinit var agentActionJournal: AgentActionJournal
     private lateinit var agentTaskGraphStore: AgentTaskGraphStore
+    private lateinit var agentTaskExecutionCoordinator: AgentTaskExecutionCoordinator
+    private lateinit var agentTaskExecutionJournal: AgentTaskExecutionJournal
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val nativeCleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var naraSarCleanupJob: Job? = null
@@ -246,12 +272,40 @@ class MainActivity : ComponentActivity() {
         modelRuntime = runtimeViewModel.runtime
         agentActionJournal = AgentActionJournal(File(filesDir, "activity/agent-actions.v1.json"))
         agentTaskGraphStore = AgentTaskGraphStore(File(filesDir, "agent/tasks.v1.json"))
+        agentTaskExecutionJournal = AgentTaskExecutionJournal(File(filesDir, "agent/task-execution-receipts.v1.json"))
+        agentTaskExecutionCoordinator = AgentTaskExecutionCoordinator(
+            taskStore = agentTaskGraphStore,
+            capabilityStore = AgentApprovalCapabilityStore(File(filesDir, "agent/approvals.v1.json")),
+            executionJournal = agentTaskExecutionJournal,
+            gateSnapshot = { ExecutionGate.snapshot() },
+            adapter = object : RegisteredAndroidTaskToolAdapter {
+                override fun dispatch(
+                    step: com.bochishido.nexus.skydive.agent.AgentTaskStep,
+                ): AgentTaskDispatchResult =
+                    dispatchNativeTaskStep(step, ExecutionGate.snapshot().dispatchEpoch)
+
+                override fun dispatch(
+                    step: com.bochishido.nexus.skydive.agent.AgentTaskStep,
+                    dispatchEpoch: Long,
+                ): AgentTaskDispatchResult =
+                    dispatchNativeTaskStep(step, dispatchEpoch)
+            },
+        )
+        pendingTaskApproval = agentTaskExecutionCoordinator.pendingApproval()
         activityScope.launch {
             try {
                 val taskSnapshot = withContext(Dispatchers.IO) {
                     agentTaskGraphStore.recoverAfterProcessRestart(System.currentTimeMillis())
                 }
                 agentTaskGraphs = taskSnapshot
+                try {
+                    agentTaskExecutionReceipts = withContext(Dispatchers.IO) {
+                        agentTaskExecutionJournal.records()
+                    }
+                } catch (failure: AgentTaskExecutionJournalException) {
+                    agentTaskExecutionReceipts = emptyList()
+                    taskExecutionStatus = "Execution receipts unavailable (${failure.code}); no result was inferred."
+                }
                 val unknownTasks = taskSnapshot.count { graph ->
                     graph.status == AgentTaskStatus.OUTCOME_UNKNOWN ||
                         graph.steps.any { it.status == AgentTaskStepStatus.OUTCOME_UNKNOWN }
@@ -443,10 +497,7 @@ class MainActivity : ComponentActivity() {
                     ExecutionGate.armSession()
                     gateState = ExecutionGate.snapshot()
                 },
-                onEmergencyStop = {
-                    ExecutionGate.emergencyStop()
-                    gateState = ExecutionGate.snapshot()
-                },
+                onEmergencyStop = ::requestNativeEmergencyStop,
                 onRequestScreenObservation = ::requestOneShotScreenObservation,
                 onClearScreenObservation = ::clearScreenObservation,
                 onUseScreenObservation = ::prepareScreenObservationForLocalChat,
@@ -483,6 +534,18 @@ class MainActivity : ComponentActivity() {
                 isSubmittingPlan = isSubmittingPlan,
                 agentTaskGraphs = agentTaskGraphs,
                 agentTaskStorageStatus = agentTaskStorageStatus,
+                pendingTaskApproval = pendingTaskApproval,
+                isExecutingTask = isExecutingLocalTask,
+                taskExecutionStatus = taskExecutionStatus,
+                taskExecutionReceipts = agentTaskExecutionReceipts,
+                onCreateLocalTask = ::createNativeLocalTask,
+                onAcceptLocalTask = ::acceptNativeLocalTask,
+                onRequestTaskApproval = ::requestNativeTaskApproval,
+                onApproveTaskStep = ::approveNativeTaskStep,
+                onDenyTaskStep = ::denyNativeTaskStep,
+                onPauseLocalTask = ::pauseNativeLocalTask,
+                onResumeLocalTask = ::resumeNativeLocalTask,
+                onCancelLocalTask = ::cancelNativeLocalTask,
                 onPlanObjectiveChange = { planObjective = it.take(4_000) },
                 onCreatePlan = ::createCorePlan,
             )
@@ -1697,6 +1760,324 @@ class MainActivity : ComponentActivity() {
                 coreConnectionStatus = "Could not completely clear Core settings."
                 coreConnectionReady = false
             }
+        }
+    }
+
+    /**
+     * Disarm the device-action gate synchronously, then reconcile the native
+     * coordinator off the UI thread. The coordinator may be waiting for a
+     * bounded in-flight adapter call while holding its serialization lock.
+     */
+    private fun requestNativeEmergencyStop() {
+        // The gate transition is synchronous and independent of the coordinator lock.
+        ExecutionGate.emergencyStop()
+        gateState = ExecutionGate.snapshot()
+        taskExecutionStatus = "Emergency stop engaged. Device actions are disarmed; pending task approval cleanup is running."
+
+        // Use the process-level cleanup scope so Activity teardown or rotation cannot
+        // cancel approval revocation after the immediate gate disarm.
+        nativeCleanupScope.launch {
+            val cleanupResult = runCatching {
+                agentTaskExecutionCoordinator.emergencyStop()
+            }
+            val taskSnapshot = runCatching { agentTaskGraphStore.list() }
+            val receiptSnapshot = runCatching { agentTaskExecutionJournal.records() }
+
+            withContext(Dispatchers.Main.immediate) {
+                if (isFinishing || isDestroyed) return@withContext
+
+                pendingTaskApproval = agentTaskExecutionCoordinator.pendingApproval()
+                taskSnapshot.onSuccess { graphs ->
+                    agentTaskGraphs = graphs
+                    agentTaskStorageStatus = if (graphs.isEmpty()) {
+                        "App-private task storage is ready. No native task graphs have been accepted yet."
+                    } else {
+                        "Loaded ${graphs.size} local task record(s). No task is resumed automatically."
+                    }
+                }.onFailure { failure ->
+                    agentTaskStorageStatus = "Task records are unavailable (${(failure as? AgentTaskGraphStoreException)?.code ?: "TASK_STORE_UNAVAILABLE"}); the existing snapshot was preserved."
+                }
+                receiptSnapshot.onSuccess { receipts ->
+                    agentTaskExecutionReceipts = receipts
+                }.onFailure {
+                    agentTaskExecutionReceipts = emptyList()
+                }
+
+                taskExecutionStatus = when {
+                    cleanupResult.isFailure ->
+                        "Emergency stop remains engaged. Pending approval cleanup failed; inspect local task state before starting another action."
+                    taskSnapshot.isFailure || receiptSnapshot.isFailure ->
+                        "Emergency stop remains engaged and pending approval cleanup ran, but local task or receipt data could not be refreshed. Inspect local state before another action."
+                    else ->
+                        "Emergency stop remains engaged. The gate is disarmed and any unconsumed task approval was revoked. A platform call already in progress cannot be forcibly interrupted; its final app state remains unverified."
+                }
+            }
+        }
+    }
+
+    private fun runNativeTaskOperation(
+        label: String,
+        operation: () -> String,
+    ) {
+        if (isExecutingLocalTask) return
+        isExecutingLocalTask = true
+        activityScope.launch {
+            val operationResult = withContext(Dispatchers.IO) {
+                runCatching(operation)
+            }
+            val taskSnapshot = withContext(Dispatchers.IO) {
+                runCatching { agentTaskGraphStore.list() }
+            }
+            val receiptSnapshot = withContext(Dispatchers.IO) {
+                runCatching { agentTaskExecutionJournal.records() }
+            }
+            if (operationResult.isSuccess) {
+                taskExecutionStatus = operationResult.getOrThrow()
+            } else {
+                val failure = operationResult.exceptionOrNull()
+                taskExecutionStatus = when (failure) {
+                    is AgentTaskGraphStoreException ->
+                        "$label rejected (${failure.code}). No action was automatically retried."
+                    is AgentTaskExecutionJournalException ->
+                        "$label stopped because the durable execution receipt failed (${failure.code})."
+                    is AgentTaskExecutionCoordinatorException ->
+                        "$label rejected (${failure.code}). No action was automatically retried."
+                    else ->
+                        "$label failed (${failure?.message ?: failure?.javaClass?.simpleName ?: "unknown error"})."
+                }
+            }
+            taskSnapshot.onSuccess { graphs ->
+                agentTaskGraphs = graphs
+                agentTaskStorageStatus = if (graphs.isEmpty()) {
+                    "App-private task storage is ready. No native task graphs have been accepted yet."
+                } else {
+                    "Loaded ${graphs.size} local task record(s). No task is resumed automatically."
+                }
+            }.onFailure { failure ->
+                agentTaskStorageStatus = "Task records are unavailable (${(failure as? AgentTaskGraphStoreException)?.code ?: "TASK_STORE_UNAVAILABLE"}); the existing snapshot was preserved."
+            }
+            receiptSnapshot.onSuccess { receipts ->
+                agentTaskExecutionReceipts = receipts
+            }.onFailure { failure ->
+                agentTaskExecutionReceipts = emptyList()
+                taskExecutionStatus = "Execution receipt journal unavailable (${(failure as? AgentTaskExecutionJournalException)?.code ?: "EXECUTION_JOURNAL_UNAVAILABLE"}); no result was inferred."
+            }
+            pendingTaskApproval = agentTaskExecutionCoordinator.pendingApproval()
+            isExecutingLocalTask = false
+        }
+    }
+
+    private fun createNativeLocalTask(
+        objective: String,
+        successCriteria: String,
+        toolName: String,
+        packageName: String,
+        reason: String,
+    ) {
+        runNativeTaskOperation("Local task creation") {
+            val rawArguments = when (toolName) {
+                "get_skydive_status" -> emptyMap()
+                "open_installed_app" -> mapOf("package_name" to packageName, "reason" to reason)
+                else -> throw AgentTaskExecutionCoordinatorException("TOOL_NOT_REGISTERED")
+            }
+            val proposal = AgentToolPolicy.parse(toolName, rawArguments)
+                ?: throw AgentTaskExecutionCoordinatorException("TOOL_ARGUMENTS_INVALID")
+            val step = AgentTaskStepPlan(
+                id = if (toolName == "get_skydive_status") "read-status" else "open-app",
+                description = proposal.title,
+                acceptanceCriteria = successCriteria,
+                toolName = proposal.name,
+                arguments = proposal.arguments,
+                timeoutMs = 25_000L,
+            )
+            val graph = agentTaskExecutionCoordinator.createLocalTask(
+                AgentTaskGraphInput(
+                    objective = objective,
+                    successCriteria = successCriteria,
+                    steps = listOf(step),
+                    budget = AgentTaskBudget(maxSteps = 1, maxToolCalls = 1, maxElapsedMs = 60_000L),
+                    knownLimitations = listOf(
+                        "M1.4 records Android dispatch acceptance only; independent post-action verification belongs to M1.5.",
+                    ),
+                    id = "nx-task-${UUID.randomUUID().toString().replace("-", "").take(12)}",
+                ),
+                System.currentTimeMillis(),
+            )
+            "Local task ${graph.id} created as PROPOSED. It will not run until you explicitly accept it and approve its exact step."
+        }
+    }
+
+    private fun acceptNativeLocalTask(taskId: String, expectedRevision: Long) {
+        runNativeTaskOperation("Local task acceptance") {
+            val graph = agentTaskExecutionCoordinator.acceptLocalTask(
+                taskId, expectedRevision, System.currentTimeMillis(),
+            )
+            "Task ${graph.id} accepted locally. Request approval for its ready step when you are ready."
+        }
+    }
+
+    private fun requestNativeTaskApproval(taskId: String, stepId: String, expectedRevision: Long) {
+        runNativeTaskOperation("Approval request") {
+            val view = agentTaskExecutionCoordinator.requestApproval(
+                taskId = taskId,
+                stepId = stepId,
+                expectedRevision = expectedRevision,
+                nowEpochMs = System.currentTimeMillis(),
+                nowElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+            )
+            "One-shot approval prepared for ${view.toolName}, target ${view.targetIdentity}. It expires after 30 seconds."
+        }
+    }
+
+    private fun approveNativeTaskStep(taskId: String, stepId: String, expectedRevision: Long) {
+        runNativeTaskOperation("Approved task dispatch") {
+            when (val result = agentTaskExecutionCoordinator.approve(
+                taskId = taskId,
+                stepId = stepId,
+                expectedRevision = expectedRevision,
+                nowEpochMs = System.currentTimeMillis(),
+                nowElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+            )) {
+                is AgentTaskExecutionResult.AcceptedUnverified ->
+                    "ACCEPTED_UNVERIFIED: ${result.platformResult}. This is not proof of the requested outcome."
+                is AgentTaskExecutionResult.Failed ->
+                    "FAILED before a confirmed side effect: ${result.reason}"
+                is AgentTaskExecutionResult.OutcomeUnknown ->
+                    "OUTCOME_UNKNOWN: ${result.reason} Manual device inspection is required; no retry was attempted."
+            }
+        }
+    }
+
+    private fun denyNativeTaskStep(taskId: String, stepId: String, expectedRevision: Long) {
+        runNativeTaskOperation("Approval denial") {
+            val graph = agentTaskExecutionCoordinator.deny(
+                taskId, stepId, expectedRevision, System.currentTimeMillis(),
+            )
+            "Approval denied. Task ${graph.id} was cancelled; no tool was dispatched."
+        }
+    }
+
+    private fun pauseNativeLocalTask(taskId: String, expectedRevision: Long) {
+        runNativeTaskOperation("Task pause") {
+            val graph = agentTaskExecutionCoordinator.pause(
+                taskId, expectedRevision, System.currentTimeMillis(),
+            )
+            "Task ${graph.id} paused. Any pending approval was revoked."
+        }
+    }
+
+    private fun resumeNativeLocalTask(taskId: String, expectedRevision: Long) {
+        runNativeTaskOperation("Task resume") {
+            val graph = agentTaskExecutionCoordinator.resume(
+                taskId, expectedRevision, System.currentTimeMillis(),
+            )
+            "Task ${graph.id} resumed in PAUSED-safe mode. A fresh step approval is required."
+        }
+    }
+
+    private fun cancelNativeLocalTask(taskId: String, expectedRevision: Long) {
+        runNativeTaskOperation("Task stop") {
+            val graph = agentTaskExecutionCoordinator.cancel(
+                taskId, expectedRevision, System.currentTimeMillis(),
+            )
+            if (graph.status == AgentTaskStatus.OUTCOME_UNKNOWN) {
+                "OUTCOME_UNKNOWN: dispatch may have occurred. Inspect the device manually. NEXUS will not retry."
+            } else {
+                "Task ${graph.id} cancelled. No future dispatch is permitted."
+            }
+        }
+    }
+
+    private fun dispatchNativeTaskStep(
+        step: com.bochishido.nexus.skydive.agent.AgentTaskStep,
+        expectedDispatchEpoch: Long,
+    ): AgentTaskDispatchResult {
+        val validated = AgentToolPolicy.parse(step.toolName, step.arguments)
+            ?: return AgentTaskDispatchResult.FailedWithoutSideEffect("The registered tool arguments no longer validate.")
+        if (validated.arguments != step.arguments) {
+            return AgentTaskDispatchResult.FailedWithoutSideEffect("The normalized tool arguments changed before dispatch.")
+        }
+        return when (step.toolName) {
+            "get_skydive_status" -> {
+                val snapshot = "model=${localModelState.displayName ?: "not imported"}; accessibilityEnabled=${gateState.accessibilityEnabled}; " +
+                    "accessibilityConnected=${gateState.serviceConnected}; actionSessionArmed=${gateState.sessionArmed}; " +
+                    "emergencyStopped=${gateState.emergencyStopped}; naraSarInstalled=$naraSarInstalled; " +
+                    "ttsVoiceInstalled=$ttsVoiceInstalled; availableMemory=$availableModelMemory"
+                AgentTaskDispatchResult.AcceptedUnverified("STATUS_READ: $snapshot")
+            }
+            "open_installed_app" -> {
+                val gateAtTargetResolution = ExecutionGate.snapshot()
+                if (!gateAtTargetResolution.canDispatch ||
+                    gateAtTargetResolution.dispatchEpoch != expectedDispatchEpoch
+                ) {
+                    return AgentTaskDispatchResult.FailedWithoutSideEffect(
+                        "The device-action authorization changed before target resolution completed.",
+                    )
+                }
+                val packageName = validated.arguments["package_name"]
+                    ?: return AgentTaskDispatchResult.FailedWithoutSideEffect("The exact package name is missing.")
+                if (packageName == this.packageName) {
+                    return AgentTaskDispatchResult.FailedWithoutSideEffect("Opening Skydive itself is not allowed by this tool.")
+                }
+                val launchIntent = try {
+                    packageManager.getApplicationInfo(packageName, 0)
+                    packageManager.getLaunchIntentForPackage(packageName)
+                } catch (_: PackageManager.NameNotFoundException) {
+                    null
+                } catch (_: SecurityException) {
+                    return AgentTaskDispatchResult.FailedWithoutSideEffect(
+                        "Android package visibility or permission checks rejected the exact target before dispatch.",
+                    )
+                } ?: return AgentTaskDispatchResult.FailedWithoutSideEffect(
+                    "The exact package is not installed or has no launchable activity.",
+                )
+                val completed = CountDownLatch(1)
+                val cancelledBeforeLaunch = AtomicBoolean(false)
+                val dispatched = AtomicReference<AgentTaskDispatchResult?>()
+                val dispatchFailure = AtomicReference<Exception?>()
+                val posted = Handler(Looper.getMainLooper()).post {
+                    try {
+                        if (cancelledBeforeLaunch.get() || isFinishing || isDestroyed) {
+                            dispatched.set(AgentTaskDispatchResult.FailedWithoutSideEffect(
+                                "The Activity stopped or the bounded handoff expired before Android received the launch request.",
+                            ))
+                        } else {
+                            val gateAtLaunch = ExecutionGate.snapshot()
+                            if (!gateAtLaunch.canDispatch ||
+                                gateAtLaunch.dispatchEpoch != expectedDispatchEpoch
+                            ) {
+                                dispatched.set(AgentTaskDispatchResult.FailedWithoutSideEffect(
+                                    "The device-action session stopped or changed after approval; this launch was not submitted.",
+                                ))
+                            } else {
+                                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                startActivity(launchIntent)
+                                dispatched.set(AgentTaskDispatchResult.AcceptedUnverified(
+                                    "Android accepted the launch request for $packageName. The resulting app screen is not independently verified.",
+                                ))
+                            }
+                        }
+                    } catch (failure: Exception) {
+                        dispatchFailure.set(failure)
+                    } finally {
+                        completed.countDown()
+                    }
+                }
+                if (!posted) {
+                    return AgentTaskDispatchResult.FailedWithoutSideEffect(
+                        "The Android main-thread launch handoff is unavailable; no launch was submitted.",
+                    )
+                }
+                if (!completed.await(step.timeoutMs, TimeUnit.MILLISECONDS)) {
+                    cancelledBeforeLaunch.set(true)
+                    throw TimeoutException(
+                        "The bounded launch handoff exceeded ${step.timeoutMs}ms; the outcome is treated as unknown.",
+                    )
+                }
+                dispatchFailure.get()?.let { throw it }
+                dispatched.get() ?: throw IllegalStateException("Android returned no launch handoff result.")
+            }
+            else -> AgentTaskDispatchResult.FailedWithoutSideEffect("The tool is outside the two-tool M1.4 allowlist.")
         }
     }
 

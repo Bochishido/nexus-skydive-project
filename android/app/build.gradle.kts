@@ -26,6 +26,10 @@ android {
     buildTypes {
         debug {
             isDebuggable = true
+            // Keep the M1.4 CI/device-test APK alongside any previously installed
+            // debug build. This avoids package replacement across ephemeral CI keys
+            // and protects the user's existing app-private data.
+            applicationIdSuffix = ".m14test"
         }
         release {
             isMinifyEnabled = false
