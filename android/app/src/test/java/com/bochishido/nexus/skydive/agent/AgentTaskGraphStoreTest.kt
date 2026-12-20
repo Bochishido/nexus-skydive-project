@@ -1,0 +1,306 @@
+package com.bochishido.nexus.skydive.agent
+
+import java.io.File
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class AgentTaskGraphStoreTest {
+    private val now = 1_800_000_000_000L
+    private val sessionA = "11111111-1111-4111-8111-111111111111"
+    private val sessionB = "22222222-2222-4222-8222-222222222222"
+
+    private fun tempFile(): File = File.createTempFile("nexus-task-store", ".json").also { it.delete() }
+
+    private fun graph(id: String = "nx-store-01"): AgentTaskGraph =
+        AgentTaskGraphPolicy.create(
+            AgentTaskGraphInput(
+                objective = "Persist a bounded local device task",
+                successCriteria = "The complete task checkpoint reloads without mutation",
+                steps = listOf(
+                    AgentTaskStepPlan(
+                        id = "read-status",
+                        description = "Read local runtime status",
+                        acceptanceCriteria = "A fresh status result is recorded",
+                        toolName = "get_skydive_status",
+                    ),
+                ),
+                id = id,
+            ),
+            now,
+        )
+
+    private fun dispatchedGraph(id: String = "nx-store-02"): AgentTaskGraph {
+        var value = graph(id)
+        value = AgentTaskGraphPolicy.transitionTask(value, AgentTaskStatus.PLANNED, now + 1, 1)
+        value = AgentTaskGraphPolicy.transitionTask(value, AgentTaskStatus.AWAITING_APPROVAL, now + 2, 2)
+        value = AgentTaskGraphPolicy.transitionStep(
+            value, "read-status", AgentTaskStepStatus.AWAITING_APPROVAL, now + 3, 3,
+        )
+        value = AgentTaskGraphPolicy.transitionStep(
+            value, "read-status", AgentTaskStepStatus.APPROVED, now + 4, 4,
+        )
+        value = AgentTaskGraphPolicy.transitionTask(value, AgentTaskStatus.RUNNING, now + 5, 5)
+        return AgentTaskGraphPolicy.transitionStep(
+            value, "read-status", AgentTaskStepStatus.DISPATCHED, now + 6, 6,
+        )
+    }
+
+    private fun expectStoreCode(code: String, block: () -> Unit) {
+        try {
+            block()
+            fail("Expected task-store error: $code")
+        } catch (error: AgentTaskGraphStoreException) {
+            assertEquals(code, error.code)
+        }
+    }
+
+    @Test
+    fun createAndReloadRoundTripsTheWholeTaskGraph() {
+        val file = tempFile()
+        try {
+            val original = graph()
+            val store = AgentTaskGraphStore(file, sessionA)
+            store.create(original)
+            assertEquals(original, AgentTaskGraphStore(file, sessionA).get(original.id))
+            assertEquals(listOf(original), store.list())
+            assertTrue(file.isFile)
+            assertTrue(file.length() in 1..AgentTaskGraphStore.MAX_FILE_BYTES.toLong())
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun checkpointUsesCompareAndSetRevisionAndPersistsNextRevision() {
+        val file = tempFile()
+        try {
+            val store = AgentTaskGraphStore(file, sessionA)
+            val original = graph()
+            store.create(original)
+            val planned = AgentTaskGraphPolicy.transitionTask(
+                original, AgentTaskStatus.PLANNED, now + 1, original.checkpointRevision,
+            )
+            assertEquals(2L, planned.checkpointRevision)
+            store.checkpoint(planned, expectedRevision = 1)
+            assertEquals(planned, store.get(original.id))
+            expectStoreCode("CHECKPOINT_CONFLICT") {
+                store.checkpoint(planned.copy(checkpointRevision = 3), expectedRevision = 1)
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun checkpointRejectsSkippedRevision() {
+        val file = tempFile()
+        try {
+            val store = AgentTaskGraphStore(file, sessionA)
+            val original = graph()
+            store.create(original)
+            val planned = AgentTaskGraphPolicy.transitionTask(original, AgentTaskStatus.PLANNED, now + 1, 1)
+            expectStoreCode("CHECKPOINT_REVISION_INVALID") {
+                store.checkpoint(planned.copy(checkpointRevision = 3), expectedRevision = 1)
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun checkpointRejectsChangesToTheOriginalPlan() {
+        val file = tempFile()
+        try {
+            val store = AgentTaskGraphStore(file, sessionA)
+            val original = graph()
+            store.create(original)
+            val tampered = original.copy(
+                objective = "A different objective that was never approved",
+                updatedAtEpochMs = now + 1,
+                checkpointRevision = 2,
+            )
+            assertNull(AgentTaskGraphPolicy.validate(tampered))
+            expectStoreCode("IMMUTABLE_TASK_PLAN_CHANGED") {
+                store.checkpoint(tampered, expectedRevision = 1)
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun duplicateTaskIdsAndUnknownTaskReadsFailClosed() {
+        val file = tempFile()
+        try {
+            val store = AgentTaskGraphStore(file, sessionA)
+            val value = graph()
+            store.create(value)
+            expectStoreCode("TASK_ALREADY_EXISTS") { store.create(value) }
+            assertNull(store.get("nx-does-not-exist"))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun taskCapacityIsBounded() {
+        val file = tempFile()
+        try {
+            val store = AgentTaskGraphStore(file, sessionA)
+            repeat(AgentTaskGraphStore.MAX_TASKS) { index ->
+                store.create(graph("nx-store-" + index.toString().padStart(2, '0')))
+            }
+            assertEquals(AgentTaskGraphStore.MAX_TASKS, store.list().size)
+            expectStoreCode("TASK_CAPACITY_EXCEEDED") {
+                store.create(graph("nx-store-overflow"))
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun corruptedPayloadChecksumIsRejectedRatherThanReset() {
+        val file = tempFile()
+        try {
+            AgentTaskGraphStore(file, sessionA).create(graph())
+            val envelope = JSONObject(file.readText())
+            val encoded = envelope.getString("payloadBase64")
+            val changed = (if (encoded[0] == 'A') "B" else "A") + encoded.substring(1)
+            envelope.put("payloadBase64", changed)
+            file.writeText(envelope.toString())
+            expectStoreCode("STORE_CHECKSUM_MISMATCH") {
+                AgentTaskGraphStore(file, sessionA).list()
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun unsupportedEnvelopeVersionIsRejected() {
+        val file = tempFile()
+        try {
+            AgentTaskGraphStore(file, sessionA).create(graph())
+            val envelope = JSONObject(file.readText()).put("envelopeVersion", 999)
+            file.writeText(envelope.toString())
+            expectStoreCode("STORE_ENVELOPE_VERSION_UNSUPPORTED") {
+                AgentTaskGraphStore(file, sessionA).get("nx-store-01")
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun sameProcessActivityRecreationDoesNotReconcilePendingApprovalOrDispatch() {
+        val file = tempFile()
+        try {
+            val pending = dispatchedGraph().copy(
+                status = AgentTaskStatus.PAUSED,
+                checkpointRevision = dispatchedGraph().checkpointRevision + 1,
+                updatedAtEpochMs = now + 7,
+            )
+            val store = AgentTaskGraphStore(file, sessionA)
+            store.create(pending)
+            val recreatedActivityStore = AgentTaskGraphStore(file, sessionA)
+            assertEquals(listOf(pending), recreatedActivityStore.recoverAfterProcessRestart(now + 20))
+            assertEquals(AgentTaskStepStatus.DISPATCHED, recreatedActivityStore.get(pending.id)!!.steps.single().status)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun newProcessReconcilesDispatchedWorkToOutcomeUnknownAndIsIdempotent() {
+        val file = tempFile()
+        try {
+            val original = dispatchedGraph()
+            AgentTaskGraphStore(file, sessionA).create(original)
+            val newProcessStore = AgentTaskGraphStore(file, sessionB)
+            val recovered = newProcessStore.recoverAfterProcessRestart(now + 20).single()
+            assertEquals(AgentTaskStatus.OUTCOME_UNKNOWN, recovered.status)
+            assertEquals(AgentTaskStepStatus.OUTCOME_UNKNOWN, recovered.steps.single().status)
+            assertEquals(1, recovered.toolCallsUsed)
+            assertEquals(1, recovered.steps.single().attemptCount)
+            assertEquals(recovered, newProcessStore.recoverAfterProcessRestart(now + 30).single())
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun processRestartCancelsUnconsumedApprovalWithoutReplayingIt() {
+        val file = tempFile()
+        try {
+            var value = graph()
+            value = AgentTaskGraphPolicy.transitionTask(value, AgentTaskStatus.PLANNED, now + 1, 1)
+            value = AgentTaskGraphPolicy.transitionTask(value, AgentTaskStatus.AWAITING_APPROVAL, now + 2, 2)
+            value = AgentTaskGraphPolicy.transitionStep(
+                value, "read-status", AgentTaskStepStatus.AWAITING_APPROVAL, now + 3, 3,
+            )
+            AgentTaskGraphStore(file, sessionA).create(value)
+            val recovered = AgentTaskGraphStore(file, sessionB).recoverAfterProcessRestart(now + 10).single()
+            assertEquals(AgentTaskStatus.CANCELLED, recovered.status)
+            assertEquals(AgentTaskStepStatus.CANCELLED, recovered.steps.single().status)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun activeTaskCannotBeDeletedButTerminalTaskCanBeDeletedIndividually() {
+        val file = tempFile()
+        try {
+            val store = AgentTaskGraphStore(file, sessionA)
+            val initial = graph()
+            store.create(initial)
+            expectStoreCode("ACTIVE_TASK_CANNOT_BE_DELETED") {
+                store.deleteTerminalTask(initial.id, expectedRevision = 1)
+            }
+            val cancelled = AgentTaskGraphPolicy.transitionTask(
+                initial, AgentTaskStatus.CANCELLED, now + 1, 1,
+            )
+            store.checkpoint(cancelled, expectedRevision = 1)
+            store.deleteTerminalTask(cancelled.id, expectedRevision = 2)
+            assertTrue(store.list().isEmpty())
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun storeRefusesReadsBeforeProcessRestartReconciliation() {
+        val file = tempFile()
+        try {
+            AgentTaskGraphStore(file, sessionA).create(graph())
+            val newProcess = AgentTaskGraphStore(file, sessionB)
+            expectStoreCode("PROCESS_RESTART_RECONCILIATION_REQUIRED") {
+                newProcess.create(graph("nx-store-02"))
+            }
+            val recovered = newProcess.recoverAfterProcessRestart(now + 10)
+            assertEquals(1, recovered.size)
+            assertEquals(AgentTaskStatus.CANCELLED, recovered.single().status)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun recoveryOfCorruptSnapshotDoesNotReplaceItWithAnEmptyStore() {
+        val file = tempFile()
+        try {
+            AgentTaskGraphStore(file, sessionA).create(graph())
+            val originalBytes = file.readBytes()
+            file.writeText("{ definitely not valid json")
+            expectStoreCode("TASK_STORE_CORRUPT") {
+                AgentTaskGraphStore(file, sessionB).recoverAfterProcessRestart(now + 10)
+            }
+            assertEquals("{ definitely not valid json", file.readText())
+            assertTrue(originalBytes.isNotEmpty())
+        } finally {
+            file.delete()
+        }
+    }
+}
