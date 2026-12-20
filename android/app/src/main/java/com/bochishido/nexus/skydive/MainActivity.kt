@@ -486,10 +486,7 @@ class MainActivity : ComponentActivity() {
                     ExecutionGate.armSession()
                     gateState = ExecutionGate.snapshot()
                 },
-                onEmergencyStop = {
-                    ExecutionGate.emergencyStop()
-                    gateState = ExecutionGate.snapshot()
-                },
+                onEmergencyStop = ::requestNativeEmergencyStop,
                 onRequestScreenObservation = ::requestOneShotScreenObservation,
                 onClearScreenObservation = ::clearScreenObservation,
                 onUseScreenObservation = ::prepareScreenObservationForLocalChat,
@@ -1751,6 +1748,55 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) {
                 coreConnectionStatus = "Could not completely clear Core settings."
                 coreConnectionReady = false
+            }
+        }
+    }
+
+    /**
+     * Disarm the device-action gate synchronously, then reconcile the native
+     * coordinator off the UI thread. The coordinator may be waiting for a
+     * bounded in-flight adapter call while holding its serialization lock.
+     */
+    private fun requestNativeEmergencyStop() {
+        ExecutionGate.emergencyStop()
+        gateState = ExecutionGate.snapshot()
+        taskExecutionStatus = "Emergency stop engaged. Device actions are disarmed; pending task approval cleanup is running."
+        activityScope.launch {
+            val cleanupResult = withContext(Dispatchers.IO) {
+                runCatching { agentTaskExecutionCoordinator.emergencyStop() }
+            }
+            val taskSnapshot = withContext(Dispatchers.IO) {
+                runCatching { agentTaskGraphStore.list() }
+            }
+            val receiptSnapshot = withContext(Dispatchers.IO) {
+                runCatching { agentTaskExecutionJournal.records() }
+            }
+
+            pendingTaskApproval = agentTaskExecutionCoordinator.pendingApproval()
+            taskSnapshot.onSuccess { graphs ->
+                agentTaskGraphs = graphs
+                agentTaskStorageStatus = if (graphs.isEmpty()) {
+                    "App-private task storage is ready. No native task graphs have been accepted yet."
+                } else {
+                    "Loaded ${graphs.size} local task record(s). No task is resumed automatically."
+                }
+            }.onFailure { failure ->
+                agentTaskStorageStatus = "Task records are unavailable (${(failure as? AgentTaskGraphStoreException)?.code ?: "TASK_STORE_UNAVAILABLE"}); the existing snapshot was preserved."
+            }
+            receiptSnapshot.onSuccess { receipts ->
+                agentTaskExecutionReceipts = receipts
+            }.onFailure { failure ->
+                agentTaskExecutionReceipts = emptyList()
+                taskExecutionStatus = "Emergency stop remains engaged, but the execution receipt journal is unavailable (${(failure as? AgentTaskExecutionJournalException)?.code ?: "EXECUTION_JOURNAL_UNAVAILABLE"})."
+            }
+
+            taskExecutionStatus = when {
+                cleanupResult.isFailure ->
+                    "Emergency stop remains engaged. Pending approval cleanup failed; inspect local task state before starting another action."
+                taskSnapshot.isFailure ->
+                    "Emergency stop remains engaged and pending approval cleanup ran, but the task snapshot could not be refreshed. Inspect local task state before another action."
+                else ->
+                    "Emergency stop remains engaged. The gate is disarmed and any unconsumed task approval was revoked. A platform call already in progress cannot be forcibly interrupted; its final app state remains unverified."
             }
         }
     }
