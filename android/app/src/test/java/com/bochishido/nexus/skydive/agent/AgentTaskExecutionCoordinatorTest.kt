@@ -220,6 +220,47 @@ class AgentTaskExecutionCoordinatorTest {
     }
 
     @Test
+    fun corruptApprovalStoreDoesNotCrashCoordinatorButDisablesApproval() {
+        val taskFile = tempFile()
+        val approvalFile = tempFile()
+        val journalFile = tempFile()
+        val counter = AtomicInteger()
+        try {
+            approvalFile.writeText("""{"schemaVersion":1,"unexpected":"corrupt"}""")
+            val taskStore = AgentTaskGraphStore(taskFile, sessionA)
+            val approvals = AgentApprovalCapabilityStore(approvalFile, sessionA)
+            val journal = AgentTaskExecutionJournal(journalFile, sessionA)
+            val coordinator = AgentTaskExecutionCoordinator(
+                taskStore = taskStore,
+                capabilityStore = approvals,
+                executionJournal = journal,
+                gateSnapshot = { ExecutionGateSnapshot() },
+                adapter = RegisteredAndroidTaskToolAdapter {
+                    counter.incrementAndGet()
+                    AgentTaskDispatchResult.AcceptedUnverified("must never run")
+                },
+                processSessionId = sessionA,
+            )
+            val proposal = coordinator.createLocalTask(input(), wallNow)
+            val planned = coordinator.acceptLocalTask(proposal.id, proposal.checkpointRevision, wallNow + 1)
+
+            expectCoordinatorCode("APPROVAL_STORE_UNAVAILABLE:APPROVAL_STORE_SCHEMA_INVALID") {
+                coordinator.requestApproval(
+                    planned.id, planned.steps.single().id, planned.checkpointRevision,
+                    wallNow + 2, elapsedNow,
+                )
+            }
+            assertEquals(AgentTaskStatus.PLANNED, taskStore.get(planned.id)!!.status)
+            assertEquals(0, counter.get())
+            assertEquals("""{"schemaVersion":1,"unexpected":"corrupt"}""", approvalFile.readText())
+        } finally {
+            taskFile.delete()
+            approvalFile.delete()
+            journalFile.delete()
+        }
+    }
+
+    @Test
     fun approvalNonceIsNeverPersistedAndOnlyItsDigestIsStored() {
         val file = tempFile()
         try {
