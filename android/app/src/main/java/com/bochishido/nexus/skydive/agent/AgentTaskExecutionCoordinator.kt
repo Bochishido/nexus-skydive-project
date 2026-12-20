@@ -553,7 +553,7 @@ class AgentTaskExecutionCoordinator(
             cancelAwaitingApproval(graph, nowEpochMs)
             reject("DEVICE_ACTION_GATE_NOT_ARMED")
         }
-        ensureNoUnresolvedDeviceAction(excludingTaskId = taskId)
+        ensureNoUnresolvedDeviceAction()
 
         val binding = bindingFor(graph, step)
         try {
