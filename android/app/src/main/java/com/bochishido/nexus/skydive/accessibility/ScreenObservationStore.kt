@@ -74,7 +74,9 @@ object ScreenObservationStore {
         nowElapsedRealtimeMs: Long,
     ): Boolean {
         if (activeClaim != claim) return false
+        val observationAge = nowElapsedRealtimeMs - observation.capturedAtElapsedRealtimeMs
         if (claimAgeIsExpired(claim, nowElapsedRealtimeMs) ||
+            observationAge !in 0..ScreenObservationPolicy.MAX_OBSERVATION_AGE_MS ||
             observation.packageName != claim.packageName ||
             observation.windowGeneration != claim.windowGeneration
         ) {
@@ -88,7 +90,7 @@ object ScreenObservationStore {
         currentStatus = if (observation.nodes.isEmpty()) {
             "The selected app exposed no readable visible text."
         } else {
-            "Captured \${observation.nodes.size} visible elements from \${observation.packageName}. Kept in memory only."
+            "Captured ${observation.nodes.size} visible elements from ${observation.packageName}. Kept in memory only."
         }
         return true
     }
