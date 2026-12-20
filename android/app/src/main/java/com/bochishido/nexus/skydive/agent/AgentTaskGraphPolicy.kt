@@ -254,6 +254,51 @@ object AgentTaskGraphPolicy {
         if (graph.status == AgentTaskStatus.COMPLETED && graph.cancellationRequested) return "COMPLETED_TASK_WAS_CANCELLED"
         val ids = graph.steps.map { it.id }
         if (evidenceIds.any { it !in ids }) return "INVALID_VERIFICATION_EVIDENCE"
+        if (graph.cancellationRequested && graph.status != AgentTaskStatus.CANCELLED) return "CANCELLATION_FLAG_STATE_MISMATCH"
+
+        val approvalPendingCount = graph.steps.count { it.status == AgentTaskStepStatus.AWAITING_APPROVAL }
+        if (approvalPendingCount > 1) return "MULTIPLE_PENDING_APPROVALS"
+        val unresolvedStatuses = setOf(
+            AgentTaskStepStatus.DISPATCHED,
+            AgentTaskStepStatus.ACCEPTED_UNVERIFIED,
+            AgentTaskStepStatus.OBSERVATION_PENDING,
+            AgentTaskStepStatus.OBSERVED,
+            AgentTaskStepStatus.VERIFYING,
+            AgentTaskStepStatus.INTERRUPTED,
+            AgentTaskStepStatus.OUTCOME_UNKNOWN,
+        )
+        if (graph.steps.count { it.status in unresolvedStatuses } > 1) return "MULTIPLE_UNRESOLVED_STEPS"
+        if (graph.status in setOf(AgentTaskStatus.FAILED, AgentTaskStatus.CANCELLED) &&
+            graph.steps.any { it.status in unresolvedStatuses }) return "TERMINAL_TASK_HAS_UNRESOLVED_STEP"
+        if (graph.status == AgentTaskStatus.OUTCOME_UNKNOWN) {
+            if (graph.steps.none { it.status == AgentTaskStepStatus.OUTCOME_UNKNOWN }) return "TASK_UNKNOWN_REQUIRES_UNKNOWN_STEP"
+            if (graph.steps.any {
+                    it.status in setOf(
+                        AgentTaskStepStatus.DISPATCHED,
+                        AgentTaskStepStatus.ACCEPTED_UNVERIFIED,
+                        AgentTaskStepStatus.OBSERVATION_PENDING,
+                        AgentTaskStepStatus.OBSERVED,
+                        AgentTaskStepStatus.VERIFYING,
+                        AgentTaskStepStatus.INTERRUPTED,
+                    )
+                }) return "TASK_HAS_UNRECONCILED_IN_FLIGHT_STEP"
+        }
+        if (graph.status in setOf(
+                AgentTaskStatus.PROPOSED,
+                AgentTaskStatus.PLANNED,
+                AgentTaskStatus.AWAITING_APPROVAL,
+            ) && graph.steps.any {
+                it.status in setOf(
+                    AgentTaskStepStatus.DISPATCHED,
+                    AgentTaskStepStatus.ACCEPTED_UNVERIFIED,
+                    AgentTaskStepStatus.OBSERVATION_PENDING,
+                    AgentTaskStepStatus.OBSERVED,
+                    AgentTaskStepStatus.VERIFYING,
+                    AgentTaskStepStatus.INTERRUPTED,
+                    AgentTaskStepStatus.OUTCOME_UNKNOWN,
+                )
+            }) return "TASK_STATE_PRECEDES_STEP_STATE"
+
         if (ids.any { !stepIdPattern.matches(it) } || ids.size != ids.toSet().size) return "INVALID_OR_DUPLICATE_STEP_ID"
         for (step in graph.steps.filter { it.status == AgentTaskStepStatus.VERIFIED }) {
             val proof = graph.verificationEvidence.firstOrNull { it.id == step.id }
@@ -335,7 +380,7 @@ object AgentTaskGraphPolicy {
                 AgentTaskStatus.INTERRUPTED, AgentTaskStatus.READY_FOR_REVIEW,
                 AgentTaskStatus.FAILED, AgentTaskStatus.OUTCOME_UNKNOWN,
             )
-            AgentTaskStatus.PAUSED -> to in setOf(AgentTaskStatus.RUNNING, AgentTaskStatus.FAILED)
+            AgentTaskStatus.PAUSED -> to in setOf(AgentTaskStatus.RUNNING, AgentTaskStatus.FAILED, AgentTaskStatus.OUTCOME_UNKNOWN)
             AgentTaskStatus.INTERRUPTED -> to in setOf(AgentTaskStatus.OUTCOME_UNKNOWN, AgentTaskStatus.FAILED)
             AgentTaskStatus.READY_FOR_REVIEW -> to in setOf(AgentTaskStatus.COMPLETED, AgentTaskStatus.FAILED)
             AgentTaskStatus.OUTCOME_UNKNOWN -> to == AgentTaskStatus.FAILED

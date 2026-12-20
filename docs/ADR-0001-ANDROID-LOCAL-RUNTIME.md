@@ -1,12 +1,12 @@
 # ADR-0001: Phone-local NEXUS runtime for Android
 
-**Status:** Accepted architectural direction; implementation not yet started  
+**Status:** Accepted architectural direction; partial native implementation exists through M1.3. The complete Mobile Core Runtime, SQLite/Keystore persistence target and M1.4 execution coordinator are not yet implemented or qualified  
 **Date:** 16 December 2026 (Asia/Yangon)  
 **Applies to:** NEXUS Skydive Android-only scope v0.2
 
 ## Context
 
-The user requires a phone-only product. No PC, desktop control host, USB/ADB computer, remote desktop, or always-on external Node server may be required for normal operation. The product must be free-first and remain useful offline.
+The product is Android-phone-first and free-first. Under the later Alpha.17 amendment recorded in `docs/ANDROID_ONLY_SCOPE.md`, NEXUS Core on a user-configured Workers Free endpoint is the cloud-first connected-intelligence route; LiteRT-LM is the optional on-device/offline route. No PC or desktop control host is required. Regardless of AI route, Android remains authoritative for local permissions, local task persistence, process lifecycle, device-action approvals, the existing ExecutionGate, stop and local device execution. Core Agent Runs remain Core-owned; Core plans never become executable Android task graphs automatically.
 
 The existing implementation is not directly portable into an Android process:
 
@@ -64,7 +64,7 @@ The phone-local runtime must expose narrow typed interfaces to the UI, Android A
 
 ### AI and cost boundary
 
-- On-device/free inference is the default. A model adapter must report modalities, language support, hardware requirements, availability, size, latency, memory, thermal load and licence.
+- For connected intelligence, use the later approved cloud-first NEXUS Core Workers Free route only when explicitly configured by the user and independently subject to the account owner's billing/usage verification. LiteRT-LM remains the optional on-device/offline route. No paid fallback is permitted. Each model adapter must report modalities, language support, hardware requirements, availability, size, latency, memory, thermal load and licence.
 - ML Kit GenAI/AICore and other on-device runtimes are conditional adapters, not universal dependencies. The app must probe device capability and show unavailable features clearly.
 - Audio/video operation must be consented, bounded and visible. Use incremental transcription and timestamped frame sampling with measured resource limits rather than unbounded continuous high-resolution inference.
 - Optional online adapters must be explicitly enabled, currently verified to have a free allowance, and incapable of silently falling back to paid usage.
@@ -113,4 +113,10 @@ This meets the phone-only requirement and uses Android-native lifecycle, SQLite,
 7. Debug and release APKs are reproducible; artifact metadata and SHA-256 are recorded.
 8. Emulator tests and physical HONOR ALI-AN00 / Android 15 results are reported separately.
 
-No Android runtime or APK is claimed implemented by this ADR. The ADR selects the implementation direction; all runtime acceptance remains open.
+## Implementation status — 20 December 2026
+
+The repository now contains a Kotlin Android app and an initial M1.2/M1.3 native task graph profile. M1.3 currently persists bounded graphs in `filesDir/agent/tasks.v1.json`, with strict JSON schema checks, SHA-256 corruption detection, expected-revision transitions, a single-process path lock and conservative process-session recovery. This is a limited JSON snapshot implementation—not the SQLite/Room plus Android Keystore design target listed above. The checksum is not encryption or keyed authenticity. Do not treat the mobile architecture as complete or security-qualified on the basis of this partial slice.
+
+The existing `ExecutionGate` and Alpha.33 action journal are process-local controls for the older allowlisted app-launch path; they are not yet the M1.4 graph executor. M1.3 task UI remains read-only. M1.4 must integrate graph approvals with the same existing gate rather than create a second authorization authority. M1.5 must provide fresh platform observations and independent outcome verification.
+
+Android runtime acceptance remains open until emulator and physical HONOR evidence exists. The architecture decision is not a device compatibility, production readiness or full-autonomy claim.
