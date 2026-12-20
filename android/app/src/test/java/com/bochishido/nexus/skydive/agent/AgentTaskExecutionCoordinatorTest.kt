@@ -173,6 +173,53 @@ class AgentTaskExecutionCoordinatorTest {
         )
 
     @Test
+    fun expiryBeforeDispatchCancelsApprovalAndNeverInvokesAdapter() {
+        val f = fixture()
+        try {
+            val approval = request(f)
+            expectCapabilityCode("APPROVAL_EXPIRED") {
+                f.coordinator.approve(
+                    approval.taskId, approval.stepId, approval.checkpointRevision,
+                    wallNow + 3, approval.expiresAtElapsedRealtimeMs,
+                )
+            }
+            assertEquals(0, f.dispatchCount.get())
+            assertEquals(AgentTaskStatus.CANCELLED, f.taskStore.get(approval.taskId)!!.status)
+            assertEquals(AgentApprovalCapabilityState.EXPIRED, f.approvalStore.records().single().state)
+        } finally {
+            f.close()
+        }
+    }
+
+    @Test
+    fun staleDenialFromAnotherTaskCannotRevokeCurrentApproval() {
+        val first = fixture(taskId = "nx-m14-01")
+        val second = fixture(taskId = "nx-m14-02")
+        try {
+            val approval = request(first)
+            expectCoordinatorCode("STALE_APPROVAL_UI") {
+                second.coordinator.deny(
+                    second.planned.id,
+                    second.planned.steps.single().id,
+                    second.planned.checkpointRevision,
+                    wallNow + 3,
+                )
+            }
+            assertEquals(approval, first.coordinator.pendingApproval())
+            val result = first.coordinator.approve(
+                approval.taskId, approval.stepId, approval.checkpointRevision,
+                wallNow + 4, elapsedNow + 1,
+            )
+            assertTrue(result is AgentTaskExecutionResult.AcceptedUnverified)
+            assertEquals(1, first.dispatchCount.get())
+            assertEquals(0, second.dispatchCount.get())
+        } finally {
+            second.close()
+            first.close()
+        }
+    }
+
+    @Test
     fun approvalNonceIsNeverPersistedAndOnlyItsDigestIsStored() {
         val file = tempFile()
         try {
