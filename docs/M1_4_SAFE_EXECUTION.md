@@ -79,7 +79,7 @@ Test totals and pass/fail counts must be taken from the exact-head CI report. So
 2. No emulator installation or physical HONOR ALI-AN00 runtime test is recorded here.
 3. The approval store and execution journal use bounded app-private JSON, not SQLite/Room or Android Keystore encryption. SHA-256 digests are not keyed authenticity guarantees.
 4. The stores rely on the existing single-process app assumption. No multi-process file lock is claimed.
-5. Adapter timeout is measured when the synchronous adapter returns; it is not a thread pre-emption mechanism. If the adapter returns late, the result is classified unknown and is never retried.
+5. Local task operations and receipt-store I/O run off the Activity thread. The installed-app adapter resolves the exact package off-main, posts the final launch to Android's main thread, and waits only up to the step timeout. If the handoff expires before the callback starts, the callback is marked cancelled; if the platform call has already begun, it cannot be forcibly pre-empted and the result remains `OUTCOME_UNKNOWN`. The coordinator never retries. The read-only status adapter is bounded local work and is classified after it returns.
 6. A crash between dispatch and recording the final receipt leaves the durable `DISPATCH_STARTED` entry and an unknown task outcome. The system does not infer success from a model response or from an Android launch request.
 7. M1.5 fresh observation, immutable evidence references, stale-observation rejection and independent acceptance verification are not implemented here.
 8. No production-readiness, universal compatibility, full autonomy or real-time multimodal performance claim is made.
