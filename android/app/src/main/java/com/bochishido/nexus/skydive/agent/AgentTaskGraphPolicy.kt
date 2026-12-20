@@ -344,7 +344,16 @@ object AgentTaskGraphPolicy {
 
     fun canTransitionStep(from: AgentTaskStepStatus, to: AgentTaskStepStatus): Boolean {
         if (to == AgentTaskStepStatus.CANCELLED) {
-            return from !in setOf(AgentTaskStepStatus.VERIFIED, AgentTaskStepStatus.FAILED, AgentTaskStepStatus.CANCELLED)
+            return from in setOf(
+                AgentTaskStepStatus.QUEUED,
+                AgentTaskStepStatus.AWAITING_APPROVAL,
+                AgentTaskStepStatus.APPROVED,
+                AgentTaskStepStatus.OBSERVATION_PENDING,
+                AgentTaskStepStatus.OBSERVED,
+                AgentTaskStepStatus.VERIFYING,
+                AgentTaskStepStatus.INTERRUPTED,
+                AgentTaskStepStatus.OUTCOME_UNKNOWN,
+            )
         }
         return when (from) {
             AgentTaskStepStatus.QUEUED -> to == AgentTaskStepStatus.AWAITING_APPROVAL
