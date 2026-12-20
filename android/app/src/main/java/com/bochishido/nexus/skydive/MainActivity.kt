@@ -40,6 +40,11 @@ import com.bochishido.nexus.skydive.agent.AgentActionJournal
 import com.bochishido.nexus.skydive.agent.AgentActionJournalEntry
 import com.bochishido.nexus.skydive.agent.AgentActionJournalStatus
 import com.bochishido.nexus.skydive.agent.AgentActionOutcomePolicy
+import com.bochishido.nexus.skydive.agent.AgentTaskGraph
+import com.bochishido.nexus.skydive.agent.AgentTaskGraphStore
+import com.bochishido.nexus.skydive.agent.AgentTaskGraphStoreException
+import com.bochishido.nexus.skydive.agent.AgentTaskStatus
+import com.bochishido.nexus.skydive.agent.AgentTaskStepStatus
 import com.bochishido.nexus.skydive.model.ToolResponseInput
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.ToolCall
@@ -113,6 +118,8 @@ class MainActivity : ComponentActivity() {
     private var agentToolStatus by mutableStateOf("No pending local AI tool requests.")
     private var isResolvingAgentTool by mutableStateOf(false)
     private var agentActionJournalEntries by mutableStateOf<List<AgentActionJournalEntry>>(emptyList())
+    private var agentTaskGraphs by mutableStateOf<List<AgentTaskGraph>>(emptyList())
+    private var agentTaskStorageStatus by mutableStateOf("Local task store is initializing.")
     private var agentToolApprovalsThisTurn = 0
     private val deniedAgentToolFingerprints = mutableSetOf<String>()
     private var localModelState by mutableStateOf(LocalModelUiState())
@@ -217,6 +224,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var runtimeViewModel: SkydiveRuntimeViewModel
     private lateinit var coreCredentialStore: NexusCoreCredentialStore
     private lateinit var agentActionJournal: AgentActionJournal
+    private lateinit var agentTaskGraphStore: AgentTaskGraphStore
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val nativeCleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var naraSarCleanupJob: Job? = null
@@ -237,7 +245,35 @@ class MainActivity : ComponentActivity() {
         runtimeViewModel = ViewModelProvider(this)[SkydiveRuntimeViewModel::class.java]
         modelRuntime = runtimeViewModel.runtime
         agentActionJournal = AgentActionJournal(File(filesDir, "activity/agent-actions.v1.json"))
+        agentTaskGraphStore = AgentTaskGraphStore(File(filesDir, "agent/tasks.v1.json"))
         activityScope.launch {
+            try {
+                val taskSnapshot = withContext(Dispatchers.IO) {
+                    agentTaskGraphStore.recoverAfterProcessRestart(System.currentTimeMillis())
+                }
+                agentTaskGraphs = taskSnapshot
+                val unknownTasks = taskSnapshot.count { graph ->
+                    graph.status == AgentTaskStatus.OUTCOME_UNKNOWN ||
+                        graph.steps.any { it.status == AgentTaskStepStatus.OUTCOME_UNKNOWN }
+                }
+                agentTaskStorageStatus = when {
+                    unknownTasks > 0 ->
+                        "${unknownTasks} task(s) have an uncertain action outcome. No action was replayed; reconcile them manually."
+                    taskSnapshot.isEmpty() ->
+                        "App-private task storage is ready. No native task graphs have been accepted yet."
+                    else ->
+                        "Loaded ${taskSnapshot.size} durable local task record(s). No task was resumed automatically."
+                }
+            } catch (failure: AgentTaskGraphStoreException) {
+                agentTaskGraphs = emptyList()
+                agentTaskStorageStatus =
+                    "Local task storage is unavailable (${failure.code}). The existing snapshot was preserved; no task was loaded."
+            } catch (_: Exception) {
+                agentTaskGraphs = emptyList()
+                agentTaskStorageStatus =
+                    "Local task storage could not be recovered. The existing snapshot was not replaced."
+            }
+
             val preservedApprovalId = runtimeViewModel.pendingAgentToolProposal?.approvalId
             agentActionJournalEntries = withContext(Dispatchers.IO) {
                 agentActionJournal.recoverInterrupted(System.currentTimeMillis(), preservedApprovalId)
@@ -445,6 +481,8 @@ class MainActivity : ComponentActivity() {
                 planStatus = planStatus,
                 planOutput = planOutput,
                 isSubmittingPlan = isSubmittingPlan,
+                agentTaskGraphs = agentTaskGraphs,
+                agentTaskStorageStatus = agentTaskStorageStatus,
                 onPlanObjectiveChange = { planObjective = it.take(4_000) },
                 onCreatePlan = ::createCorePlan,
             )
