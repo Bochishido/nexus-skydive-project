@@ -22,6 +22,7 @@ enum class AgentTaskStepStatus {
     QUEUED,
     AWAITING_APPROVAL,
     APPROVED,
+    DENIED,
     DISPATCHED,
     ACCEPTED_UNVERIFIED,
     OBSERVATION_PENDING,
@@ -351,13 +352,11 @@ object AgentTaskGraphPolicy {
                 AgentTaskStepStatus.OBSERVATION_PENDING,
                 AgentTaskStepStatus.OBSERVED,
                 AgentTaskStepStatus.VERIFYING,
-                AgentTaskStepStatus.INTERRUPTED,
-                AgentTaskStepStatus.OUTCOME_UNKNOWN,
             )
         }
         return when (from) {
             AgentTaskStepStatus.QUEUED -> to == AgentTaskStepStatus.AWAITING_APPROVAL
-            AgentTaskStepStatus.AWAITING_APPROVAL -> to == AgentTaskStepStatus.APPROVED
+            AgentTaskStepStatus.AWAITING_APPROVAL -> to in setOf(AgentTaskStepStatus.APPROVED, AgentTaskStepStatus.DENIED)
             AgentTaskStepStatus.APPROVED -> to == AgentTaskStepStatus.DISPATCHED
             AgentTaskStepStatus.DISPATCHED -> to in setOf(
                 AgentTaskStepStatus.ACCEPTED_UNVERIFIED, AgentTaskStepStatus.OBSERVATION_PENDING,
@@ -377,7 +376,7 @@ object AgentTaskGraphPolicy {
             )
             AgentTaskStepStatus.INTERRUPTED -> to == AgentTaskStepStatus.OUTCOME_UNKNOWN
             AgentTaskStepStatus.OUTCOME_UNKNOWN -> to == AgentTaskStepStatus.FAILED
-            AgentTaskStepStatus.VERIFIED, AgentTaskStepStatus.FAILED, AgentTaskStepStatus.CANCELLED -> false
+            AgentTaskStepStatus.VERIFIED, AgentTaskStepStatus.FAILED, AgentTaskStepStatus.DENIED, AgentTaskStepStatus.CANCELLED -> false
         }
     }
 
@@ -399,6 +398,22 @@ object AgentTaskGraphPolicy {
         requireCode(userAcceptedCompletion == (next == AgentTaskStatus.COMPLETED), "EXPLICIT_COMPLETION_REVIEW_REQUIRED")
         if (nowEpochMs >= graph.deadlineAtEpochMs) {
             requireCode(next in setOf(AgentTaskStatus.FAILED, AgentTaskStatus.CANCELLED, AgentTaskStatus.OUTCOME_UNKNOWN), "TASK_DEADLINE_EXCEEDED")
+        }
+        val uncertainSteps = setOf(
+            AgentTaskStepStatus.DISPATCHED,
+            AgentTaskStepStatus.ACCEPTED_UNVERIFIED,
+            AgentTaskStepStatus.OBSERVATION_PENDING,
+            AgentTaskStepStatus.INTERRUPTED,
+            AgentTaskStepStatus.OUTCOME_UNKNOWN,
+        )
+        if (next == AgentTaskStatus.CANCELLED || next == AgentTaskStatus.FAILED) {
+            requireCode(graph.steps.none { it.status in uncertainSteps }, "TASK_HAS_UNRESOLVED_ACTION_OUTCOME")
+        }
+        if (next == AgentTaskStatus.OUTCOME_UNKNOWN) {
+            requireCode(graph.steps.any { it.status == AgentTaskStepStatus.OUTCOME_UNKNOWN }, "TASK_UNKNOWN_REQUIRES_UNKNOWN_STEP")
+            requireCode(graph.steps.none {
+                it.status in setOf(AgentTaskStepStatus.DISPATCHED, AgentTaskStepStatus.ACCEPTED_UNVERIFIED, AgentTaskStepStatus.INTERRUPTED)
+            }, "TASK_HAS_UNRECONCILED_IN_FLIGHT_STEP")
         }
         if (next == AgentTaskStatus.READY_FOR_REVIEW || next == AgentTaskStatus.COMPLETED) {
             requireCode(graph.steps.all { it.status == AgentTaskStepStatus.VERIFIED }, "TASK_REVIEW_REQUIRES_VERIFIED_STEPS")
