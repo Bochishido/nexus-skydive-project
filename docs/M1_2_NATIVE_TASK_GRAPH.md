@@ -32,7 +32,7 @@ The policy has no tool-dispatch method, no approval mutation method, no storage 
 
 ## Tests and qualification scope
 
-`AgentTaskGraphPolicyTest.kt` covers bounded graph creation; unregistered/unsafe tools; budget and timeout limits; duplicate, missing, self, and circular dependencies; verification-gated ordering; one unresolved operation at a time; pause/cancel/unknown/expiry stops; exact approval-binding inputs; risk/session-gate derivation; bidi-control normalization; no automatic retries; deadline overflow; and evidence metadata validation.
+`AgentTaskGraphPolicyTest.kt` currently contains 26 deterministic test methods covering bounded graph creation; unregistered/unsafe tools; budget and timeout limits; duplicate, missing, self, and circular dependencies; verification-gated scheduling; direct-dispatch dependency bypass; single-in-flight enforcement; task/step transition allowlists; optimistic revision and monotonic-time checks; explicit denial; exact task/step/tool/target/argument binding; device-session requirements; bidi-control normalization; no automatic retries; deadline overflow; explicit completion review; and fresh, target-bound evidence metadata.
 
 Local JVM smoke compilation and the policy test fixture are not substitutes for Android CI. Exact-head Android CI, lint, and emulator/device execution remain separate qualification dimensions. No physical HONOR ALI-AN00 acceptance is claimed by this change.
 
