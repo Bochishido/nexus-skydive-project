@@ -234,3 +234,10 @@ An Android 15 cloud test device could be started. The APK Runner accepted the lo
 - Screenshots from the safety scenario are written to the app-specific `pec-m1-5` directory and collected by the workflow's EXIT trap.
 - Existing JVM regression sources include exact approval expiry, one-shot consumption, concurrent duplicate consumption, permission loss, emergency-stop race, process death before/after dispatch and uncertain-outcome no-replay cases. These are mocked/local logic tests, not external app launch proof.
 - Documentation updates for this expanded scenario are on the same M1.5 branch. The latest exact-head CI run must be inspected before any PASS status is awarded; no Android instrumentation result is claimed for this source checkpoint yet.
+
+### Final M1.5 source expansion before exact-head requalification
+
+- Additional Android safety instrumentation source commit: `95760cd4c17a1c190d73ef6a6cc35ae11a42d95d` (task denial, emergency stop and process restart scenario).
+- Additional serializer regression source commit: `1d57e07974b52efd15cebaec64576f0396b92bf6` (malformed source SHA, duplicate check IDs, limitation bound, inconsistent model readiness and invalid thermal label).
+- M1.5 candidate artifact naming update: `92e98d6caec86bc3c6590c9255e26c19d50ea809`; expected artifact name `nexus-skydive-m1-5-arm64-debug-candidate`, APK filename `NEXUS_Skydive_M1_5_Alpha33_ARM64_debug.apk`.
+- The final exact-head CI must include these commits and the evidence-document follow-up. Earlier in-progress/cancelled workflow runs are not acceptance evidence for the final branch head.
