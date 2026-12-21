@@ -272,3 +272,8 @@ An Android 15 cloud test device could be started. The APK Runner accepted the lo
 - PR #27 final runner stack commit: `a312bae23304193e9c32554079f9955ea336bb7a`, parent PR #27 pre-merge head `af4613a1290c7590d8c6afa124c0b8f54ba1bd8d` plus PR #26 head `c8ac5cb307d88d4323e541750782de064649eaf9`.
 - GitHub compare reports PR #27 57 ahead / 0 behind and mergeable. Both PRs remain open/draft.
 - New exact-head runs must verify the extracted runner. Earlier emulator jobs that failed at the multi-line script syntax error are historical failures, not evidence for the extracted runner.
+
+### M1.5 debug candidate launcher identity
+
+- Commit `5bf1648cf8d5adcf53649dc71c8b136298a2f79d` updates the debug launcher and accessibility-service labels from the stale `NEXUS Skydive M1.4 Test` to `NEXUS Skydive M1.5 Test`.
+- Package remains `com.bochishido.nexus.skydive.m14test`; version remains `0.1.0-alpha.33` / versionCode 33. The build is debug-signed. Final APK identity must be re-verified after this change.
