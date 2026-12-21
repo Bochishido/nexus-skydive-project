@@ -1,6 +1,9 @@
 package com.bochishido.nexus.skydive
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import android.content.Intent
+import org.json.JSONObject
+import java.security.MessageDigest
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.ResultsReporter
@@ -75,9 +78,45 @@ class SkydiveNavigationInstrumentedTest {
                 onElement(20_000) {
                     textAsString() == "Report ready"
                 }.waitForStable()
+
+                // Verify the actual app-private persisted report, schema bound and digest.
+                val reportFile = File(
+                    instrumentation.targetContext.filesDir,
+                    "diagnostics/latest-device-self-test.json",
+                )
+                check(reportFile.isFile && reportFile.length() in 1L..(32L * 1024L))
+                val encodedReport = reportFile.readText()
+                val reportRoot = JSONObject(encodedReport)
+                val payload = reportRoot.getJSONObject("payload")
+                check(payload.getString("schemaVersion") == "nexus-device-self-test/v1")
+                val digest = MessageDigest.getInstance("SHA-256")
+                    .digest(payload.toString().toByteArray(Charsets.UTF_8))
+                    .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                check(digest == reportRoot.getString("payloadSha256"))
+
+                // Confirm Android exposes at least one text-share handler without sending anything.
+                val shareIntent = Intent(Intent.ACTION_SEND).setType("text/plain")
+                check(instrumentation.targetContext.packageManager.queryIntentActivities(shareIntent, 0).isNotEmpty())
+
+                onElement(10_000) {
+                    textAsString() == "Review and share report" && isClickable
+                }.click()
+                onElement(10_000) {
+                    textAsString() == "Review diagnostic report"
+                }.waitForStable()
+                onElement(10_000) {
+                    (textAsString() ?: "").contains("nexus-device-self-test/v1")
+                }.waitForStable()
                 captureEvidence(
-                    filename = "05-device-self-test.png",
-                    title = "NEXUS Skydive safe device self-test report ready on Android 15 emulator",
+                    filename = "05-device-self-test-report-preview.png",
+                    title = "NEXUS Skydive diagnostic report preview before user-selected sharing",
+                )
+                onElement(10_000) {
+                    textAsString() == "Cancel" && isClickable
+                }.click()
+                captureEvidence(
+                    filename = "06-device-self-test.png",
+                    title = "NEXUS Skydive safe device self-test result on Android 15 emulator",
                 )
             }
         }
@@ -98,7 +137,7 @@ class SkydiveNavigationInstrumentedTest {
         }.waitForStable()
 
         captureEvidence(
-            filename = "06-approvals.png",
+            filename = "07-approvals.png",
             title = "NEXUS Skydive Approvals destination opened from Safety",
         )
 
