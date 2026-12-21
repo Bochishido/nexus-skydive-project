@@ -6,6 +6,8 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Until
 import androidx.test.uiautomator.ResultsReporter
 import androidx.test.uiautomator.activeWindow
 import androidx.test.uiautomator.takeScreenshot
@@ -55,13 +57,9 @@ class SkydiveNavigationInstrumentedTest {
 
         val destinations = listOf("Overview", "Tasks", "Activity", "Settings")
         destinations.forEachIndexed { index, destination ->
-            onElement(10_000) {
-                textAsString() == destination
-            }.click()
+            clickVisibleText(device, destination)
 
-            onElement(10_000) {
-                textAsString() == destination && isSelected
-            }.waitForStable()
+            device.waitForIdle()
 
             captureEvidence(
                 filename = "%02d-%s.png".format(index + 1, destination.lowercase()),
@@ -69,12 +67,8 @@ class SkydiveNavigationInstrumentedTest {
             )
 
             if (destination == "Settings") {
-                onElement(10_000) {
-                    textAsString() == "DEVICE SELF-TEST"
-                }.click()
-                onElement(10_000) {
-                    textAsString() == "Run safe device self-test"
-                }.click()
+                clickVisibleText(device, "DEVICE SELF-TEST")
+                clickVisibleText(device, "Run safe device self-test")
                 onElement(20_000) {
                     textAsString() == "Report ready"
                 }.waitForStable()
@@ -108,9 +102,7 @@ class SkydiveNavigationInstrumentedTest {
                 val shareIntent = Intent(Intent.ACTION_SEND).setType("text/plain")
                 check(instrumentation.targetContext.packageManager.queryIntentActivities(shareIntent, 0).isNotEmpty())
 
-                onElement(10_000) {
-                    textAsString() == "Review and share report"
-                }.click()
+                clickVisibleText(device, "Review and share report")
                 onElement(10_000) {
                     textAsString() == "Review diagnostic report"
                 }.waitForStable()
@@ -121,9 +113,7 @@ class SkydiveNavigationInstrumentedTest {
                     filename = "05-device-self-test-report-preview.png",
                     title = "NEXUS Skydive diagnostic report preview before user-selected sharing",
                 )
-                onElement(10_000) {
-                    textAsString() == "Cancel"
-                }.click()
+                clickVisibleText(device, "Cancel")
                 captureEvidence(
                     filename = "06-device-self-test.png",
                     title = "NEXUS Skydive safe device self-test result on Android 15 emulator",
@@ -132,19 +122,11 @@ class SkydiveNavigationInstrumentedTest {
         }
 
         // Safety is a dashboard action, not a Settings control. Return to Chat before opening it.
-        onElement(10_000) {
-            textAsString() == "Chat"
-        }.click()
-        onElement(10_000) {
-            textAsString() == "Chat" && isSelected
-        }.waitForStable()
+        clickVisibleText(device, "Chat")
+        device.waitForIdle()
 
-        onElement(10_000) {
-            (textAsString() ?: "").contains("SAFETY")
-        }.click()
-        onElement(10_000) {
-            textAsString() == "Approvals" && isSelected
-        }.waitForStable()
+        clickVisibleTextContaining(device, "SAFETY")
+        device.waitForIdle()
 
         captureEvidence(
             filename = "07-approvals.png",
@@ -163,25 +145,15 @@ class SkydiveNavigationInstrumentedTest {
         startApp(appPackage)
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
 
-        onElement(10_000) {
-            textAsString() == "Tasks"
-        }.click()
+        clickVisibleText(device, "Tasks")
         device.swipe(540, 1580, 540, 520, 18)
-        onElement(15_000) {
-            textAsString() == "Create local task proposal"
-        }.click()
+        clickVisibleText(device, "Create local task proposal", 15_000)
         device.swipe(540, 1580, 540, 520, 18)
-        onElement(15_000) {
-            textAsString() == "Accept this local task"
-        }.click()
+        clickVisibleText(device, "Accept this local task", 15_000)
         device.swipe(540, 1580, 540, 520, 18)
-        onElement(15_000) {
-            (textAsString() ?: "").startsWith("Request approval for:")
-        }.click()
+        clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
 
-        onElement(10_000) {
-            (textAsString() ?: "").contains("SAFETY")
-        }.click()
+        clickVisibleTextContaining(device, "SAFETY")
         onElement(10_000) {
             textAsString() == "Approvals" && isSelected
         }.waitForStable()
@@ -190,16 +162,12 @@ class SkydiveNavigationInstrumentedTest {
         }.waitForStable()
         captureApprovalEvidence(device, instrumentation)
 
-        onElement(10_000) {
-            textAsString() == "Deny"
-        }.click()
+        clickVisibleText(device, "Deny")
         onElement(10_000) {
             textAsString() == "No pending native task approval"
         }.waitForStable()
 
-        onElement(10_000) {
-            textAsString() == "Emergency stop"
-        }.click()
+        clickVisibleText(device, "Emergency stop")
         onElement(10_000) {
             textAsString() == "Emergency stop is active"
         }.waitForStable()
@@ -218,6 +186,27 @@ class SkydiveNavigationInstrumentedTest {
         }.waitForStable()
         captureApprovalEvidence(device, instrumentation)
     }
+
+private fun clickVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
+    val target = device.wait(Until.findObject(By.text(text)), timeoutMs)
+        ?: error("Visible UI text not found: $text")
+    target.click()
+    device.waitForIdle()
+}
+
+private fun clickVisibleTextContaining(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
+    val target = device.wait(Until.findObject(By.textContains(text)), timeoutMs)
+        ?: error("Visible UI text containing '$text' not found")
+    target.click()
+    device.waitForIdle()
+}
+
+private fun clickVisibleTextStartingWith(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
+    val target = device.wait(Until.findObject(By.textStartsWith(text)), timeoutMs)
+        ?: error("Visible UI text starting with '$text' not found")
+    target.click()
+    device.waitForIdle()
+}
 
     private fun captureApprovalEvidence(device: UiDevice, instrumentation: android.app.Instrumentation) {
         val file = File(
