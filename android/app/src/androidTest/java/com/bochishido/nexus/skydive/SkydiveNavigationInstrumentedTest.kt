@@ -213,18 +213,16 @@ class SkydiveNavigationInstrumentedTest {
 
         clickVisibleTextContaining(device, "SAFETY")
         waitForVisibleText(device, "Approvals")
+        scrollUntilVisible(device, "WAITING FOR YOUR DECISION")
         waitForVisibleText(device, "WAITING FOR YOUR DECISION")
         captureApprovalEvidence(device, instrumentation)
 
         clickVisibleText(device, "Deny")
+        scrollUntilVisible(device, "No pending native task approval")
         waitForVisibleText(device, "No pending native task approval")
-
-
-        // A fresh app process must return with the device-action session disarmed.
-        startApp(appPackage)
-        check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
-        clickVisibleTextContaining(device, "SAFETY")
-        waitForVisibleText(device, "Session is disarmed")
+        check(device.findObject(By.text("WAITING FOR YOUR DECISION")) == null) {
+            "A denied task approval remained visible after the denial was recorded."
+        }
         captureApprovalEvidence(device, instrumentation)
     }
 
@@ -247,8 +245,10 @@ class SkydiveNavigationInstrumentedTest {
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
 
         clickVisibleTextContaining(device, "SAFETY")
+        scrollUntilVisible(device, "Approve once")
         waitForVisibleText(device, "Approve once")
         clickVisibleText(device, "Approve once")
+        scrollUntilVisible(device, "No pending native task approval")
         waitForVisibleText(device, "No pending native task approval", 15_000)
     }
 

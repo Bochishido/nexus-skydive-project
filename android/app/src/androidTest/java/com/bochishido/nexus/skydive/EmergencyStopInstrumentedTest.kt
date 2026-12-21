@@ -13,7 +13,7 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class EmergencyStopInstrumentedTest {
     @Test
-    fun emergencyStopDisarmsActiveSessionAndCancelsPendingApproval() = uiAutomator {
+    fun emergencyStopRevokesPendingApprovalBeforeAnyDispatch() = uiAutomator {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val appPackage = instrumentation.targetContext.packageName
         val device = UiDevice.getInstance(instrumentation)
@@ -29,23 +29,24 @@ class EmergencyStopInstrumentedTest {
         clickVisibleTextStartingWith(device, "Request approval for:")
 
         clickVisibleTextContaining(device, "SAFETY")
+        scrollUntilVisible(device, "WAITING FOR YOUR DECISION")
         waitForVisibleText(device, "WAITING FOR YOUR DECISION")
-        clickVisibleText(device, "Deny")
-        waitForVisibleText(device, "No pending native task approval")
+        captureEvidence(device, instrumentation, "10-pending-approval-before-emergency-stop.jpg")
+
+        scrollUntilVisibleUp(device, "Emergency stop")
         clickVisibleText(device, "Emergency stop")
         waitForVisibleText(device, "Emergency stop is active")
-        waitForVisibleText(device, "STOPPED", 5_000)
+        waitForVisibleText(device, "STOPPED")
 
-        val directory = File(
-            instrumentation.targetContext.getExternalFilesDir(null)
-                ?: instrumentation.targetContext.filesDir,
-            "pec-m1-5",
-        )
-        check(directory.exists() || directory.mkdirs())
-        check(device.takeScreenshot(File(directory, "10-emergency-stop-active.jpg")))
+        scrollUntilVisible(device, "No pending native task approval")
+        waitForVisibleText(device, "No pending native task approval")
+        check(device.findObject(By.text("WAITING FOR YOUR DECISION")) == null) {
+            "Emergency stop did not revoke the pending approval from the Approvals UI."
+        }
+        captureEvidence(device, instrumentation, "11-emergency-stop-revoked-approval.jpg")
     }
 
-    private fun scrollUntilVisible(device: UiDevice, text: String, attempts: Int = 8) {
+    private fun scrollUntilVisible(device: UiDevice, text: String, attempts: Int = 12) {
         repeat(attempts) {
             val target = device.findObject(By.text(text))
             if (target != null && target.visibleBounds.height() > 0) return
@@ -57,7 +58,7 @@ class EmergencyStopInstrumentedTest {
         }
     }
 
-    private fun scrollUntilVisibleStartingWith(device: UiDevice, text: String, attempts: Int = 8) {
+    private fun scrollUntilVisibleStartingWith(device: UiDevice, text: String, attempts: Int = 12) {
         repeat(attempts) {
             val target = device.findObject(By.textStartsWith(text))
             if (target != null && target.visibleBounds.height() > 0) return
@@ -69,6 +70,18 @@ class EmergencyStopInstrumentedTest {
         }
     }
 
+    private fun scrollUntilVisibleUp(device: UiDevice, text: String, attempts: Int = 12) {
+        repeat(attempts) {
+            val target = device.findObject(By.text(text))
+            if (target != null && target.visibleBounds.height() > 0) return
+            scrollContentUp(device)
+        }
+        val target = device.findObject(By.text(text))
+        check(target != null && target.visibleBounds.height() > 0) {
+            "UI text did not become visible after scrolling upward: $text"
+        }
+    }
+
     private fun scrollContentDown(device: UiDevice) {
         val x = device.displayWidth / 2
         device.swipe(
@@ -76,6 +89,18 @@ class EmergencyStopInstrumentedTest {
             (device.displayHeight * 0.70f).toInt(),
             x,
             (device.displayHeight * 0.35f).toInt(),
+            24,
+        )
+        device.waitForIdle()
+    }
+
+    private fun scrollContentUp(device: UiDevice) {
+        val x = device.displayWidth / 2
+        device.swipe(
+            x,
+            (device.displayHeight * 0.35f).toInt(),
+            x,
+            (device.displayHeight * 0.70f).toInt(),
             24,
         )
         device.waitForIdle()
@@ -106,5 +131,19 @@ class EmergencyStopInstrumentedTest {
         check(device.wait(Until.hasObject(By.text(text)), timeoutMs)) {
             "Visible UI text did not appear: $text"
         }
+    }
+
+    private fun captureEvidence(
+        device: UiDevice,
+        instrumentation: android.app.Instrumentation,
+        filename: String,
+    ) {
+        val directory = File(
+            instrumentation.targetContext.getExternalFilesDir(null)
+                ?: instrumentation.targetContext.filesDir,
+            "pec-m1-5",
+        )
+        check(directory.exists() || directory.mkdirs())
+        check(device.takeScreenshot(File(directory, filename)))
     }
 }
