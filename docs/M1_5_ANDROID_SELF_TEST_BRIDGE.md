@@ -180,3 +180,8 @@ The Android workflow concurrency group now includes `github.event_name` as well 
 - PR #27 head: `b8e84bd92c827dc867a3e97f664cdcafb53b310d` (open/draft; base is PR #26 head).
 - PR #27's reconciliation commit `b8e84bd92c827dc867a3e97f664cdcafb53b310d` has parents `7707e3aabd1dcb56abf399fa883a3ca5fb11532c` and `d8f962541c82243d9f37188f67f007fb3b86bb53`; compare is 47 ahead / 0 behind.
 - Exact-head PR #27 Android run `50826884958` and Node run `50826885011` were queued at record time. PR #26 Android run `50826848661` was in progress. Earlier runs on older heads are not final-head acceptance evidence.
+
+
+### Exact-head Node regression trigger
+
+The Node CI workflow previously ignored documentation-only commits, which meant the final M1.5 documentation head could not receive an exact-SHA Node run. PR #27 now removes that ignore filter so the normal Skydive/Core Node regression suites run for documentation and evidence changes as well. This is an evidence-qualification change, not a change to application runtime behavior. The follow-up documentation commit will trigger both Android and Node workflows on the same final branch head.
