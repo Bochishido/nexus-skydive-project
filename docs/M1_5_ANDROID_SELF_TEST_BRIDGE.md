@@ -199,3 +199,8 @@ Latest branch heads after this repair: PR #26 `c8ac5cb307d88d4323e541750782de064
 ### M1.5 debug candidate identity
 
 The debug launcher and accessibility-service labels now identify the app as `NEXUS Skydive M1.5 Test`, replacing the stale M1.4 label. The package ID remains `com.bochishido.nexus.skydive.m14test` and app version remains `0.1.0-alpha.33` / versionCode 33; this is the existing test-package identity, not a production release package. The APK remains debug-signed.
+
+
+### Android navigation locator regression and repair
+
+The extracted single-process runner now proves the workspace and APK installation path is correct: the emulator bundle checksums matched, both APKs installed successfully, and `AndroidJUnitRunner` started. PR #26 run `50828648578` then failed inside the navigation test with `ElementNotFoundException` on the first primary destination. The captured home screenshot shows the Overview/Tasks/Activity/Settings labels are present, but the test required the label node itself to have `isClickable`; Compose exposes the text label separately from its clickable parent. The test now locates the visible label by text and taps its bounds without requiring the text node to report clickability. Fix commit: `8fa37155e4552746dd16828bb03ed6103f56a139`. This is a test-locator repair, not an app navigation failure. Exact-head rerun is pending.
