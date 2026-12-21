@@ -1,6 +1,6 @@
 package com.bochishido.nexus.skydive.ui
 
-import android.net.Uri
+import com.bochishido.nexus.skydive.BuildConfig\nimport android.net.Uri
 import androidx.camera.view.PreviewView
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -249,6 +249,14 @@ fun SkydiveDashboard(
     onCancelLocalTask: (String, Long) -> Unit,
     onPlanObjectiveChange: (String) -> Unit,
     onCreatePlan: () -> Unit,
+    deviceSelfTestStatus: String,
+    deviceSelfTestSummary: String,
+    isRunningDeviceSelfTest: Boolean,
+    hasDeviceSelfTestReport: Boolean,
+    onRunDeviceSelfTest: () -> Unit,
+    onShareDeviceSelfTestReport: () -> Unit,
+    onRunInferenceSmokeTest: () -> Unit,
+    onCancelInference: () -> Unit,
 ) {
     var destination by rememberSaveable { mutableStateOf(SkydiveDestination.CHAT) }
     var companionMinimal by rememberSaveable { mutableStateOf(false) }
@@ -582,6 +590,15 @@ fun SkydiveDashboard(
                             ttsDialogVoiceId = ttsVoiceId
                             showTtsSetupDialog = true
                         },
+                        deviceSelfTestStatus = deviceSelfTestStatus,
+                        deviceSelfTestSummary = deviceSelfTestSummary,
+                        isRunningDeviceSelfTest = isRunningDeviceSelfTest,
+                        hasDeviceSelfTestReport = hasDeviceSelfTestReport,
+                        onRunDeviceSelfTest = onRunDeviceSelfTest,
+                        onShareDeviceSelfTestReport = onShareDeviceSelfTestReport,
+                        inferenceStatus = inferenceStatus,
+                        onRunInferenceSmokeTest = onRunInferenceSmokeTest,
+                        onCancelInference = onCancelInference,
                     )
                 }
             }
@@ -2466,6 +2483,54 @@ private fun SettingsPage(
         }
 
         SettingGroup(
+            title = "DEVICE SELF-TEST",
+            summary = deviceSelfTestStatus,
+            expanded = selfTestExpanded,
+            onToggle = { selfTestExpanded = !selfTestExpanded },
+        ) {
+            Text(
+                "Safe local diagnostics for app identity, private storage, Android Keystore, memory, storage, thermal state and permission readiness. This does not read chats, capture media, contact the network or change permissions.",
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+            StateLine("Result", deviceSelfTestStatus)
+            Text(deviceSelfTestSummary, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            Button(
+                onClick = onRunDeviceSelfTest,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isRunningDeviceSelfTest,
+                colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
+            ) {
+                Text(if (isRunningDeviceSelfTest) "Running safe checks…" else "Run safe device self-test", fontSize = 11.sp)
+            }
+            OutlinedButton(
+                onClick = onShareDeviceSelfTestReport,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = hasDeviceSelfTestReport && !isRunningDeviceSelfTest,
+            ) { Text("Share report to PEC", fontSize = 11.sp) }
+            DividerLine()
+            Text(
+                "Optional model test. It runs a short text-only prompt on the local model, can use CPU/RAM and battery, and does not use cloud fallback.",
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+            StateLine("Local inference", inferenceStatus)
+            OutlinedButton(
+                onClick = onRunInferenceSmokeTest,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = localModel.engineReady && !isRunningInference && !isRunningDeviceSelfTest,
+            ) { Text("Run local model inference test", fontSize = 11.sp) }
+            OutlinedButton(
+                onClick = onCancelInference,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = isRunningInference,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+            ) { Text("Cancel local inference", fontSize = 11.sp) }
+        }
+
+        SettingGroup(
             title = "NEXUS CORE CONNECTION",
             summary = if (hasSavedCoreCredentials) coreConnectionStatus else "HTTPS Worker · not configured",
             expanded = coreExpanded,
@@ -2695,11 +2760,14 @@ private fun SettingsPage(
             onToggle = { buildExpanded = !buildExpanded },
         ) {
             StateLine("Application", "NEXUS Skydive")
-            StateLine("Version", "0.1.0-alpha.28")
-            StateLine("Package", "com.bochishido.nexus.skydive")
+            StateLine("Version", BuildConfig.VERSION_NAME)
+            StateLine("Package", BuildConfig.APPLICATION_ID)
+            StateLine("Build type", BuildConfig.BUILD_TYPE)
+            StateLine("Source commit", BuildConfig.SOURCE_COMMIT.take(12))
+            StateLine("Source branch", BuildConfig.SOURCE_BRANCH)
             StateLine("Inference", "NEXUS Core HTTPS · optional local CPU")
             StateLine("Network", "HTTPS only · Keystore credentials")
-            StateLine("Signing", "Debug certificate")
+            StateLine("Signing", if (BuildConfig.DEBUG) "Debug certificate" else "Release signing")
         }
     }
 }

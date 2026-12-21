@@ -6,6 +6,14 @@ plugins {
 }
 
 val skydiveEmulatorTest = providers.gradleProperty("skydiveEmulator").orNull == "true"
+val sourceCommit = System.getenv("GITHUB_SHA")
+    ?.takeIf { it.matches(Regex("^[a-fA-F0-9]{40}$")) }
+    ?: "unknown"
+val sourceBranch = (
+    System.getenv("GITHUB_HEAD_REF")?.takeIf { it.isNotBlank() }
+        ?: System.getenv("GITHUB_REF_NAME")?.takeIf { it.isNotBlank() }
+    )?.takeIf { it.matches(Regex("^[A-Za-z0-9_./-]{1,128}$")) } ?: "unknown"
+
 
 android {
     namespace = "com.bochishido.nexus.skydive"
@@ -24,7 +32,7 @@ android {
             }
         }
         versionCode = 33
-        versionName = "0.1.0-alpha.33"
+        versionName = "0.1.0-alpha.33"\n        buildConfigField("String", "SOURCE_COMMIT", "\\\"$sourceCommit\\\"")\n        buildConfigField("String", "SOURCE_BRANCH", "\\\"$sourceBranch\\\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -52,6 +60,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {

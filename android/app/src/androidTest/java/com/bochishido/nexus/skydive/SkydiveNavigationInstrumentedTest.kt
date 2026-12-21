@@ -3,6 +3,9 @@ package com.bochishido.nexus.skydive
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.ResultsReporter
+import androidx.test.uiautomator.activeWindow
+import androidx.test.uiautomator.textAsString
+import androidx.test.uiautomator.waitForStable
 import androidx.test.uiautomator.saveToFile
 import androidx.test.uiautomator.uiAutomator
 import org.junit.Test
@@ -47,6 +50,23 @@ class SkydiveNavigationInstrumentedTest {
                 filename = "%02d-%s.png".format(index + 1, destination.lowercase()),
                 title = "NEXUS Skydive $destination destination on Android 15 emulator",
             ).also { activeWindow().takeScreenshot().saveToFile(it) }
+
+            if (destination == "Settings") {
+                onElement(10_000) {
+                    textAsString() == "DEVICE SELF-TEST" && isClickable
+                }.click()
+                onElement(10_000) {
+                    textAsString() == "Run safe device self-test" && isClickable
+                }.click()
+                onElement(20_000) {
+                    textAsString() == "Report ready"
+                }.waitForStable()
+                activeWindow().waitForStable()
+                reporter.addNewFile(
+                    filename = "06-device-self-test.png",
+                    title = "NEXUS Skydive safe device self-test report ready on Android 15 emulator",
+                ).also { activeWindow().takeScreenshot().saveToFile(it) }
+            }
         }
 
         onElement(10_000) {

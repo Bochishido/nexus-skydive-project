@@ -103,7 +103,7 @@ This first code slice adds:
 - a navigation smoke test for Chat, Overview, Tasks, Activity, Settings and Safety → Approvals;
 - real emulator screenshots attached to instrumentation results and log/crash evidence uploaded to GitHub Actions.
 
-Not yet implemented by this slice:
+Implemented by the dependent device self-test slice:\n- a Settings diagnostics screen with a privacy-bounded, versioned self-test report;\n- app identity, private storage round-trip, Android Keystore provider, memory/storage/thermal and permission-state checks;\n- source commit/branch embedded into BuildConfig;\n- local report persistence plus Android Sharesheet export to PEC;\n- optional user-started text-only local model inference smoke test with no cloud fallback.\n\nNot yet implemented by these slices:
 - expanded feature-level instrumentation;
 - an in-app Device Self-Test UI/catalog;
 - report generation and consent preview on the phone;
@@ -118,8 +118,8 @@ Not yet implemented by this slice:
 | G2 Android build/lint | Exact-head workflow and APK checks | Existing M1.4 evidence only |
 | G3 Android 15 emulator install/launch/navigation | Instrumentation XML + screenshots + logs | NOT RUN |
 | G4 Expanded app functional tests | Instrumentation + deterministic fixtures | NOT RUN |
-| G5 In-app self-test and local report | Device test report preview and schema test | NOT IMPLEMENTED |
-| G6 Secure GitHub relay | Authenticated upload and persisted report link | NOT IMPLEMENTED |
+| G5 In-app safe self-test and local report | Report serializer tests, emulator UI screenshot, bounded diagnostics and Sharesheet export | IN PROGRESS |
+| G6 Direct physical-device GitHub relay | Authenticated server-side GitHub publisher | NOT CONFIGURED; use Android Sharesheet to PEC as the safe fallback |
 | G7 HONOR physical qualification | Real device report, version and app logs | NOT VERIFIED ON DEVICE |
 | G8 Candidate APK integrity | ARM64 package, signature, checksum and install identity | NOT RUN for M1.5 candidate |
 | G9 PEC triage loop | Failure → fix branch/PR → exact-head re-test evidence | NOT RUN |
@@ -129,3 +129,12 @@ Not yet implemented by this slice:
 Do not ask the user to install an APK while G1–G6 remain incomplete and software-controlled. When G1–G6 pass, prepare one consolidated candidate and a short physical-device run plan. G7 then requires the user to install/start the candidate on the HONOR device because cloud CI cannot access that phone. If G7 reveals a source defect, create a corrected candidate and rerun the software gates; do not claim 100% completion until the required device criteria pass.
 
 A software-complete but phone-unverified milestone must be reported as SOFTWARE-COMPLETE / DEVICE-QUALIFICATION-PENDING, never 100% complete.
+
+
+## Implementation update — device self-test and report export
+
+The dependent `feature/m1-5-device-self-test` branch adds a visible Settings diagnostic screen. It runs bounded local checks for build identity, app-private storage round-trip, Android Keystore provider availability, memory/storage/thermal snapshots, current permission state, Accessibility service connection state, Core configuration state and local model readiness. It records the app's separate local inference smoke-test outcome if that test was previously run; generated model text is never included.
+
+The report uses schema `nexus-device-self-test/v1`, an allowlisted JSON structure, bounded strings/check counts/report size, and an integrity digest. It includes non-unique device class metadata only. It excludes chat content, raw media, clipboard, contacts, notifications, location, credentials, Core URL and unique device identifiers. The app saves the report in its private diagnostics directory and offers an explicit Android Sharesheet action to send it to PEC. No background upload is performed.
+
+The safe diagnostic makes no network request. Direct GitHub delivery from the physical phone is not configured because the APK must not contain a GitHub PAT or app private key. The report can be shared to PEC from the Android Sharesheet; emulator reports and screenshots are uploaded automatically by GitHub Actions. A server-side GitHub relay remains a separate deployment/configuration task, not something this APK pretends is enabled.

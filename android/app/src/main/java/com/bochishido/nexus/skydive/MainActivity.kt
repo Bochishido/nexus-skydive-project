@@ -127,6 +127,10 @@ import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.TimeoutException
 import java.io.FileOutputStream
 import java.util.UUID
+import com.bochishido.nexus.skydive.diagnostics.DeviceSelfTestInputs
+import com.bochishido.nexus.skydive.diagnostics.DeviceSelfTestReportSerializer
+import com.bochishido.nexus.skydive.diagnostics.DeviceSelfTestRunner
+import com.bochishido.nexus.skydive.diagnostics.DeviceSelfTestStatus
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -213,6 +217,10 @@ class MainActivity : ComponentActivity() {
     private var coreTokenInput by mutableStateOf("")
     private var hasSavedCoreCredentials by mutableStateOf(false)
     private var coreConnectionStatus by mutableStateOf("Not configured")
+    private var deviceSelfTestStatus by mutableStateOf("Not run")
+    private var deviceSelfTestSummary by mutableStateOf("Check app identity, private storage, Keystore and device resource state. No media or network access is performed.")
+    private var deviceSelfTestReportText by mutableStateOf("")
+    private var isRunningDeviceSelfTest by mutableStateOf(false)
     private var coreConnectionReady by mutableStateOf(false)
     private var isTestingCoreConnection by mutableStateOf(false)
     private var planObjective by mutableStateOf("")
@@ -548,6 +556,15 @@ class MainActivity : ComponentActivity() {
                 onCancelLocalTask = ::cancelNativeLocalTask,
                 onPlanObjectiveChange = { planObjective = it.take(4_000) },
                 onCreatePlan = ::createCorePlan,
+                deviceSelfTestStatus = deviceSelfTestStatus,
+                deviceSelfTestSummary = deviceSelfTestSummary,
+                isRunningDeviceSelfTest = isRunningDeviceSelfTest,
+                hasDeviceSelfTestReport = deviceSelfTestReportText.isNotBlank(),
+                inferenceStatus = inferenceStatus,
+                onRunDeviceSelfTest = ::runDeviceSelfTest,
+                onShareDeviceSelfTestReport = ::shareDeviceSelfTestReport,
+                onRunInferenceSmokeTest = ::runLocalInferenceSmokeTest,
+                onCancelInference = ::cancelLocalInference,
             )
         }
     }
@@ -1740,6 +1757,91 @@ class MainActivity : ComponentActivity() {
                         it.name.startsWith("nexus-chat-input-")
                 }
                 ?.forEach { it.delete() }
+        }
+    }
+
+    private fun runDeviceSelfTest() {
+        if (isRunningDeviceSelfTest) return
+        isRunningDeviceSelfTest = true
+        deviceSelfTestStatus = "Running"
+        deviceSelfTestSummary = "Running safe, local-only checks. No permission prompts or network requests will be made."
+
+        val inputs = DeviceSelfTestInputs(
+            coreConfigured = hasSavedCoreCredentials,
+            coreConnectionReady = coreConnectionReady,
+            localModelImported = localModelState.displayName != null,
+            localModelIntegrityVerified = localModelState.integrityVerified,
+            localModelEngineReady = localModelState.engineReady,
+            accessibilityEnabled = gateState.accessibilityEnabled,
+            accessibilityServiceConnected = gateState.serviceConnected,
+            offlineAsrPackInstalled = naraSarInstalled,
+            offlineVoicePackInstalled = ttsVoiceInstalled,
+            localInferenceSmokeTestAttempted = inferenceStatus != "No local inference test has run.",
+            localInferenceSmokeTestPassed = inferenceStatus.startsWith("Completed:"),
+            localInferenceSmokeTestRunning = isRunningInference,
+        )
+
+        activityScope.launch {
+            try {
+                val report = withContext(Dispatchers.IO) {
+                    DeviceSelfTestRunner(applicationContext).run(inputs)
+                }
+                val encoded = DeviceSelfTestReportSerializer.serialize(report)
+                deviceSelfTestReportText = encoded
+                val saved = withContext(Dispatchers.IO) { persistDeviceSelfTestReport(encoded) }
+                val totals = report.checks.groupingBy { it.status }.eachCount()
+                val pass = totals[DeviceSelfTestStatus.PASS] ?: 0
+                val fail = totals[DeviceSelfTestStatus.FAIL] ?: 0
+                val blocked = totals[DeviceSelfTestStatus.BLOCKED] ?: 0
+                val notRun = totals[DeviceSelfTestStatus.NOT_RUN] ?: 0
+                deviceSelfTestStatus = "Report ready"
+                deviceSelfTestSummary = "$pass PASS · $fail FAIL · $blocked BLOCKED · $notRun NOT RUN. " +
+                    if (saved) {
+                        "Saved privately on this phone. Share it to PEC when you're ready."
+                    } else {
+                        "Report is ready to share, but private local storage could not save a copy."
+                    }
+            } catch (cancelled: CancellationException) {
+                deviceSelfTestStatus = "Cancelled"
+                deviceSelfTestSummary = "The safe device self-test was cancelled."
+                throw cancelled
+            } catch (_: Exception) {
+                deviceSelfTestStatus = "Failed"
+                deviceSelfTestSummary = "The diagnostic report could not be generated. No external data was uploaded."
+                deviceSelfTestReportText = ""
+            } finally {
+                isRunningDeviceSelfTest = false
+            }
+        }
+    }
+
+    private fun persistDeviceSelfTestReport(content: String): Boolean = runCatching {
+        require(content.toByteArray(Charsets.UTF_8).size <= DeviceSelfTestReportSerializer.MAX_REPORT_BYTES)
+        val directory = File(filesDir, "diagnostics")
+        check(directory.exists() || directory.mkdirs()) { "DIAGNOSTICS_DIRECTORY_UNAVAILABLE" }
+        val temporary = File(directory, "latest-device-self-test.json.tmp")
+        val destination = File(directory, "latest-device-self-test.json")
+        FileOutputStream(temporary).use { output ->
+            output.write(content.toByteArray(Charsets.UTF_8))
+            output.fd.sync()
+        }
+        check(temporary.renameTo(destination)) { "DIAGNOSTICS_REPORT_ATOMIC_RENAME_FAILED" }
+        true
+    }.getOrDefault(false)
+
+    private fun shareDeviceSelfTestReport() {
+        val report = deviceSelfTestReportText
+        if (report.isBlank()) return
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "NEXUS Skydive device self-test report")
+            putExtra(Intent.EXTRA_TEXT, report)
+        }
+        try {
+            startActivity(Intent.createChooser(intent, "Share device self-test report"))
+        } catch (_: ActivityNotFoundException) {
+            deviceSelfTestStatus = "Share unavailable"
+            deviceSelfTestSummary = "Android did not provide a compatible share destination. The report remains saved privately on this phone."
         }
     }
 
