@@ -36,14 +36,14 @@ class GeminiCredentialStore(context: Context) {
         System.arraycopy(encrypted, 0, packed, cipher.iv.size, encrypted.size)
         check(
             preferences.edit()
-                .putString(ENCRYPTED_KEY, Base64.encodeToString(packed, Base64.NO_WRAP))
+                .putString(CREDENTIAL_RECORD_PREFERENCE, Base64.encodeToString(packed, Base64.NO_WRAP))
                 .commit(),
         ) { "GEMINI_CREDENTIAL_SAVE_FAILED" }
     }
 
     @Synchronized
     fun load(): String? {
-        val stored = preferences.getString(ENCRYPTED_KEY, null) ?: return null
+        val stored = preferences.getString(CREDENTIAL_RECORD_PREFERENCE, null) ?: return null
         return try {
             val packed = Base64.decode(stored, Base64.NO_WRAP)
             if (packed.size <= GCM_IV_BYTES + GCM_TAG_BYTES) {
@@ -64,7 +64,7 @@ class GeminiCredentialStore(context: Context) {
 
     @Synchronized
     fun clear() {
-        check(preferences.edit().remove(ENCRYPTED_KEY).commit()) {
+        check(preferences.edit().remove(CREDENTIAL_RECORD_PREFERENCE).commit()) {
             "GEMINI_CREDENTIAL_CLEAR_FAILED"
         }
         try {
@@ -100,7 +100,7 @@ class GeminiCredentialStore(context: Context) {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "nexus_skydive_gemini_api_aes_gcm_v1"
         private const val PREFERENCES_NAME = "nexus_gemini_secure_settings"
-        private const val ENCRYPTED_KEY = "encrypted_api_key_v1"
+        private const val CREDENTIAL_RECORD_PREFERENCE = "encrypted_api_key_v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_IV_BYTES = 12
         private const val GCM_TAG_BITS = 128

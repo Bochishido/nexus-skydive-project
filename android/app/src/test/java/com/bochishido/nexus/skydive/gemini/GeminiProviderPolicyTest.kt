@@ -11,12 +11,12 @@ import org.junit.Test
 class GeminiProviderPolicyTest {
     @Test
     fun validatesApiKeyWithoutPersistingOrTransformingIt() {
-        val key = "AIzaSyDUMMY_TEST_ONLY_1234567890"
+        val key = "nexusDummyGeminiKey_1234567890abcdef"
         assertEquals(key, GeminiProviderPolicy.normalizeApiKey(key))
         assertEquals(key, GeminiProviderPolicy.normalizeApiKey("  $key  "))
         assertNull(GeminiProviderPolicy.normalizeApiKey("short"))
         assertNull(GeminiProviderPolicy.normalizeApiKey("AIza SyDUMMY_TEST_ONLY_1234567890"))
-        assertNull(GeminiProviderPolicy.normalizeApiKey("AIzaSyDUMMY_TEST_ONLY_1234567890\\n"))
+        assertNull(GeminiProviderPolicy.normalizeApiKey("nexusDummyGeminiKey_1234567890abcdef\\n"))
     }
 
     @Test

@@ -13,7 +13,7 @@ class GeminiCredentialStoreInstrumentedTest {
     fun encryptsRestoresAndForgetsSyntheticApiKey() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = GeminiCredentialStore(context)
-        val syntheticKey = "AIzaSySYNTHETIC_TEST_KEY_1234567890"
+        val syntheticKey = "nexusSyntheticGeminiKey_1234567890abcdef"
         try {
             store.clear()
             store.save(syntheticKey)
