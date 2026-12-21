@@ -224,3 +224,13 @@ An Android 15 cloud test device could be started. The APK Runner accepted the lo
 - The relay is not configured. The Android Sharesheet is the explicit local export fallback; no GitHub upload is claimed.
 - Physical HONOR ALI-AN00 / Android 15 qualification remains separate and NOT VERIFIED ON DEVICE.
 - No M1.5 final candidate APK, final checksum, emulator screenshot or passing emulator report is claimed at this checkpoint.
+
+
+### Expanded Android safety instrumentation — source checkpoint
+
+- Instrumentation source commit: `95760cd4c17a1c190d73ef6a6cc35ae11a42d95d`.
+- The navigation/self-test scenario now asserts camera and microphone remain denied, verifies those report checks are BLOCKED, reads the app-private report and verifies its SHA-256 digest, checks text-share handler availability, and captures the pre-share report preview.
+- A second Android instrumentation scenario creates and accepts a deterministic local read-only `get_skydive_status` task, requests its one-time approval, denies it without dispatch, triggers emergency stop, force-stops/relaunches the app, and verifies the fresh process is disarmed.
+- Screenshots from the safety scenario are written to the app-specific `pec-m1-5` directory and collected by the workflow's EXIT trap.
+- Existing JVM regression sources include exact approval expiry, one-shot consumption, concurrent duplicate consumption, permission loss, emergency-stop race, process death before/after dispatch and uncertain-outcome no-replay cases. These are mocked/local logic tests, not external app launch proof.
+- Documentation updates for this expanded scenario are on the same M1.5 branch. The latest exact-head CI run must be inspected before any PASS status is awarded; no Android instrumentation result is claimed for this source checkpoint yet.
