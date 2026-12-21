@@ -271,3 +271,5 @@ The workflow now derives its workspace from the action's actual current director
 
 
 **Latest instrumentation source checkpoint:** `95760cd4c17a1c190d73ef6a6cc35ae11a42d95d`. It adds a second Android instrumentation scenario for deterministic local task creation/acceptance, approval denial, emergency stop and process recreation. Camera/microphone remain denied in the emulator and the report records that state without requesting permissions. This source is not accepted until its exact-head Android 15 workflow passes.
+
+The report serializer regression suite now also covers malformed source SHA, duplicate diagnostic IDs, excess limitations, inconsistent model readiness and invalid thermal state. The final workflow candidate artifact is named `nexus-skydive-m1-5-arm64-debug-candidate` and contains `NEXUS_Skydive_M1_5_Alpha33_ARM64_debug.apk`; it remains a CI debug candidate until exact-head build/signature/checksum and upload evidence pass.
