@@ -32,7 +32,9 @@ android {
             }
         }
         versionCode = 33
-        versionName = "0.1.0-alpha.33"\n        buildConfigField("String", "SOURCE_COMMIT", "\\\"$sourceCommit\\\"")\n        buildConfigField("String", "SOURCE_BRANCH", "\\\"$sourceBranch\\\"")
+        versionName = "0.1.0-alpha.33"
+        buildConfigField("String", "SOURCE_COMMIT", "\"$sourceCommit\"")
+        buildConfigField("String", "SOURCE_BRANCH", "\"$sourceBranch\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
