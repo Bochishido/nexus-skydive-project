@@ -183,3 +183,44 @@ An Android 15 cloud test device could be started. The APK Runner accepted the lo
 2. Exercise navigation, chat composer gating, model import/initialization, Core settings, camera/microphone permissions, Tasks create/accept/approval, Emergency Stop and Activity receipts.
 3. Capture privacy-filtered screenshots and exact error messages; map every visible control to an enabled state and callback; add Compose UI/instrumented tests for these paths.
 4. Keep PR #23 draft and do not merge or release the debug APK until actual UI/device qualification and prerequisite PR sequencing are resolved.
+
+
+## M1.5 continuation — emulator failure, self-test preview and branch reconciliation
+
+**Observation date:** 2026-12-21 UTC  
+**Repository:** `Bochishido/nexus-skydive-project`  
+**Scope:** Continue M1.5 only. No M1.6 work, PR merge, release publication, force-push or destructive action.
+
+### Existing failure preserved
+
+- Android workflow run [50776409960](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50776409960), source SHA `3603a86107aaa72781c66239ea3dc226704d2ccb`.
+- Android unit/lint/ARM64 build job: SUCCESS. Emulator job: FAILURE.
+- Emulator boot completed. The emulator action's script did not receive a usable `GITHUB_WORKSPACE`; the required expansion resolved empty and `mkdir -p "$evidence_dir"` failed before APK installation or instrumentation.
+- This is a workflow action execution-environment defect. No Android app crash or test assertion failure was observed in this run.
+- Historical artifacts retained: ARM64 debug artifact ID `17426947133`, emulator install bundle `17426947125`, JVM/lint reports `17426807448`. These are historical M1.5 run outputs, not the final candidate.
+
+### Implementation changes
+
+- Workflow fix commit: `8e7c2f5a12147ff45ea9e10641128d4d8fdfc31d`. Workspace is derived from the action's actual `pwd -P`; `GITHUB_WORKSPACE` is optional and only used for consistency checking.
+- Report preview UI commit: `c26e55e326f5493ecf9de542470358b70f474f80`; complete report can be inspected in a scrollable preview before launching the Android Sharesheet.
+- Activity integration commit: `0131c39c80d99bade10445aa07995541989c92bf`.
+- Instrumentation commit: `cb3c94886520f55782e6dbd3d3956c4a8f4f2ab3`; test checks app-private report persistence, 32 KiB bound, schema identifier, SHA-256 digest, text-share handler availability and preview UI.
+- CI report-validation commit: `d17c7a5f0abf828e450a1195efc80945ff8f095c`; workflow validates persisted report size, JSON structure, payload digest and privacy field allowlist.
+- Emulator script now installs both app and test APKs, verifies both SHA-256 checksums, preserves instrumentation output and uses an EXIT trap to collect screenshots and sanitized logs even after failures. Normal `INSTRUMENTATION_CODE: -1` is no longer treated as a failure; JUnit failure/error markers and missing success summaries fail the job.
+
+### Branch lineage reconciliation
+
+- PR #26 head: `d31a96e16f561af69b246dc66c7d82d7d02059d2`.
+- PR #27 pre-reconciliation head: `d17c7a5f0abf828e450a1195efc80945ff8f095c`.
+- PR #27 reconciliation merge commit: `777572a720fb37168c6ce00058dcfa63e4912d7b`, parents in order: PR #27 head then PR #26 head.
+- PR #27 now compares as 29 commits ahead / 0 behind PR #26 base. The branch update was a fast-forward from its previous head; no force-push or PR merge occurred.
+- PR #26 and PR #27 remain open and draft.
+
+### Exact-head qualification state at record time
+
+- Node CI run [50825601676](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50825601676): QUEUED for reconciliation head `777572a720fb37168c6ce00058dcfa63e4912d7b).
+- Android CI run [50825601916](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50825601916): PENDING for the same head.
+- These runs predate the documentation-only follow-up commits and must not be used as final-head proof. Final exact-head runs must be inspected after the evidence docs are committed.
+- The relay is not configured. The Android Sharesheet is the explicit local export fallback; no GitHub upload is claimed.
+- Physical HONOR ALI-AN00 / Android 15 qualification remains separate and NOT VERIFIED ON DEVICE.
+- No M1.5 final candidate APK, final checksum, emulator screenshot or passing emulator report is claimed at this checkpoint.
