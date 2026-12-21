@@ -51,7 +51,7 @@ class SkydiveNavigationInstrumentedTest {
         }
 
         captureEvidence(
-            filename = "00-home.png",
+            filename = "00-home.jpg",
             title = "NEXUS Skydive immediately after Android 15 emulator launch",
         )
 
@@ -62,7 +62,7 @@ class SkydiveNavigationInstrumentedTest {
             device.waitForIdle()
 
             captureEvidence(
-                filename = "%02d-%s.png".format(index + 1, destination.lowercase()),
+                filename = "%02d-%s.jpg".format(index + 1, destination.lowercase()),
                 title = "NEXUS Skydive $destination destination on Android 15 emulator",
             )
 
@@ -110,12 +110,12 @@ class SkydiveNavigationInstrumentedTest {
                     (textAsString() ?: "").contains("nexus-device-self-test/v1")
                 }.waitForStable()
                 captureEvidence(
-                    filename = "05-device-self-test-report-preview.png",
+                    filename = "05-device-self-test-report-preview.jpg",
                     title = "NEXUS Skydive diagnostic report preview before user-selected sharing",
                 )
                 clickVisibleText(device, "Cancel")
                 captureEvidence(
-                    filename = "06-device-self-test.png",
+                    filename = "06-device-self-test.jpg",
                     title = "NEXUS Skydive safe device self-test result on Android 15 emulator",
                 )
             }
@@ -129,7 +129,7 @@ class SkydiveNavigationInstrumentedTest {
         device.waitForIdle()
 
         captureEvidence(
-            filename = "07-approvals.png",
+            filename = "07-approvals.jpg",
             title = "NEXUS Skydive Approvals destination opened from Safety",
         )
 
@@ -215,7 +215,7 @@ private fun clickVisibleTextStartingWith(device: UiDevice, text: String, timeout
         )
         check(file.exists() || file.mkdirs())
         device.activeWindow().takeScreenshot().saveToFile(
-            File(file, "task-safety-" + System.currentTimeMillis() + ".png"),
+            File(file, "task-safety-" + System.currentTimeMillis() + ".jpg"),
         )
     }
 }
