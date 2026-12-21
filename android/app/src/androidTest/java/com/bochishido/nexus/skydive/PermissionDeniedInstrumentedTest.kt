@@ -12,6 +12,7 @@ import org.json.JSONObject
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.regex.Pattern
 
 @RunWith(AndroidJUnit4::class)
 class PermissionDeniedInstrumentedTest {
@@ -21,7 +22,6 @@ class PermissionDeniedInstrumentedTest {
         val context = instrumentation.targetContext
         val appPackage = context.packageName
         val device = UiDevice.getInstance(instrumentation)
-        val permissionDeniedLabel = "Don't allow"
 
         startApp(appPackage)
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
@@ -30,7 +30,7 @@ class PermissionDeniedInstrumentedTest {
 
         scrollUntilVisible(device, "Listen")
         clickVisibleText(device, "Listen")
-        clickSystemPermissionDeny(device, permissionDeniedLabel)
+        clickSystemPermissionDeny(device)
         check(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
         clickVisibleText(device, "Overview")
         scrollUntilVisible(device, "Microphone permission denied")
@@ -40,7 +40,7 @@ class PermissionDeniedInstrumentedTest {
 
         clickVisibleText(device, "Chat")
         clickVisibleText(device, "Camera")
-        clickSystemPermissionDeny(device, permissionDeniedLabel)
+        clickSystemPermissionDeny(device)
         waitForVisibleTextContaining(device, "Camera permission denied")
         check(context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
         captureEvidence(device, context, "16-camera-permission-denied.jpg")
@@ -67,9 +67,12 @@ class PermissionDeniedInstrumentedTest {
         captureEvidence(device, context, "17-self-test-records-denied-permissions.jpg")
     }
 
-    private fun clickSystemPermissionDeny(device: UiDevice, text: String) {
-        val deny = device.wait(Until.findObject(By.text(text)), 15_000)
-            ?: error("Android runtime permission dialog did not expose '$text'.")
+    private fun clickSystemPermissionDeny(device: UiDevice) {
+        // Android 15 renders this label with a typographic apostrophe ("Don’t allow")
+        // on the API 35 Google APIs emulator; accept either Unicode spelling.
+        val denyPattern = Pattern.compile("(?i).*don['’]?t\\s+allow.*")
+        val deny = device.wait(Until.findObject(By.text(denyPattern)), 15_000)
+            ?: error("Android runtime permission dialog did not expose its Don't allow action.")
         deny.click()
         device.waitForIdle()
     }
