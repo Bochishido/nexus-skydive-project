@@ -84,9 +84,36 @@ class SkydiveNavigationInstrumentedTest {
                 }
                 val encodedReport = reportFile.readText()
                 val reportRoot = JSONObject(encodedReport)
+                check(reportRoot.keys().asSequence().toSet() == setOf("payload", "payloadSha256"))
                 val payload = reportRoot.getJSONObject("payload")
                 check(payload.getString("schemaVersion") == "nexus-device-self-test/v1")
+                check(
+                    payload.keys().asSequence().toSet() == setOf(
+                        "schemaVersion", "source", "reportId", "createdAtEpochMs",
+                        "app", "device", "capabilities", "checks", "limitations",
+                    ),
+                )
+                val appInfo = payload.getJSONObject("app")
+                check(appInfo.getString("packageName") == appPackage)
+                check(appInfo.getString("versionName") == "0.1.0-alpha.33")
+                check(appInfo.getInt("versionCode") == 33)
+                check(appInfo.getString("sourceCommit").matches(Regex("[0-9a-fA-F]{40}")))
+                check(appInfo.getString("sourceBranch") == BuildConfig.SOURCE_BRANCH)
+                check(
+                    appInfo.keys().asSequence().toSet() == setOf(
+                        "versionName", "versionCode", "packageName", "sourceCommit",
+                        "sourceBranch", "buildType", "supportedAbis",
+                    ),
+                )
+                val deviceInfo = payload.getJSONObject("device")
+                check(
+                    deviceInfo.keys().asSequence().toSet() == setOf(
+                        "manufacturer", "model", "androidApiLevel", "totalMemoryBytes",
+                        "availableMemoryBytes", "availableStorageBytes", "thermalStatus",
+                    ),
+                )
                 val capabilities = payload.getJSONObject("capabilities")
+                check(capabilities.getBoolean("androidKeystoreAvailable"))
                 check(!capabilities.getBoolean("cameraPermissionGranted"))
                 check(!capabilities.getBoolean("microphonePermissionGranted"))
                 val checkResults = payload.getJSONArray("checks")
@@ -94,6 +121,12 @@ class SkydiveNavigationInstrumentedTest {
                     val item = checkResults.getJSONObject(index)
                     item.getString("testId") to item.getString("status")
                 }
+                check(permissionStatuses["app.identity"] == "PASS")
+                check(permissionStatuses["storage.private_round_trip"] == "PASS")
+                check(permissionStatuses["keystore.provider"] == "PASS")
+                check(permissionStatuses["device.memory_snapshot"] == "PASS")
+                check(permissionStatuses["device.storage_snapshot"] == "PASS")
+                check(permissionStatuses["device.thermal_snapshot"] in setOf("PASS", "NOT_RUN"))
                 check(permissionStatuses["permission.camera_state"] == "BLOCKED")
                 check(permissionStatuses["permission.microphone_state"] == "BLOCKED")
                 val digest = MessageDigest.getInstance("SHA-256")
