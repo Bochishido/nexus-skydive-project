@@ -49,25 +49,25 @@ collect_evidence() {
   local shell_exit=$?
   set +e
   echo "Evidence collection: shell_exit=$shell_exit test_exit=$test_exit"
-  adb wait-for-device >/dev/null 2>&1
-  adb logcat -d -b crash -v threadtime > "$evidence_dir/crash-logcat-raw.txt" 2>/dev/null
+  timeout 20s adb wait-for-device >/dev/null 2>&1
+  timeout 15s adb logcat -d -b crash -v threadtime > "$evidence_dir/crash-logcat-raw.txt" 2>/dev/null
   if [[ -s "$evidence_dir/crash-logcat-raw.txt" ]]; then
     sanitize_log "$evidence_dir/crash-logcat-raw.txt" "$evidence_dir/crash-logcat.txt"
     rm -f "$evidence_dir/crash-logcat-raw.txt"
   fi
-  app_pid="$(adb shell pidof -s "$app_package" 2>/dev/null | tr -d '\r')"
+  app_pid="$(timeout 10s adb shell pidof -s "$app_package" 2>/dev/null | tr -d '\r')"
   if [[ -n "$app_pid" ]]; then
-    adb logcat -d -b all --pid="$app_pid" -v threadtime > "$evidence_dir/app-logcat-raw.txt" 2>/dev/null
+    timeout 15s adb logcat -d -b all --pid="$app_pid" -v threadtime > "$evidence_dir/app-logcat-raw.txt" 2>/dev/null
   else
-    adb logcat -d -b all -v threadtime | grep -F "$app_package" > "$evidence_dir/app-logcat-raw.txt" 2>/dev/null
+    timeout 15s adb logcat -d -b all -v threadtime | grep -F "$app_package" > "$evidence_dir/app-logcat-raw.txt" 2>/dev/null
   fi
   if [[ -s "$evidence_dir/app-logcat-raw.txt" ]]; then
     sanitize_log "$evidence_dir/app-logcat-raw.txt" "$evidence_dir/app-logcat.txt"
     rm -f "$evidence_dir/app-logcat-raw.txt"
   fi
-  adb shell screencap -p /sdcard/pec-emulator-final.png >/dev/null 2>&1
-  adb pull /sdcard/pec-emulator-final.png "$evidence_dir/final-screen.png" >/dev/null 2>&1
-  adb pull "/sdcard/Android/data/$app_package/files/pec-m1-5" "$evidence_dir/screenshots/" >/dev/null 2>&1
+  timeout 15s adb shell screencap -p /sdcard/pec-emulator-final.png >/dev/null 2>&1
+  timeout 20s adb pull /sdcard/pec-emulator-final.png "$evidence_dir/final-screen.png" >/dev/null 2>&1
+  timeout 20s adb pull "/sdcard/Android/data/$app_package/files/pec-m1-5" "$evidence_dir/screenshots/" >/dev/null 2>&1
   echo "EMULATOR_TEST_EXIT=$test_exit"
   echo "SCRIPT_EXIT=$shell_exit"
   return 0
