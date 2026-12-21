@@ -33,7 +33,7 @@ class EmergencyStopInstrumentedTest {
         waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
-        scrollUntilVisibleContaining(device, "One-shot approval prepared for")
+        scrollUntilVisibleUpContaining(device, "One-shot approval prepared for")
         waitForVisibleTextContaining(device, "One-shot approval prepared for")
         scrollUntilVisibleUp(device, "NATIVE TASK APPROVAL PENDING")
         waitForVisibleText(device, "NATIVE TASK APPROVAL PENDING")
@@ -59,91 +59,74 @@ class EmergencyStopInstrumentedTest {
         captureEvidence(device, instrumentation, "11-emergency-stop-revoked-approval.jpg")
     }
 
-    private fun scrollUntilVisible(device: UiDevice, text: String, attempts: Int = 12) {
+        private fun scrollUntilVisible(device: UiDevice, text: String, attempts: Int = 24) {
+        fun targetVisible() = device.findObject(By.text(text))?.visibleBounds?.height()?.let { it > 0 } == true
+        if (targetVisible()) return
+        repeat(18) { scrollContentUp(device) }
         repeat(attempts) {
-            val target = device.findObject(By.text(text))
-            if (target != null && target.visibleBounds.height() > 0) return
+            if (targetVisible()) return
             scrollContentDown(device)
         }
-        val target = device.findObject(By.text(text))
-        check(target != null && target.visibleBounds.height() > 0) {
-            "UI text did not become visible after scrolling: $text"
-        }
+        check(targetVisible()) { "UI text did not become visible after bidirectional search: $text" }
     }
 
-        private fun scrollUntilVisibleContaining(device: UiDevice, text: String, attempts: Int = 12) {
+    private fun scrollUntilVisibleContaining(device: UiDevice, text: String, attempts: Int = 24) {
+        fun targetVisible() = device.findObject(By.textContains(text))?.visibleBounds?.height()?.let { it > 0 } == true
+        if (targetVisible()) return
+        repeat(18) { scrollContentUp(device) }
         repeat(attempts) {
-            val target = device.findObject(By.textContains(text))
-            if (target != null && target.visibleBounds.height() > 0) return
+            if (targetVisible()) return
             scrollContentDown(device)
         }
-        val target = device.findObject(By.textContains(text))
-        check(target != null && target.visibleBounds.height() > 0) {
-            "UI text containing '$text' did not become visible after scrolling: $text"
-        }
+        check(targetVisible()) { "UI text containing '$text' did not become visible after bidirectional search: $text" }
     }
 
-private fun scrollUntilVisibleStartingWith(device: UiDevice, text: String, attempts: Int = 12) {
+    private fun scrollUntilVisibleStartingWith(device: UiDevice, text: String, attempts: Int = 24) {
+        fun targetVisible() = device.findObject(By.textStartsWith(text))?.visibleBounds?.height()?.let { it > 0 } == true
+        if (targetVisible()) return
+        repeat(18) { scrollContentUp(device) }
         repeat(attempts) {
-            val target = device.findObject(By.textStartsWith(text))
-            if (target != null && target.visibleBounds.height() > 0) return
+            if (targetVisible()) return
             scrollContentDown(device)
         }
-        val target = device.findObject(By.textStartsWith(text))
-        check(target != null && target.visibleBounds.height() > 0) {
-            "UI text did not become visible after scrolling: $text"
-        }
+        check(targetVisible()) { "UI text starting with '$text' did not become visible after bidirectional search: $text" }
     }
 
-    private fun scrollUntilVisibleUpContaining(device: UiDevice, text: String, attempts: Int = 12) {
+    private fun scrollUntilVisibleUpContaining(device: UiDevice, text: String, attempts: Int = 24) {
+        fun targetVisible() = device.findObject(By.textContains(text))?.visibleBounds?.height()?.let { it > 0 } == true
+        if (targetVisible()) return
+        repeat(18) { scrollContentDown(device) }
         repeat(attempts) {
-            val target = device.findObject(By.textContains(text))
-            if (target != null && target.visibleBounds.height() > 0) return
+            if (targetVisible()) return
             scrollContentUp(device)
         }
-        val target = device.findObject(By.textContains(text))
-        check(target != null && target.visibleBounds.height() > 0) {
-            "UI text containing '$text' did not become visible after scrolling upward: $text"
-        }
+        check(targetVisible()) { "UI text containing '$text' did not become visible after reverse bidirectional search: $text" }
     }
 
-    private fun scrollUntilVisibleUp(device: UiDevice, text: String, attempts: Int = 12) {
+    private fun scrollUntilVisibleUp(device: UiDevice, text: String, attempts: Int = 24) {
+        fun targetVisible() = device.findObject(By.text(text))?.visibleBounds?.height()?.let { it > 0 } == true
+        if (targetVisible()) return
+        repeat(18) { scrollContentDown(device) }
         repeat(attempts) {
-            val target = device.findObject(By.text(text))
-            if (target != null && target.visibleBounds.height() > 0) return
+            if (targetVisible()) return
             scrollContentUp(device)
         }
-        val target = device.findObject(By.text(text))
-        check(target != null && target.visibleBounds.height() > 0) {
-            "UI text did not become visible after scrolling upward: $text"
-        }
+        check(targetVisible()) { "UI text did not become visible after reverse bidirectional search: $text" }
     }
 
     private fun scrollContentDown(device: UiDevice) {
         val x = device.displayWidth / 2
-        device.swipe(
-            x,
-            (device.displayHeight * 0.70f).toInt(),
-            x,
-            (device.displayHeight * 0.35f).toInt(),
-            24,
-        )
+        device.swipe(x, (device.displayHeight * 0.70f).toInt(), x, (device.displayHeight * 0.35f).toInt(), 24)
         device.waitForIdle()
     }
 
     private fun scrollContentUp(device: UiDevice) {
         val x = device.displayWidth / 2
-        device.swipe(
-            x,
-            (device.displayHeight * 0.35f).toInt(),
-            x,
-            (device.displayHeight * 0.70f).toInt(),
-            24,
-        )
+        device.swipe(x, (device.displayHeight * 0.35f).toInt(), x, (device.displayHeight * 0.70f).toInt(), 24)
         device.waitForIdle()
     }
 
-    private fun clickVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
+private fun clickVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
         val target = device.wait(Until.findObject(By.text(text)), timeoutMs)
             ?: error("Visible UI text not found: $text")
         target.click()

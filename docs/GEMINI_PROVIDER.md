@@ -1,31 +1,44 @@
 # Gemini provider for NEXUS Skydive
 
-**Status:** implementation candidate on `feature/gemini-provider-android`  
-**Provider:** Google Gemini Developer API  
-**Default model:** `gemini-3.5-flash-lite` (listed with free-tier token pricing in the currently published Gemini Developer API pricing table)  
-**Default provider:** on-device LiteRT-LM; Gemini is opt-in.
+**Status:** implementation candidate on `feature/gemini-provider-android-clean`  
+**Provider:** Google Gemini Developer API, Interactions API  
+**Model:** `gemini-helium`  
+**Default provider:** on-device LiteRT-LM; Gemini is explicitly opt-in.
 
-## Behavior implemented in this candidate
+## Behavior
 
-- Gemini is a separate, explicitly selected text/image chat provider. It does not replace the local LiteRT-LM runtime.
-- Only the reviewed model ID `gemini-3.5-flash-lite` is admitted by the client. There is no model fallback, no automatic retry and no grounding/search/tool add-on.
-- Chat calls are single-turn. Only the message typed for that send and an image explicitly selected for that send can be transmitted. Previously stored chat history, local model output, screen observations, microphone audio, camera frames, task records and tool approvals are not sent.
-- Streaming uses the Gemini Developer API `streamGenerateContent` endpoint with SSE. Cancellation closes the active HTTP connection.
-- Images are bounded to 5 MiB and accepted as JPEG, PNG or WebP data.
-- Gemini is a language/vision provider only in this candidate. It has no Android tool declarations and cannot dispatch phone actions. Device actions remain controlled by the existing NEXUS registered-tool and approval paths.
-- API-key storage uses Android Keystore AES-256-GCM encrypted app-private preferences. The key is never stored in source, BuildConfig, resources, diagnostics or app logs.
+- Gemini is a separate text/image chat provider. It does not replace local LiteRT-LM.
+- The provider uses the Interactions API `POST /v1beta/interactions` endpoint with streaming enabled.
+- Each request includes only the current user turn and, when explicitly selected, one bounded image. It never uploads restored chat history or uses a previous interaction ID.
+- Requests set `store=false`, preventing server-side retention of an Interaction object for follow-up chaining. The app keeps the conversation transcript locally.
+- Only the reviewed `gemini-helium` model is admitted. There is no model fallback, automatic retry, grounding, web search, tool declaration, or phone-action dispatch in this slice.
+- Text output is streamed incrementally. SSE line, event, total-stream and final-output sizes are bounded. Cancellation disconnects the active HTTP connection; an interaction is not marked complete unless the terminal completion event says `completed`.
+- Images are limited to 5 MiB and accepted as JPEG, PNG or WebP data. Only the image attached to the current Send action is transmitted.
+- API key is sent in the `x-goog-api-key` header, never in the URL, request body, logs or diagnostic report.
+- Credential storage uses Android Keystore AES-256-GCM encrypted app-private preferences. The key is never stored in source, BuildConfig or resources.
 
-## Security and account-cost limitations
+## NEXUS safety boundary
 
-Google's current Gemini key guidance says client-side mobile applications risk exposing API keys and recommends against directly calling the API from production mobile apps. Keystore encryption protects stored data but cannot make a client-side API key equivalent to a server-side secret; a compromised device/runtime can expose it while the app is using it. Treat this as a private-use convenience, not a production multi-user credential architecture. A later server-side NEXUS Core relay using a deployment secret is the recommended shared/distributed design.
+Gemini does not receive Android tool declarations and cannot dispatch phone actions. NEXUS device actions remain controlled by the existing registered-tool policy, fresh target validation, one-shot approval, emergency-stop invalidation and outcome records. The Gemini provider switch does not bypass local model policy or task execution gates.
 
-The default model is currently listed as free of charge on the Free tier for input/output tokens. That does **not** prove that a specific user's Google project is eligible for Free tier or prevent billing on a project with paid-tier access. Limits are project/model-specific and can change. The app does not enable billing, add credits, use paid models, invoke paid grounding, retry quota failures or silently fall back to another provider. Check the active project tier and quotas in Google AI Studio before enabling the provider.
+Live interruptible microphone sessions and durable background tasks are a separate requirement tracked in [issue #28](https://github.com/Bochishido/nexus-skydive-project/issues/28). Cloud chat alone does not satisfy that requirement.
 
-Free-tier content handling is governed by Google's current Gemini Developer API terms; users should not send confidential or sensitive content on the free tier.
+## Credential and cost limits
+
+Google recommends keeping production API keys server-side. Keystore encryption protects a saved key at rest, but a compromised device/runtime can still expose a key while the app uses it. This direct Android key entry is intended for private personal use only. A server-side NEXUS Core relay is the preferred production architecture for shared/distributed use.
+
+The published Gemini Developer API pricing page lists Free-tier input/output tokens for the selected model, but project eligibility and quotas are project-specific and may change. Free-tier content may be used by Google to improve products; do not send sensitive or confidential information through a Free-tier key. Paid-tier usage has a price and the app cannot inspect or control the account's billing tier. The user must verify the active project's tier and quota in Google AI Studio before selecting Gemini. NEXUS does not enable billing, add credits, use paid add-ons, retry quota failures or silently fall back to another model.
 
 ## Verification
 
-- JVM policy tests cover API-key admission, model allowlisting, prompt bounds, single-turn request shape, image size/type handling, HTTP failure mapping and SSE parsing.
-- Android instrumentation tests use a synthetic test key only to verify Keystore-backed save/load/forget behavior.
-- CI must never use the user's real key or call the live Gemini service.
-- Emulator success is not physical HONOR device qualification.
+- JVM policy tests cover key validation, model allowlisting, prompt bounds, stateless single-turn body, image bounds, HTTP error mapping and Interactions SSE events.
+- A fake-connection API client test verifies request path, API-key header, `store=false`, streaming and incremental completion. CI never uses a real API key or makes a billable request.
+- Android instrumentation uses a synthetic test key only to verify Keystore-backed save/load/forget behavior.
+- Source and APK checks must confirm no API key or synthetic key is included in DEX/resources. Emulator success is not physical HONOR qualification.
+
+## References
+
+- [Interactions API overview](https://ai.google.dev/gemini-api/docs/interactions)
+- [Interactions API streaming](https://ai.google.dev/gemini-api/docs/interactions#streaming)
+- [Gemini Developer API pricing](https://ai.google.dev/gemini-api/docs/pricing)
+- [API key best practices](https://ai.google.dev/gemini-api/docs/api-key)

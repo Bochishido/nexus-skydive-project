@@ -459,6 +459,7 @@ fun SkydiveDashboard(
                         draft = chatDraft,
                         status = chatStatus,
                         modelReady = localModel.engineReady || (geminiProviderEnabled && geminiApiKeySaved),
+                        geminiProviderEnabled = geminiProviderEnabled,
                         isSending = isSendingChat,
                         imageName = chatImageName,
                         onPickImage = { chatImagePickerLauncher.launch(arrayOf("image/*")) },
@@ -1003,6 +1004,7 @@ private fun ChatPage(
     draft: String,
     status: String,
     modelReady: Boolean,
+    geminiProviderEnabled: Boolean,
     isSending: Boolean,
     imageName: String?,
     onPickImage: () -> Unit,
@@ -1073,8 +1075,16 @@ private fun ChatPage(
                     )
                 }
                 StatusPill(
-                    if (modelReady) "LOCAL READY" else "MODEL NEEDED",
-                    if (modelReady) SeaGlass else Copper,
+                    when {
+                        geminiProviderEnabled -> "GEMINI CLOUD"
+                        modelReady -> "LOCAL READY"
+                        else -> "MODEL NEEDED"
+                    },
+                    when {
+                        geminiProviderEnabled -> Blue
+                        modelReady -> SeaGlass
+                        else -> Copper
+                    },
                 )
             }
 
@@ -1156,7 +1166,11 @@ private fun ChatPage(
                             fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
                         )
                         Text(
-                            "Write in Burmese, English, or both. The conversation will use your initialized local model; no response is fabricated while the model is unavailable.",
+                            if (geminiProviderEnabled) {
+                                "Gemini Helium cloud is selected. Only the current message and an image you choose are sent; saved chat history and other phone data stay on this device. Free-tier content may be used by Google to improve products."
+                            } else {
+                                "Write in Burmese, English, or both. The conversation will use your initialized local model; no response is fabricated while the model is unavailable."
+                            },
                             color = Muted,
                             fontSize = 13.sp,
                             lineHeight = 20.sp,
@@ -2657,13 +2671,13 @@ private fun SettingsPage(
                 lineHeight = 15.sp,
             )
             Text(
-                "Privacy: when Gemini is enabled, pressing Send transmits only the current message and an image you explicitly selected. Saved chat history, microphone audio, camera frames, screen observations, tasks and local credentials are not sent. Gemini does not execute phone actions in this integration.",
+                "Privacy: pressing Send while Gemini is selected sends only this message and an image you explicitly selected. No saved chat history, microphone audio, camera frames, screen observations, tasks, approvals or local credentials are sent. The request uses store=false and no prior interaction ID. Gemini cannot execute phone actions.",
                 color = Muted,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
             )
             Text(
-                "Model: gemini-3.5-flash-lite. The published Free tier currently lists free input/output tokens, but project eligibility and quotas vary. A paid-tier Google project may incur charges. The app cannot force a project into Free tier or guarantee zero billing. No alternate model, grounding, automatic retry or paid fallback is enabled.",
+                "Model: gemini-helium. The Free tier currently lists free input/output tokens, but project eligibility and quotas vary. Google may use Free-tier content to improve products, so do not send sensitive or confidential information. Paid-tier usage can incur charges. NEXUS cannot verify your billing tier, force Free-tier routing, or guarantee zero billing. No paid fallback or automatic retry is enabled.",
                 color = Muted,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,

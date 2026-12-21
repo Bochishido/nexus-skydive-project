@@ -555,7 +555,7 @@ class MainActivity : ComponentActivity() {
                 onGeminiApiKeyChange = { geminiApiKeyInput = it.take(256) },
                 onSaveGeminiApiKey = ::saveGeminiApiKey,
                 onForgetGeminiApiKey = ::forgetGeminiApiKey,
-                onSetGeminiProviderEnabled = ::setGeminiProviderEnabled,
+                onSetGeminiProviderEnabled = ::updateGeminiProviderEnabled,
                 onTestGeminiConnection = ::testGeminiConnection,
                 onOpenGemmaModel = {
                     openExternalUrl(GEMMA_MODEL_URL)
@@ -1024,7 +1024,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun setGeminiProviderEnabled(enabled: Boolean) {
+    private fun updateGeminiProviderEnabled(enabled: Boolean) {
         if (isSendingChat || isTestingGemini) {
             geminiProviderStatus = "Stop the active model request before switching providers."
             return
@@ -3028,7 +3028,7 @@ class MainActivity : ComponentActivity() {
         chatDraft = ""
         isSendingChat = true
         chatStatus = if (useGemini) {
-            "Gemini cloud mode · only this message and an image you selected are sent to Google. Saved chat history and device data are not sent."
+            "Gemini cloud mode · only this message and your selected image are sent. The request is stateless (store=false); free-tier content may be used to improve Google products."
         } else if (imageUri != null) {
             "Preparing your photo on this phone · no upload · local LiteRT-LM only."
         } else {

@@ -5,13 +5,19 @@ import org.json.JSONObject
 
 /**
  * Conservative admission and request policy for the optional Gemini Developer API provider.
- * The provider is never selected by default and never receives restored chat history.
+ *
+ * The provider is opt-in. Each request is a single, stateless interaction: the app never
+ * uploads restored local chat history or supplies a previous interaction ID.
  */
 object GeminiProviderPolicy {
-    const val DEFAULT_MODEL_ID = "gemini-3.5-flash-lite"
+    const val DEFAULT_MODEL_ID = "gemini-helium"
     const val MAX_PROMPT_CHARACTERS = 12_000
     const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
     const val MAX_OUTPUT_TOKENS = 2_048
+    const val MAX_RESPONSE_CHARACTERS = 24_000
+    const val MAX_SSE_LINE_CHARACTERS = 64 * 1024
+    const val MAX_SSE_EVENT_CHARACTERS = 64 * 1024
+    const val MAX_STREAM_CHARACTERS = 1024 * 1024
     const val CONNECT_TIMEOUT_MS = 15_000
     const val READ_TIMEOUT_MS = 90_000
 
@@ -24,6 +30,10 @@ object GeminiProviderPolicy {
     const val REQUEST_REJECTED = "REQUEST_REJECTED"
     const val EMPTY_RESPONSE = "EMPTY_RESPONSE"
     const val NETWORK_UNAVAILABLE = "NETWORK_UNAVAILABLE"
+    const val STREAM_MALFORMED = "STREAM_MALFORMED"
+    const val STREAM_INCOMPLETE = "STREAM_INCOMPLETE"
+    const val STREAM_LIMIT_EXCEEDED = "STREAM_LIMIT_EXCEEDED"
+    const val INTERACTION_FAILED = "INTERACTION_FAILED"
 
     fun normalizeApiKey(value: String): String? {
         val candidate = value.trim()
@@ -62,6 +72,10 @@ object GeminiProviderPolicy {
         REQUEST_REJECTED -> "Gemini rejected this request. Check the message size and selected image."
         EMPTY_RESPONSE -> "Gemini completed the request without returning readable text."
         NETWORK_UNAVAILABLE -> "Could not reach Gemini. Check the network and try again."
+        STREAM_MALFORMED -> "Gemini returned an invalid streaming event. The response was stopped."
+        STREAM_INCOMPLETE -> "Gemini's stream ended before the interaction completed. The response is not treated as complete."
+        STREAM_LIMIT_EXCEEDED -> "The Gemini response exceeded NEXUS's local safety limit and was stopped."
+        INTERACTION_FAILED -> "Gemini reported that the interaction failed or did not complete."
         else -> "Gemini request failed. No automatic fallback was attempted."
     }
 
@@ -76,17 +90,19 @@ object GeminiProviderPolicy {
             "GEMINI_IMAGE_SIZE_INVALID"
         }
 
-        val parts = JSONArray()
+        val input = JSONArray()
         if (imageBytes != null) {
             val mimeType = imageMimeType?.takeIf {
                 it == "image/jpeg" || it == "image/png" || it == "image/webp"
             } ?: throw IllegalArgumentException("GEMINI_IMAGE_MIME_INVALID")
-            val inlineData = JSONObject()
-                .put("mimeType", mimeType)
-                .put("data", java.util.Base64.getEncoder().encodeToString(imageBytes))
-            parts.put(JSONObject().put("inlineData", inlineData))
+            input.put(
+                JSONObject()
+                    .put("type", "image")
+                    .put("data", java.util.Base64.getEncoder().encodeToString(imageBytes))
+                    .put("mime_type", mimeType),
+            )
         }
-        parts.put(JSONObject().put("text", normalizedPrompt))
+        input.put(JSONObject().put("type", "text").put("text", normalizedPrompt))
 
         val systemText = buildString {
             append("You are NEXUS, an Android-first personal AI assistant. ")
@@ -100,21 +116,15 @@ object GeminiProviderPolicy {
         }
 
         return JSONObject()
-            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemText))))
+            .put("model", DEFAULT_MODEL_ID)
+            .put("input", input)
+            .put("system_instruction", systemText)
             .put(
-                "contents",
-                JSONArray().put(
-                    JSONObject()
-                        .put("role", "user")
-                        .put("parts", parts),
-                ),
+                "generation_config",
+                JSONObject().put("max_output_tokens", MAX_OUTPUT_TOKENS).put("temperature", 0.6),
             )
-            .put(
-                "generationConfig",
-                JSONObject()
-                    .put("maxOutputTokens", MAX_OUTPUT_TOKENS)
-                    .put("temperature", 0.6),
-            )
+            .put("stream", true)
+            .put("store", false)
             .toString()
     }
 }

@@ -1,28 +1,32 @@
 package com.bochishido.nexus.skydive.gemini
 
-import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class GeminiApiException(
     val code: String,
 ) : Exception(GeminiProviderPolicy.userMessageForError(code))
 
 /**
- * Minimal REST adapter for the Gemini Developer API.
+ * Single-turn Gemini Interactions API client.
  *
- * The API key is sent only in the x-goog-api-key header, never in the URL.
- * No request body, prompt, response, or credential is logged or persisted here.
- * Requests are single-turn: restored local chat history is deliberately not sent.
+ * Only the current prompt and explicitly selected image are sent. Requests use store=false,
+ * no previous_interaction_id, no server-side chat history, and no tool declarations.
+ * The API key is sent only in the x-goog-api-key header.
  */
 class GeminiApiClient(
     private val apiKey: String,
@@ -35,6 +39,7 @@ class GeminiApiClient(
         if (!GeminiProviderPolicy.isSupportedModel(modelId)) {
             throw GeminiApiException(GeminiProviderPolicy.MODEL_UNAVAILABLE)
         }
+
         val imageBytes = imageFile?.let { file ->
             if (!file.isFile || file.length() !in 1..GeminiProviderPolicy.MAX_IMAGE_BYTES.toLong()) {
                 throw GeminiApiException(GeminiProviderPolicy.REQUEST_REJECTED)
@@ -46,14 +51,30 @@ class GeminiApiClient(
             }
         }
         val mimeType = if (imageBytes == null) null else "image/jpeg"
-        val requestBody = GeminiProviderPolicy.buildRequestBody(prompt, imageBytes, mimeType)
-        val endpoint = URL(
-            "https://generativelanguage.googleapis.com/v1beta/models/" +
-                modelId + ":streamGenerateContent?alt=sse",
-        )
-        var connection: HttpURLConnection? = null
+        val requestBody = try {
+            GeminiProviderPolicy.buildRequestBody(prompt, imageBytes, mimeType)
+        } catch (_: IllegalArgumentException) {
+            throw GeminiApiException(GeminiProviderPolicy.REQUEST_REJECTED)
+        }
+
+        val endpoint = URL("https://generativelanguage.googleapis.com/v1beta/interactions")
+        val connectionRef = AtomicReference<HttpURLConnection?>(null)
+        // The watcher is a child of this request. Cancellation disconnects the blocking
+        // socket from another IO worker instead of waiting for the 90-second read timeout.
+        val disconnectOnCancellation = CoroutineScope(currentCoroutineContext()).launch(
+            start = CoroutineStart.UNDISPATCHED,
+        ) {
+            try {
+                awaitCancellation()
+            } finally {
+                connectionRef.get()?.disconnect()
+            }
+        }
+
         try {
-            connection = connectionFactory(endpoint).apply {
+            val connection = connectionFactory(endpoint)
+            connectionRef.set(connection)
+            connection.apply {
                 requestMethod = "POST"
                 connectTimeout = GeminiProviderPolicy.CONNECT_TIMEOUT_MS
                 readTimeout = GeminiProviderPolicy.READ_TIMEOUT_MS
@@ -64,6 +85,7 @@ class GeminiApiClient(
                 setRequestProperty("Accept", "text/event-stream")
                 setRequestProperty("x-goog-api-key", normalizedKey)
             }
+
             connection.outputStream.use { output ->
                 output.write(requestBody.toByteArray(Charsets.UTF_8))
                 output.flush()
@@ -74,48 +96,97 @@ class GeminiApiClient(
                 throw GeminiApiException(GeminiProviderPolicy.errorCodeForHttpStatus(responseCode))
             }
 
-            BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8)).use { reader ->
-                val eventData = StringBuilder()
-                while (true) {
-                    currentCoroutineContext().ensureActive()
-                    val line = reader.readLine() ?: break
-                    when {
-                        line.isEmpty() -> {
-                            emitEvent(eventData.toString()) { emit(it) }
-                            eventData.setLength(0)
+            var responseCharacters = 0
+            var totalStreamCharacters = 0
+            var interactionCompleted = false
+            val eventData = StringBuilder()
+            var eventName = ""
+            val line = StringBuilder()
+
+            suspend fun dispatchEvent() {
+                if (eventData.isEmpty()) {
+                    eventName = ""
+                    return
+                }
+                val parsed = try {
+                    GeminiSseParser.parse(eventData.toString(), eventName)
+                } catch (failure: GeminiStreamException) {
+                    throw GeminiApiException(failure.code)
+                }
+                if (parsed.text.isNotEmpty()) {
+                    responseCharacters += parsed.text.length
+                    if (responseCharacters > GeminiProviderPolicy.MAX_RESPONSE_CHARACTERS) {
+                        throw GeminiApiException(GeminiProviderPolicy.STREAM_LIMIT_EXCEEDED)
+                    }
+                    emit(parsed.text)
+                }
+                if (parsed.interactionCompleted) interactionCompleted = true
+                eventData.setLength(0)
+                eventName = ""
+            }
+
+            suspend fun consumeLine(value: String) {
+                when {
+                    value.isEmpty() -> dispatchEvent()
+                    value.startsWith(":") -> Unit
+                    value.startsWith("event:") -> eventName = value.substringAfter("event:").trim()
+                    value.startsWith("data:") -> {
+                        if (eventData.isNotEmpty()) eventData.append('\n')
+                        eventData.append(value.substringAfter("data:").removePrefix(" "))
+                        if (eventData.length > GeminiProviderPolicy.MAX_SSE_EVENT_CHARACTERS) {
+                            throw GeminiApiException(GeminiProviderPolicy.STREAM_LIMIT_EXCEEDED)
                         }
-                        line.startsWith("data:") -> {
-                            if (eventData.isNotEmpty()) eventData.append('\n')
-                            eventData.append(line.substringAfter("data:").trimStart())
-                        }
-                        line.startsWith(":") -> Unit
                     }
                 }
-                if (eventData.isNotEmpty()) {
-                    emitEvent(eventData.toString()) { emit(it) }
+            }
+
+            InputStreamReader(connection.inputStream, Charsets.UTF_8).use { reader ->
+                val buffer = CharArray(4_096)
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val count = reader.read(buffer)
+                    if (count < 0) break
+                    totalStreamCharacters += count
+                    if (totalStreamCharacters > GeminiProviderPolicy.MAX_STREAM_CHARACTERS) {
+                        throw GeminiApiException(GeminiProviderPolicy.STREAM_LIMIT_EXCEEDED)
+                    }
+                    for (index in 0 until count) {
+                        when (val char = buffer[index]) {
+                            '\n' -> {
+                                consumeLine(line.toString())
+                                line.setLength(0)
+                            }
+                            '\r' -> Unit
+                            else -> {
+                                if (line.length >= GeminiProviderPolicy.MAX_SSE_LINE_CHARACTERS) {
+                                    throw GeminiApiException(GeminiProviderPolicy.STREAM_LIMIT_EXCEEDED)
+                                }
+                                line.append(char)
+                            }
+                        }
+                    }
                 }
+            }
+
+            if (line.isNotEmpty()) consumeLine(line.toString())
+            if (eventData.isNotEmpty()) dispatchEvent()
+            currentCoroutineContext().ensureActive()
+            if (!interactionCompleted) {
+                throw GeminiApiException(GeminiProviderPolicy.STREAM_INCOMPLETE)
+            }
+            if (responseCharacters == 0) {
+                throw GeminiApiException(GeminiProviderPolicy.EMPTY_RESPONSE)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: GeminiApiException) {
             throw failure
         } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
             throw GeminiApiException(GeminiProviderPolicy.NETWORK_UNAVAILABLE)
         } finally {
-            connection?.disconnect()
+            disconnectOnCancellation.cancel()
+            connectionRef.get()?.disconnect()
         }
     }.flowOn(Dispatchers.IO)
-
-    private suspend fun emitEvent(
-        data: String,
-        emitText: suspend (String) -> Unit,
-    ) {
-        if (data.isBlank() || data.trim() == "[DONE]") return
-        val text = try {
-            GeminiSseParser.extractText(data)
-        } catch (_: Exception) {
-            throw GeminiApiException(GeminiProviderPolicy.REQUEST_REJECTED)
-        }
-        if (text.isNotEmpty()) emitText(text)
-    }
 }

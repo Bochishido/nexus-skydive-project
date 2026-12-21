@@ -1,5 +1,6 @@
 package com.bochishido.nexus.skydive.gemini
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,9 +21,9 @@ class GeminiProviderPolicyTest {
     }
 
     @Test
-    fun permitsOnlyTheReviewedFreeTierDefaultModel() {
-        assertTrue(GeminiProviderPolicy.isSupportedModel("gemini-3.5-flash-lite"))
-        assertFalse(GeminiProviderPolicy.isSupportedModel("gemini-4-carbon"))
+    fun allowsOnlyTheReviewedGeminiModel() {
+        assertTrue(GeminiProviderPolicy.isSupportedModel("gemini-helium"))
+        assertFalse(GeminiProviderPolicy.isSupportedModel("gemini-3.5-flash-lite"))
         assertFalse(GeminiProviderPolicy.isSupportedModel("gemini-2.5-flash"))
     }
 
@@ -31,23 +32,27 @@ class GeminiProviderPolicyTest {
         assertEquals("hello", GeminiProviderPolicy.normalizePrompt("  hello  "))
         assertNull(GeminiProviderPolicy.normalizePrompt("  "))
         assertNull(GeminiProviderPolicy.normalizePrompt("a".repeat(GeminiProviderPolicy.MAX_PROMPT_CHARACTERS + 1)))
-        assertNull(GeminiProviderPolicy.normalizePrompt("safe\u0000unsafe"))
+        assertNull(GeminiProviderPolicy.normalizePrompt("safe\\u0000unsafe"))
     }
 
     @Test
-    fun createsSingleTurnRequestWithoutChatHistoryOrTools() {
+    fun createsSingleTurnStatelessStreamingRequestWithoutHistoryOrTools() {
         val body = JSONObject(GeminiProviderPolicy.buildRequestBody("only this message"))
-        assertEquals(1, body.getJSONArray("contents").length())
-        assertEquals("user", body.getJSONArray("contents").getJSONObject(0).getString("role"))
-        val parts = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
-        assertEquals("only this message", parts.getJSONObject(0).getString("text"))
-        assertNotNull(body.getJSONObject("systemInstruction"))
-        assertTrue(body.has("generationConfig"))
+        assertEquals("gemini-helium", body.getString("model"))
+        assertEquals(false, body.getBoolean("store"))
+        assertEquals(true, body.getBoolean("stream"))
+        assertEquals(1, body.getJSONArray("input").length())
+        assertEquals("text", body.getJSONArray("input").getJSONObject(0).getString("type"))
+        assertEquals("only this message", body.getJSONArray("input").getJSONObject(0).getString("text"))
+        assertNotNull(body.getString("system_instruction"))
+        assertTrue(body.has("generation_config"))
+        assertFalse(body.has("previous_interaction_id"))
+        assertFalse(body.has("tools"))
         assertFalse(body.toString().contains("functionDeclarations"))
     }
 
     @Test
-    fun includesBoundedImageAsInlineDataOnlyWhenSelected() {
+    fun includesBoundedImageAsInlineInputOnlyWhenSelected() {
         val body = JSONObject(
             GeminiProviderPolicy.buildRequestBody(
                 prompt = "Describe this selected image.",
@@ -55,9 +60,12 @@ class GeminiProviderPolicyTest {
                 imageMimeType = "image/jpeg",
             ),
         )
-        val parts = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
-        assertEquals(2, parts.length())
-        assertEquals("image/jpeg", parts.getJSONObject(0).getJSONObject("inlineData").getString("mimeType"))
+        val input = body.getJSONArray("input")
+        assertEquals(2, input.length())
+        assertEquals("image", input.getJSONObject(0).getString("type"))
+        assertEquals("image/jpeg", input.getJSONObject(0).getString("mime_type"))
+        assertEquals("text", input.getJSONObject(1).getString("type"))
+        assertTrue(input.getJSONObject(0).getString("data").isNotBlank())
     }
 
     @Test(expected = IllegalArgumentException::class)
