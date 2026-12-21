@@ -22,16 +22,21 @@ class EmergencyStopInstrumentedTest {
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
         clickVisibleText(device, "Tasks")
         scrollUntilVisible(device, "Create local task proposal")
-        clickVisibleText(device, "Create local task proposal")
-        // The actionable proposal control is the durable UI state; transient status
-        // copy can be outside the current scroll viewport while Compose recomposes.
+        clickVisibleText(device, "Create local task proposal", 15_000)
+        // Wait for each durable task transition before interacting with its next control.
+        // The same sequence is covered by the passing navigation approval scenario.
+        scrollUntilVisibleContaining(device, "created as PROPOSED")
+        waitForVisibleTextContaining(device, "created as PROPOSED")
         scrollUntilVisible(device, "Accept this local task")
-        clickVisibleText(device, "Accept this local task")
+        clickVisibleText(device, "Accept this local task", 15_000)
+        scrollUntilVisibleUpContaining(device, "accepted locally")
+        waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
-        clickVisibleTextStartingWith(device, "Request approval for:")
-        // The request is persisted asynchronously. Wait for the inserted approval card
-        // before changing the scroll position to its review action.
-        waitForVisibleText(device, "NATIVE TASK APPROVAL PENDING", 15_000)
+        clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
+        scrollUntilVisibleContaining(device, "One-shot approval prepared for")
+        waitForVisibleTextContaining(device, "One-shot approval prepared for")
+        scrollUntilVisibleUp(device, "NATIVE TASK APPROVAL PENDING")
+        waitForVisibleText(device, "NATIVE TASK APPROVAL PENDING")
         // This user-facing action is the visible proof that a one-shot approval exists.
         scrollUntilVisibleUp(device, "Review pending approval")
         waitForVisibleText(device, "Review pending approval")
