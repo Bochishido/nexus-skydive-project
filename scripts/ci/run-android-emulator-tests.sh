@@ -127,10 +127,18 @@ if set(report) != {"payload", "payloadSha256"}:
 if not re.fullmatch(r"[0-9a-f]{64}", report["payloadSha256"]):
     raise SystemExit("Malformed report payload SHA-256")
 payload = report["payload"]
-canonical_payload = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-actual_digest = hashlib.sha256(canonical_payload).hexdigest()
+raw_text = raw.decode("utf-8")
+payload_key = raw_text.find('"payload"')
+if payload_key < 0:
+    raise SystemExit("Persisted report has no raw payload field")
+payload_start = raw_text.find(":", payload_key) + 1
+while payload_start < len(raw_text) and raw_text[payload_start].isspace():
+    payload_start += 1
+_, payload_end = json.JSONDecoder().raw_decode(raw_text, payload_start)
+raw_payload = raw_text[payload_start:payload_end].encode("utf-8")
+actual_digest = hashlib.sha256(raw_payload).hexdigest()
 if actual_digest != report["payloadSha256"]:
-    raise SystemExit("Persisted report payload SHA-256 does not match its contents")
+    raise SystemExit("Persisted report payload SHA-256 does not match its exact serialized bytes")
 expected_payload = {
     "schemaVersion", "source", "reportId", "createdAtEpochMs",
     "app", "device", "capabilities", "checks", "limitations",
