@@ -1,0 +1,35 @@
+name: NEXUS Core 0.33.2 binary transfer verification
+
+on:
+  push:
+    branches:
+      - recovery/core-0.33.2-binary-transfer
+    paths:
+      - .github/workflows/recover-core-0.33.2.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download original public archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="NEXUS_Core_0.33.2_Phase6.2_Qualification_Candidate.zip"
+          url="https://raw.githubusercontent.com/Bochishido/NEXUS-project-singularity-/main/${archive}"
+          curl --fail --location --retry 3 --retry-all-errors --connect-timeout 20 --max-time 180 "${url}" -o "${archive}"
+          test "$(stat -c '%s' "${archive}")" = "3493622"
+          printf '%s  %s\n' "65d50f981c4f56ce7a888178efbd48362827a5e8a6e6a1f6b3838394a4fa026d" "${archive}" | sha256sum --check --strict
+          unzip -t "${archive}"
+      - name: Upload checksum-verified original bytes
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-core-0.33.2-verified-source
+          path: NEXUS_Core_0.33.2_Phase6.2_Qualification_Candidate.zip
+          if-no-files-found: error
+          retention-days: 3
