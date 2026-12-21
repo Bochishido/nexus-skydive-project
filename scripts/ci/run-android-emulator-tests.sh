@@ -115,6 +115,17 @@ if set(payload) != expected_payload:
     raise SystemExit("Unexpected diagnostic payload fields")
 if payload["schemaVersion"] != "nexus-device-self-test/v1":
     raise SystemExit("Unexpected diagnostic report schema")
+app_info = payload["app"]
+if app_info["packageName"] != "com.bochishido.nexus.skydive.m14test":
+    raise SystemExit("Persisted report package identity does not match the tested app")
+if app_info["versionName"] != "0.1.0-alpha.33" or app_info["versionCode"] != 33:
+    raise SystemExit("Persisted report version identity does not match the tested app")
+expected_commit = os.environ.get("GITHUB_SHA", "")
+if re.fullmatch(r"[0-9a-fA-F]{40}", expected_commit) and app_info["sourceCommit"] != expected_commit:
+    raise SystemExit("Persisted report source SHA does not match this workflow run")
+expected_branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME", "")
+if expected_branch and app_info["sourceBranch"] != expected_branch:
+    raise SystemExit("Persisted report source branch does not match this workflow run")
 expected_nested = {
     "app": {"versionName", "versionCode", "packageName", "sourceCommit", "sourceBranch", "buildType", "supportedAbis"},
     "device": {"manufacturer", "model", "androidApiLevel", "totalMemoryBytes", "availableMemoryBytes", "availableStorageBytes", "thermalStatus"},
