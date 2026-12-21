@@ -28,11 +28,18 @@ data class DeviceSelfTestInputs(
     val localInferenceSmokeTestAttempted: Boolean,
     val localInferenceSmokeTestPassed: Boolean,
     val localInferenceSmokeTestRunning: Boolean,
+    val localInferenceSmokeTestDurationMs: Long? = null,
+    val localInferenceFirstTokenDurationMs: Long? = null,
 )
 
 class DeviceSelfTestRunner(private val context: Context) {
     fun run(inputs: DeviceSelfTestInputs): DeviceSelfTestReport {
+        val diagnosticsStartedAtMs = SystemClock.elapsedRealtime()
         val checks = mutableListOf<DeviceSelfTestCheck>()
+        val inferenceDurationMs = inputs.localInferenceSmokeTestDurationMs
+            ?.takeIf { it in 0L..3_600_000L }
+        val firstTokenDurationMs = inputs.localInferenceFirstTokenDurationMs
+            ?.takeIf { inferenceDurationMs != null && it in 0L..inferenceDurationMs }
 
         checks += DeviceSelfTestCheck(
             testId = "app.identity",
@@ -141,6 +148,23 @@ class DeviceSelfTestRunner(private val context: Context) {
                     "The app's latest local inference smoke test did not complete successfully; generated text was excluded."
                 else -> "No model generation was started by the safe diagnostic."
             },
+            durationMs = inferenceDurationMs ?: 0L,
+        )
+        checks += DeviceSelfTestCheck(
+            testId = "model.first_token_latency",
+            status = if (firstTokenDurationMs != null) DeviceSelfTestStatus.PASS else DeviceSelfTestStatus.NOT_RUN,
+            summary = if (firstTokenDurationMs != null) {
+                "Elapsed time until the first readable token in the last local smoke test; generated text was excluded."
+            } else {
+                "No valid first-token timing from a completed or partially streamed local smoke test is available."
+            },
+            durationMs = firstTokenDurationMs ?: 0L,
+        )
+        checks += DeviceSelfTestCheck(
+            testId = "diagnostics.total_runtime",
+            status = DeviceSelfTestStatus.PASS,
+            summary = "Elapsed time for this safe local diagnostic run; no model generation or network request was started.",
+            durationMs = (SystemClock.elapsedRealtime() - diagnosticsStartedAtMs).coerceIn(0L, 3_600_000L),
         )
 
         val keystoreAvailable = checks.first { it.testId == "keystore.provider" }.status == DeviceSelfTestStatus.PASS

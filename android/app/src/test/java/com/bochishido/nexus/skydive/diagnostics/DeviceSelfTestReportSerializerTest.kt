@@ -83,6 +83,89 @@ class DeviceSelfTestReportSerializerTest {
     }
 
     @Test
+    fun preservesLocalInferenceTotalAndFirstTokenTimingsWithoutGeneratedText() {
+        val report = sampleReport(
+            listOf(
+                DeviceSelfTestCheck(
+                    testId = "model.inference",
+                    status = DeviceSelfTestStatus.PASS,
+                    summary = "A previous local text-only smoke test completed; output excluded.",
+                    durationMs = 4_321L,
+                ),
+                DeviceSelfTestCheck(
+                    testId = "model.first_token_latency",
+                    status = DeviceSelfTestStatus.PASS,
+                    summary = "First readable local output timing; generated text excluded.",
+                    durationMs = 876L,
+                ),
+                DeviceSelfTestCheck(
+                    testId = "diagnostics.total_runtime",
+                    status = DeviceSelfTestStatus.PASS,
+                    summary = "Safe local diagnostic runtime.",
+                    durationMs = 12L,
+                ),
+            ),
+        )
+        val payload = JSONObject(DeviceSelfTestReportSerializer.serialize(report)).getJSONObject("payload")
+        val checks = payload.getJSONArray("checks")
+
+        assertEquals("model.inference", checks.getJSONObject(0).getString("testId"))
+        assertEquals(4_321L, checks.getJSONObject(0).getLong("durationMs"))
+        assertEquals(876L, checks.getJSONObject(1).getLong("durationMs"))
+        assertEquals(12L, checks.getJSONObject(2).getLong("durationMs"))
+        assertFalse(payload.toString().contains("generated model output"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsFirstTokenLatencyGreaterThanTotalInferenceDuration() {
+        DeviceSelfTestReportSerializer.serialize(
+            sampleReport(
+                listOf(
+                    DeviceSelfTestCheck(
+                        testId = "model.inference",
+                        status = DeviceSelfTestStatus.PASS,
+                        summary = "Local inference completed.",
+                        durationMs = 1_000L,
+                    ),
+                    DeviceSelfTestCheck(
+                        testId = "model.first_token_latency",
+                        status = DeviceSelfTestStatus.PASS,
+                        summary = "First token timing.",
+                        durationMs = 1_001L,
+                    ),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun persistedValidationRejectsImpossibleLatencyEvenWhenDigestMatches() {
+        val report = sampleReport(
+            listOf(
+                DeviceSelfTestCheck(
+                    testId = "model.inference",
+                    status = DeviceSelfTestStatus.PASS,
+                    summary = "Local inference completed.",
+                    durationMs = 1_000L,
+                ),
+                DeviceSelfTestCheck(
+                    testId = "model.first_token_latency",
+                    status = DeviceSelfTestStatus.PASS,
+                    summary = "First token timing.",
+                    durationMs = 500L,
+                ),
+            ),
+        )
+        val encoded = DeviceSelfTestReportSerializer.serialize(report)
+        val root = JSONObject(encoded)
+        val payload = root.getJSONObject("payload")
+        payload.getJSONArray("checks").getJSONObject(1).put("durationMs", 1_001L)
+        root.put("payloadSha256", sha256(payload.toString()))
+
+        assertFalse(DeviceSelfTestReportSerializer.isValidSerialized(root.toString()))
+    }
+
+    @Test
     fun serializationIsDeterministicForTheSameReport() {
         val report = sampleReport()
         assertEquals(

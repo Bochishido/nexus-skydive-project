@@ -127,6 +127,18 @@ Remaining implementation/qualification work:
 | G8 Final ARM64 candidate | Package, version, ABI, signature, checksum, provenance and uploaded artifact | NOT RUN for final M1.5 head |
 | G9 PEC triage loop | Failure → fix branch/PR → exact-head re-test evidence | PARTIAL; emulator failure diagnosed and source fix committed, final rerun pending |
 
+## Performance telemetry adopted for M1.5
+
+The in-app report now preserves bounded timing evidence from the most recent, separately initiated local text-only smoke test:
+
+- **Total local inference duration** from request start until stream completion/failure.
+- **First readable token latency** from request start until the first non-empty model text arrives.
+- **Safe diagnostic runtime** for the current self-test itself.
+
+The self-test only copies timing values already measured by the separate local inference action. It does not start inference, request a network connection, transmit prompts or generated text, or capture media. A first-token value is accepted only when it is non-negative and no greater than the corresponding total inference duration. Tests validate this relationship both before serialization and when reading a persisted report.
+
+This adopts SkySurf's useful emphasis on measuring first-action/first-response latency without adopting its external paid API dependency or weakening NEXUS's action approval boundary. These timings are measurements, not performance targets; target-device qualification still needs real HONOR runs with controlled model, thermal and memory conditions.
+
 ## 8. Completion policy
 
 Do not ask the user to install an APK while G1–G6 remain incomplete and software-controlled. When G1–G6 pass, prepare one consolidated candidate and a short physical-device run plan. G7 then requires the user to install/start the candidate on the HONOR device because cloud CI cannot access that phone. If G7 reveals a source defect, create a corrected candidate and rerun the software gates; do not claim 100% completion until the required device criteria pass.

@@ -159,6 +159,10 @@ class MainActivity : ComponentActivity() {
     private var inferenceStatus by mutableStateOf("No local inference test has run.")
     private var inferenceOutput by mutableStateOf("")
     private var isRunningInference by mutableStateOf(false)
+    // Timings from the last separately-run local smoke test. Diagnostics only report these values;
+    // they never start another inference request.
+    private var lastLocalInferenceTotalDurationMs by mutableStateOf<Long?>(null)
+    private var lastLocalInferenceFirstTokenDurationMs by mutableStateOf<Long?>(null)
     private var companionName by mutableStateOf(CompanionIdentity.DEFAULT_NAME)
     private var chatDraft by mutableStateOf("")
     private var selectedChatImageUri: Uri? = null
@@ -1788,6 +1792,8 @@ class MainActivity : ComponentActivity() {
             localInferenceSmokeTestAttempted = inferenceStatus != "No local inference test has run.",
             localInferenceSmokeTestPassed = inferenceStatus.startsWith("Completed:"),
             localInferenceSmokeTestRunning = isRunningInference,
+            localInferenceSmokeTestDurationMs = lastLocalInferenceTotalDurationMs,
+            localInferenceFirstTokenDurationMs = lastLocalInferenceFirstTokenDurationMs,
         )
 
         activityScope.launch {
@@ -1803,8 +1809,17 @@ class MainActivity : ComponentActivity() {
                 val fail = totals[DeviceSelfTestStatus.FAIL] ?: 0
                 val blocked = totals[DeviceSelfTestStatus.BLOCKED] ?: 0
                 val notRun = totals[DeviceSelfTestStatus.NOT_RUN] ?: 0
+                val diagnosticDurationMs = report.checks
+                    .firstOrNull { it.testId == "diagnostics.total_runtime" }?.durationMs ?: 0L
+                val firstTokenDurationMs = report.checks
+                    .firstOrNull { it.testId == "model.first_token_latency" && it.status == DeviceSelfTestStatus.PASS }
+                    ?.durationMs
+                val timingSummary = buildString {
+                    append("$diagnosticDurationMs ms local diagnostics")
+                    firstTokenDurationMs?.let { append(" · $it ms model first-token latency (last local test)") }
+                }
                 deviceSelfTestStatus = "Report ready"
-                deviceSelfTestSummary = "$pass PASS · $fail FAIL · $blocked BLOCKED · $notRun NOT RUN. " +
+                deviceSelfTestSummary = "$pass PASS · $fail FAIL · $blocked BLOCKED · $notRun NOT RUN · $timingSummary. " +
                     if (saved) {
                         "Saved privately on this phone. Share it to PEC when you're ready."
                     } else {
@@ -2989,6 +3004,8 @@ class MainActivity : ComponentActivity() {
         }
 
         isRunningInference = true
+        lastLocalInferenceTotalDurationMs = null
+        lastLocalInferenceFirstTokenDurationMs = null
         inferenceOutput = ""
         inferenceStatus = "Sending a text-only diagnostic prompt to the on-device model..."
         val accumulator = LocalInferenceResponseAccumulator()
@@ -3028,6 +3045,11 @@ class MainActivity : ComponentActivity() {
                 inferenceStatus = "Local inference failed: " +
                     (failure.message ?: failure.javaClass.simpleName)
             } finally {
+                val totalElapsedMs = (SystemClock.elapsedRealtime() - requestStartedAtMs)
+                    .coerceIn(0L, 3_600_000L)
+                lastLocalInferenceTotalDurationMs = totalElapsedMs
+                lastLocalInferenceFirstTokenDurationMs = firstTokenElapsedMs
+                    ?.coerceIn(0L, totalElapsedMs)
                 isRunningInference = false
                 inferenceJob = null
             }

@@ -168,7 +168,19 @@ object DeviceSelfTestReportSerializer {
             "accessibilityEnabled", "accessibilityServiceConnected",
             "offlineAsrPackInstalled", "offlineVoicePackInstalled",
         ))
-        require(payload.getJSONArray("checks").length() in 1..MAX_CHECKS)
+        val checkArray = payload.getJSONArray("checks")
+        require(checkArray.length() in 1..MAX_CHECKS)
+        val timingChecks = (0 until checkArray.length()).map { index ->
+            val item = checkArray.getJSONObject(index)
+            DeviceSelfTestCheck(
+                testId = item.getString("testId"),
+                status = DeviceSelfTestStatus.valueOf(item.getString("status")),
+                summary = item.getString("summary"),
+                durationMs = item.getLong("durationMs"),
+                failureCode = item.optString("failureCode").takeIf { it.isNotBlank() },
+            )
+        }
+        validateInferenceTimingChecks(timingChecks)
         require(payload.getJSONArray("limitations").length() <= MAX_LIMITATIONS)
         val digest = root.getString("payloadSha256")
         require(digest.matches(Regex("^[a-f0-9]{64}$")))
@@ -227,8 +239,20 @@ object DeviceSelfTestReportSerializer {
                 require(it.matches(Regex("^[A-Z0-9_]{1,64}$"))) { "INVALID_DEVICE_SELF_TEST_FAILURE_CODE" }
             }
         }
+        validateInferenceTimingChecks(report.checks)
         require(report.limitations.size <= MAX_LIMITATIONS) { "TOO_MANY_DEVICE_SELF_TEST_LIMITATIONS" }
         report.limitations.forEach { requireText(it, 180, "INVALID_DEVICE_SELF_TEST_LIMITATION") }
+    }
+
+    private fun validateInferenceTimingChecks(checks: List<DeviceSelfTestCheck>) {
+        val firstToken = checks.firstOrNull { it.testId == "model.first_token_latency" } ?: return
+        if (firstToken.status != DeviceSelfTestStatus.PASS) return
+
+        val inference = checks.firstOrNull { it.testId == "model.inference" }
+            ?: throw IllegalArgumentException("FIRST_TOKEN_WITHOUT_INFERENCE_CHECK")
+        require(firstToken.durationMs <= inference.durationMs) {
+            "FIRST_TOKEN_LATENCY_EXCEEDS_INFERENCE_DURATION"
+        }
     }
 
     private fun requireText(value: String, maxLength: Int, errorCode: String) {
