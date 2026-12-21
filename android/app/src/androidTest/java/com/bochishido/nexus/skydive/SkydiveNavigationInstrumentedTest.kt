@@ -56,7 +56,7 @@ class SkydiveNavigationInstrumentedTest {
         val destinations = listOf("Overview", "Tasks", "Activity", "Settings")
         destinations.forEachIndexed { index, destination ->
             onElement(10_000) {
-                textAsString() == destination && isClickable
+                textAsString() == destination
             }.click()
 
             onElement(10_000) {
@@ -70,10 +70,10 @@ class SkydiveNavigationInstrumentedTest {
 
             if (destination == "Settings") {
                 onElement(10_000) {
-                    textAsString() == "DEVICE SELF-TEST" && isClickable
+                    textAsString() == "DEVICE SELF-TEST"
                 }.click()
                 onElement(10_000) {
-                    textAsString() == "Run safe device self-test" && isClickable
+                    textAsString() == "Run safe device self-test"
                 }.click()
                 onElement(20_000) {
                     textAsString() == "Report ready"
@@ -109,7 +109,7 @@ class SkydiveNavigationInstrumentedTest {
                 check(instrumentation.targetContext.packageManager.queryIntentActivities(shareIntent, 0).isNotEmpty())
 
                 onElement(10_000) {
-                    textAsString() == "Review and share report" && isClickable
+                    textAsString() == "Review and share report"
                 }.click()
                 onElement(10_000) {
                     textAsString() == "Review diagnostic report"
@@ -122,7 +122,7 @@ class SkydiveNavigationInstrumentedTest {
                     title = "NEXUS Skydive diagnostic report preview before user-selected sharing",
                 )
                 onElement(10_000) {
-                    textAsString() == "Cancel" && isClickable
+                    textAsString() == "Cancel"
                 }.click()
                 captureEvidence(
                     filename = "06-device-self-test.png",
@@ -133,14 +133,14 @@ class SkydiveNavigationInstrumentedTest {
 
         // Safety is a dashboard action, not a Settings control. Return to Chat before opening it.
         onElement(10_000) {
-            textAsString() == "Chat" && isClickable
+            textAsString() == "Chat"
         }.click()
         onElement(10_000) {
             textAsString() == "Chat" && isSelected
         }.waitForStable()
 
         onElement(10_000) {
-            (textAsString() ?: "").contains("SAFETY") && isClickable
+            (textAsString() ?: "").contains("SAFETY")
         }.click()
         onElement(10_000) {
             textAsString() == "Approvals" && isSelected
@@ -164,23 +164,23 @@ class SkydiveNavigationInstrumentedTest {
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
 
         onElement(10_000) {
-            textAsString() == "Tasks" && isClickable
+            textAsString() == "Tasks"
         }.click()
         device.swipe(540, 1580, 540, 520, 18)
         onElement(15_000) {
-            textAsString() == "Create local task proposal" && isClickable
+            textAsString() == "Create local task proposal"
         }.click()
         device.swipe(540, 1580, 540, 520, 18)
         onElement(15_000) {
-            textAsString() == "Accept this local task" && isClickable
+            textAsString() == "Accept this local task"
         }.click()
         device.swipe(540, 1580, 540, 520, 18)
         onElement(15_000) {
-            (textAsString() ?: "").startsWith("Request approval for:") && isClickable
+            (textAsString() ?: "").startsWith("Request approval for:")
         }.click()
 
         onElement(10_000) {
-            (textAsString() ?: "").contains("SAFETY") && isClickable
+            (textAsString() ?: "").contains("SAFETY")
         }.click()
         onElement(10_000) {
             textAsString() == "Approvals" && isSelected
@@ -191,14 +191,14 @@ class SkydiveNavigationInstrumentedTest {
         captureApprovalEvidence(device, instrumentation)
 
         onElement(10_000) {
-            textAsString() == "Deny" && isClickable
+            textAsString() == "Deny"
         }.click()
         onElement(10_000) {
             textAsString() == "No pending native task approval"
         }.waitForStable()
 
         onElement(10_000) {
-            textAsString() == "Emergency stop" && isClickable
+            textAsString() == "Emergency stop"
         }.click()
         onElement(10_000) {
             textAsString() == "Emergency stop is active"
@@ -211,7 +211,7 @@ class SkydiveNavigationInstrumentedTest {
         startApp(appPackage)
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
         onElement(10_000) {
-            (textAsString() ?: "").contains("SAFETY") && isClickable
+            (textAsString() ?: "").contains("SAFETY")
         }.click()
         onElement(10_000) {
             textAsString() == "Session is disarmed"
