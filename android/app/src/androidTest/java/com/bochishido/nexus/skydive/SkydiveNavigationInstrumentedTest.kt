@@ -28,7 +28,7 @@ class SkydiveNavigationInstrumentedTest {
         val reporter = ResultsReporter("NEXUS Skydive Android 15 navigation")
 
         reporter.addNewFile(
-            filename = "00-home",
+            filename = "00-home.png",
             title = "NEXUS Skydive immediately after Android 15 emulator launch",
         ).also { activeWindow().takeScreenshot().saveToFile(it) }
 
@@ -39,12 +39,12 @@ class SkydiveNavigationInstrumentedTest {
             }.click()
 
             onElement(10_000) {
-                textAsString() == destination && !isClickable
+                textAsString() == destination && isSelected
             }.waitForStable()
 
             activeWindow().waitForStable()
             reporter.addNewFile(
-                filename = "%02d-%s".format(index + 1, destination.lowercase()),
+                filename = "%02d-%s.png".format(index + 1, destination.lowercase()),
                 title = "NEXUS Skydive $destination destination on Android 15 emulator",
             ).also { activeWindow().takeScreenshot().saveToFile(it) }
         }
@@ -58,7 +58,7 @@ class SkydiveNavigationInstrumentedTest {
         activeWindow().waitForStable()
 
         reporter.addNewFile(
-            filename = "05-approvals",
+            filename = "05-approvals.png",
             title = "NEXUS Skydive Approvals destination opened from Safety",
         ).also { activeWindow().takeScreenshot().saveToFile(it) }
 
