@@ -194,39 +194,41 @@ class DeviceSelfTestRunner(private val context: Context) {
         val started = SystemClock.elapsedRealtime()
         val file = File(context.cacheDir, "nexus-device-self-test-${UUID.randomUUID()}.tmp")
         val expected = byteArrayOf(0x4e, 0x45, 0x58, 0x55, 0x53, 0x2d, 0x51, 0x41)
-        return try {
+        var status = DeviceSelfTestStatus.PASS
+        var summary = "A tiny temporary app-cache file was written, read back and verified."
+        var failureCode: String? = null
+
+        try {
             FileOutputStream(file).use { output ->
                 output.write(expected)
                 output.fd.sync()
             }
             val actual = file.inputStream().use { it.readBytes() }
-            if (actual.contentEquals(expected)) {
-                DeviceSelfTestCheck(
-                    testId = "storage.private_round_trip",
-                    status = DeviceSelfTestStatus.PASS,
-                    summary = "A tiny temporary app-cache file was written, read back and verified.",
-                    durationMs = SystemClock.elapsedRealtime() - started,
-                )
-            } else {
-                DeviceSelfTestCheck(
-                    testId = "storage.private_round_trip",
-                    status = DeviceSelfTestStatus.FAIL,
-                    summary = "The temporary app-cache round-trip returned unexpected bytes.",
-                    durationMs = SystemClock.elapsedRealtime() - started,
-                    failureCode = "STORAGE_ROUND_TRIP_MISMATCH",
-                )
+            if (!actual.contentEquals(expected)) {
+                status = DeviceSelfTestStatus.FAIL
+                summary = "The temporary app-cache round-trip returned unexpected bytes."
+                failureCode = "STORAGE_ROUND_TRIP_MISMATCH"
             }
         } catch (_: Exception) {
-            DeviceSelfTestCheck(
-                testId = "storage.private_round_trip",
-                status = DeviceSelfTestStatus.FAIL,
-                summary = "The temporary app-cache round-trip could not be completed.",
-                durationMs = SystemClock.elapsedRealtime() - started,
-                failureCode = "APP_PRIVATE_STORAGE_IO",
-            )
-        } finally {
-            file.delete()
+            status = DeviceSelfTestStatus.FAIL
+            summary = "The temporary app-cache round-trip could not be completed."
+            failureCode = "APP_PRIVATE_STORAGE_IO"
         }
+
+        val cleanupSucceeded = runCatching { !file.exists() || file.delete() }.getOrDefault(false)
+        if (!cleanupSucceeded && status == DeviceSelfTestStatus.PASS) {
+            status = DeviceSelfTestStatus.FAIL
+            summary = "The temporary app-cache round-trip succeeded, but its test file could not be removed."
+            failureCode = "STORAGE_TEMP_FILE_CLEANUP"
+        }
+
+        return DeviceSelfTestCheck(
+            testId = "storage.private_round_trip",
+            status = status,
+            summary = summary,
+            durationMs = SystemClock.elapsedRealtime() - started,
+            failureCode = failureCode,
+        )
     }
 
     private fun keystoreProviderCheck(): DeviceSelfTestCheck {
