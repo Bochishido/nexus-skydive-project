@@ -194,3 +194,8 @@ The first `pwd -P` repair was insufficient. The follow-up job log proved that `r
 The final repair moves all stateful shell work into `scripts/ci/run-android-emulator-tests.sh` and invokes it with one command from the action, passing `${{ github.workspace }}` explicitly as an argument. The script itself runs under Bash with `set -Eeuo pipefail`, installs and checksum-verifies both APKs, runs instrumentation, correctly evaluates JUnit/Instrumentation outcomes, validates the persisted report on PR #27, and collects sanitized logcat, screenshots and output from an EXIT trap. PR #26 calls it with report validation disabled; PR #27 requires the report.
 
 Latest branch heads after this repair: PR #26 `c8ac5cb307d88d4323e541750782de064649eaf9`; PR #27 `a312bae23304193e9c32554079f9955ea336bb7a`, parents `af4613a1290c7590d8c6afa124c0b8f54ba1bd8d` and `c8ac5cb307d88d4323e541750782de064649eaf9`. PR #27 is 57 ahead / 0 behind and GitHub reports it mergeable. No PR was merged.
+
+
+### M1.5 debug candidate identity
+
+The debug launcher and accessibility-service labels now identify the app as `NEXUS Skydive M1.5 Test`, replacing the stale M1.4 label. The package ID remains `com.bochishido.nexus.skydive.m14test` and app version remains `0.1.0-alpha.33` / versionCode 33; this is the existing test-package identity, not a production release package. The APK remains debug-signed.
