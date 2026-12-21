@@ -346,6 +346,8 @@ class MainActivity : ComponentActivity() {
             }) {
                 agentToolStatus = "An interrupted tool request was reconciled. No action was replayed; check any target app manually."
             }
+        }
+        activityScope.launch {
             val savedDiagnostic = withContext(Dispatchers.IO) {
                 readPersistedDeviceSelfTestReport()
             }
@@ -1828,7 +1830,7 @@ class MainActivity : ComponentActivity() {
             return null
         }
         val encoded = runCatching { reportFile.readText(Charsets.UTF_8) }.getOrNull() ?: return null
-        return encoded.takeIf(DeviceSelfTestReportSerializer::isValidSerialized)
+        return encoded.takeIf { DeviceSelfTestReportSerializer.isValidSerialized(it) }
     }
 
     private fun persistDeviceSelfTestReport(content: String): Boolean = runCatching {
