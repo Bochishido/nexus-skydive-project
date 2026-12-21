@@ -41,8 +41,10 @@ class EmergencyStopInstrumentedTest {
 
         scrollUntilVisibleUp(device, "Emergency stop")
         clickVisibleText(device, "Emergency stop")
+        scrollUntilVisibleUp(device, "Emergency stop is active")
         waitForVisibleText(device, "Emergency stop is active")
         waitForVisibleText(device, "STOPPED")
+        captureEvidence(device, instrumentation, "11-emergency-stop-session-disarmed.jpg")
 
         scrollUntilVisible(device, "No pending native task approval")
         waitForVisibleText(device, "No pending native task approval")

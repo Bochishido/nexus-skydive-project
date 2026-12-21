@@ -118,10 +118,12 @@ run_instrumentation_suite() {
 }
 
 run_instrumentation_suite navigation "com.bochishido.nexus.skydive.SkydiveNavigationInstrumentedTest"
+run_instrumentation_suite permission-denied "com.bochishido.nexus.skydive.PermissionDeniedInstrumentedTest"
 run_instrumentation_suite emergency-stop "com.bochishido.nexus.skydive.EmergencyStopInstrumentedTest"
+run_instrumentation_suite process-recovery-prepare "com.bochishido.nexus.skydive.ProcessRecoveryInstrumentedTest"
 
-# Restart the target app only after the first instrumentation process has exited.
-# This avoids force-stopping the AndroidJUnitRunner process along with the app.
+# AndroidJUnitRunner executes within the target app process. Terminate the app only
+# after the prepare suite has returned, then relaunch it before the independent verifier.
 adb shell am force-stop "$app_package"
 adb shell monkey -p "$app_package" -c android.intent.category.LAUNCHER 1
 app_restarted=0
@@ -136,7 +138,7 @@ if [[ "$app_restarted" -ne 1 ]]; then
   echo "App did not relaunch after the external process restart."
   test_exit=1
 fi
-run_instrumentation_suite process-recovery "com.bochishido.nexus.skydive.ProcessRecoveryInstrumentedTest"
+run_instrumentation_suite process-recovery-verify "com.bochishido.nexus.skydive.ProcessRecoveryVerifyInstrumentedTest"
 
 set +e
 python3 - "$evidence_dir" <<'PY'
@@ -174,7 +176,7 @@ print(
     f"tests={suite.get('tests')} failures={suite.get('failures')} "
     f"errors={suite.get('errors')} skipped={suite.get('skipped')}"
 )
-if int(suite.get("tests", "0")) != 7:
+if int(suite.get("tests", "0")) != 9:
     raise SystemExit("Expected exactly seven Android instrumentation tests")
 if any(int(suite.get(field, "0")) for field in ("failures", "errors")):
     raise SystemExit("Android instrumentation failures or errors remain")

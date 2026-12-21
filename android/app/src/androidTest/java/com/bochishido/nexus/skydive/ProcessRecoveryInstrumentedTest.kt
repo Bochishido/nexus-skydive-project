@@ -13,7 +13,7 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class ProcessRecoveryInstrumentedTest {
     @Test
-    fun reportAndPendingApprovalRecoverSafelyAfterActualProcessRestart() = uiAutomator {
+    fun persistReportAndLeaveOneShotApprovalForExternalProcessRestart() = uiAutomator {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val appPackage = instrumentation.targetContext.packageName
         val context = instrumentation.targetContext
@@ -22,7 +22,6 @@ class ProcessRecoveryInstrumentedTest {
         startApp(appPackage)
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
 
-        // Generate this test's own report, rather than depending on another test's order.
         clickVisibleText(device, "Settings")
         scrollUntilVisible(device, "DEVICE SELF-TEST")
         clickVisibleText(device, "DEVICE SELF-TEST")
@@ -33,52 +32,27 @@ class ProcessRecoveryInstrumentedTest {
             "The self-test report was not persisted before process restart."
         }
 
-        // Create a real app-level pending approval to exercise process-session revocation.
         clickVisibleText(device, "Tasks")
+        scrollContentDown(device)
         scrollUntilVisible(device, "Create local task proposal")
-        clickVisibleText(device, "Create local task proposal")
+        clickVisibleText(device, "Create local task proposal", 15_000)
         scrollUntilVisibleContaining(device, "created as PROPOSED")
         waitForVisibleTextContaining(device, "created as PROPOSED")
         scrollUntilVisible(device, "Accept this local task")
-        clickVisibleText(device, "Accept this local task")
+        clickVisibleText(device, "Accept this local task", 15_000)
         scrollUntilVisibleUpContaining(device, "accepted locally")
         waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
-        clickVisibleTextStartingWith(device, "Request approval for:")
+        clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
+        scrollUntilVisibleContaining(device, "One-shot approval prepared for")
+        waitForVisibleTextContaining(device, "One-shot approval prepared for")
         scrollUntilVisibleUp(device, "NATIVE TASK APPROVAL PENDING")
         waitForVisibleText(device, "NATIVE TASK APPROVAL PENDING")
+        captureEvidence(device, context, "12-pending-approval-before-external-process-restart.jpg")
 
-        clickVisibleTextContaining(device, "SAFETY")
-        scrollUntilVisible(device, "WAITING FOR YOUR DECISION")
-        waitForVisibleText(device, "WAITING FOR YOUR DECISION")
-        captureEvidence(device, context, "10-pending-approval-before-process-restart.jpg")
-
-        // Actually terminate the application process. startApp alone does not prove recreation.
-        device.executeShellCommand("am force-stop $appPackage")
-        device.wait(Until.gone(By.pkg(appPackage)), 5_000)
-        startApp(appPackage)
-        check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
-
-        // The report should return from private storage, but the pending approval must not.
-        clickVisibleText(device, "Settings")
-        scrollUntilVisible(device, "DEVICE SELF-TEST")
-        clickVisibleText(device, "DEVICE SELF-TEST")
-        waitForVisibleText(device, "Saved report ready", 15_000)
-        clickVisibleText(device, "Review and share report")
-        waitForVisibleText(device, "Review diagnostic report")
-        waitForVisibleTextContaining(device, "schemaVersion")
-        captureEvidence(device, context, "11-device-self-test-report-restored-after-process-restart.jpg")
-        clickVisibleText(device, "Cancel")
-
-        clickVisibleTextContaining(device, "SAFETY")
-        waitForVisibleText(device, "Emergency stop is active")
-        waitForVisibleText(device, "STOPPED")
-        scrollUntilVisible(device, "No pending native task approval")
-        waitForVisibleText(device, "No pending native task approval")
-        check(device.findObject(By.text("WAITING FOR YOUR DECISION")) == null) {
-            "A pre-restart task approval survived into the new process."
-        }
-        captureEvidence(device, context, "12-no-pending-approval-after-process-restart.jpg")
+        // The instrumentation process must end normally. The CI shell runner
+        // terminates and relaunches the app between this suite and verification.
+        check(reportFile.isFile && reportFile.length() > 0L)
     }
 
     private fun captureEvidence(device: UiDevice, context: android.content.Context, filename: String) {
@@ -102,18 +76,6 @@ class ProcessRecoveryInstrumentedTest {
         }
     }
 
-    private fun scrollUntilVisibleStartingWith(device: UiDevice, text: String, attempts: Int = 12) {
-        repeat(attempts) {
-            val target = device.findObject(By.textStartsWith(text))
-            if (target != null && target.visibleBounds.height() > 0) return
-            scrollContentDown(device)
-        }
-        val target = device.findObject(By.textStartsWith(text))
-        check(target != null && target.visibleBounds.height() > 0) {
-            "UI text did not become visible after scrolling: $text"
-        }
-    }
-
     private fun scrollUntilVisibleContaining(device: UiDevice, text: String, attempts: Int = 12) {
         repeat(attempts) {
             val target = device.findObject(By.textContains(text))
@@ -123,6 +85,18 @@ class ProcessRecoveryInstrumentedTest {
         val target = device.findObject(By.textContains(text))
         check(target != null && target.visibleBounds.height() > 0) {
             "UI text containing '$text' did not become visible after scrolling: $text"
+        }
+    }
+
+    private fun scrollUntilVisibleStartingWith(device: UiDevice, text: String, attempts: Int = 12) {
+        repeat(attempts) {
+            val target = device.findObject(By.textStartsWith(text))
+            if (target != null && target.visibleBounds.height() > 0) return
+            scrollContentDown(device)
+        }
+        val target = device.findObject(By.textStartsWith(text))
+        check(target != null && target.visibleBounds.height() > 0) {
+            "UI text did not become visible after scrolling: $text"
         }
     }
 
@@ -152,25 +126,13 @@ class ProcessRecoveryInstrumentedTest {
 
     private fun scrollContentUp(device: UiDevice) {
         val x = device.displayWidth / 2
-        device.swipe(
-            x,
-            (device.displayHeight * 0.35f).toInt(),
-            x,
-            (device.displayHeight * 0.70f).toInt(),
-            24,
-        )
+        device.swipe(x, (device.displayHeight * 0.35f).toInt(), x, (device.displayHeight * 0.70f).toInt(), 24)
         device.waitForIdle()
     }
 
     private fun scrollContentDown(device: UiDevice) {
         val x = device.displayWidth / 2
-        device.swipe(
-            x,
-            (device.displayHeight * 0.70f).toInt(),
-            x,
-            (device.displayHeight * 0.35f).toInt(),
-            24,
-        )
+        device.swipe(x, (device.displayHeight * 0.70f).toInt(), x, (device.displayHeight * 0.35f).toInt(), 24)
         device.waitForIdle()
     }
 
@@ -183,14 +145,14 @@ class ProcessRecoveryInstrumentedTest {
 
     private fun clickVisibleTextContaining(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
         val target = device.wait(Until.findObject(By.textContains(text)), timeoutMs)
-            ?: error("Visible UI text containing '$text' not found")
+            ?: error("Visible UI text containing '$text' not found: $text")
         target.click()
         device.waitForIdle()
     }
 
     private fun clickVisibleTextStartingWith(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
         val target = device.wait(Until.findObject(By.textStartsWith(text)), timeoutMs)
-            ?: error("Visible UI text starting with '$text' not found")
+            ?: error("Visible UI text starting with '$text' not found: $text")
         target.click()
         device.waitForIdle()
     }
