@@ -277,3 +277,9 @@ An Android 15 cloud test device could be started. The APK Runner accepted the lo
 
 - Commit `5bf1648cf8d5adcf53649dc71c8b136298a2f79d` updates the debug launcher and accessibility-service labels from the stale `NEXUS Skydive M1.4 Test` to `NEXUS Skydive M1.5 Test`.
 - Package remains `com.bochishido.nexus.skydive.m14test`; version remains `0.1.0-alpha.33` / versionCode 33. The build is debug-signed. Final APK identity must be re-verified after this change.
+
+### Android navigation locator repair
+
+- PR #26 run [50828648578](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50828648578) confirmed the extracted Bash runner worked: explicit workspace resolved, both emulator APK SHA-256 checks passed, app and instrumentation APKs installed, and `AndroidJUnitRunner` started.
+- Instrumentation then failed on the first primary navigation element with `ElementNotFoundException`. Screenshot `00-home.png` in artifact [17449368781](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50828648578/artifacts/17449368781) shows the navigation labels. The test locator incorrectly required `isClickable` on the Compose text node, although click handling is on its parent. This was a test locator defect, not an app navigation failure.
+- Fix commit `8fa37155e4552746dd16828bb03ed6103f56a139` removes the clickability requirement and taps the visible text node bounds. The new exact-head run must verify navigation and all subsequent flows.
