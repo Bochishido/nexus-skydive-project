@@ -268,6 +268,45 @@ jobs:
             test_exit=$?
             set -e
             cat "$evidence_dir/instrumentation-output.txt"
+            report_path="files/diagnostics/latest-device-self-test.json"
+            if adb shell run-as "$app_package" test -s "$report_path"; then
+              adb shell run-as "$app_package" cat "$report_path" > "$evidence_dir/persisted-device-self-test.json"
+              python3 - "$evidence_dir/persisted-device-self-test.json" <<'PY'
+            import hashlib
+            import json
+            import pathlib
+            import sys
+
+            report_path = pathlib.Path(sys.argv[1])
+            raw = report_path.read_bytes()
+            if not raw or len(raw) > 32 * 1024:
+                raise SystemExit("Persisted self-test report is empty or exceeds 32 KiB")
+            report = json.loads(raw)
+            payload = report["payload"]
+            canonical = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode()
+            actual = hashlib.sha256(canonical).hexdigest()
+            if actual != report.get("payloadSha256"):
+                raise SystemExit("Persisted self-test report SHA-256 mismatch")
+            forbidden = {"authorization", "token", "password", "serial", "imei", "androidid", "clipboard", "contact", "latitude", "longitude", "rawaudio", "rawimage", "chatcontent"}
+            def inspect(value):
+                if isinstance(value, dict):
+                    for key, child in value.items():
+                        if key.lower().replace("_", "").replace("-", "") in forbidden:
+                            raise SystemExit(f"Forbidden report field: {key}")
+                        inspect(child)
+                elif isinstance(value, list):
+                    for child in value:
+                        inspect(child)
+            inspect(payload)
+            print(f"REPORT_SCHEMA={payload.get('schemaVersion')}")
+            print(f"REPORT_BYTES={len(raw)}")
+            print(f"REPORT_SHA256={actual}")
+            print("REPORT_PRIVACY_FIELD_ALLOWLIST=PASS")
+            PY
+            else
+              echo "Persisted device self-test report was not found in app-private storage."
+              test_exit=1
+            fi
             if grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|INSTRUMENTATION_STATUS_CODE: -[23]' "$evidence_dir/instrumentation-output.txt"; then
               test_exit=1
             fi
