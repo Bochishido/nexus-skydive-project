@@ -121,6 +121,31 @@ jobs:
           cat SHA256SUMS.txt
           cat BUILD_INFO.txt
 
+      - name: Assemble Android emulator app and instrumentation APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle -p android -PskydiveEmulator=true assembleDebug assembleDebugAndroidTest --no-daemon
+          app_apk="android/app/build/outputs/apk/debug/app-debug.apk"
+          test_apk="android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+          test -s "$app_apk"
+          test -s "$test_apk"
+          mkdir -p android/app/build/outputs/pec-emulator-bundle
+          cp "$app_apk" android/app/build/outputs/pec-emulator-bundle/skydive-emulator-app.apk
+          cp "$test_apk" android/app/build/outputs/pec-emulator-bundle/skydive-emulator-tests.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging android/app/build/outputs/pec-emulator-bundle/skydive-emulator-app.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging android/app/build/outputs/pec-emulator-bundle/skydive-emulator-tests.apk
+          sha256sum android/app/build/outputs/pec-emulator-bundle/*.apk > android/app/build/outputs/pec-emulator-bundle/SHA256SUMS.txt
+          cat android/app/build/outputs/pec-emulator-bundle/SHA256SUMS.txt
+
+      - name: Upload Android emulator install bundle
+        uses: actions/upload-artifact@v5
+        with:
+          name: nexus-skydive-android-emulator-install-bundle
+          path: android/app/build/outputs/pec-emulator-bundle/
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload installable ARM64 debug APK
         uses: actions/upload-artifact@v5
         with:
@@ -143,6 +168,7 @@ jobs:
           retention-days: 30
 
   android-emulator:
+    if: github.event_name != 'pull_request'
     name: Android 15 emulator UI smoke tests and screenshots
     needs: android
     runs-on: ubuntu-latest
@@ -169,6 +195,18 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Download Android emulator install bundle
+        uses: actions/download-artifact@v5
+        with:
+          name: nexus-skydive-android-emulator-install-bundle
+          path: android-emulator-bundle
+
+      - name: Enable KVM acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
       - name: Run Android 15 instrumented app tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -181,14 +219,22 @@ jobs:
           disable-animations: true
           script: |
             set -euo pipefail
-            yes | sdkmanager --licenses >/dev/null
-            sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
-            set +e
-            gradle -p android -PskydiveEmulator=true connectedDebugAndroidTest --no-daemon
-            test_exit=$?
             mkdir -p android/app/build/outputs/pec-emulator-evidence
+            app_apk="android-emulator-bundle/skydive-emulator-app.apk"
+            test_apk="android-emulator-bundle/skydive-emulator-tests.apk"
+            test -s "$app_apk"
+            test -s "$test_apk"
+            adb install -r "$app_apk"
+            adb install -r "$test_apk"
+            set +e
+            adb shell am instrument -w -r com.bochishido.nexus.skydive.m14test.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee android/app/build/outputs/pec-emulator-evidence/instrumentation-output.txt
+            test_exit=${PIPESTATUS[0]}
+            set -e
+            if grep -q "INSTRUMENTATION_CODE: -1" android/app/build/outputs/pec-emulator-evidence/instrumentation-output.txt; then
+              test_exit=1
+            fi
             adb logcat -d -b crash -v threadtime > android/app/build/outputs/pec-emulator-evidence/crash-logcat.txt || true
-            app_pid="$(adb shell pidof -s com.bochishido.nexus.skydive.m14test 2>/dev/null | tr -d '\r' || true)"
+            app_pid="$(adb shell pidof -s com.bochishido.nexus.skydive.m14test 2>/dev/null | tr -d '\\r' || true)"
             if [ -n "$app_pid" ]; then
               adb logcat -d --pid="$app_pid" -v threadtime > android/app/build/outputs/pec-emulator-evidence/app-logcat.txt || true
             fi
