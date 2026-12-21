@@ -2671,13 +2671,13 @@ private fun SettingsPage(
                 lineHeight = 15.sp,
             )
             Text(
-                "Privacy: pressing Send while Gemini is selected sends only this message and an image you explicitly selected. No saved chat history, microphone audio, camera frames, screen observations, tasks, approvals or local credentials are sent. The request uses store=false and no prior interaction ID. Gemini cannot execute phone actions.",
+                "Privacy: pressing Send while Gemini is selected sends only this message and an image you explicitly selected. No saved chat history, microphone audio, camera frames, screen observations, tasks, approvals or local credentials are sent. The request uses store=false and no prior interaction ID. Free-tier content may be used to improve Google products. Gemini cannot execute phone actions.",
                 color = Muted,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
             )
             Text(
-                "Model: gemini-helium. The Free tier currently lists free input/output tokens, but project eligibility and quotas vary. Google may use Free-tier content to improve products, so do not send sensitive or confidential information. Paid-tier usage can incur charges. NEXUS cannot verify your billing tier, force Free-tier routing, or guarantee zero billing. No paid fallback or automatic retry is enabled.",
+                "Model: gemini-helium · Free tier: input/output tokens are currently listed as free of charge, subject to eligible-project quotas and service limits. Google may use Free-tier content to improve products, so never send sensitive or confidential information. Paid standard usage is currently $1.50 per 1M input tokens and $7.50 per 1M output tokens, including thinking tokens. NEXUS cannot inspect your project's billing tier or guarantee zero cost. This integration uses low thinking, caps output at 4,096 tokens, and never retries or falls back to paid models.",
                 color = Muted,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,

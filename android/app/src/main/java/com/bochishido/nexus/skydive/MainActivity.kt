@@ -1101,7 +1101,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         isTestingGemini = true
-        geminiProviderStatus = "Sending an explicit, minimal connection test to Gemini…"
+        geminiProviderStatus = "Sending one live test request. It uses Google project quota and may be billed if this key belongs to a paid project…"
         geminiTestJob = activityScope.launch {
             try {
                 val apiKey = withContext(Dispatchers.IO) { geminiCredentialStore.load() }
@@ -1111,7 +1111,7 @@ class MainActivity : ComponentActivity() {
                     response.append(it)
                 }
                 geminiProviderStatus = if (response.isNotBlank()) {
-                    "Gemini connection verified · ${GeminiProviderPolicy.DEFAULT_MODEL_ID}. A small test request used your Google project quota."
+                    "Gemini connection verified · ${GeminiProviderPolicy.DEFAULT_MODEL_ID}. One test request consumed Google project quota; paid-tier usage may be billed."
                 } else {
                     GeminiProviderPolicy.userMessageForError(GeminiProviderPolicy.EMPTY_RESPONSE)
                 }

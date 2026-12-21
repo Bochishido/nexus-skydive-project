@@ -11,7 +11,7 @@
 - The provider uses the Interactions API `POST /v1beta/interactions` endpoint with streaming enabled.
 - Each request includes only the current user turn and, when explicitly selected, one bounded image. It never uploads restored chat history or uses a previous interaction ID.
 - Requests set `store=false`, preventing server-side retention of an Interaction object for follow-up chaining. The app keeps the conversation transcript locally.
-- Only the reviewed `gemini-helium` model is admitted. There is no model fallback, automatic retry, grounding, web search, tool declaration, or phone-action dispatch in this slice.
+- Only the reviewed stable `gemini-helium` model is admitted. The model is available on both Free and Paid Gemini API tiers. This adapter uses `thinking_level=low` and caps generated output at 4,096 tokens to reduce latency and token use; it does not set `temperature`, `top_p`, or `top_k` because Helium's migration guide directs clients to remove sampling controls. There is no model fallback, automatic retry, grounding, web search, tool declaration, or phone-action dispatch in this slice.
 - Text output is streamed incrementally. The REST request uses Google’s documented `Api-Revision: 2026-05-20` header. SSE line, event, total-stream and final-output sizes are bounded. Cancellation disconnects the active HTTP connection; an interaction is not marked complete unless the terminal completion event says `completed`.
 - Images are limited to 5 MiB and accepted as JPEG, PNG or WebP data. The text input precedes the image part in the request, and only the image attached to the current Send action is transmitted.
 - API key is sent in the `x-goog-api-key` header, never in the URL, request body, logs or diagnostic report.
@@ -27,7 +27,7 @@ Live interruptible microphone sessions and durable background tasks are a separa
 
 Google recommends keeping production API keys server-side. Keystore encryption protects a saved key at rest, but a compromised device/runtime can still expose a key while the app uses it. This direct Android key entry is intended for private personal use only. A server-side NEXUS Core relay is the preferred production architecture for shared/distributed use.
 
-The published Gemini Developer API pricing page lists Free-tier input/output tokens for the selected model, but project eligibility and quotas are project-specific and may change. Free-tier content may be used by Google to improve products; do not send sensitive or confidential information through a Free-tier key. Paid-tier usage has a price and the app cannot inspect or control the account's billing tier. The user must verify the active project's tier and quota in Google AI Studio before selecting Gemini. NEXUS does not enable billing, add credits, use paid add-ons, retry quota failures or silently fall back to another model.
+Google's current Gemini Helium pricing page lists Free-tier input and output tokens as free of charge, subject to eligible-project quotas and service limits. The page lists Paid standard usage at $1.50 per 1M input tokens and $7.50 per 1M output tokens (including thinking tokens). Every processed token is counted; the selected `low` thinking level and 4,096-token output cap reduce but do not guarantee a maximum monetary cost. Free-tier prompts may be used by Google to improve products; never send sensitive or confidential information through Free-tier access. NEXUS cannot inspect a project's billing tier, change it, disable billing, or guarantee zero cost. The user should verify the active project's tier and quota in Google AI Studio before selecting Gemini. NEXUS does not enable billing, add credits, use paid add-ons, retry quota failures, or silently fall back to another model.
 
 ## Verification
 
@@ -38,7 +38,8 @@ The published Gemini Developer API pricing page lists Free-tier input/output tok
 
 ## References
 
-- [Interactions API overview](https://ai.google.dev/gemini-api/docs/interactions)
-- [Interactions API streaming](https://ai.google.dev/gemini-api/docs/interactions#streaming)
+- [Gemini Helium model and capabilities](https://ai.google.dev/gemini-api/docs/models/gemini-helium)
+- [Gemini Helium migration and thinking-level guidance](https://ai.google.dev/gemini-api/docs/whats-new-gemini-helium)
+- [Interactions API overview and stateless `store=false`](https://ai.google.dev/gemini-api/docs/interactions)
 - [Gemini Developer API pricing](https://ai.google.dev/gemini-api/docs/pricing)
 - [API key best practices](https://ai.google.dev/gemini-api/docs/api-key)

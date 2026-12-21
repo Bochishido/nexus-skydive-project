@@ -13,7 +13,7 @@ object GeminiProviderPolicy {
     const val DEFAULT_MODEL_ID = "gemini-helium"
     const val MAX_PROMPT_CHARACTERS = 12_000
     const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
-    const val MAX_OUTPUT_TOKENS = 2_048
+    const val MAX_OUTPUT_TOKENS = 4_096
     const val MAX_RESPONSE_CHARACTERS = 24_000
     const val MAX_SSE_LINE_CHARACTERS = 64 * 1024
     const val MAX_SSE_EVENT_CHARACTERS = 64 * 1024
@@ -120,7 +120,9 @@ object GeminiProviderPolicy {
             .put("system_instruction", systemText)
             .put(
                 "generation_config",
-                JSONObject().put("max_output_tokens", MAX_OUTPUT_TOKENS).put("temperature", 0.6),
+                JSONObject()
+                    .put("max_output_tokens", MAX_OUTPUT_TOKENS)
+                    .put("thinking_level", "low"),
             )
             .put("stream", true)
             .put("store", false)
