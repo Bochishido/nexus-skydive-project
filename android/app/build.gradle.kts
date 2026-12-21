@@ -1,10 +1,11 @@
-
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val skydiveEmulatorTest = providers.gradleProperty("skydiveEmulator").orNull == "true"
 
 android {
     namespace = "com.bochishido.nexus.skydive"
@@ -16,7 +17,11 @@ android {
         targetSdk = 35
 
         ndk {
-            abiFilters += setOf("arm64-v8a")
+            abiFilters += if (skydiveEmulatorTest) {
+                setOf("arm64-v8a", "x86_64")
+            } else {
+                setOf("arm64-v8a")
+            }
         }
         versionCode = 33
         versionName = "0.1.0-alpha.33"
@@ -84,4 +89,9 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+
+    // Instrumented UI tests run on a real Android 15 emulator in GitHub Actions.
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.4.1")
 }

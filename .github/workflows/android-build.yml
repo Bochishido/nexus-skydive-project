@@ -11,6 +11,7 @@ on:
       - "docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md"
       - "docs/M1_4_SAFE_EXECUTION.md"
       - "docs/ENGINEERING_EVIDENCE_LEDGER.md"
+      - "docs/M1_5_ANDROID_SELF_TEST_BRIDGE.md"
   pull_request:
     branches: [main, "feature/**"]
     paths:
@@ -20,18 +21,19 @@ on:
       - "docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md"
       - "docs/M1_4_SAFE_EXECUTION.md"
       - "docs/ENGINEERING_EVIDENCE_LEDGER.md"
+      - "docs/M1_5_ANDROID_SELF_TEST_BRIDGE.md"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: nexus-skydive-android-\${{ github.ref }}
+  group: nexus-skydive-android-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
   android:
-    name: Android unit tests, lint, and debug APK
+    name: Android unit tests, lint, and ARM64 debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -62,7 +64,7 @@ jobs:
           gradle-version: "9.6.0"
           cache-provider: basic
 
-      - name: Run unit tests, lint, and assemble debug APK
+      - name: Run JVM unit tests, lint, and assemble production-targeted ARM64 debug APK
         run: |
           gradle -p android testDebugUnitTest lintDebug assembleDebug --no-daemon
 
@@ -78,7 +80,7 @@ jobs:
             exit 1
           fi
           if grep -Eq '^lib/(armeabi-v7a|x86|x86_64)/' <<< "$native_entries"; then
-            echo "APK contains an ABI outside the ARM64-only target."
+            echo "APK contains an ABI outside the ARM64-only distribution target."
             exit 1
           fi
           badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk")"
@@ -96,14 +98,10 @@ jobs:
             echo "Missing CAMERA permission for the user-initiated CameraX still-image path."
             exit 1
           fi
-          if ! echo "$badging" >/dev/null; then
-            echo "APK manifest inspection failed."
-            exit 1
-          fi
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
-          mkdir -p android/app/build/outputs/apk/debug/distribution
-          cp "$apk" android/app/build/outputs/apk/debug/distribution/NEXUS_Skydive_M14_Test_Alpha33_debug.apk
-          cd android/app/build/outputs/apk/debug/distribution
+          mkdir -p android/app/build/outputs/pec-arm64-distribution
+          cp "$apk" android/app/build/outputs/pec-arm64-distribution/NEXUS_Skydive_M14_Test_Alpha33_debug.apk
+          cd android/app/build/outputs/pec-arm64-distribution
           sha256sum NEXUS_Skydive_M14_Test_Alpha33_debug.apk > SHA256SUMS.txt
           {
             echo "Project: NEXUS Skydive"
@@ -123,23 +121,99 @@ jobs:
           cat SHA256SUMS.txt
           cat BUILD_INFO.txt
 
-      - name: Upload installable debug APK
+      - name: Assemble Android emulator app and instrumentation APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle -p android -PskydiveEmulator=true assembleDebug assembleDebugAndroidTest --no-daemon
+          app_apk="android/app/build/outputs/apk/debug/app-debug.apk"
+          test_apk="android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+          test -s "$app_apk"
+          test -s "$test_apk"
+          mkdir -p android/app/build/outputs/pec-emulator-bundle
+          cp "$app_apk" android/app/build/outputs/pec-emulator-bundle/skydive-emulator-app.apk
+          cp "$test_apk" android/app/build/outputs/pec-emulator-bundle/skydive-emulator-tests.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging android/app/build/outputs/pec-emulator-bundle/skydive-emulator-app.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging android/app/build/outputs/pec-emulator-bundle/skydive-emulator-tests.apk
+          (
+            cd android/app/build/outputs/pec-emulator-bundle
+            sha256sum skydive-emulator-app.apk skydive-emulator-tests.apk > SHA256SUMS.txt
+            cat SHA256SUMS.txt
+          )
+
+      - name: Upload Android emulator install bundle
         uses: actions/upload-artifact@v5
         with:
-          name: nexus-skydive-m14-test-alpha-33-debug
-          path: android/app/build/outputs/apk/debug/distribution/
+          name: nexus-skydive-android-emulator-install-bundle
+          path: android/app/build/outputs/pec-emulator-bundle/
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload Android test and lint reports
+      - name: Upload installable ARM64 debug APK
+        uses: actions/upload-artifact@v5
+        with:
+          name: nexus-skydive-m14-test-alpha-33-debug
+          path: android/app/build/outputs/pec-arm64-distribution/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload JVM test and lint reports
         if: always()
         uses: actions/upload-artifact@v5
         with:
-          name: nexus-skydive-android-alpha-33-test-reports
+          name: nexus-skydive-android-unit-test-reports
           path: |
             android/app/build/test-results/testDebugUnitTest/
             android/app/build/reports/tests/testDebugUnitTest/
             android/app/build/reports/lint-results-debug.html
             android/app/build/reports/lint-results-debug.sarif
+          if-no-files-found: warn
+          retention-days: 30
+
+  android-emulator:
+    name: Android 15 emulator UI smoke tests and screenshots
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Download Android emulator install bundle
+        uses: actions/download-artifact@v5
+        with:
+          name: nexus-skydive-android-emulator-install-bundle
+          path: android-emulator-bundle
+
+      - name: Enable KVM acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run Android 15 instrumented app tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          ram-size: 4096M
+          heap-size: 512M
+          disable-animations: true
+          working-directory: ${{ github.workspace }}
+          script: |
+            bash "${{ github.workspace }}/scripts/ci/run-android-emulator-tests.sh" "${{ github.workspace }}" 0
+
+      - name: Upload Android 15 emulator evidence
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: nexus-skydive-android-15-emulator-evidence
+          path: |
+            android/app/build/outputs/androidTest-results/connected/
+            android/app/build/reports/androidTests/connected/
+            android/app/build/outputs/connected/
+            android/app/build/outputs/pec-emulator-evidence/
           if-no-files-found: warn
           retention-days: 30
