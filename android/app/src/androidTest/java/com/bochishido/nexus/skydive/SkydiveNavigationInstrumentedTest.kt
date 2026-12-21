@@ -82,13 +82,7 @@ class SkydiveNavigationInstrumentedTest {
             )
 
             if (destination == "Settings") {
-                repeat(3) {
-                    if (device.hasObject(By.text("DEVICE SELF-TEST"))) return@repeat
-                    scrollContentDown(device)
-                }
-                check(device.hasObject(By.text("DEVICE SELF-TEST"))) {
-                    "Device Self-Test section did not become visible in Settings"
-                }
+                scrollUntilVisible(device, "DEVICE SELF-TEST")
                 clickVisibleText(device, "DEVICE SELF-TEST")
                 clickVisibleText(device, "Run safe device self-test")
                 waitForVisibleText(device, "Report ready", 20_000)
@@ -187,11 +181,7 @@ class SkydiveNavigationInstrumentedTest {
                 startApp(appPackage)
                 check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
                 clickVisibleText(device, "Settings")
-                repeat(3) {
-                    if (device.hasObject(By.text("DEVICE SELF-TEST"))) return@repeat
-                    scrollContentDown(device)
-                }
-                check(device.hasObject(By.text("DEVICE SELF-TEST")))
+                scrollUntilVisible(device, "DEVICE SELF-TEST")
                 clickVisibleText(device, "DEVICE SELF-TEST")
                 waitForVisibleText(device, "Saved report ready", 15_000)
                 clickVisibleText(device, "Review and share report")
@@ -414,20 +404,24 @@ class SkydiveNavigationInstrumentedTest {
 
 private fun scrollUntilVisible(device: UiDevice, text: String, attempts: Int = 8) {
     repeat(attempts) {
-        if (device.wait(Until.hasObject(By.text(text)), 400)) return
+        val target = device.findObject(By.text(text))
+        if (target != null && target.visibleBounds.height() > 0) return
         scrollContentDown(device)
     }
-    check(device.wait(Until.hasObject(By.text(text)), 1_000)) {
+    val target = device.findObject(By.text(text))
+    check(target != null && target.visibleBounds.height() > 0) {
         "UI text did not become visible after scrolling: $text"
     }
 }
 
 private fun scrollUntilVisibleStartingWith(device: UiDevice, text: String, attempts: Int = 8) {
     repeat(attempts) {
-        if (device.wait(Until.hasObject(By.textStartsWith(text)), 400)) return
+        val target = device.findObject(By.textStartsWith(text))
+        if (target != null && target.visibleBounds.height() > 0) return
         scrollContentDown(device)
     }
-    check(device.wait(Until.hasObject(By.textStartsWith(text)), 1_000)) {
+    val target = device.findObject(By.textStartsWith(text))
+    check(target != null && target.visibleBounds.height() > 0) {
         "UI text did not become visible after scrolling: $text"
     }
 }
