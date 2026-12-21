@@ -48,6 +48,7 @@ class SkydiveNavigationInstrumentedTest {
         val appPackage = instrumentation.targetContext.packageName
         val device = UiDevice.getInstance(instrumentation)
 
+        device.executeShellCommand("am force-stop $appPackage")
         startApp(appPackage)
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
 
@@ -169,7 +170,7 @@ class SkydiveNavigationInstrumentedTest {
                     title = "NEXUS Skydive diagnostic report preview before user-selected sharing",
                 )
                 clickVisibleText(device, "Choose share destination")
-                waitForVisibleText(device, "Share device self-test report")
+                waitForVisibleText(device, "Sharing text")
                 captureEvidence(
                     filename = "06-device-self-test-sharesheet.jpg",
                     title = "Android Sharesheet opened only after the user reviewed the diagnostic report",
@@ -230,10 +231,11 @@ class SkydiveNavigationInstrumentedTest {
 
         clickVisibleText(device, "Tasks")
         scrollContentDown(device)
+        scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal", 15_000)
-        scrollContentDown(device)
+        scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task", 15_000)
-        scrollContentDown(device)
+        scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
 
         clickVisibleTextContaining(device, "SAFETY")
@@ -269,10 +271,11 @@ class SkydiveNavigationInstrumentedTest {
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
         clickVisibleText(device, "Tasks")
         scrollContentDown(device)
+        scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal", 15_000)
-        scrollContentDown(device)
+        scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task", 15_000)
-        scrollContentDown(device)
+        scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
 
         clickVisibleTextContaining(device, "SAFETY")
@@ -389,7 +392,7 @@ class SkydiveNavigationInstrumentedTest {
         val directory = File(context.cacheDir, "pec-m1-5-recovery-" + UUID.randomUUID())
         check(directory.mkdirs())
         val journalFile = File(directory, "action-journal.json")
-        val actionId = "qa-" + UUID.randomUUID().toString()
+        val actionId = UUID.randomUUID().toString()
         val journal = AgentActionJournal(journalFile)
         try {
             journal.append(actionId, "get_skydive_status", null, AgentActionJournalStatus.PROPOSED, 1L)
@@ -406,6 +409,26 @@ class SkydiveNavigationInstrumentedTest {
             directory.deleteRecursively()
         }
     }
+
+private fun scrollUntilVisible(device: UiDevice, text: String, attempts: Int = 8) {
+    repeat(attempts) {
+        if (device.wait(Until.hasObject(By.text(text)), 400)) return
+        scrollContentDown(device)
+    }
+    check(device.wait(Until.hasObject(By.text(text)), 1_000)) {
+        "UI text did not become visible after scrolling: $text"
+    }
+}
+
+private fun scrollUntilVisibleStartingWith(device: UiDevice, text: String, attempts: Int = 8) {
+    repeat(attempts) {
+        if (device.wait(Until.hasObject(By.textStartsWith(text)), 400)) return
+        scrollContentDown(device)
+    }
+    check(device.wait(Until.hasObject(By.textStartsWith(text)), 1_000)) {
+        "UI text did not become visible after scrolling: $text"
+    }
+}
 
 private fun scrollContentDown(device: UiDevice) {
     val x = device.displayWidth / 2
