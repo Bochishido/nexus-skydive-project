@@ -81,6 +81,13 @@ class SkydiveNavigationInstrumentedTest {
             )
 
             if (destination == "Settings") {
+                repeat(3) {
+                    if (device.hasObject(By.text("DEVICE SELF-TEST"))) return@repeat
+                    scrollContentDown(device)
+                }
+                check(device.hasObject(By.text("DEVICE SELF-TEST"))) {
+                    "Device Self-Test section did not become visible in Settings"
+                }
                 clickVisibleText(device, "DEVICE SELF-TEST")
                 clickVisibleText(device, "Run safe device self-test")
                 waitForVisibleText(device, "Report ready", 20_000)
@@ -173,6 +180,27 @@ class SkydiveNavigationInstrumentedTest {
                     filename = "07-device-self-test.jpg",
                     title = "NEXUS Skydive safe device self-test result after dismissing the Sharesheet",
                 )
+
+                // The persisted report must remain reviewable after Android kills and recreates the app process.
+                device.executeShellCommand("am force-stop $appPackage")
+                startApp(appPackage)
+                check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
+                clickVisibleText(device, "Settings")
+                repeat(3) {
+                    if (device.hasObject(By.text("DEVICE SELF-TEST"))) return@repeat
+                    scrollContentDown(device)
+                }
+                check(device.hasObject(By.text("DEVICE SELF-TEST")))
+                clickVisibleText(device, "DEVICE SELF-TEST")
+                waitForVisibleText(device, "Saved report ready", 15_000)
+                clickVisibleText(device, "Review and share report")
+                waitForVisibleText(device, "Review diagnostic report")
+                waitForVisibleTextContaining(device, "schemaVersion")
+                captureEvidence(
+                    filename = "08-device-self-test-restored-preview.jpg",
+                    title = "Previously persisted diagnostic report restored and reviewed after Android process recreation",
+                )
+                clickVisibleText(device, "Cancel")
             }
         }
 
@@ -184,7 +212,7 @@ class SkydiveNavigationInstrumentedTest {
         device.waitForIdle()
 
         captureEvidence(
-            filename = "08-approvals.jpg",
+            filename = "09-approvals.jpg",
             title = "NEXUS Skydive Approvals destination opened from Safety",
         )
 

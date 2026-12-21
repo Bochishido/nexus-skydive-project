@@ -191,6 +191,24 @@ class DeviceSelfTestReportSerializerTest {
         DeviceSelfTestReportSerializer.serialize(report)
     }
 
+    @Test
+    fun persistedReportIntegrityCheckAcceptsValidSerializedPayload() {
+        assertTrue(DeviceSelfTestReportSerializer.isValidSerialized(
+            DeviceSelfTestReportSerializer.serialize(sampleReport()),
+        ))
+    }
+
+    @Test
+    fun persistedReportIntegrityCheckRejectsTamperedAndOversizedPayloads() {
+        val encoded = DeviceSelfTestReportSerializer.serialize(sampleReport())
+        assertFalse(DeviceSelfTestReportSerializer.isValidSerialized(encoded.replace("HONOR", "OTHER")))
+        assertFalse(
+            DeviceSelfTestReportSerializer.isValidSerialized(
+                " ".repeat(DeviceSelfTestReportSerializer.MAX_REPORT_BYTES + 1),
+            ),
+        )
+    }
+
     private fun assertNoForbiddenKeys(value: Any?, forbidden: Set<String>) {
         when (value) {
             is JSONObject -> {

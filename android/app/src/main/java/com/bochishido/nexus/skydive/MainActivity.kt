@@ -346,6 +346,15 @@ class MainActivity : ComponentActivity() {
             }) {
                 agentToolStatus = "An interrupted tool request was reconciled. No action was replayed; check any target app manually."
             }
+            val savedDiagnostic = withContext(Dispatchers.IO) {
+                readPersistedDeviceSelfTestReport()
+            }
+            if (savedDiagnostic != null) {
+                deviceSelfTestReportText = savedDiagnostic
+                deviceSelfTestStatus = "Saved report ready"
+                deviceSelfTestSummary =
+                    "Restored the latest diagnostic report from app-private storage. Review it before choosing a share destination."
+            }
         }
         companionName = getSharedPreferences(COMPANION_PREFERENCES, MODE_PRIVATE)
             .getString(COMPANION_NAME_KEY, CompanionIdentity.DEFAULT_NAME)
@@ -1811,6 +1820,15 @@ class MainActivity : ComponentActivity() {
                 isRunningDeviceSelfTest = false
             }
         }
+    }
+
+    private fun readPersistedDeviceSelfTestReport(): String? {
+        val reportFile = File(filesDir, "diagnostics/latest-device-self-test.json")
+        if (!reportFile.isFile || reportFile.length() !in 1L..DeviceSelfTestReportSerializer.MAX_REPORT_BYTES.toLong()) {
+            return null
+        }
+        val encoded = runCatching { reportFile.readText(Charsets.UTF_8) }.getOrNull() ?: return null
+        return encoded.takeIf(DeviceSelfTestReportSerializer::isValidSerialized)
     }
 
     private fun persistDeviceSelfTestReport(content: String): Boolean = runCatching {

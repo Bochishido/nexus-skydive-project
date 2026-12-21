@@ -140,6 +140,42 @@ object DeviceSelfTestReportSerializer {
         return output
     }
 
+    fun isValidSerialized(encoded: String): Boolean = runCatching {
+        require(encoded.toByteArray(Charsets.UTF_8).size in 1..MAX_REPORT_BYTES)
+        val root = JSONObject(encoded)
+        require(root.keys().asSequence().toSet() == setOf("payload", "payloadSha256"))
+        val payload = root.getJSONObject("payload")
+        require(payload.keys().asSequence().toSet() == setOf(
+            "schemaVersion", "source", "reportId", "createdAtEpochMs",
+            "app", "device", "capabilities", "checks", "limitations",
+        ))
+        require(payload.getString("schemaVersion") == SCHEMA_VERSION)
+        val app = payload.getJSONObject("app")
+        require(app.keys().asSequence().toSet() == setOf(
+            "versionName", "versionCode", "packageName", "sourceCommit",
+            "sourceBranch", "buildType", "supportedAbis",
+        ))
+        val device = payload.getJSONObject("device")
+        require(device.keys().asSequence().toSet() == setOf(
+            "manufacturer", "model", "androidApiLevel", "totalMemoryBytes",
+            "availableMemoryBytes", "availableStorageBytes", "thermalStatus",
+        ))
+        val capabilities = payload.getJSONObject("capabilities")
+        require(capabilities.keys().asSequence().toSet() == setOf(
+            "androidKeystoreAvailable", "coreConfigured", "coreConnectionReady",
+            "localModelImported", "localModelIntegrityVerified", "localModelEngineReady",
+            "cameraPermissionGranted", "microphonePermissionGranted",
+            "accessibilityEnabled", "accessibilityServiceConnected",
+            "offlineAsrPackInstalled", "offlineVoicePackInstalled",
+        ))
+        require(payload.getJSONArray("checks").length() in 1..MAX_CHECKS)
+        require(payload.getJSONArray("limitations").length() <= MAX_LIMITATIONS)
+        val digest = root.getString("payloadSha256")
+        require(digest.matches(Regex("^[a-f0-9]{64}$")))
+        require(digest == sha256(payload.toString()))
+        true
+    }.getOrDefault(false)
+
     private fun validate(report: DeviceSelfTestReport) {
         require(report.reportId.matches(Regex("^[A-Za-z0-9-]{1,64}$"))) { "INVALID_DEVICE_SELF_TEST_REPORT_ID" }
         require(report.createdAtEpochMs > 0L) { "INVALID_DEVICE_SELF_TEST_TIMESTAMP" }
