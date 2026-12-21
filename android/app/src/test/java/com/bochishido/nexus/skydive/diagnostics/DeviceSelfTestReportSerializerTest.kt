@@ -1,0 +1,121 @@
+package com.bochishido.nexus.skydive.diagnostics
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.security.MessageDigest
+
+class DeviceSelfTestReportSerializerTest {
+    private fun sampleReport(checks: List<DeviceSelfTestCheck> = listOf(
+        DeviceSelfTestCheck(
+            testId = "app.identity",
+            status = DeviceSelfTestStatus.PASS,
+            summary = "Package and version identity are readable.",
+            durationMs = 1L,
+        ),
+        DeviceSelfTestCheck(
+            testId = "model.inference",
+            status = DeviceSelfTestStatus.NOT_RUN,
+            summary = "No model generation was started by the safe diagnostic.",
+        ),
+    )) = DeviceSelfTestReport(
+        reportId = "123e4567-e89b-42d3-a456-426614174000",
+        createdAtEpochMs = 1_797_000_000_000L,
+        app = DeviceSelfTestAppInfo(
+            versionName = "0.1.0-alpha.33",
+            versionCode = 33,
+            packageName = "com.bochishido.nexus.skydive.m14test",
+            sourceCommit = "c8724663d255401eb12f3bd3bb3e63a410f705c5",
+            sourceBranch = "feature/m1-5-device-self-test",
+            buildType = "debug",
+            supportedAbis = listOf("arm64-v8a"),
+        ),
+        device = DeviceSelfTestDeviceInfo(
+            manufacturer = "HONOR",
+            model = "ALI-AN00",
+            androidApiLevel = 35,
+            totalMemoryBytes = 8_000_000_000L,
+            availableMemoryBytes = 1_500_000_000L,
+            availableStorageBytes = 20_000_000_000L,
+            thermalStatus = "NONE",
+        ),
+        capabilities = DeviceSelfTestCapabilities(
+            androidKeystoreAvailable = true,
+            coreConfigured = false,
+            coreConnectionReady = false,
+            localModelImported = false,
+            localModelIntegrityVerified = false,
+            localModelEngineReady = false,
+            cameraPermissionGranted = false,
+            microphonePermissionGranted = false,
+            accessibilityEnabled = false,
+            accessibilityServiceConnected = false,
+        ),
+        checks = checks,
+        limitations = listOf("No camera, microphone, screen capture, or network request was started."),
+    )
+
+    @Test
+    fun serializesVersionedReportWithIntegrityDigestAndSafeFieldsOnly() {
+        val encoded = DeviceSelfTestReportSerializer.serialize(sampleReport())
+        val root = JSONObject(encoded)
+        val payload = root.getJSONObject("payload")
+
+        assertEquals("nexus-device-self-test/v1", payload.getString("schemaVersion"))
+        assertEquals("in_app", payload.getString("source"))
+        assertEquals("c8724663d255401eb12f3bd3bb3e63a410f705c5", payload.getJSONObject("app").getString("sourceCommit"))
+        assertEquals("HONOR", payload.getJSONObject("device").getString("manufacturer"))
+        assertEquals("NOT_RUN", payload.getJSONArray("checks").getJSONObject(1).getString("status"))
+
+        val digest = root.getString("payloadSha256")
+        assertTrue(digest.matches(Regex("^[a-f0-9]{64}$")))
+        assertEquals(sha256(payload.toString()), digest)
+
+        val lower = encoded.lowercase()
+        listOf("accesstoken", "authorization", "github_pat", "privatekey", "chatmessages",
+            "chatdraft", "rawaudio", "rawimage", "clipboard", "android_id", "serialnumber",
+            "imei", "phonenumber", "latitude", "longitude").forEach { forbidden ->
+            assertFalse("Report contains forbidden field: $forbidden", lower.contains(forbidden))
+        }
+    }
+
+    @Test
+    fun serializationIsDeterministicForTheSameReport() {
+        val report = sampleReport()
+        assertEquals(
+            DeviceSelfTestReportSerializer.serialize(report),
+            DeviceSelfTestReportSerializer.serialize(report),
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsMoreThanTheMaximumNumberOfChecks() {
+        val checks = (1..33).map {
+            DeviceSelfTestCheck("diagnostic.$it", DeviceSelfTestStatus.NOT_RUN, "Not run.")
+        }
+        DeviceSelfTestReportSerializer.serialize(sampleReport(checks))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsAnOversizedCheckSummary() {
+        val report = sampleReport(listOf(
+            DeviceSelfTestCheck("app.identity", DeviceSelfTestStatus.PASS, "x".repeat(241)),
+        ))
+        DeviceSelfTestReportSerializer.serialize(report)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNegativeResourceMeasurements() {
+        val report = sampleReport().copy(
+            device = sampleReport().device.copy(availableMemoryBytes = -1L),
+        )
+        DeviceSelfTestReportSerializer.serialize(report)
+    }
+
+    private fun sha256(value: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+}
