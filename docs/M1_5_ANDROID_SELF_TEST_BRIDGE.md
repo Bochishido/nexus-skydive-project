@@ -228,3 +228,14 @@ The corrective implementation replaces DSL matcher/click handling with AndroidX 
 The existing 278 passing JVM tests include deterministic coverage for approval expiry, one-time/duplicate approval consumption, emergency stop, permission loss and process-death/interrupted-action recovery. The Android instrumentation currently exercises app navigation, report generation/preview and the deny/emergency-stop/process-restart flow when those tests pass. Do not conflate JVM policy tests with actual Android runtime UI coverage.
 
 No secure server-side GitHub diagnostic relay is configured. The app does not contain a GitHub credential and does not claim automatic upload. Users can review the diagnostic report and explicitly choose an Android Sharesheet destination. Physical HONOR evidence remains a separate gate.
+
+
+## Emulator test isolation repair — 2026-12-22
+
+The Android 15 run for source head `2e76d2df13f0c62427218a2b7d645c4e3b5bb213` completed with two failures in the standalone emergency-stop and process-recovery preparation scenarios. Both stopped while waiting for the newly requested one-shot approval status. The same approval path passed in the navigation class, and the persisted screenshots/logs showed the app retained previous task records between instrumented scenarios.
+
+The UI tests reused identical default local-task objectives and ran against the same app-private database. A text-only selector such as `Request approval for:` could therefore bind to a stale task card rather than the task created by the current scenario. This is test-state contamination, not evidence that the approval policy itself failed.
+
+The repair introduces one shared `resetSkydiveAppData` test helper and invokes it before each independent navigation, permission, emergency-stop, and process-recovery preparation scenario. It clears only the emulator test app's private data and verifies Android reports `Success`. The process-recovery verification scenario deliberately does **not** reset data: it must inspect the report and revoked approval persisted by the immediately preceding prepare scenario across the CI runner's explicit force-stop/relaunch boundary.
+
+Acceptance remains exact-head Android 15 instrumentation with all nine cases passing, plus evidence artifacts. No production code, device permissions, approval semantics, task dispatch rules, or release settings are changed by this test-only repair. Physical HONOR qualification remains separate.
