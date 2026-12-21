@@ -89,6 +89,7 @@ if [[ "$require_report" == "1" ]]; then
     python3 - "$evidence_dir/persisted-device-self-test.json" <<'PY'
 import hashlib
 import json
+import os
 import pathlib
 import re
 import sys
