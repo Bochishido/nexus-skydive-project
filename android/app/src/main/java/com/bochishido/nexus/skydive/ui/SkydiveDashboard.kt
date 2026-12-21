@@ -103,6 +103,7 @@ import com.bochishido.nexus.skydive.agent.AgentTaskExecutionReceipt
 import com.bochishido.nexus.skydive.agent.AgentTaskRisk
 import com.bochishido.nexus.skydive.agent.AgentTaskStepStatus
 import com.bochishido.nexus.skydive.agent.AgentTaskStatus
+import com.bochishido.nexus.skydive.gemini.GeminiProviderPolicy
 import java.util.Locale
 
 private val Ink = Color(0xFF0A0D12)
@@ -146,6 +147,16 @@ fun SkydiveDashboard(
     onChatDraftChange: (String) -> Unit,
     onSendChat: () -> Unit,
     onCancelChat: () -> Unit,
+    geminiProviderEnabled: Boolean,
+    geminiApiKeySaved: Boolean,
+    geminiProviderStatus: String,
+    geminiApiKeyInput: String,
+    isTestingGemini: Boolean,
+    onGeminiApiKeyChange: (String) -> Unit,
+    onSaveGeminiApiKey: () -> Unit,
+    onForgetGeminiApiKey: () -> Unit,
+    onSetGeminiProviderEnabled: (Boolean) -> Unit,
+    onTestGeminiConnection: () -> Unit,
     ttsVoiceId: String,
     ttsVoiceInstalled: Boolean,
     autoSpeakReplies: Boolean,
@@ -447,7 +458,7 @@ fun SkydiveDashboard(
                         messages = chatMessages,
                         draft = chatDraft,
                         status = chatStatus,
-                        modelReady = localModel.engineReady,
+                        modelReady = localModel.engineReady || (geminiProviderEnabled && geminiApiKeySaved),
                         isSending = isSendingChat,
                         imageName = chatImageName,
                         onPickImage = { chatImagePickerLauncher.launch(arrayOf("image/*")) },
@@ -600,6 +611,16 @@ fun SkydiveDashboard(
                         inferenceStatus = inferenceStatus,
                         onRunInferenceSmokeTest = onRunInferenceSmokeTest,
                         onCancelInference = onCancelInference,
+                        geminiProviderEnabled = geminiProviderEnabled,
+                        geminiApiKeySaved = geminiApiKeySaved,
+                        geminiProviderStatus = geminiProviderStatus,
+                        geminiApiKeyInput = geminiApiKeyInput,
+                        isTestingGemini = isTestingGemini,
+                        onGeminiApiKeyChange = onGeminiApiKeyChange,
+                        onSaveGeminiApiKey = onSaveGeminiApiKey,
+                        onForgetGeminiApiKey = onForgetGeminiApiKey,
+                        onSetGeminiProviderEnabled = onSetGeminiProviderEnabled,
+                        onTestGeminiConnection = onTestGeminiConnection,
                     )
                 }
             }
@@ -2455,10 +2476,21 @@ private fun SettingsPage(
     inferenceStatus: String,
     onRunInferenceSmokeTest: () -> Unit,
     onCancelInference: () -> Unit,
+    geminiProviderEnabled: Boolean,
+    geminiApiKeySaved: Boolean,
+    geminiProviderStatus: String,
+    geminiApiKeyInput: String,
+    isTestingGemini: Boolean,
+    onGeminiApiKeyChange: (String) -> Unit,
+    onSaveGeminiApiKey: () -> Unit,
+    onForgetGeminiApiKey: () -> Unit,
+    onSetGeminiProviderEnabled: (Boolean) -> Unit,
+    onTestGeminiConnection: () -> Unit,
 ) {
     var selfTestExpanded by rememberSaveable { mutableStateOf(false) }
     var showDeviceSelfTestReportPreview by rememberSaveable { mutableStateOf(false) }
     var coreExpanded by rememberSaveable { mutableStateOf(false) }
+    var geminiExpanded by rememberSaveable { mutableStateOf(true) }
     var modelExpanded by rememberSaveable { mutableStateOf(true) }
     var voiceExpanded by rememberSaveable { mutableStateOf(false) }
     var accessExpanded by rememberSaveable { mutableStateOf(false) }
@@ -2576,6 +2608,88 @@ private fun SettingsPage(
                 enabled = isRunningInference,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
             ) { Text("Cancel local inference", fontSize = 11.sp) }
+        }
+
+        SettingGroup(
+            title = "GEMINI CLOUD PROVIDER",
+            summary = when {
+                geminiProviderEnabled -> "Enabled · ${GeminiProviderPolicy.DEFAULT_MODEL_ID}"
+                geminiApiKeySaved -> "Key saved · provider off"
+                else -> "Optional · off by default"
+            },
+            expanded = geminiExpanded,
+            onToggle = { geminiExpanded = !geminiExpanded },
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Checkbox(
+                    checked = geminiProviderEnabled,
+                    onCheckedChange = onSetGeminiProviderEnabled,
+                    enabled = geminiApiKeySaved && !isTestingGemini,
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Use Gemini for chat", color = Paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "On-device LiteRT-LM remains the default. Enabling Gemini is an explicit provider switch.",
+                        color = Muted,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = geminiApiKeyInput,
+                onValueChange = onGeminiApiKeyChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(if (geminiApiKeySaved) "Replace Gemini API key" else "Gemini API key") },
+                placeholder = { Text(if (geminiApiKeySaved) "A key is already encrypted on this phone" else "Paste your Google AI Studio API key") },
+                visualTransformation = PasswordVisualTransformation(),
+                enabled = !isTestingGemini,
+            )
+            Text(
+                "The key is encrypted with Android Keystore and is not included in the APK source, BuildConfig, logs or diagnostic reports. Google recommends server-side key handling for production mobile apps; a compromised phone/runtime can still expose a key while it is being used. This direct mode is intended for private personal use.",
+                color = Copper,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+            Text(
+                "Privacy: when Gemini is enabled, pressing Send transmits only the current message and an image you explicitly selected. Saved chat history, microphone audio, camera frames, screen observations, tasks and local credentials are not sent. Gemini does not execute phone actions in this integration.",
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+            Text(
+                "Model: gemini-3.5-flash-lite. The published Free tier currently lists free input/output tokens, but project eligibility and quotas vary. A paid-tier Google project may incur charges. The app cannot force a project into Free tier or guarantee zero billing. No alternate model, grounding, automatic retry or paid fallback is enabled.",
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+            Button(
+                onClick = onSaveGeminiApiKey,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = geminiApiKeyInput.isNotBlank() && !isTestingGemini,
+                colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
+            ) { Text("Encrypt and save key", fontSize = 11.sp) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onTestGeminiConnection,
+                    modifier = Modifier.weight(1f),
+                    enabled = geminiApiKeySaved && !isTestingGemini,
+                ) { Text(if (isTestingGemini) "Testing…" else "Test connection", fontSize = 11.sp) }
+                OutlinedButton(
+                    onClick = onForgetGeminiApiKey,
+                    modifier = Modifier.weight(1f),
+                    enabled = geminiApiKeySaved && !isTestingGemini,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+                ) { Text("Forget key", fontSize = 11.sp) }
+            }
+            StateLine("Credential", if (geminiApiKeySaved) "Encrypted on this phone" else "Not saved")
+            StateLine("Provider", if (geminiProviderEnabled) "Gemini selected" else "On-device / local default")
+            StateLine("Status", geminiProviderStatus)
         }
 
         SettingGroup(
