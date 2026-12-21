@@ -29,6 +29,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # PR builds execute the synthetic merge tree, but reports must identify the actual source-branch head.
+  NEXUS_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+
 concurrency:
   group: nexus-skydive-android-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
@@ -110,7 +114,8 @@ jobs:
             echo "Version: 0.1.0-alpha.33"
             echo "Package: com.bochishido.nexus.skydive.m14test"
             echo "Variant: debug (M1.5 qualification candidate; side-by-side test package)"
-            echo "Commit: $GITHUB_SHA"
+            echo "Source commit: ${NEXUS_SOURCE_COMMIT:-$GITHUB_SHA}"
+            echo "Workflow checkout commit: $GITHUB_SHA"
             echo "Min SDK: 30"
             echo "Target SDK: 35"
             echo "Compile SDK: 36"

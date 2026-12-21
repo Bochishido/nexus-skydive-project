@@ -6,7 +6,9 @@ plugins {
 }
 
 val skydiveEmulatorTest = providers.gradleProperty("skydiveEmulator").orNull == "true"
-val sourceCommit = System.getenv("GITHUB_SHA")
+val sourceCommit = System.getenv("NEXUS_SOURCE_COMMIT")
+    ?.takeIf { it.matches(Regex("^[a-fA-F0-9]{40}$")) }
+    ?: System.getenv("GITHUB_SHA")
     ?.takeIf { it.matches(Regex("^[a-fA-F0-9]{40}$")) }
     ?: "unknown"
 val sourceBranch = (
