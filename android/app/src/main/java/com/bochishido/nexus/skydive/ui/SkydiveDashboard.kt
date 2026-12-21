@@ -252,6 +252,7 @@ fun SkydiveDashboard(
     onCreatePlan: () -> Unit,
     deviceSelfTestStatus: String,
     deviceSelfTestSummary: String,
+    deviceSelfTestReportPreview: String,
     isRunningDeviceSelfTest: Boolean,
     hasDeviceSelfTestReport: Boolean,
     onRunDeviceSelfTest: () -> Unit,
@@ -591,6 +592,7 @@ fun SkydiveDashboard(
                         },
                         deviceSelfTestStatus = deviceSelfTestStatus,
                         deviceSelfTestSummary = deviceSelfTestSummary,
+                        deviceSelfTestReportPreview = deviceSelfTestReportPreview,
                         isRunningDeviceSelfTest = isRunningDeviceSelfTest,
                         hasDeviceSelfTestReport = hasDeviceSelfTestReport,
                         onRunDeviceSelfTest = onRunDeviceSelfTest,
@@ -2445,6 +2447,7 @@ private fun SettingsPage(
     onOpenTtsSetup: () -> Unit,
     deviceSelfTestStatus: String,
     deviceSelfTestSummary: String,
+    deviceSelfTestReportPreview: String,
     isRunningDeviceSelfTest: Boolean,
     hasDeviceSelfTestReport: Boolean,
     onRunDeviceSelfTest: () -> Unit,
@@ -2454,6 +2457,7 @@ private fun SettingsPage(
     onCancelInference: () -> Unit,
 ) {
     var selfTestExpanded by rememberSaveable { mutableStateOf(false) }
+    var showDeviceSelfTestReportPreview by rememberSaveable { mutableStateOf(false) }
     var coreExpanded by rememberSaveable { mutableStateOf(false) }
     var modelExpanded by rememberSaveable { mutableStateOf(true) }
     var voiceExpanded by rememberSaveable { mutableStateOf(false) }
@@ -2514,10 +2518,45 @@ private fun SettingsPage(
                 Text(if (isRunningDeviceSelfTest) "Running safe checks…" else "Run safe device self-test", fontSize = 11.sp)
             }
             OutlinedButton(
-                onClick = onShareDeviceSelfTestReport,
+                onClick = { showDeviceSelfTestReportPreview = true },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = hasDeviceSelfTestReport && !isRunningDeviceSelfTest,
-            ) { Text("Share report to PEC", fontSize = 11.sp) }
+            ) { Text("Review and share report", fontSize = 11.sp) }
+            if (showDeviceSelfTestReportPreview) {
+                AlertDialog(
+                    onDismissRequest = { showDeviceSelfTestReportPreview = false },
+                    title = { Text("Review diagnostic report") },
+                    text = {
+                        Column(
+                            Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                "Inspect the complete report below. Nothing is uploaded. Choosing a share destination is the next explicit step.",
+                                color = Muted,
+                                fontSize = 11.sp,
+                            )
+                            Text(
+                                deviceSelfTestReportPreview,
+                                color = Paper,
+                                fontSize = 9.sp,
+                                lineHeight = 12.sp,
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            showDeviceSelfTestReportPreview = false
+                            onShareDeviceSelfTestReport()
+                        }) { Text("Choose share destination") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showDeviceSelfTestReportPreview = false }) {
+                            Text("Cancel")
+                        }
+                    },
+                )
+            }
             DividerLine()
             Text(
                 "Optional model test. It runs a short text-only prompt on the local model, can use CPU/RAM and battery, and does not use cloud fallback.",
