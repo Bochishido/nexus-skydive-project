@@ -289,3 +289,5 @@ The Node workflow now runs on documentation-only M1.5 changes as well as source 
 ### Final emulator runner execution-model correction
 
 The failed reruns revealed that the emulator action invokes each `script` line in a separate `/usr/bin/sh -c` process. A multi-line shell block therefore loses variables and cannot contain a multi-line `if`; the observed error was `Syntax error: end of file unexpected (expecting "fi")`. The final fix extracts the stateful logic to `scripts/ci/run-android-emulator-tests.sh` and invokes it as a single command with the GitHub workspace passed explicitly. PR #26 head is `c8ac5cb307d88d4323e541750782de064649eaf9`; PR #27 head is `a312bae23304193e9c32554079f9955ea336bb7a` (57 ahead / 0 behind, mergeable). Exact-head requalification for this runner is pending.
+
+The M1.5 debug app launcher/accessibility labels now read `NEXUS Skydive M1.5 Test`. The package remains `com.bochishido.nexus.skydive.m14test`, version `0.1.0-alpha.33` (versionCode 33), and debug-signed. This identity must be verified again in the final candidate APK; it is not a production-signed release.
