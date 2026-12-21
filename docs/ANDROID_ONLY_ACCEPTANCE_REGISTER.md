@@ -277,3 +277,7 @@ The report serializer regression suite now also covers malformed source SHA, dup
 ### Stacked PR repair follow-up
 
 PR #26's own Android run `50776399465` showed the same empty `GITHUB_WORKSPACE` failure after the Android build/unit/lint/ARM64 job passed. PR #26 now has the same workspace-resolution and failure-evidence repair at `3a32d466dbd141dd407b5168e35686e7fd8c547f`. PR #27's latest stack reconciliation is merge commit `a19cf4db581bdb9dfcfed6351dfa075e3d6a9ee0`, whose parents are the prior PR #27 head `61e7f2a37714b79ea09d9cf10788ddb19125ae1f` and PR #26 head `3a32d466dbd141dd407b5168e35686e7fd8c547f`. PR #27 is 42 ahead / 0 behind its PR #26 base. PR #26 remains open/draft and PR #27 remains open/draft. Exact-head requalification for this updated stack is pending; no new emulator PASS is recorded.
+
+### CI event isolation follow-up
+
+The Android workflow concurrency group now includes the event type (`push` versus `pull_request`) to prevent one event from cancelling the other for the same branch. This is committed to PR #26 at `d8f962541c82243d9f37188f67f007fb3b86bb53` and included in PR #27 head `b8e84bd92c827dc867a3e97f664cdcafb53b310d`. PR #27 is 47 commits ahead and 0 behind its PR #26 base. The exact-head PR #27 Android and Node runs `50826884958` and `50826885011` were queued at record time; PR #26 Android run `50826848661` was in progress. Final acceptance remains pending exact-head results.
