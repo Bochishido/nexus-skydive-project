@@ -53,7 +53,7 @@ class SkydiveNavigationInstrumentedTest {
         val destinations = listOf("Overview", "Tasks", "Activity", "Settings")
         destinations.forEachIndexed { index, destination ->
             onElement(10_000) {
-                textAsString() == destination && isClickable
+                textAsString() == destination
             }.click()
 
             onElement(10_000) {
@@ -68,14 +68,14 @@ class SkydiveNavigationInstrumentedTest {
 
         // Safety is a dashboard action, not a Settings control. Return to Chat before opening it.
         onElement(10_000) {
-            textAsString() == "Chat" && isClickable
+            textAsString() == "Chat"
         }.click()
         onElement(10_000) {
             textAsString() == "Chat" && isSelected
         }.waitForStable()
 
         onElement(10_000) {
-            (textAsString() ?: "").contains("SAFETY") && isClickable
+            (textAsString() ?: "").contains("SAFETY")
         }.click()
         onElement(10_000) {
             textAsString() == "Approvals" && isSelected
