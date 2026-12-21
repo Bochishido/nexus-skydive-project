@@ -46,7 +46,7 @@ class SkydiveNavigationInstrumentedTest {
         }
 
         captureEvidence(
-            filename = "00-home.png",
+            filename = "00-home.jpg",
             title = "NEXUS Skydive immediately after Android 15 emulator launch",
         )
 
@@ -57,7 +57,7 @@ class SkydiveNavigationInstrumentedTest {
             device.waitForIdle()
 
             captureEvidence(
-                filename = "%02d-%s.png".format(index + 1, destination.lowercase()),
+                filename = "%02d-%s.jpg".format(index + 1, destination.lowercase()),
                 title = "NEXUS Skydive $destination destination on Android 15 emulator",
             )
         }
@@ -70,7 +70,7 @@ class SkydiveNavigationInstrumentedTest {
         device.waitForIdle()
 
         captureEvidence(
-            filename = "05-approvals.png",
+            filename = "05-approvals.jpg",
             title = "NEXUS Skydive Approvals destination opened from Safety",
         )
 
