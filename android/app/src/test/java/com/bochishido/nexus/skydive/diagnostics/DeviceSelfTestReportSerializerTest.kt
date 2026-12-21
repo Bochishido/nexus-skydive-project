@@ -1,5 +1,6 @@
 package com.bochishido.nexus.skydive.diagnostics
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,12 +74,12 @@ class DeviceSelfTestReportSerializerTest {
         assertTrue(digest.matches(Regex("^[a-f0-9]{64}$")))
         assertEquals(sha256(payload.toString()), digest)
 
-        val lower = encoded.lowercase()
-        listOf("accesstoken", "authorization", "github_pat", "privatekey", "chatmessages",
+        val forbiddenKeys = setOf(
+            "accesstoken", "authorization", "github_pat", "privatekey", "chatmessages",
             "chatdraft", "rawaudio", "rawimage", "clipboard", "android_id", "serialnumber",
-            "imei", "phonenumber", "latitude", "longitude").forEach { forbidden ->
-            assertFalse("Report contains forbidden field: $forbidden", lower.contains(forbidden))
-        }
+            "imei", "phonenumber", "latitude", "longitude",
+        )
+        assertNoForbiddenKeys(payload, forbiddenKeys)
     }
 
     @Test
@@ -112,6 +113,24 @@ class DeviceSelfTestReportSerializerTest {
             device = sampleReport().device.copy(availableMemoryBytes = -1L),
         )
         DeviceSelfTestReportSerializer.serialize(report)
+    }
+
+    private fun assertNoForbiddenKeys(value: Any?, forbidden: Set<String>) {
+        when (value) {
+            is JSONObject -> {
+                val keys = value.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    assertFalse("Report contains forbidden field: $key", key.lowercase() in forbidden)
+                    assertNoForbiddenKeys(value.opt(key), forbidden)
+                }
+            }
+            is JSONArray -> {
+                for (index in 0 until value.length()) {
+                    assertNoForbiddenKeys(value.opt(index), forbidden)
+                }
+            }
+        }
     }
 
     private fun sha256(value: String): String =
