@@ -263,3 +263,12 @@ An Android 15 cloud test device could be started. The APK Runner accepted the lo
 
 - The Node CI workflow previously excluded Markdown/docs-only commits, so it could not produce a run on the final evidence-document SHA. PR #27 removes that ignore filter in commit `9fb9482b24c390046db5e3c3bf5d1a28069b6d4c`.
 - The subsequent documentation commit will be the final source head for this mission and will trigger both Android and Node workflows. Only those exact-head results will be used for final software acceptance.
+
+### Final emulator action-shell diagnosis and script extraction
+
+- PR #26 emulator run [50826848661](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50826848661) and PR #27 run [50827096258](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50827096258) disproved the earlier `pwd -P` multi-line repair. Logs showed the action executing each supplied script line as a separate `/usr/bin/sh -c` process. The first `if` line failed with `Syntax error: end of file unexpected (expecting "fi")`; variable state was not preserved. The original empty `GITHUB_WORKSPACE` was not the only cause.
+- Final implementation adds `scripts/ci/run-android-emulator-tests.sh`. The action's `script` input is now exactly one `bash ...` command and passes `${{ github.workspace }}` explicitly as argument one. Bash owns the entire procedure, variables, trap and report validation in one process.
+- PR #26 final runner commit: `c8ac5cb307d88d4323e541750782de064649eaf9`.
+- PR #27 final runner stack commit: `a312bae23304193e9c32554079f9955ea336bb7a`, parent PR #27 pre-merge head `af4613a1290c7590d8c6afa124c0b8f54ba1bd8d` plus PR #26 head `c8ac5cb307d88d4323e541750782de064649eaf9`.
+- GitHub compare reports PR #27 57 ahead / 0 behind and mergeable. Both PRs remain open/draft.
+- New exact-head runs must verify the extracted runner. Earlier emulator jobs that failed at the multi-line script syntax error are historical failures, not evidence for the extracted runner.
