@@ -104,11 +104,12 @@ The current M1.5 implementation across PRs #26 and #27 contains:
 - a bounded `nexus-device-self-test/v1` JSON report with strict validation, 32 KiB cap, SHA-256 payload digest and allowlisted fields;
 - app-private report persistence and a scrollable full-report preview before the Android Sharesheet is opened;
 - an optional user-started local text-only inference smoke test with no cloud fallback;
-- instrumentation assertions for persisted report schema/digest and text-share handler availability.
+- instrumentation assertions for persisted report schema/digest, privacy-denied camera/microphone state, text-share handler availability and the pre-share preview;
+- a deterministic Android UI scenario that creates and accepts a local read-only task proposal, requests its one-time approval, denies it, activates emergency stop, force-stops/relaunches the app and verifies the fresh process is disarmed.
 
 Remaining implementation/qualification work:
-- expand instrumented coverage beyond the current single end-to-end navigation/self-test scenario, including process recreation and explicit task-action UI paths where the current app exposes them;
-- verify all JVM task-policy regression suites and exact-head Android instrumentation;
+- add an Android UI approval-grant path only with a non-side-effecting test adapter; the current UI test intentionally denies its task approval so no external app is launched;
+- verify exact-head JVM task-policy regression suites and Android instrumentation, including the new task denial/emergency-stop/process-recreation scenario;
 - deploy no direct relay by default: authenticated server-side GitHub report publishing remains unconfigured;
 - physical HONOR ALI-AN00 execution remains a separate user-device gate.
 
@@ -152,3 +153,10 @@ The safe diagnostic makes no network request. Direct GitHub delivery from the ph
 - The Device Self-Test now exposes a scrollable report preview before opening the Sharesheet. The instrumented test checks the persisted report and digest, verifies a text-share handler exists, and captures the preview screen.
 - Exact-head Node/Android runs for reconciled head `777572a720fb37168c6ce00058dcfa63e4912d7b` are `50825601676` and `50825601916` respectively; both were pending when this record was written. No emulator pass or final APK is claimed yet.
 - The direct authenticated GitHub relay is not configured. The Android Sharesheet remains the explicit, user-selected fallback. Physical HONOR evidence remains separate and has not been collected.
+
+
+### Expanded Android 15 instrumentation scenario
+
+The current instrumentation source includes two test methods. The navigation/self-test test exercises first launch, primary destinations, Settings → Device Self-Test, app-private report persistence, schema and SHA-256 verification, denied camera/microphone permission state, share-handler availability and the full report preview before canceling the chooser path. The safety test creates and accepts a deterministic local `get_skydive_status` task, requests approval, denies it without dispatch, activates emergency stop, then force-stops/relaunches the app and checks that the new process is disarmed. Screenshots are written to the app-specific `pec-m1-5` evidence directory for CI extraction.
+
+Existing JVM tests cover approval expiry at its exact monotonic deadline, one-time consumption, concurrent duplicate consumption, explicit denial, permission loss before dispatch, emergency-stop races, process-death recovery and no replay after uncertain dispatch. Those are deterministic local/mocked logic tests; the emulator scenario proves the UI and Android process boundary only. It does not prove a physical HONOR device action.
