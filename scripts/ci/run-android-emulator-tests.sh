@@ -30,7 +30,7 @@ sanitize_log() {
 verify_log_sanitizer() {
   local fixture="$evidence_dir/sanitizer-fixture.log"
   local sanitized="$evidence_dir/sanitizer-fixture-redacted.log"
-  printf '%s\\n' \
+  printf '%s\n' \
     'Authorization: Bearer fixture-token-value' \
     'Bearer standalone-fixture-value' \
     'access_token=fixture-access-value' \
