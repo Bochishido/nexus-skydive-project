@@ -250,3 +250,11 @@ An Android 15 cloud test device could be started. The APK Runner accepted the lo
 - PR #27 now includes PR #26's updated head as second parent in merge commit `a19cf4db581bdb9dfcfed6351dfa075e3d6a9ee0`. Parent SHAs: PR #27 prior head `61e7f2a37714b79ea09d9cf10788ddb19125ae1f`, PR #26 head `3a32d466dbd141dd407b5168e35686e7fd8c547f`.
 - PR #26 remains open/draft and is based on M1.4 safe execution. PR #27 remains open/draft and is based on PR #26. The PR #27 comparison is 42 ahead / 0 behind.
 - PR #26 Android requalification run [50826646244](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50826646244) was in progress at record time. PR #27 Android run [50826671052](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50826671052) was pending; Node run [50826671088](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50826671088) was queued. These do not include this later documentation-only commit.
+
+### Android workflow event-concurrency repair and final stack checkpoint
+
+- Repeated cancelled Android runs were traced to `concurrency.group` using only the branch name while both `push` and `pull_request` events trigger the same workflow. Each event could cancel the other event's run.
+- Both PR #26 and PR #27 now use `nexus-skydive-android-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}`. This isolates event types while retaining cancellation of superseded runs within the same event/branch.
+- PR #26 workflow commit: `d8f962541c82243d9f37188f67f007fb3b86bb53`.
+- PR #27 head after incorporating PR #26: `b8e84bd92c827dc867a3e97f664cdcafb53b310d`, parents `7707e3aabd1dcb56abf399fa883a3ca5fb11532c` and `d8f962541c82243d9f37188f67f007fb3b86bb53`; 47 ahead / 0 behind its base.
+- PR #27 exact-head Android run [50826884958](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50826884958) and Node run [50826885011](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50826885011) were queued. PR #26 Android run [50826848661](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50826848661) was in progress. No PASS is awarded from these pending states.
