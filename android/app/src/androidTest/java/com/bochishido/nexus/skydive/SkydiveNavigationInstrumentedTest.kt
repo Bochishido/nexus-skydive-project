@@ -206,10 +206,16 @@ class SkydiveNavigationInstrumentedTest {
         scrollContentDown(device)
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal", 15_000)
+        scrollUntilVisibleContaining(device, "created as PROPOSED")
+        waitForVisibleTextContaining(device, "created as PROPOSED")
         scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task", 15_000)
+        scrollUntilVisibleContaining(device, "accepted locally")
+        waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
+        scrollUntilVisible(device, "NATIVE TASK APPROVAL PENDING")
+        waitForVisibleText(device, "NATIVE TASK APPROVAL PENDING")
 
         clickVisibleTextContaining(device, "SAFETY")
         waitForVisibleText(device, "Approvals")
@@ -239,10 +245,16 @@ class SkydiveNavigationInstrumentedTest {
         scrollContentDown(device)
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal", 15_000)
+        scrollUntilVisibleContaining(device, "created as PROPOSED")
+        waitForVisibleTextContaining(device, "created as PROPOSED")
         scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task", 15_000)
+        scrollUntilVisibleContaining(device, "accepted locally")
+        waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
+        scrollUntilVisible(device, "NATIVE TASK APPROVAL PENDING")
+        waitForVisibleText(device, "NATIVE TASK APPROVAL PENDING")
 
         clickVisibleTextContaining(device, "SAFETY")
         scrollUntilVisible(device, "Approve once")
@@ -387,6 +399,18 @@ private fun scrollUntilVisible(device: UiDevice, text: String, attempts: Int = 8
     val target = device.findObject(By.text(text))
     check(target != null && target.visibleBounds.height() > 0) {
         "UI text did not become visible after scrolling: $text"
+    }
+}
+
+private fun scrollUntilVisibleContaining(device: UiDevice, text: String, attempts: Int = 12) {
+    repeat(attempts) {
+        val target = device.findObject(By.textContains(text))
+        if (target != null && target.visibleBounds.height() > 0) return
+        scrollContentDown(device)
+    }
+    val target = device.findObject(By.textContains(text))
+    check(target != null && target.visibleBounds.height() > 0) {
+        "UI text containing '$text' did not become visible after scrolling"
     }
 }
 

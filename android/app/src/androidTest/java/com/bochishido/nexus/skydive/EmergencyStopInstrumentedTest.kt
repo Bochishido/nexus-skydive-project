@@ -23,10 +23,16 @@ class EmergencyStopInstrumentedTest {
         clickVisibleText(device, "Tasks")
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal")
+        scrollUntilVisibleContaining(device, "created as PROPOSED")
+        waitForVisibleTextContaining(device, "created as PROPOSED")
         scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task")
+        scrollUntilVisibleContaining(device, "accepted locally")
+        waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:")
+        scrollUntilVisible(device, "NATIVE TASK APPROVAL PENDING")
+        waitForVisibleText(device, "NATIVE TASK APPROVAL PENDING")
 
         clickVisibleTextContaining(device, "SAFETY")
         scrollUntilVisible(device, "WAITING FOR YOUR DECISION")
@@ -58,7 +64,19 @@ class EmergencyStopInstrumentedTest {
         }
     }
 
-    private fun scrollUntilVisibleStartingWith(device: UiDevice, text: String, attempts: Int = 12) {
+        private fun scrollUntilVisibleContaining(device: UiDevice, text: String, attempts: Int = 12) {
+        repeat(attempts) {
+            val target = device.findObject(By.textContains(text))
+            if (target != null && target.visibleBounds.height() > 0) return
+            scrollContentDown(device)
+        }
+        val target = device.findObject(By.textContains(text))
+        check(target != null && target.visibleBounds.height() > 0) {
+            "UI text containing '$text' did not become visible after scrolling: $text"
+        }
+    }
+
+private fun scrollUntilVisibleStartingWith(device: UiDevice, text: String, attempts: Int = 12) {
         repeat(attempts) {
             val target = device.findObject(By.textStartsWith(text))
             if (target != null && target.visibleBounds.height() > 0) return
@@ -125,6 +143,12 @@ class EmergencyStopInstrumentedTest {
             ?: error("Visible UI text starting with '$text' not found")
         target.click()
         device.waitForIdle()
+    }
+
+    private fun waitForVisibleTextContaining(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
+        check(device.wait(Until.hasObject(By.textContains(text)), timeoutMs)) {
+            "Visible UI text containing '$text' did not appear"
+        }
     }
 
     private fun waitForVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {

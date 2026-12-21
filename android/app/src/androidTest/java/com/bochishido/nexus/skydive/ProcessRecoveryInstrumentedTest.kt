@@ -37,10 +37,16 @@ class ProcessRecoveryInstrumentedTest {
         clickVisibleText(device, "Tasks")
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal")
+        scrollUntilVisibleContaining(device, "created as PROPOSED")
+        waitForVisibleTextContaining(device, "created as PROPOSED")
         scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task")
+        scrollUntilVisibleContaining(device, "accepted locally")
+        waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:")
+        scrollUntilVisible(device, "NATIVE TASK APPROVAL PENDING")
+        waitForVisibleText(device, "NATIVE TASK APPROVAL PENDING")
 
         clickVisibleTextContaining(device, "SAFETY")
         scrollUntilVisible(device, "WAITING FOR YOUR DECISION")
@@ -105,6 +111,18 @@ class ProcessRecoveryInstrumentedTest {
         val target = device.findObject(By.textStartsWith(text))
         check(target != null && target.visibleBounds.height() > 0) {
             "UI text did not become visible after scrolling: $text"
+        }
+    }
+
+    private fun scrollUntilVisibleContaining(device: UiDevice, text: String, attempts: Int = 12) {
+        repeat(attempts) {
+            val target = device.findObject(By.textContains(text))
+            if (target != null && target.visibleBounds.height() > 0) return
+            scrollContentDown(device)
+        }
+        val target = device.findObject(By.textContains(text))
+        check(target != null && target.visibleBounds.height() > 0) {
+            "UI text containing '$text' did not become visible after scrolling: $text"
         }
     }
 
