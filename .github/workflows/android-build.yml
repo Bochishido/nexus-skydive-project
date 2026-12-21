@@ -135,8 +135,11 @@ jobs:
           cp "$test_apk" android/app/build/outputs/pec-emulator-bundle/skydive-emulator-tests.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging android/app/build/outputs/pec-emulator-bundle/skydive-emulator-app.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging android/app/build/outputs/pec-emulator-bundle/skydive-emulator-tests.apk
-          sha256sum android/app/build/outputs/pec-emulator-bundle/*.apk > android/app/build/outputs/pec-emulator-bundle/SHA256SUMS.txt
-          cat android/app/build/outputs/pec-emulator-bundle/SHA256SUMS.txt
+          (
+            cd android/app/build/outputs/pec-emulator-bundle
+            sha256sum skydive-emulator-app.apk skydive-emulator-tests.apk > SHA256SUMS.txt
+            cat SHA256SUMS.txt
+          )
 
       - name: Upload Android emulator install bundle
         uses: actions/upload-artifact@v5
