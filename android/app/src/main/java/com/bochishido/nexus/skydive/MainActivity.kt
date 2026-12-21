@@ -560,11 +560,8 @@ class MainActivity : ComponentActivity() {
                 deviceSelfTestSummary = deviceSelfTestSummary,
                 isRunningDeviceSelfTest = isRunningDeviceSelfTest,
                 hasDeviceSelfTestReport = deviceSelfTestReportText.isNotBlank(),
-                inferenceStatus = inferenceStatus,
                 onRunDeviceSelfTest = ::runDeviceSelfTest,
                 onShareDeviceSelfTestReport = ::shareDeviceSelfTestReport,
-                onRunInferenceSmokeTest = ::runLocalInferenceSmokeTest,
-                onCancelInference = ::cancelLocalInference,
             )
         }
     }
