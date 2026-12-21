@@ -231,3 +231,40 @@ A1/A8 remain CI-only/partial until the Android APK is installed and exercised. A
 - Alpha.33 introduces six additional journal tests. Exact-head Android/Node CI for the current Alpha.33 head must pass before marking it CI-qualified.
 - Alpha.33 app version is `0.1.0-alpha.33`, package `com.bochishido.nexus.skydive`, ARM64-only. The workflow Build Info version string is synchronized to the Gradle version.
 - Android runtime acceptance remains **0/100** pending emulator and physical HONOR evidence.
+
+
+---
+
+## M1.5 overlay — Android self-test and emulator evidence bridge
+
+**Observation date:** 2026-12-21  
+**Canonical PRs:** [#26 Android 15 emulator pipeline](https://github.com/Bochishido/nexus-skydive-project/pull/26) and [#27 Device Self-Test/report export](https://github.com/Bochishido/nexus-skydive-project/pull/27). Both remain open/draft. This overlay supersedes the older M1.3/M1.4 snapshot above for M1.5 status only; historical records remain intact.
+
+| M1.5 gate | Required evidence | Status at this record |
+|---|---|---|
+| M15-01 Branch ancestry | PR #27 head descends from PR #26 head without force-push | PASS: merge commit `777572a720fb37168c6ce00058dcfa63e4912d7b`, parents `d17c7a5f0abf828e450a1195efc80945ff8f095c` and `d31a96e16f561af69b246dc66c7d82d7d02059d2`; PR #27 is 29 ahead / 0 behind |
+| M15-02 Android build/unit/lint | Exact final SHA Android build, JVM XML, lint and ARM64 APK checks | PENDING exact final-head CI |
+| M15-03 Emulator installation | App and instrumentation APK checksum, install and package identity | PENDING exact final-head CI |
+| M15-04 Android 15 instrumentation | Navigation, self-test, report persistence/preview, test summary and failure propagation | PENDING exact final-head CI; prior failure happened before install/instrumentation |
+| M15-05 Diagnostic report integrity | Schema, field bounds, 32 KiB limit, payload SHA-256 and app-private persistence | IMPLEMENTED; exact-head tests pending |
+| M15-06 Privacy | No credentials, chat/prompt, raw media, clipboard, contacts, notifications, location or unique device IDs in report | Source allowlist and CI report-field validation implemented; exact-head execution pending |
+| M15-07 Report sharing | Full report preview before explicit Android Sharesheet destination selection | IMPLEMENTED; exact-head instrumentation pending |
+| M15-08 Secure GitHub relay | Authenticated server-side relay with repository-scoped GitHub App credential | BLOCKED / NOT CONFIGURED; do not claim automatic upload. Sharesheet fallback remains available |
+| M15-09 Expanded safety/recovery qualification | Approval/denial/expiry, emergency stop, duplicate prevention, interrupted action recovery, permission denial and process recreation | PARTIAL: existing JVM policy/journal/recovery tests provide mocked logic coverage; broader Android runtime coverage is not yet complete |
+| M15-10 Final ARM64 candidate | Package/version/ABI/signature/checksum/provenance and successful final artifact upload | NOT RUN |
+| M15-11 Physical HONOR | Real report and observed behavior on HONOR ALI-AN00 / Android 15 | NOT VERIFIED ON DEVICE |
+
+### M1.5 failure record and repair
+
+Android run [50776409960](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50776409960) on SHA `3603a86107aaa72781c66239ea3dc226704d2ccb` passed Android build, unit tests, lint and ARM64 APK verification. The Android 15 emulator booted, but the runner script received an empty `GITHUB_WORKSPACE` and failed creating its evidence directory before installing APKs or starting instrumentation. This is classified as a workflow environment failure, not an app failure.
+
+The workflow now derives its workspace from the action's actual current directory, validates the downloaded APK checksums, installs both APKs, captures instrumentation output, correctly distinguishes normal instrumentation completion from test failure, and retains screenshots/logs through an EXIT trap. The Device Self-Test UI now provides a scrollable full-report preview before opening the Sharesheet. Instrumentation validates report persistence, schema, digest and share-handler availability.
+
+### Exact-head CI state at the time of this record
+
+- Reconciled source head before documentation follow-up: `777572a720fb37168c6ce00058dcfa63e4912d7b`.
+- Node CI run [50825601676](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50825601676): queued.
+- Android CI run [50825601916](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50825601916): pending.
+- The above runs do not qualify later documentation commits. Final M1.5 software acceptance requires complete green results against the exact final candidate SHA.
+- No M1.5 completion percentage is awarded yet. A numerical score will be calculated only from verified final-head acceptance evidence, not from source presence or pending CI.
+- The overall Android product runtime score remains 0/100 until the physical-device and remaining product runtime hard gates are independently accepted.
