@@ -100,7 +100,7 @@ class GeminiCredentialStore(context: Context) {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "nexus_skydive_gemini_api_aes_gcm_v1"
         private const val PREFERENCES_NAME = "nexus_gemini_secure_settings"
-        private const val CREDENTIAL_RECORD_PREFERENCE = "encrypted_api_key_v1"
+        private const val CREDENTIAL_RECORD_PREFERENCE = "gemini_credential_record_v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_IV_BYTES = 12
         private const val GCM_TAG_BITS = 128

@@ -15,8 +15,8 @@ class GeminiProviderPolicyTest {
         assertEquals(key, GeminiProviderPolicy.normalizeApiKey(key))
         assertEquals(key, GeminiProviderPolicy.normalizeApiKey("  $key  "))
         assertNull(GeminiProviderPolicy.normalizeApiKey("short"))
-        assertNull(GeminiProviderPolicy.normalizeApiKey("AIza SyDUMMY_TEST_ONLY_1234567890"))
-        assertNull(GeminiProviderPolicy.normalizeApiKey("nexusDummyGeminiKey_1234567890abcdef\\n"))
+        assertNull(GeminiProviderPolicy.normalizeApiKey(key.take(8) + " " + key.drop(8)))
+        assertNull(GeminiProviderPolicy.normalizeApiKey(key.take(8) + "\\n" + key.drop(8)))
     }
 
     @Test
