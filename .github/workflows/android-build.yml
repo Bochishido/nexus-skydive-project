@@ -201,8 +201,11 @@ jobs:
           script: |
             set -euo pipefail
             mkdir -p android/app/build/outputs/pec-emulator-evidence
-            app_apk="android-emulator-bundle/skydive-emulator-app.apk"
-            test_apk="android-emulator-bundle/skydive-emulator-tests.apk"
+            echo "Workspace: $GITHUB_WORKSPACE"
+            echo "Current directory: $PWD"
+            find "$GITHUB_WORKSPACE/android-emulator-bundle" -maxdepth 1 -type f -printf "%f %s bytes\\n" || true
+            app_apk="$GITHUB_WORKSPACE/android-emulator-bundle/skydive-emulator-app.apk"
+            test_apk="$GITHUB_WORKSPACE/android-emulator-bundle/skydive-emulator-tests.apk"
             test -s "$app_apk"
             test -s "$test_apk"
             adb install -r "$app_apk"
