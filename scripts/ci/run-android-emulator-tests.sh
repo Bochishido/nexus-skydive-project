@@ -20,7 +20,11 @@ test_exit=1
 sanitize_log() {
   local source_file="$1"
   local destination_file="$2"
-  sed -E 's/((Authorization|Bearer|access[_-]?token|refresh[_-]?token|api[_-]?key|password)[=: ]+)[^[:space:]]+/\1[REDACTED]/Ig' "$source_file" > "$destination_file"
+  sed -E \
+    -e 's/(Authorization[=: ]+)([A-Za-z][A-Za-z0-9_-]*[[:space:]]+)?[^[:space:],;]+/\1[REDACTED]/Ig' \
+    -e 's/((Bearer|access[_-]?token|refresh[_-]?token|api[_-]?key|password)[=: ]+)[^[:space:],;]+/\1[REDACTED]/Ig' \
+    -e 's/(gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})/[REDACTED]/Ig' \
+    "$source_file" > "$destination_file"
 }
 
 collect_evidence() {
