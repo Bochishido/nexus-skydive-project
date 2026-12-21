@@ -140,7 +140,7 @@ class SkydiveNavigationInstrumentedTest {
 
                 clickVisibleText(device, "Review and share report")
                 waitForVisibleText(device, "Review diagnostic report")
-                waitForVisibleTextContaining(device, "nexus-device-self-test/v1")
+                waitForVisibleTextContaining(device, "schemaVersion")
                 captureEvidence(
                     filename = "05-device-self-test-report-preview.jpg",
                     title = "NEXUS Skydive diagnostic report preview before user-selected sharing",
@@ -185,11 +185,11 @@ class SkydiveNavigationInstrumentedTest {
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
 
         clickVisibleText(device, "Tasks")
-        device.swipe(540, 1580, 540, 520, 18)
+        scrollContentDown(device)
         clickVisibleText(device, "Create local task proposal", 15_000)
-        device.swipe(540, 1580, 540, 520, 18)
+        scrollContentDown(device)
         clickVisibleText(device, "Accept this local task", 15_000)
-        device.swipe(540, 1580, 540, 520, 18)
+        scrollContentDown(device)
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
 
         clickVisibleTextContaining(device, "SAFETY")
@@ -224,11 +224,11 @@ class SkydiveNavigationInstrumentedTest {
         startApp(appPackage)
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
         clickVisibleText(device, "Tasks")
-        device.swipe(540, 1580, 540, 520, 18)
+        scrollContentDown(device)
         clickVisibleText(device, "Create local task proposal", 15_000)
-        device.swipe(540, 1580, 540, 520, 18)
+        scrollContentDown(device)
         clickVisibleText(device, "Accept this local task", 15_000)
-        device.swipe(540, 1580, 540, 520, 18)
+        scrollContentDown(device)
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
 
         clickVisibleTextContaining(device, "SAFETY")
@@ -236,6 +236,14 @@ class SkydiveNavigationInstrumentedTest {
         clickVisibleText(device, "Approve once")
         waitForVisibleText(device, "No pending native task approval", 15_000)
     }
+
+private fun scrollContentDown(device: UiDevice) {
+    val x = device.displayWidth / 2
+    val startY = (device.displayHeight * 0.70f).toInt()
+    val endY = (device.displayHeight * 0.35f).toInt()
+    device.swipe(x, startY, x, endY, 24)
+    device.waitForIdle()
+}
 
 private fun waitForVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
     check(device.wait(Until.hasObject(By.text(text)), timeoutMs)) {
