@@ -91,6 +91,37 @@ class DeviceSelfTestReportSerializerTest {
         )
     }
 
+    @Test
+    fun maximumAllowedReportFieldsRemainWithinThe32KiBBound() {
+        val base = sampleReport()
+        val checks = (1..32).map { index ->
+            DeviceSelfTestCheck(
+                testId = "diagnostic.$index",
+                status = DeviceSelfTestStatus.NOT_RUN,
+                summary = "x".repeat(240),
+                durationMs = 3_600_000L,
+                failureCode = "CHECK_NOT_RUN",
+            )
+        }
+        val report = base.copy(
+            app = base.app.copy(
+                versionName = "v".repeat(64),
+                sourceBranch = "b".repeat(128),
+                supportedAbis = listOf("a".repeat(32), "b".repeat(32), "c".repeat(32), "d".repeat(32)),
+            ),
+            device = base.device.copy(
+                manufacturer = "m".repeat(64),
+                model = "d".repeat(64),
+                thermalStatus = "SHUTDOWN",
+            ),
+            checks = checks,
+            limitations = (1..12).map { "l".repeat(180) },
+        )
+
+        val encoded = DeviceSelfTestReportSerializer.serialize(report)
+        assertTrue(encoded.toByteArray(Charsets.UTF_8).size <= DeviceSelfTestReportSerializer.MAX_REPORT_BYTES)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsMoreThanTheMaximumNumberOfChecks() {
         val checks = (1..33).map {
