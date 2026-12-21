@@ -170,3 +170,13 @@ The serializer test suite now explicitly rejects malformed source SHAs, duplicat
 ### PR #26 independent workflow repair
 
 PR #26 had the same confirmed workspace failure in Android run `50776399465`: its Android build/unit/lint/ARM64 artifact job passed, emulator booted, then the script failed on empty `GITHUB_WORKSPACE` before install. The same `pwd -P` resolution and EXIT-trap evidence collection were committed to PR #26 at `3a32d466dbd141dd407b5168e35686e7fd8c547f`. PR #27 now has that PR #26 head as its second parent in merge commit `a19cf4db581bdb9dfcfed6351dfa075e3d6a9ee0`, and is 42 ahead / 0 behind its base. PR #26 Android requalification run `50826646244` was in progress; PR #27 exact-head Android run `50826671052` was pending at record time.
+
+
+### CI event-concurrency and final stack checkpoint
+
+The Android workflow concurrency group now includes `github.event_name` as well as the branch, so a `push` run cannot cancel its corresponding `pull_request` run. This correction is present in both stacked PRs.
+
+- PR #26 head: `d8f962541c82243d9f37188f67f007fb3b86bb53` (open/draft; base M1.4).
+- PR #27 head: `b8e84bd92c827dc867a3e97f664cdcafb53b310d` (open/draft; base is PR #26 head).
+- PR #27's reconciliation commit `b8e84bd92c827dc867a3e97f664cdcafb53b310d` has parents `7707e3aabd1dcb56abf399fa883a3ca5fb11532c` and `d8f962541c82243d9f37188f67f007fb3b86bb53`; compare is 47 ahead / 0 behind.
+- Exact-head PR #27 Android run `50826884958` and Node run `50826885011` were queued at record time. PR #26 Android run `50826848661` was in progress. Earlier runs on older heads are not final-head acceptance evidence.
