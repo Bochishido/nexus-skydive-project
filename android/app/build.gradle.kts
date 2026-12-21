@@ -1,11 +1,11 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-val skydiveEmulatorTest = providers.gradleProperty("skydiveEmulator").orNull == "true"
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val skydiveEmulatorTest = providers.gradleProperty("skydiveEmulator").orNull == "true"
 
 android {
     namespace = "com.bochishido.nexus.skydive"
