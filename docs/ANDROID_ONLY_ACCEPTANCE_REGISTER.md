@@ -295,3 +295,18 @@ The M1.5 debug app launcher/accessibility labels now read `NEXUS Skydive M1.5 Te
 ### Android Compose navigation locator correction
 
 The single-process emulator runner passed workspace resolution, APK checksum verification, app/test APK installation and instrumentation startup. The first UI test then failed because its locator required the Compose text node to report `isClickable`; the clickable action belongs to its parent. The visible navigation labels were present in screenshot `00-home.png` (artifact `17449368781`). Fix commit `8fa37155e4552746dd16828bb03ed6103f56a139` removes the text-node clickability requirement. The test must be rerun on the latest head before this gate can pass.
+
+### Latest M1.5 exact-head evidence update (2026-12-21)
+
+| Gate | Evidence | Status |
+|---|---|---|
+| Android JVM/unit suite | Run 50829000112, commit `7b335cc0920373927d4b306fd9c43a8c92747063`; 37 XML suites / 278 tests / 278 pass / 0 fail / 0 skipped | PASS on that SHA |
+| Android lint | Same run; lint task and SARIF/HTML reports produced | PASS on that SHA |
+| ARM64 debug APK build/identity/signature | Artifact 17449747208; package `com.bochishido.nexus.skydive.m14test`, 0.1.0-alpha.33 / 33, arm64-v8a only, APK SHA-256 `3616990a55949db95b67fae790c14d41873edef310a348032dcdef1d97e6eea6`, debug v2 signature verified | PASS on that SHA; not final |
+| Node CI | Run 50829000247 on same SHA | PASS |
+| Android 15 instrumentation | Run 50829000112; 2 tests / 2 failures caused by UiAutomator text lookup failure at test lines 58 and 166 | FAIL |
+| Self-test report on emulator | Not generated because navigation test stopped before Settings/self-test | NOT VERIFIED |
+| Exact-head runner repair | Commit `04a5af179e0c46b6525574799038d9e7663f10f4`; UiAutomator selector correction, JUnit XML output and digest recomputation | IMPLEMENTED; exact-head CI pending |
+| Physical HONOR ALI-AN00 | No device run | NOT VERIFIED ON DEVICE |
+
+The prior emulator evidence is retained at artifact 17449692725. Do not treat its initial screenshot as proof of navigation or self-test. Unit tests cover approval expiry, duplicate consumption, emergency stop, process-death recovery and privacy serializer rules; those are JVM-level deterministic tests, not Android runtime interaction evidence.
