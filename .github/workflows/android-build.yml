@@ -168,7 +168,6 @@ jobs:
           retention-days: 30
 
   android-emulator:
-    if: github.event_name != 'pull_request'
     name: Android 15 emulator UI smoke tests and screenshots
     needs: android
     runs-on: ubuntu-latest
