@@ -103,7 +103,14 @@ This first code slice adds:
 - a navigation smoke test for Chat, Overview, Tasks, Activity, Settings and Safety → Approvals;
 - real emulator screenshots attached to instrumentation results and log/crash evidence uploaded to GitHub Actions.
 
-Implemented by the dependent device self-test slice:\n- a Settings diagnostics screen with a privacy-bounded, versioned self-test report;\n- app identity, private storage round-trip, Android Keystore provider, memory/storage/thermal and permission-state checks;\n- source commit/branch embedded into BuildConfig;\n- local report persistence plus Android Sharesheet export to PEC;\n- optional user-started text-only local model inference smoke test with no cloud fallback.\n\nNot yet implemented by these slices:
+Implemented by the dependent device self-test slice:
+- a Settings diagnostics screen with a privacy-bounded, versioned self-test report;
+- app identity, private storage round-trip, Android Keystore provider, memory/storage/thermal and permission-state checks;
+- source commit/branch embedded into BuildConfig;
+- local report persistence plus Android Sharesheet export to PEC;
+- optional user-started text-only local model inference smoke test with no cloud fallback.
+
+Not yet implemented by these slices:
 - expanded feature-level instrumentation;
 - an in-app Device Self-Test UI/catalog;
 - report generation and consent preview on the phone;
