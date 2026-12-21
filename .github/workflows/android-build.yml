@@ -12,6 +12,7 @@ on:
       - "docs/M1_4_SAFE_EXECUTION.md"
       - "docs/ENGINEERING_EVIDENCE_LEDGER.md"
       - "docs/M1_5_ANDROID_SELF_TEST_BRIDGE.md"
+      - "scripts/ci/**"
   pull_request:
     branches: [main, "feature/**"]
     paths:
@@ -22,6 +23,7 @@ on:
       - "docs/M1_4_SAFE_EXECUTION.md"
       - "docs/ENGINEERING_EVIDENCE_LEDGER.md"
       - "docs/M1_5_ANDROID_SELF_TEST_BRIDGE.md"
+      - "scripts/ci/**"
   workflow_dispatch:
 
 permissions:
