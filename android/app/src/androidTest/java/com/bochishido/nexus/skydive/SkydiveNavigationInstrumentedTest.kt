@@ -105,10 +105,17 @@ class SkydiveNavigationInstrumentedTest {
                     filename = "05-device-self-test-report-preview.jpg",
                     title = "NEXUS Skydive diagnostic report preview before user-selected sharing",
                 )
-                clickVisibleText(device, "Cancel")
+                clickVisibleText(device, "Choose share destination")
+                waitForVisibleText(device, "Share device self-test report")
                 captureEvidence(
-                    filename = "06-device-self-test.jpg",
-                    title = "NEXUS Skydive safe device self-test result on Android 15 emulator",
+                    filename = "06-device-self-test-sharesheet.jpg",
+                    title = "Android Sharesheet opened only after the user reviewed the diagnostic report",
+                )
+                device.pressBack()
+                check(waitForAppToBeVisible(appPackage, timeoutMs = 10_000))
+                captureEvidence(
+                    filename = "07-device-self-test.jpg",
+                    title = "NEXUS Skydive safe device self-test result after dismissing the Sharesheet",
                 )
             }
         }
@@ -121,7 +128,7 @@ class SkydiveNavigationInstrumentedTest {
         device.waitForIdle()
 
         captureEvidence(
-            filename = "07-approvals.jpg",
+            filename = "08-approvals.jpg",
             title = "NEXUS Skydive Approvals destination opened from Safety",
         )
 
