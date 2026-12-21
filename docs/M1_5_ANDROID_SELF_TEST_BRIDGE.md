@@ -1,6 +1,6 @@
 # M1.5 — Android Self-Test and Evidence Bridge
 
-**Status:** implementation in progress  
+**Status:** implementation in progress; exact-head software qualification pending  
 **Base source:** `feature/m1-4-safe-execution` at `b658967a55db49426e57c0bb4f61565b16c337dd`  
 **Parent implementation:** [PR #23 — M1.4 safe execution](https://github.com/Bochishido/nexus-skydive-project/pull/23)  
 **Target device:** HONOR ALI-AN00 / Android 15 / MagicOS 9  
@@ -73,17 +73,17 @@ If the relay/GitHub server credential is not deployed, NEXUS saves an exportable
 
 ## 4. Report schema
 
-Schema identifier: `nexus-device-test-report/v1`.
+Schema identifier implemented by the app: `nexus-device-self-test/v1`. The serialized document contains `payload` and `payloadSha256`; the payload contains `schemaVersion`, `source`, `reportId`, `createdAtEpochMs`, `app`, `device`, `capabilities`, `checks[]`, and `limitations[]`.
 
 Required fields:
-- `reportId`, `schemaVersion`, `createdAt`, `consent`, `source`;
-- `repository`, `branch`, `commitSha`, `prNumber`, `workflowRunId`;
-- `app` identity and `device` environment;
-- `testCatalogVersion`, `results[]`, `metrics`;
-- `screenshots[]`, `logs[]`, `redactions[]`, `limitations[]`;
-- `manifestSha256`.
+- `payload.schemaVersion`, `source`, `reportId`, `createdAtEpochMs`;
+- `payload.app` identity including version, package, source SHA/branch, build type and ABI;
+- `payload.device` API/device-class/resource/thermal snapshot;
+- `payload.capabilities` readiness flags;
+- `payload.checks[]` with stable ID, status, bounded summary, duration and optional sanitized failure code;
+- `payload.limitations[]` and top-level `payloadSha256`.
 
-Result states are only `PASS`, `FAIL`, `BLOCKED`, `NOT_RUN`, `SKIPPED`, and `NOT_APPLICABLE`. Bound report size, attachment count/size, log lines, string lengths, run time and retries. Make upload idempotent.
+The app currently uses `PASS`, `FAIL`, `BLOCKED`, and `NOT_RUN`. Report size is capped at 32 KiB, checks at 32, summaries at 240 characters and limitations at 12 entries. The SHA-256 digest covers the serialized payload. The app does not claim to implement the broader relay envelope until a relay exists.
 
 ## 5. Security requirements
 
@@ -96,40 +96,35 @@ Result states are only `PASS`, `FAIL`, `BLOCKED`, `NOT_RUN`, `SKIPPED`, and `NOT
 
 ## 6. Current implementation in this branch
 
-This first code slice adds:
-- an emulator-only x86_64 ABI option without changing the default ARM64 distribution target;
-- AndroidX Test + UI Automator instrumentation dependencies;
-- an Android 15 emulator workflow job;
-- a navigation smoke test for Chat, Overview, Tasks, Activity, Settings and Safety → Approvals;
-- real emulator screenshots attached to instrumentation results and log/crash evidence uploaded to GitHub Actions.
+The current M1.5 implementation across PRs #26 and #27 contains:
+- an emulator-only x86_64 ABI option while the normal distribution variant remains ARM64-only;
+- AndroidX Test + UI Automator instrumentation and Android 15/API 35 emulator CI;
+- app launch and navigation coverage for Chat, Overview, Tasks, Activity, Settings and Safety → Approvals;
+- a Settings Device Self-Test screen with app/build/source identity, private storage round-trip, Android Keystore provider, memory/storage/thermal and permission/service/Core/model readiness checks;
+- a bounded `nexus-device-self-test/v1` JSON report with strict validation, 32 KiB cap, SHA-256 payload digest and allowlisted fields;
+- app-private report persistence and a scrollable full-report preview before the Android Sharesheet is opened;
+- an optional user-started local text-only inference smoke test with no cloud fallback;
+- instrumentation assertions for persisted report schema/digest and text-share handler availability.
 
-Implemented by the dependent device self-test slice:
-- a Settings diagnostics screen with a privacy-bounded, versioned self-test report;
-- app identity, private storage round-trip, Android Keystore provider, memory/storage/thermal and permission-state checks;
-- source commit/branch embedded into BuildConfig;
-- local report persistence plus Android Sharesheet export to PEC;
-- optional user-started text-only local model inference smoke test with no cloud fallback.
-
-Not yet implemented by these slices:
-- expanded feature-level instrumentation;
-- an in-app Device Self-Test UI/catalog;
-- report generation and consent preview on the phone;
-- secure Core relay and server-side GitHub report publisher;
-- physical HONOR execution.
+Remaining implementation/qualification work:
+- expand instrumented coverage beyond the current single end-to-end navigation/self-test scenario, including process recreation and explicit task-action UI paths where the current app exposes them;
+- verify all JVM task-policy regression suites and exact-head Android instrumentation;
+- deploy no direct relay by default: authenticated server-side GitHub report publishing remains unconfigured;
+- physical HONOR ALI-AN00 execution remains a separate user-device gate.
 
 ## 7. Acceptance gates
 
-| Gate | Required evidence | Status at mission start |
+| Gate | Required evidence | Current status |
 |---|---|---|
-| G1 JVM/Node baseline | Exact-head CI results | Existing M1.4 evidence only |
-| G2 Android build/lint | Exact-head workflow and APK checks | Existing M1.4 evidence only |
-| G3 Android 15 emulator install/launch/navigation | Instrumentation XML + screenshots + logs | NOT RUN |
-| G4 Expanded app functional tests | Instrumentation + deterministic fixtures | NOT RUN |
-| G5 In-app safe self-test and local report | Report serializer tests, emulator UI screenshot, bounded diagnostics and Sharesheet export | IN PROGRESS |
-| G6 Direct physical-device GitHub relay | Authenticated server-side GitHub publisher | NOT CONFIGURED; use Android Sharesheet to PEC as the safe fallback |
+| G1 JVM/Node baseline | Exact-head Node and Android JVM test reports | PENDING exact-head run 50825601676 / Android run 50825601916 |
+| G2 Android build/lint/APK | Exact-head build, lint, package, ABI, signature and checksum evidence | PENDING exact-head Android run |
+| G3 Android 15 emulator | Install both APKs, start instrumentation, XML, screenshots and sanitized logs | PENDING exact-head Android run; previous failure was before instrumentation |
+| G4 Expanded functional coverage | Instrumentation plus deterministic task/safety/recovery fixtures | PARTIAL; JVM policy/journal suites exist, broader UI coverage remains |
+| G5 In-app self-test and local report | Serializer tests, report persistence/digest, preview and Sharesheet availability | IMPLEMENTED; exact-head execution pending |
+| G6 Direct GitHub relay | Authenticated server-side GitHub publisher | BLOCKED / NOT CONFIGURED; Android Sharesheet is the honest fallback |
 | G7 HONOR physical qualification | Real device report, version and app logs | NOT VERIFIED ON DEVICE |
-| G8 Candidate APK integrity | ARM64 package, signature, checksum and install identity | NOT RUN for M1.5 candidate |
-| G9 PEC triage loop | Failure → fix branch/PR → exact-head re-test evidence | NOT RUN |
+| G8 Final ARM64 candidate | Package, version, ABI, signature, checksum, provenance and uploaded artifact | NOT RUN for final M1.5 head |
+| G9 PEC triage loop | Failure → fix branch/PR → exact-head re-test evidence | PARTIAL; emulator failure diagnosed and source fix committed, final rerun pending |
 
 ## 8. Completion policy
 
@@ -145,3 +140,15 @@ The dependent `feature/m1-5-device-self-test` branch adds a visible Settings dia
 The report uses schema `nexus-device-self-test/v1`, an allowlisted JSON structure, bounded strings/check counts/report size, and an integrity digest. It includes non-unique device class metadata only. It excludes chat content, raw media, clipboard, contacts, notifications, location, credentials, Core URL and unique device identifiers. The app saves the report in its private diagnostics directory and offers an explicit Android Sharesheet action to send it to PEC. No background upload is performed.
 
 The safe diagnostic makes no network request. Direct GitHub delivery from the physical phone is not configured because the APK must not contain a GitHub PAT or app private key. The report can be shared to PEC from the Android Sharesheet; emulator reports and screenshots are uploaded automatically by GitHub Actions. A server-side GitHub relay remains a separate deployment/configuration task, not something this APK pretends is enabled.
+
+
+## Current continuation record — 2026-12-21
+
+- Repository: `Bochishido/nexus-skydive-project`.
+- PR #26 remains open/draft: `feature/m1-5-android-self-test` at `d31a96e16f561af69b246dc66c7d82d7d02059d2`.
+- PR #27 remains open/draft: `feature/m1-5-device-self-test`; its branch now contains merge commit `777572a720fb37168c6ce00058dcfa63e4912d7b` with parents `d17c7a5f0abf828e450a1195efc80945ff8f095c` and PR #26 head `d31a96e16f561af69b246dc66c7d82d7d02059d2`. PR #27 is now 29 commits ahead and 0 behind its base; no PR was merged and no force-push was used.
+- Failed Android run `50776409960` on `3603a86107aaa72781c66239ea3dc226704d2ccb`: build/unit/lint/ARM64 APK checks passed; emulator booted; script failed before APK install because the action shell had no `GITHUB_WORKSPACE` value. The previous script's required variable expansion therefore produced an empty workspace path. This was an action environment propagation failure, not an app crash.
+- Fixes committed on PR #27: resolve the workspace from `pwd -P` with optional consistency checking, checksum and install both emulator APKs, capture instrumentation status without treating normal `INSTRUMENTATION_CODE: -1` as failure, and collect screenshots/logcat/output in an EXIT trap. Report persistence, schema, size, digest and forbidden-field checks are also exercised by CI.
+- The Device Self-Test now exposes a scrollable report preview before opening the Sharesheet. The instrumented test checks the persisted report and digest, verifies a text-share handler exists, and captures the preview screen.
+- Exact-head Node/Android runs for reconciled head `777572a720fb37168c6ce00058dcfa63e4912d7b` are `50825601676` and `50825601916` respectively; both were pending when this record was written. No emulator pass or final APK is claimed yet.
+- The direct authenticated GitHub relay is not configured. The Android Sharesheet remains the explicit, user-selected fallback. Physical HONOR evidence remains separate and has not been collected.
