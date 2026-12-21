@@ -27,6 +27,24 @@ sanitize_log() {
     "$source_file" > "$destination_file"
 }
 
+verify_log_sanitizer() {
+  local fixture="$evidence_dir/sanitizer-fixture.log"
+  local sanitized="$evidence_dir/sanitizer-fixture-redacted.log"
+  printf '%s\\n' \
+    'Authorization: Bearer fixture-token-value' \
+    'Bearer standalone-fixture-value' \
+    'access_token=fixture-access-value' \
+    'ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaa' \
+    'github_pat_bbbbbbbbbbbbbbbbbbbbbbbbbbbb' > "$fixture"
+  sanitize_log "$fixture" "$sanitized"
+  if grep -Eq 'fixture-token-value|standalone-fixture-value|fixture-access-value|ghp_|github_pat_' "$sanitized"; then
+    echo "Log sanitizer regression check failed; sensitive fixture material remained."
+    return 1
+  fi
+  rm -f "$fixture" "$sanitized"
+  echo "LOG_SANITIZER_REGRESSION=PASS"
+}
+
 collect_evidence() {
   local shell_exit=$?
   set +e
@@ -56,6 +74,7 @@ collect_evidence() {
 }
 trap collect_evidence EXIT
 
+verify_log_sanitizer
 echo "Resolved explicit workspace: $workspace"
 echo "Action working directory: $PWD"
 test -d "$bundle_dir"
