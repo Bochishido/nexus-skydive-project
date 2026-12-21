@@ -90,6 +90,7 @@ if [[ "$require_report" == "1" ]]; then
 import hashlib
 import json
 import os
+import os
 import pathlib
 import re
 import sys
