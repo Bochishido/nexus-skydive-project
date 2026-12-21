@@ -44,6 +44,7 @@ class PermissionDeniedInstrumentedTest {
         clickVisibleText(device, "Camera")
         clickSystemPermissionDeny(device)
         waitForVisibleText(device, "System overview")
+        scrollUntilVisibleContaining(device, "Camera permission denied")
         waitForVisibleTextContaining(device, "Camera permission denied")
         check(context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
         captureEvidence(device, context, "16-camera-permission-denied.jpg")

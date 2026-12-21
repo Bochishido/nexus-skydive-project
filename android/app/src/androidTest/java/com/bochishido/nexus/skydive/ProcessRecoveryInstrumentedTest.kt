@@ -33,6 +33,7 @@ class ProcessRecoveryInstrumentedTest {
         }
 
         clickVisibleText(device, "Tasks")
+        waitForVisibleText(device, "Task proposals", 15_000)
         scrollContentDown(device)
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal", 15_000)

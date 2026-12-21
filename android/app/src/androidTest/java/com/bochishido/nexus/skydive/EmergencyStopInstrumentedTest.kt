@@ -29,8 +29,10 @@ class EmergencyStopInstrumentedTest {
         clickVisibleText(device, "Accept this local task")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:")
-        // A pending approval inserts this explicit review button on the Tasks page.
-        // It is the user-facing proof that the one-shot approval was actually created.
+        // The request is persisted asynchronously. Wait for the inserted approval card
+        // before changing the scroll position to its review action.
+        waitForVisibleText(device, "NATIVE TASK APPROVAL PENDING", 15_000)
+        // This user-facing action is the visible proof that a one-shot approval exists.
         scrollUntilVisibleUp(device, "Review pending approval")
         waitForVisibleText(device, "Review pending approval")
         clickVisibleText(device, "Review pending approval")
