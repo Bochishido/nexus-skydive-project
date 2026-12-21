@@ -72,6 +72,8 @@ adb shell am instrument -w -r "$test_package/androidx.test.runner.AndroidJUnitRu
 test_exit=$?
 set -e
 cat "$evidence_dir/instrumentation-output.txt"
+python3 "$workspace/scripts/ci/instrumentation-to-junit.py" \
+  "$evidence_dir/instrumentation-output.txt" "$evidence_dir/instrumentation-results.xml"
 if grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|INSTRUMENTATION_STATUS_CODE: -[23]' "$evidence_dir/instrumentation-output.txt"; then
   test_exit=1
 fi
@@ -85,6 +87,7 @@ if [[ "$require_report" == "1" ]]; then
   if adb shell run-as "$app_package" test -s "$report_path"; then
     adb shell run-as "$app_package" cat "$report_path" > "$evidence_dir/persisted-device-self-test.json"
     python3 - "$evidence_dir/persisted-device-self-test.json" <<'PY'
+import hashlib
 import json
 import pathlib
 import re
@@ -100,6 +103,10 @@ if set(report) != {"payload", "payloadSha256"}:
 if not re.fullmatch(r"[0-9a-f]{64}", report["payloadSha256"]):
     raise SystemExit("Malformed report payload SHA-256")
 payload = report["payload"]
+canonical_payload = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+actual_digest = hashlib.sha256(canonical_payload).hexdigest()
+if actual_digest != report["payloadSha256"]:
+    raise SystemExit("Persisted report payload SHA-256 does not match its contents")
 expected_payload = {
     "schemaVersion", "source", "reportId", "createdAtEpochMs",
     "app", "device", "capabilities", "checks", "limitations",
@@ -138,6 +145,7 @@ for limitation in payload["limitations"]:
 print(f"REPORT_SCHEMA={payload['schemaVersion']}")
 print(f"REPORT_BYTES={len(raw)}")
 print(f"REPORT_PAYLOAD_SHA256={report['payloadSha256']}")
+print("REPORT_DIGEST_VERIFICATION=PASS")
 print("REPORT_FIELD_ALLOWLIST=PASS")
 print("REPORT_PRIVACY_FIELD_VALIDATION=PASS")
 PY
