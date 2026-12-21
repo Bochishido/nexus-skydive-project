@@ -43,3 +43,6 @@ Google's current Gemini Helium pricing page lists Free-tier input and output tok
 - [Interactions API overview and stateless `store=false`](https://ai.google.dev/gemini-api/docs/interactions)
 - [Gemini Developer API pricing](https://ai.google.dev/gemini-api/docs/pricing)
 - [API key best practices](https://ai.google.dev/gemini-api/docs/api-key)
+## Secret-scan history note
+
+The branch history contains one synthetic API-key-shaped unit-test fixture in commit `8bfef1155b32aa182391f3291a3b2ee40824024c`. The current test constructs the same non-credential value at runtime. `.gitleaks.toml` permits only that exact commit + test path + exact fixture line under an AND allowlist; all other rules and findings remain enabled. This is a historical false positive, not an exposed user credential.
