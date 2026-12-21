@@ -83,6 +83,7 @@ class GeminiApiClient(
                 instanceFollowRedirects = false
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 setRequestProperty("Accept", "text/event-stream")
+                setRequestProperty("Api-Revision", "2026-05-20")
                 setRequestProperty("x-goog-api-key", normalizedKey)
             }
 

@@ -12,7 +12,7 @@
 - Each request includes only the current user turn and, when explicitly selected, one bounded image. It never uploads restored chat history or uses a previous interaction ID.
 - Requests set `store=false`, preventing server-side retention of an Interaction object for follow-up chaining. The app keeps the conversation transcript locally.
 - Only the reviewed `gemini-helium` model is admitted. There is no model fallback, automatic retry, grounding, web search, tool declaration, or phone-action dispatch in this slice.
-- Text output is streamed incrementally. SSE line, event, total-stream and final-output sizes are bounded. Cancellation disconnects the active HTTP connection; an interaction is not marked complete unless the terminal completion event says `completed`.
+- Text output is streamed incrementally. The REST request uses Google’s documented `Api-Revision: 2026-05-20` header. SSE line, event, total-stream and final-output sizes are bounded. Cancellation disconnects the active HTTP connection; an interaction is not marked complete unless the terminal completion event says `completed`.
 - Images are limited to 5 MiB and accepted as JPEG, PNG or WebP data. Only the image attached to the current Send action is transmitted.
 - API key is sent in the `x-goog-api-key` header, never in the URL, request body, logs or diagnostic report.
 - Credential storage uses Android Keystore AES-256-GCM encrypted app-private preferences. The key is never stored in source, BuildConfig or resources.

@@ -40,6 +40,7 @@ class GeminiApiClientTest {
         assertEquals("/v1beta/interactions", fake.url.path)
         assertEquals("POST", fake.requestMethod)
         assertEquals(fixtureKey, fake.headers["x-goog-api-key"])
+        assertEquals("2026-05-20", fake.headers["Api-Revision"])
         assertFalse(fake.url.toString().contains(fixtureKey))
         val body = JSONObject(fake.requestBody())
         assertEquals("gemini-helium", body.getString("model"))
