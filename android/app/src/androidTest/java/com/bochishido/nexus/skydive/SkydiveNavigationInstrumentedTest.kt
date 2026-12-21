@@ -3,6 +3,9 @@ package com.bochishido.nexus.skydive
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.ResultsReporter
+import androidx.test.uiautomator.activeWindow
+import androidx.test.uiautomator.textAsString
+import androidx.test.uiautomator.waitForStable
 import androidx.test.uiautomator.saveToFile
 import androidx.test.uiautomator.uiAutomator
 import org.junit.Test
