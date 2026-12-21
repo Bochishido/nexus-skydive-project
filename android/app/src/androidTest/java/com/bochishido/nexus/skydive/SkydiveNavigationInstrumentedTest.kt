@@ -187,6 +187,33 @@ class SkydiveNavigationInstrumentedTest {
         captureApprovalEvidence(device, instrumentation)
     }
 
+
+    @Test
+    fun localReadOnlyTaskApprovalCanBeConsumedOnce() = uiAutomator {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val appPackage = instrumentation.targetContext.packageName
+        val device = UiDevice.getInstance(instrumentation)
+
+        startApp(appPackage)
+        check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
+        clickVisibleText(device, "Tasks")
+        device.swipe(540, 1580, 540, 520, 18)
+        clickVisibleText(device, "Create local task proposal", 15_000)
+        device.swipe(540, 1580, 540, 520, 18)
+        clickVisibleText(device, "Accept this local task", 15_000)
+        device.swipe(540, 1580, 540, 520, 18)
+        clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
+
+        clickVisibleTextContaining(device, "SAFETY")
+        onElement(10_000) {
+            textAsString() == "Approve once"
+        }.waitForStable()
+        clickVisibleText(device, "Approve once")
+        onElement(15_000) {
+            textAsString() == "No pending native task approval"
+        }.waitForStable()
+    }
+
 private fun clickVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
     val target = device.wait(Until.findObject(By.text(text)), timeoutMs)
         ?: error("Visible UI text not found: $text")
