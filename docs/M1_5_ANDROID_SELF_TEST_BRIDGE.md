@@ -146,12 +146,12 @@ The safe diagnostic makes no network request. Direct GitHub delivery from the ph
 ## Current continuation record — 2026-12-21
 
 - Repository: `Bochishido/nexus-skydive-project`.
-- PR #26 remains open/draft: `feature/m1-5-android-self-test` at `d31a96e16f561af69b246dc66c7d82d7d02059d2`.
-- PR #27 remains open/draft: `feature/m1-5-device-self-test`; its branch now contains merge commit `777572a720fb37168c6ce00058dcfa63e4912d7b` with parents `d17c7a5f0abf828e450a1195efc80945ff8f095c` and PR #26 head `d31a96e16f561af69b246dc66c7d82d7d02059d2`. PR #27 is now 29 commits ahead and 0 behind its base; no PR was merged and no force-push was used.
+- PR #26 remains open/draft: `feature/m1-5-android-self-test` at `3a32d466dbd141dd407b5168e35686e7fd8c547f`.
+- PR #27 remains open/draft: `feature/m1-5-device-self-test`; its branch now contains merge commit `a19cf4db581bdb9dfcfed6351dfa075e3d6a9ee0` with parents `d17c7a5f0abf828e450a1195efc80945ff8f095c` and PR #26 head `3a32d466dbd141dd407b5168e35686e7fd8c547f`. PR #27 is now 42 commits ahead and 0 behind its base; no PR was merged and no force-push was used.
 - Failed Android run `50776409960` on `3603a86107aaa72781c66239ea3dc226704d2ccb`: build/unit/lint/ARM64 APK checks passed; emulator booted; script failed before APK install because the action shell had no `GITHUB_WORKSPACE` value. The previous script's required variable expansion therefore produced an empty workspace path. This was an action environment propagation failure, not an app crash.
 - Fixes committed on PR #27: resolve the workspace from `pwd -P` with optional consistency checking, checksum and install both emulator APKs, capture instrumentation status without treating normal `INSTRUMENTATION_CODE: -1` as failure, and collect screenshots/logcat/output in an EXIT trap. Report persistence, schema, size, digest and forbidden-field checks are also exercised by CI.
 - The Device Self-Test now exposes a scrollable report preview before opening the Sharesheet. The instrumented test checks the persisted report and digest, verifies a text-share handler exists, and captures the preview screen.
-- Exact-head Node/Android runs for reconciled head `777572a720fb37168c6ce00058dcfa63e4912d7b` are `50825601676` and `50825601916` respectively; both were pending when this record was written. No emulator pass or final APK is claimed yet.
+- Exact-head Node/Android runs for reconciled head `a19cf4db581bdb9dfcfed6351dfa075e3d6a9ee0` are `50826671088` and `50826671052` respectively; Node was queued and Android pending when this record was written. No emulator pass or final APK is claimed yet.
 - The direct authenticated GitHub relay is not configured. The Android Sharesheet remains the explicit, user-selected fallback. Physical HONOR evidence remains separate and has not been collected.
 
 
@@ -165,3 +165,8 @@ Existing JVM tests cover approval expiry at its exact monotonic deadline, one-ti
 ### Report validation regression additions
 
 The serializer test suite now explicitly rejects malformed source SHAs, duplicate diagnostic IDs, excess limitation entries, inconsistent local-model readiness and invalid thermal labels. The workflow artifact name is `nexus-skydive-m1-5-arm64-debug-candidate`; the APK filename is `NEXUS_Skydive_M1_5_Alpha33_ARM64_debug.apk`. The APK remains a CI-generated debug candidate with the side-by-side test package identity, not a production-signed release.
+
+
+### PR #26 independent workflow repair
+
+PR #26 had the same confirmed workspace failure in Android run `50776399465`: its Android build/unit/lint/ARM64 artifact job passed, emulator booted, then the script failed on empty `GITHUB_WORKSPACE` before install. The same `pwd -P` resolution and EXIT-trap evidence collection were committed to PR #26 at `3a32d466dbd141dd407b5168e35686e7fd8c547f`. PR #27 now has that PR #26 head as its second parent in merge commit `a19cf4db581bdb9dfcfed6351dfa075e3d6a9ee0`, and is 42 ahead / 0 behind its base. PR #26 Android requalification run `50826646244` was in progress; PR #27 exact-head Android run `50826671052` was pending at record time.
