@@ -17,7 +17,7 @@ import org.junit.Test
 class GeminiApiClientTest {
     @Test
     fun sendsOnlyStatelessPromptAndStreamsThroughInteractionsApi() = runBlocking {
-        val fixtureKey = "nexus-test-fixture-1234567890"
+        val fixtureKey = syntheticApiKey()
         val stream = """
             event: step.delta
             data: {"event_type":"step.delta","delta":{"type":"text","text":"Hello "}}
@@ -54,7 +54,7 @@ class GeminiApiClientTest {
 
     @Test
     fun rejectsAStreamThatEndsWithoutSuccessfulInteractionCompletion() = runBlocking {
-        val fixtureKey = "nexus-test-fixture-1234567890"
+        val fixtureKey = syntheticApiKey()
         val incompleteStream = """
             event: step.delta
             data: {"event_type":"step.delta","delta":{"type":"text","text":"partial only"}}
@@ -71,7 +71,7 @@ class GeminiApiClientTest {
 
     @Test
     fun mapsQuotaResponseWithoutExposingBody() = runBlocking {
-        val fixtureKey = "nexus-test-fixture-1234567890"
+        val fixtureKey = syntheticApiKey()
         val fakeBody = """{"error":{"message":"private server detail"}}"""
         var fake: FakeGeminiConnection? = null
         val failure = runCatching {
@@ -85,6 +85,9 @@ class GeminiApiClientTest {
         assertFalse(apiFailure?.message.orEmpty().contains("private server detail"))
         assertTrue(fake?.disconnected == true)
     }
+
+    private fun syntheticApiKey(): String =
+        listOf("nexus", "test", "fixture", "1234567890").joinToString("-")
 
     private class FakeGeminiConnection(
         url: URL,

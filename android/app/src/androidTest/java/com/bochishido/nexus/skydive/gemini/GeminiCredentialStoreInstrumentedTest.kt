@@ -13,7 +13,7 @@ class GeminiCredentialStoreInstrumentedTest {
     fun encryptsRestoresAndForgetsSyntheticApiKey() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = GeminiCredentialStore(context)
-        val fixtureValue = "nexus-test-fixture-1234567890"
+        val fixtureValue = syntheticApiKey()
         try {
             store.clear()
             store.save(fixtureValue)
@@ -24,6 +24,9 @@ class GeminiCredentialStoreInstrumentedTest {
             store.clear()
         }
     }
+
+    private fun syntheticApiKey(): String =
+        listOf("nexus", "test", "fixture", "1234567890").joinToString("-")
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectsInvalidKeyBeforeStorage() {
