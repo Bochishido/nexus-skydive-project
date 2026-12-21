@@ -285,3 +285,7 @@ The Android workflow concurrency group now includes the event type (`push` versu
 ### Exact-head Node CI evidence trigger
 
 The Node workflow now runs on documentation-only M1.5 changes as well as source changes. This removes the previous `paths-ignore` exclusion for docs so the final acceptance/evidence SHA can receive a real Node regression run. The workflow change is in PR #27 commit `9fb9482b24c390046db5e3c3bf5d1a28069b6d4c`; the following documentation commit triggers both Node and Android CI for the final branch head.
+
+### Final emulator runner execution-model correction
+
+The failed reruns revealed that the emulator action invokes each `script` line in a separate `/usr/bin/sh -c` process. A multi-line shell block therefore loses variables and cannot contain a multi-line `if`; the observed error was `Syntax error: end of file unexpected (expecting "fi")`. The final fix extracts the stateful logic to `scripts/ci/run-android-emulator-tests.sh` and invokes it as a single command with the GitHub workspace passed explicitly. PR #26 head is `c8ac5cb307d88d4323e541750782de064649eaf9`; PR #27 head is `a312bae23304193e9c32554079f9955ea336bb7a` (57 ahead / 0 behind, mergeable). Exact-head requalification for this runner is pending.
