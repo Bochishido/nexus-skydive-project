@@ -67,7 +67,7 @@ class EmergencyStopInstrumentedTest {
             if (targetVisible()) return
             scrollContentDown(device)
         }
-        check(targetVisible()) { "UI text did not become visible after bidirectional search: $text" }
+        check(targetVisible()) { "UI text did not become visible after bidirectional search: $text | Visible text: ${uiTextSnapshot(device)}" }
     }
 
     private fun scrollUntilVisibleContaining(device: UiDevice, text: String, attempts: Int = 24) {
@@ -78,7 +78,7 @@ class EmergencyStopInstrumentedTest {
             if (targetVisible()) return
             scrollContentDown(device)
         }
-        check(targetVisible()) { "UI text containing '$text' did not become visible after bidirectional search: $text" }
+        check(targetVisible()) { "UI text containing '$text' did not become visible after bidirectional search: $text | Visible text: ${uiTextSnapshot(device)}" }
     }
 
     private fun scrollUntilVisibleStartingWith(device: UiDevice, text: String, attempts: Int = 24) {
@@ -89,7 +89,7 @@ class EmergencyStopInstrumentedTest {
             if (targetVisible()) return
             scrollContentDown(device)
         }
-        check(targetVisible()) { "UI text starting with '$text' did not become visible after bidirectional search: $text" }
+        check(targetVisible()) { "UI text starting with '$text' did not become visible after bidirectional search: $text | Visible text: ${uiTextSnapshot(device)}" }
     }
 
     private fun scrollUntilVisibleUpContaining(device: UiDevice, text: String, attempts: Int = 24) {
@@ -100,7 +100,7 @@ class EmergencyStopInstrumentedTest {
             if (targetVisible()) return
             scrollContentUp(device)
         }
-        check(targetVisible()) { "UI text containing '$text' did not become visible after reverse bidirectional search: $text" }
+        check(targetVisible()) { "UI text containing '$text' did not become visible after reverse bidirectional search: $text | Visible text: ${uiTextSnapshot(device)}" }
     }
 
     private fun scrollUntilVisibleUp(device: UiDevice, text: String, attempts: Int = 24) {
@@ -111,7 +111,7 @@ class EmergencyStopInstrumentedTest {
             if (targetVisible()) return
             scrollContentUp(device)
         }
-        check(targetVisible()) { "UI text did not become visible after reverse bidirectional search: $text" }
+        check(targetVisible()) { "UI text did not become visible after reverse bidirectional search: $text | Visible text: ${uiTextSnapshot(device)}" }
     }
 
     private fun scrollContentDown(device: UiDevice) {
@@ -126,24 +126,38 @@ class EmergencyStopInstrumentedTest {
         device.waitForIdle()
     }
 
+private fun uiTextSnapshot(device: UiDevice): String =
+    device.findObjects(By.clazz("android.widget.TextView"))
+        .mapNotNull { it.text?.toString()?.takeIf(String::isNotBlank) }
+        .distinct()
+        .take(120)
+        .joinToString(" | ")
+        .take(6_000)
+
 private fun clickVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
         val target = device.wait(Until.findObject(By.text(text)), timeoutMs)
             ?: error("Visible UI text not found: $text")
-        target.click()
+        val bounds = target.visibleBounds
+    check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
+    check(device.click(bounds.centerX(), bounds.centerY())) { "Coordinate tap was rejected: $text" }
         device.waitForIdle()
     }
 
     private fun clickVisibleTextContaining(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
         val target = device.wait(Until.findObject(By.textContains(text)), timeoutMs)
             ?: error("Visible UI text containing '$text' not found")
-        target.click()
+        val bounds = target.visibleBounds
+    check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
+    check(device.click(bounds.centerX(), bounds.centerY())) { "Coordinate tap was rejected: $text" }
         device.waitForIdle()
     }
 
     private fun clickVisibleTextStartingWith(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
         val target = device.wait(Until.findObject(By.textStartsWith(text)), timeoutMs)
             ?: error("Visible UI text starting with '$text' not found")
-        target.click()
+        val bounds = target.visibleBounds
+    check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
+    check(device.click(bounds.centerX(), bounds.centerY())) { "Coordinate tap was rejected: $text" }
         device.waitForIdle()
     }
 
