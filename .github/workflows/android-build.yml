@@ -203,13 +203,54 @@ jobs:
           disable-animations: true
           working-directory: ${{ github.workspace }}
           script: |
-            set -euo pipefail
-            workspace="${GITHUB_WORKSPACE:?GITHUB_WORKSPACE is required}"
+            set -Eeuo pipefail
+            # android-emulator-runner launches this script in its configured
+            # working-directory but does not reliably forward GITHUB_WORKSPACE.
+            # Resolve the real execution directory instead of depending on an
+            # action-specific environment variable.
+            workspace="$(pwd -P)"
+            if [[ -n "${GITHUB_WORKSPACE:-}" && -d "${GITHUB_WORKSPACE:-}" ]]; then
+              declared_workspace="$(cd "$GITHUB_WORKSPACE" && pwd -P)"
+              if [[ "$workspace" != "$declared_workspace" ]]; then
+                echo "Working-directory mismatch: pwd=$workspace GITHUB_WORKSPACE=$declared_workspace"
+                exit 1
+              fi
+            fi
             bundle_dir="$workspace/android-emulator-bundle"
             evidence_dir="$workspace/android/app/build/outputs/pec-emulator-evidence"
-            mkdir -p "$evidence_dir"
-            echo "Workspace: $workspace"
-            echo "Emulator action directory: $PWD"
+            mkdir -p "$evidence_dir/screenshots"
+            exec > >(tee "$evidence_dir/runner-output.log") 2>&1
+            app_package="com.bochishido.nexus.skydive.m14test"
+            test_package="$app_package.test"
+            test_exit=1
+
+            collect_evidence() {
+              local shell_exit=$?
+              set +e
+              echo "Evidence collection: shell_exit=$shell_exit test_exit=$test_exit"
+              adb wait-for-device >/dev/null 2>&1
+              adb logcat -d -b crash -v threadtime > "$evidence_dir/crash-logcat.txt" 2>/dev/null
+              app_pid="$(adb shell pidof -s "$app_package" 2>/dev/null | tr -d '\r')"
+              if [[ -n "$app_pid" ]]; then
+                adb logcat -d -b all --pid="$app_pid" -v threadtime > "$evidence_dir/app-logcat-raw.txt" 2>/dev/null
+              else
+                adb logcat -d -b all -v threadtime | grep -F "$app_package" > "$evidence_dir/app-logcat-raw.txt" 2>/dev/null
+              fi
+              if [[ -s "$evidence_dir/app-logcat-raw.txt" ]]; then
+                sed -E 's/((Authorization|Bearer|access[_-]?token|refresh[_-]?token|api[_-]?key|password)[=: ]+)[^[:space:]]+/\1[REDACTED]/Ig' "$evidence_dir/app-logcat-raw.txt" > "$evidence_dir/app-logcat.txt"
+                rm -f "$evidence_dir/app-logcat-raw.txt"
+              fi
+              adb shell screencap -p /sdcard/pec-emulator-final.png >/dev/null 2>&1
+              adb pull /sdcard/pec-emulator-final.png "$evidence_dir/final-screen.png" >/dev/null 2>&1
+              adb pull "/sdcard/Android/data/$app_package/files/pec-m1-5" "$evidence_dir/screenshots/" >/dev/null 2>&1
+              echo "EMULATOR_TEST_EXIT=$test_exit"
+              echo "SCRIPT_EXIT=$shell_exit"
+              return 0
+            }
+            trap collect_evidence EXIT
+
+            echo "Resolved workspace: $workspace"
+            echo "Action working directory: $PWD"
             echo "Downloaded emulator bundle:"
             find "$bundle_dir" -maxdepth 1 -type f -printf '%f %s bytes\\n'
             app_apk="$bundle_dir/skydive-emulator-app.apk"
@@ -219,23 +260,21 @@ jobs:
             (cd "$bundle_dir" && sha256sum -c SHA256SUMS.txt)
             adb install -r "$app_apk"
             adb install -r "$test_apk"
+            adb shell pm path "$app_package"
+            adb shell pm path "$test_package"
+            adb shell am force-stop "$app_package"
             set +e
-            adb shell am instrument -w -r com.bochishido.nexus.skydive.m14test.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$evidence_dir/instrumentation-output.txt"
-            test_exit=${PIPESTATUS[0]}
+            adb shell am instrument -w -r "$test_package/androidx.test.runner.AndroidJUnitRunner" > "$evidence_dir/instrumentation-output.txt" 2>&1
+            test_exit=$?
             set -e
-            if grep -q "INSTRUMENTATION_CODE: -1" "$evidence_dir/instrumentation-output.txt"; then
+            cat "$evidence_dir/instrumentation-output.txt"
+            if grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|INSTRUMENTATION_STATUS_CODE: -[23]' "$evidence_dir/instrumentation-output.txt"; then
               test_exit=1
             fi
-            adb logcat -d -b crash -v threadtime > "$evidence_dir/crash-logcat.txt" || true
-            app_pid="$(adb shell pidof -s com.bochishido.nexus.skydive.m14test 2>/dev/null | tr -d '\\r' || true)"
-            if [ -n "$app_pid" ]; then
-              adb logcat -d --pid="$app_pid" -v threadtime > "$evidence_dir/app-logcat.txt" || true
+            if ! grep -Eq 'OK \([1-9][0-9]* tests?\)' "$evidence_dir/instrumentation-output.txt"; then
+              echo "Instrumentation did not report at least one successful test."
+              test_exit=1
             fi
-            mkdir -p "$evidence_dir/screenshots"
-            adb pull /sdcard/Android/data/com.bochishido.nexus.skydive.m14test/files/pec-m1-5 "$evidence_dir/screenshots/" || true
-            adb shell screencap -p /sdcard/pec-emulator-final.png >/dev/null 2>&1 || true
-            adb pull /sdcard/pec-emulator-final.png "$evidence_dir/final-screen.png" >/dev/null 2>&1 || true
-            echo "EMULATOR_TEST_EXIT=$test_exit"
             exit "$test_exit"
 
       - name: Upload Android 15 emulator evidence
