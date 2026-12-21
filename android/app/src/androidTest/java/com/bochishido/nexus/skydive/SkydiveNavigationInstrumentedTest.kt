@@ -89,6 +89,16 @@ class SkydiveNavigationInstrumentedTest {
                 val reportRoot = JSONObject(encodedReport)
                 val payload = reportRoot.getJSONObject("payload")
                 check(payload.getString("schemaVersion") == "nexus-device-self-test/v1")
+                val capabilities = payload.getJSONObject("capabilities")
+                check(!capabilities.getBoolean("cameraPermissionGranted"))
+                check(!capabilities.getBoolean("microphonePermissionGranted"))
+                val checkResults = payload.getJSONArray("checks")
+                val permissionStatuses = (0 until checkResults.length()).associate { index ->
+                    val item = checkResults.getJSONObject(index)
+                    item.getString("testId") to item.getString("status")
+                }
+                check(permissionStatuses["permission.camera_state"] == "BLOCKED")
+                check(permissionStatuses["permission.microphone_state"] == "BLOCKED")
                 val digest = MessageDigest.getInstance("SHA-256")
                     .digest(payload.toString().toByteArray(Charsets.UTF_8))
                     .joinToString("") { "%02x".format(it.toInt() and 0xff) }
@@ -142,5 +152,81 @@ class SkydiveNavigationInstrumentedTest {
         )
 
         reporter.reportToInstrumentation()
+    }
+
+    @Test
+    fun localTaskCanBeDeniedAndEmergencyStopSurvivesProcessRecoverySafely() = uiAutomator {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val appPackage = instrumentation.targetContext.packageName
+        val device = UiDevice.getInstance(instrumentation)
+
+        startApp(appPackage)
+        check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
+
+        onElement(10_000) {
+            textAsString() == "Tasks" && isClickable
+        }.click()
+        device.swipe(540, 1580, 540, 520, 18)
+        onElement(15_000) {
+            textAsString() == "Create local task proposal" && isClickable
+        }.click()
+        device.swipe(540, 1580, 540, 520, 18)
+        onElement(15_000) {
+            textAsString() == "Accept this local task" && isClickable
+        }.click()
+        device.swipe(540, 1580, 540, 520, 18)
+        onElement(15_000) {
+            (textAsString() ?: "").startsWith("Request approval for:") && isClickable
+        }.click()
+
+        onElement(10_000) {
+            (textAsString() ?: "").contains("SAFETY") && isClickable
+        }.click()
+        onElement(10_000) {
+            textAsString() == "Approvals" && isSelected
+        }.waitForStable()
+        onElement(10_000) {
+            textAsString() == "WAITING FOR YOUR DECISION"
+        }.waitForStable()
+        captureApprovalEvidence(device, instrumentation)
+
+        onElement(10_000) {
+            textAsString() == "Deny" && isClickable
+        }.click()
+        onElement(10_000) {
+            textAsString() == "No pending native task approval"
+        }.waitForStable()
+
+        onElement(10_000) {
+            textAsString() == "Emergency stop" && isClickable
+        }.click()
+        onElement(10_000) {
+            textAsString() == "Emergency stop is active"
+        }.waitForStable()
+        onElement(5_000) { textAsString() == "STOPPED" }.waitForStable()
+        captureApprovalEvidence(device, instrumentation)
+
+        // A fresh app process must return with the device-action session disarmed.
+        device.executeShellCommand("am force-stop $appPackage")
+        startApp(appPackage)
+        check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
+        onElement(10_000) {
+            (textAsString() ?: "").contains("SAFETY") && isClickable
+        }.click()
+        onElement(10_000) {
+            textAsString() == "Session is disarmed"
+        }.waitForStable()
+        captureApprovalEvidence(device, instrumentation)
+    }
+
+    private fun captureApprovalEvidence(device: UiDevice, instrumentation: android.app.Instrumentation) {
+        val file = File(
+            instrumentation.targetContext.getExternalFilesDir(null) ?: instrumentation.targetContext.filesDir,
+            "pec-m1-5",
+        )
+        check(file.exists() || file.mkdirs())
+        device.activeWindow().takeScreenshot().saveToFile(
+            File(file, "task-safety-" + System.currentTimeMillis() + ".png"),
+        )
     }
 }
