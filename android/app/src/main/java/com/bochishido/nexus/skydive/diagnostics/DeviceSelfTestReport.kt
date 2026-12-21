@@ -196,7 +196,7 @@ object DeviceSelfTestReportSerializer {
     }
 
     private fun requireText(value: String, maxLength: Int, errorCode: String) {
-        require(value.isNotBlank() && value.length <= maxLength && value.none(Character::isISOControl)) {
+        require(value.isNotBlank() && value.length <= maxLength && value.none { Character.isISOControl(it) }) {
             errorCode
         }
     }
