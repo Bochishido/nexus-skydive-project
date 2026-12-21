@@ -18,6 +18,7 @@ class GeminiProviderPolicyTest {
         assertNull(GeminiProviderPolicy.normalizeApiKey("short"))
         assertNull(GeminiProviderPolicy.normalizeApiKey(fixtureValue.take(8) + " " + fixtureValue.drop(8)))
         assertNull(GeminiProviderPolicy.normalizeApiKey(fixtureValue.take(8) + "\\n" + fixtureValue.drop(8)))
+        assertNull(GeminiProviderPolicy.normalizeApiKey(fixtureValue + "é"))
     }
 
     @Test
@@ -32,7 +33,7 @@ class GeminiProviderPolicyTest {
         assertEquals("hello", GeminiProviderPolicy.normalizePrompt("  hello  "))
         assertNull(GeminiProviderPolicy.normalizePrompt("  "))
         assertNull(GeminiProviderPolicy.normalizePrompt("a".repeat(GeminiProviderPolicy.MAX_PROMPT_CHARACTERS + 1)))
-        assertNull(GeminiProviderPolicy.normalizePrompt("safe\\u0000unsafe"))
+        assertNull(GeminiProviderPolicy.normalizePrompt("safe" + 0.toChar() + "unsafe"))
     }
 
     @Test
@@ -62,10 +63,11 @@ class GeminiProviderPolicyTest {
         )
         val input = body.getJSONArray("input")
         assertEquals(2, input.length())
-        assertEquals("image", input.getJSONObject(0).getString("type"))
-        assertEquals("image/jpeg", input.getJSONObject(0).getString("mime_type"))
-        assertEquals("text", input.getJSONObject(1).getString("type"))
-        assertTrue(input.getJSONObject(0).getString("data").isNotBlank())
+        assertEquals("text", input.getJSONObject(0).getString("type"))
+        assertEquals("Describe this selected image.", input.getJSONObject(0).getString("text"))
+        assertEquals("image", input.getJSONObject(1).getString("type"))
+        assertEquals("image/jpeg", input.getJSONObject(1).getString("mime_type"))
+        assertTrue(input.getJSONObject(1).getString("data").isNotBlank())
     }
 
     @Test(expected = IllegalArgumentException::class)

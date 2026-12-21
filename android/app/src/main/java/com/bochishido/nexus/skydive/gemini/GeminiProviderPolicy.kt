@@ -39,7 +39,7 @@ object GeminiProviderPolicy {
         val candidate = value.trim()
         if (candidate.length !in 20..256) return null
         if (candidate.any { it.isWhitespace() || it.isISOControl() }) return null
-        if (candidate.any { !(it.isLetterOrDigit() || it == '_' || it == '-') }) return null
+        if (candidate.any { !(it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '_' || it == '-') }) return null
         return candidate
     }
 
@@ -90,7 +90,7 @@ object GeminiProviderPolicy {
             "GEMINI_IMAGE_SIZE_INVALID"
         }
 
-        val input = JSONArray()
+        val input = JSONArray().put(JSONObject().put("type", "text").put("text", normalizedPrompt))
         if (imageBytes != null) {
             val mimeType = imageMimeType?.takeIf {
                 it == "image/jpeg" || it == "image/png" || it == "image/webp"
@@ -102,7 +102,6 @@ object GeminiProviderPolicy {
                     .put("mime_type", mimeType),
             )
         }
-        input.put(JSONObject().put("type", "text").put("text", normalizedPrompt))
 
         val systemText = buildString {
             append("You are NEXUS, an Android-first personal AI assistant. ")

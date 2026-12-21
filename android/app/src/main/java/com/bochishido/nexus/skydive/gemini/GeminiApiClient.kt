@@ -74,6 +74,7 @@ class GeminiApiClient(
         try {
             val connection = connectionFactory(endpoint)
             connectionRef.set(connection)
+            currentCoroutineContext().ensureActive()
             connection.apply {
                 requestMethod = "POST"
                 connectTimeout = GeminiProviderPolicy.CONNECT_TIMEOUT_MS

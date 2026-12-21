@@ -2915,7 +2915,11 @@ class MainActivity : ComponentActivity() {
         }.getOrNull()
         selectedChatImageUri = uri
         selectedChatImageName = ChatImageAttachmentPolicy.safeDisplayName(displayName)
-        chatStatus = "Photo selected. It will be resized and analyzed locally; no cloud upload."
+        chatStatus = if (geminiProviderEnabled) {
+            "Photo selected. It stays on this phone until you press Send; with Gemini selected it will be sent with the current message."
+        } else {
+            "Photo selected. It will be resized and analyzed locally; no cloud upload."
+        }
     }
 
     private fun clearChatImage() {

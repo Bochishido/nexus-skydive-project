@@ -53,6 +53,23 @@ class GeminiApiClientTest {
     }
 
     @Test
+    fun rejectsAStreamThatEndsWithoutSuccessfulInteractionCompletion() = runBlocking {
+        val fixtureKey = "nexus-test-fixture-1234567890"
+        val incompleteStream = """
+            event: step.delta
+            data: {"event_type":"step.delta","delta":{"type":"text","text":"partial only"}}
+
+        """.trimIndent() + "\n"
+        val failure = runCatching {
+            GeminiApiClient(
+                apiKey = fixtureKey,
+                connectionFactory = { url -> FakeGeminiConnection(url, 200, incompleteStream) },
+            ).streamText("incomplete test").toList()
+        }.exceptionOrNull()
+        assertEquals(GeminiProviderPolicy.STREAM_INCOMPLETE, (failure as? GeminiApiException)?.code)
+    }
+
+    @Test
     fun mapsQuotaResponseWithoutExposingBody() = runBlocking {
         val fixtureKey = "nexus-test-fixture-1234567890"
         val fakeBody = """{"error":{"message":"private server detail"}}"""
