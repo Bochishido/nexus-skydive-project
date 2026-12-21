@@ -1,6 +1,7 @@
 package com.bochishido.nexus.skydive.ui
 
-import com.bochishido.nexus.skydive.BuildConfig\nimport android.net.Uri
+import com.bochishido.nexus.skydive.BuildConfig
+import android.net.Uri
 import androidx.camera.view.PreviewView
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -2444,7 +2445,17 @@ private fun SettingsPage(
     ttsDownloadStatus: String,
     ttsDownloadProgress: String,
     onOpenTtsSetup: () -> Unit,
+    deviceSelfTestStatus: String,
+    deviceSelfTestSummary: String,
+    isRunningDeviceSelfTest: Boolean,
+    hasDeviceSelfTestReport: Boolean,
+    onRunDeviceSelfTest: () -> Unit,
+    onShareDeviceSelfTestReport: () -> Unit,
+    inferenceStatus: String,
+    onRunInferenceSmokeTest: () -> Unit,
+    onCancelInference: () -> Unit,
 ) {
+    var selfTestExpanded by rememberSaveable { mutableStateOf(false) }
     var coreExpanded by rememberSaveable { mutableStateOf(false) }
     var modelExpanded by rememberSaveable { mutableStateOf(true) }
     var voiceExpanded by rememberSaveable { mutableStateOf(false) }
