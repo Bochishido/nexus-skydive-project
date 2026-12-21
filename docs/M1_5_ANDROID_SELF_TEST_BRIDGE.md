@@ -160,3 +160,8 @@ The safe diagnostic makes no network request. Direct GitHub delivery from the ph
 The current instrumentation source includes two test methods. The navigation/self-test test exercises first launch, primary destinations, Settings → Device Self-Test, app-private report persistence, schema and SHA-256 verification, denied camera/microphone permission state, share-handler availability and the full report preview before canceling the chooser path. The safety test creates and accepts a deterministic local `get_skydive_status` task, requests approval, denies it without dispatch, activates emergency stop, then force-stops/relaunches the app and checks that the new process is disarmed. Screenshots are written to the app-specific `pec-m1-5` evidence directory for CI extraction.
 
 Existing JVM tests cover approval expiry at its exact monotonic deadline, one-time consumption, concurrent duplicate consumption, explicit denial, permission loss before dispatch, emergency-stop races, process-death recovery and no replay after uncertain dispatch. Those are deterministic local/mocked logic tests; the emulator scenario proves the UI and Android process boundary only. It does not prove a physical HONOR device action.
+
+
+### Report validation regression additions
+
+The serializer test suite now explicitly rejects malformed source SHAs, duplicate diagnostic IDs, excess limitation entries, inconsistent local-model readiness and invalid thermal labels. The workflow artifact name is `nexus-skydive-m1-5-arm64-debug-candidate`; the APK filename is `NEXUS_Skydive_M1_5_Alpha33_ARM64_debug.apk`. The APK remains a CI-generated debug candidate with the side-by-side test package identity, not a production-signed release.
