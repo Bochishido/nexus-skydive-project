@@ -76,11 +76,19 @@ class SkydiveNavigationInstrumentedTest {
                     textAsString() == "Report ready"
                 }.waitForStable()
                 captureEvidence(
-                    filename = "06-device-self-test.png",
+                    filename = "05-device-self-test.png",
                     title = "NEXUS Skydive safe device self-test report ready on Android 15 emulator",
                 )
             }
         }
+
+        // Safety is a dashboard action, not a Settings control. Return to Chat before opening it.
+        onElement(10_000) {
+            textAsString() == "Chat" && isClickable
+        }.click()
+        onElement(10_000) {
+            textAsString() == "Chat" && isSelected
+        }.waitForStable()
 
         onElement(10_000) {
             (textAsString() ?: "").contains("SAFETY") && isClickable
@@ -90,7 +98,7 @@ class SkydiveNavigationInstrumentedTest {
         }.waitForStable()
 
         captureEvidence(
-            filename = "05-approvals.png",
+            filename = "06-approvals.png",
             title = "NEXUS Skydive Approvals destination opened from Safety",
         )
 
