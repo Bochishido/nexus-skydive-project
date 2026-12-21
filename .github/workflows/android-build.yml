@@ -100,14 +100,14 @@ jobs:
           fi
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
           mkdir -p android/app/build/outputs/pec-arm64-distribution
-          cp "$apk" android/app/build/outputs/pec-arm64-distribution/NEXUS_Skydive_M14_Test_Alpha33_debug.apk
+          cp "$apk" android/app/build/outputs/pec-arm64-distribution/NEXUS_Skydive_M1_5_Alpha33_ARM64_debug.apk
           cd android/app/build/outputs/pec-arm64-distribution
-          sha256sum NEXUS_Skydive_M14_Test_Alpha33_debug.apk > SHA256SUMS.txt
+          sha256sum NEXUS_Skydive_M1_5_Alpha33_ARM64_debug.apk > SHA256SUMS.txt
           {
             echo "Project: NEXUS Skydive"
             echo "Version: 0.1.0-alpha.33"
             echo "Package: com.bochishido.nexus.skydive.m14test"
-            echo "Variant: debug (test-only; side-by-side M1.4 test app)"
+            echo "Variant: debug (M1.5 qualification candidate; side-by-side test package)"
             echo "Commit: $GITHUB_SHA"
             echo "Min SDK: 30"
             echo "Target SDK: 35"
@@ -152,7 +152,7 @@ jobs:
       - name: Upload installable ARM64 debug APK
         uses: actions/upload-artifact@v5
         with:
-          name: nexus-skydive-m14-test-alpha-33-debug
+          name: nexus-skydive-m1-5-arm64-debug-candidate
           path: android/app/build/outputs/pec-arm64-distribution/
           if-no-files-found: error
           retention-days: 30
