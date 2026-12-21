@@ -75,6 +75,13 @@ class SkydiveNavigationInstrumentedTest {
                     "diagnostics/latest-device-self-test.json",
                 )
                 check(reportFile.isFile && reportFile.length() in 1L..(32L * 1024L))
+                val leftoverSelfTestFiles = instrumentation.targetContext.cacheDir
+                    .listFiles()
+                    ?.filter { it.name.startsWith("nexus-device-self-test-") }
+                    .orEmpty()
+                check(leftoverSelfTestFiles.isEmpty()) {
+                    "Device Self-Test left temporary private-storage files behind"
+                }
                 val encodedReport = reportFile.readText()
                 val reportRoot = JSONObject(encodedReport)
                 val payload = reportRoot.getJSONObject("payload")
