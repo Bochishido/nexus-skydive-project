@@ -1,0 +1,67 @@
+package com.bochishido.nexus.skydive
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.ResultsReporter
+import androidx.test.uiautomator.saveToFile
+import androidx.test.uiautomator.uiAutomator
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * First real-Android UI qualification slice for the M1.5 self-test bridge.
+ *
+ * It uses a clean CI emulator and the side-by-side M1.4 debug package. It does
+ * not request microphone, camera, Accessibility, network, or model-download
+ * permissions. Screenshots are attached to the instrumentation result bundle.
+ */
+@RunWith(AndroidJUnit4::class)
+class SkydiveNavigationInstrumentedTest {
+    @Test
+    fun appLaunchesAndPrimaryDestinationsRenderWithScreenshots() = uiAutomator {
+        val appPackage = InstrumentationRegistry.getInstrumentation().targetContext.packageName
+
+        startApp(appPackage)
+        check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
+        activeWindow().waitForStable()
+
+        val reporter = ResultsReporter("NEXUS Skydive Android 15 navigation")
+
+        reporter.addNewFile(
+            filename = "00-home",
+            title = "NEXUS Skydive immediately after Android 15 emulator launch",
+        ).also { activeWindow().takeScreenshot().saveToFile(it) }
+
+        val destinations = listOf("Overview", "Tasks", "Activity", "Settings")
+        destinations.forEachIndexed { index, destination ->
+            onElement(10_000) {
+                textAsString() == destination && isClickable
+            }.click()
+
+            onElement(10_000) {
+                textAsString() == destination && !isClickable
+            }.waitForStable()
+
+            activeWindow().waitForStable()
+            reporter.addNewFile(
+                filename = "%02d-%s".format(index + 1, destination.lowercase()),
+                title = "NEXUS Skydive $destination destination on Android 15 emulator",
+            ).also { activeWindow().takeScreenshot().saveToFile(it) }
+        }
+
+        onElement(10_000) {
+            textAsString().contains("SAFETY") && isClickable
+        }.click()
+        onElement(10_000) {
+            textAsString() == "Approvals" && !isClickable
+        }.waitForStable()
+        activeWindow().waitForStable()
+
+        reporter.addNewFile(
+            filename = "05-approvals",
+            title = "NEXUS Skydive Approvals destination opened from Safety",
+        ).also { activeWindow().takeScreenshot().saveToFile(it) }
+
+        reporter.reportToInstrumentation()
+    }
+}
