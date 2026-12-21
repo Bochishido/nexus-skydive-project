@@ -48,7 +48,6 @@ class SkydiveNavigationInstrumentedTest {
         val appPackage = instrumentation.targetContext.packageName
         val device = UiDevice.getInstance(instrumentation)
 
-        device.executeShellCommand("am force-stop $appPackage")
         startApp(appPackage)
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
 
@@ -176,22 +175,6 @@ class SkydiveNavigationInstrumentedTest {
                     title = "NEXUS Skydive safe device self-test result after dismissing the Sharesheet",
                 )
 
-                // The persisted report must remain reviewable after Android kills and recreates the app process.
-                device.executeShellCommand("am force-stop $appPackage")
-                startApp(appPackage)
-                check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
-                clickVisibleText(device, "Settings")
-                scrollUntilVisible(device, "DEVICE SELF-TEST")
-                clickVisibleText(device, "DEVICE SELF-TEST")
-                waitForVisibleText(device, "Saved report ready", 15_000)
-                clickVisibleText(device, "Review and share report")
-                waitForVisibleText(device, "Review diagnostic report")
-                waitForVisibleTextContaining(device, "schemaVersion")
-                captureEvidence(
-                    filename = "08-device-self-test-restored-preview.jpg",
-                    title = "Previously persisted diagnostic report restored and reviewed after Android process recreation",
-                )
-                clickVisibleText(device, "Cancel")
             }
         }
 
@@ -211,12 +194,11 @@ class SkydiveNavigationInstrumentedTest {
     }
 
     @Test
-    fun localTaskCanBeDeniedAndEmergencyStopSurvivesProcessRecoverySafely() = uiAutomator {
+    fun localTaskCanBeDeniedWithoutDispatching() = uiAutomator {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val appPackage = instrumentation.targetContext.packageName
         val device = UiDevice.getInstance(instrumentation)
 
-        device.executeShellCommand("am force-stop $appPackage")
         startApp(appPackage)
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
 
@@ -237,13 +219,8 @@ class SkydiveNavigationInstrumentedTest {
         clickVisibleText(device, "Deny")
         waitForVisibleText(device, "No pending native task approval")
 
-        clickVisibleText(device, "Emergency stop")
-        waitForVisibleText(device, "Emergency stop is active")
-        waitForVisibleText(device, "STOPPED", 5_000)
-        captureApprovalEvidence(device, instrumentation)
 
         // A fresh app process must return with the device-action session disarmed.
-        device.executeShellCommand("am force-stop $appPackage")
         startApp(appPackage)
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
         clickVisibleTextContaining(device, "SAFETY")
@@ -258,7 +235,6 @@ class SkydiveNavigationInstrumentedTest {
         val appPackage = instrumentation.targetContext.packageName
         val device = UiDevice.getInstance(instrumentation)
 
-        device.executeShellCommand("am force-stop $appPackage")
         startApp(appPackage)
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
         clickVisibleText(device, "Tasks")

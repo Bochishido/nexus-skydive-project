@@ -90,18 +90,98 @@ adb shell pm path "$app_package"
 adb shell pm path "$test_package"
 adb shell am force-stop "$app_package"
 
-set +e
-adb shell am instrument -w -r "$test_package/androidx.test.runner.AndroidJUnitRunner" > "$evidence_dir/instrumentation-output.txt" 2>&1
-test_exit=$?
-set -e
-cat "$evidence_dir/instrumentation-output.txt"
-python3 "$workspace/scripts/ci/instrumentation-to-junit.py" \
-  "$evidence_dir/instrumentation-output.txt" "$evidence_dir/instrumentation-results.xml"
-if grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|INSTRUMENTATION_STATUS_CODE: -[23]' "$evidence_dir/instrumentation-output.txt"; then
+: > "$evidence_dir/instrumentation-output.txt"
+test_exit=0
+
+run_instrumentation_suite() {
+  local suite_name="$1"
+  local class_name="$2"
+  local output_file="$evidence_dir/instrumentation-$suite_name-output.txt"
+  local xml_file="$evidence_dir/instrumentation-$suite_name-results.xml"
+  local command_exit=0
+
+  echo "=== Android instrumentation suite: $suite_name ($class_name) ==="
+  set +e
+  adb shell am instrument -w -r -e class "$class_name" \
+    "$test_package/androidx.test.runner.AndroidJUnitRunner" > "$output_file" 2>&1
+  command_exit=$?
+  set -e
+  cat "$output_file" | tee -a "$evidence_dir/instrumentation-output.txt"
+  python3 "$workspace/scripts/ci/instrumentation-to-junit.py" "$output_file" "$xml_file"
+
+  if [[ "$command_exit" -ne 0 ]] ||
+     grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|INSTRUMENTATION_STATUS_CODE: -[23]|Process crashed' "$output_file" ||
+     ! grep -Eq 'OK \([1-9][0-9]* tests?\)' "$output_file"; then
+    echo "Instrumentation suite failed: $suite_name (exit=$command_exit)"
+    test_exit=1
+  fi
+}
+
+run_instrumentation_suite navigation "com.bochishido.nexus.skydive.SkydiveNavigationInstrumentedTest"
+run_instrumentation_suite emergency-stop "com.bochishido.nexus.skydive.EmergencyStopInstrumentedTest"
+
+# Restart the target app only after the first instrumentation process has exited.
+# This avoids force-stopping the AndroidJUnitRunner process along with the app.
+adb shell am force-stop "$app_package"
+adb shell monkey -p "$app_package" -c android.intent.category.LAUNCHER 1
+app_restarted=0
+for attempt in $(seq 1 30); do
+  if adb shell pidof "$app_package" >/dev/null 2>&1; then
+    app_restarted=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$app_restarted" -ne 1 ]]; then
+  echo "App did not relaunch after the external process restart."
   test_exit=1
 fi
-if ! grep -Eq 'OK \([1-9][0-9]* tests?\)' "$evidence_dir/instrumentation-output.txt"; then
-  echo "Instrumentation did not report at least one successful test."
+run_instrumentation_suite process-recovery "com.bochishido.nexus.skydive.ProcessRecoveryInstrumentedTest"
+
+set +e
+python3 - "$evidence_dir" <<'PY'
+import copy
+import pathlib
+import sys
+import xml.etree.ElementTree as ET
+
+root_dir = pathlib.Path(sys.argv[1])
+suite = ET.Element("testsuite", {
+    "name": "NEXUS Skydive Android 15 instrumentation",
+    "tests": "0",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0",
+})
+for name in ("navigation", "emergency-stop", "process-recovery"):
+    path = root_dir / f"instrumentation-{name}-results.xml"
+    if not path.is_file():
+        continue
+    source = ET.parse(path).getroot()
+    for field in ("tests", "failures", "errors", "skipped"):
+        suite.set(field, str(int(suite.get(field, "0")) + int(source.get(field, "0"))))
+    for case in list(source):
+        suite.append(copy.deepcopy(case))
+
+ET.indent(suite, space="  ")
+ET.ElementTree(suite).write(
+    root_dir / "instrumentation-results.xml",
+    encoding="utf-8",
+    xml_declaration=True,
+)
+print(
+    "JUNIT_XML=instrumentation-results.xml "
+    f"tests={suite.get('tests')} failures={suite.get('failures')} "
+    f"errors={suite.get('errors')} skipped={suite.get('skipped')}"
+)
+if int(suite.get("tests", "0")) != 7:
+    raise SystemExit("Expected exactly seven Android instrumentation tests")
+if any(int(suite.get(field, "0")) for field in ("failures", "errors")):
+    raise SystemExit("Android instrumentation failures or errors remain")
+PY
+merge_exit=$?
+set -e
+if [[ "$merge_exit" -ne 0 ]]; then
   test_exit=1
 fi
 

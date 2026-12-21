@@ -1,0 +1,110 @@
+package com.bochishido.nexus.skydive
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import androidx.test.uiautomator.uiAutomator
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+class EmergencyStopInstrumentedTest {
+    @Test
+    fun emergencyStopDisarmsActiveSessionAndCancelsPendingApproval() = uiAutomator {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val appPackage = instrumentation.targetContext.packageName
+        val device = UiDevice.getInstance(instrumentation)
+
+        startApp(appPackage)
+        check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
+        clickVisibleText(device, "Tasks")
+        scrollUntilVisible(device, "Create local task proposal")
+        clickVisibleText(device, "Create local task proposal")
+        scrollUntilVisible(device, "Accept this local task")
+        clickVisibleText(device, "Accept this local task")
+        scrollUntilVisibleStartingWith(device, "Request approval for:")
+        clickVisibleTextStartingWith(device, "Request approval for:")
+
+        clickVisibleTextContaining(device, "SAFETY")
+        waitForVisibleText(device, "WAITING FOR YOUR DECISION")
+        clickVisibleText(device, "Deny")
+        waitForVisibleText(device, "No pending native task approval")
+        clickVisibleText(device, "Emergency stop")
+        waitForVisibleText(device, "Emergency stop is active")
+        waitForVisibleText(device, "STOPPED", 5_000)
+
+        val directory = File(
+            instrumentation.targetContext.getExternalFilesDir(null)
+                ?: instrumentation.targetContext.filesDir,
+            "pec-m1-5",
+        )
+        check(directory.exists() || directory.mkdirs())
+        check(device.takeScreenshot(File(directory, "10-emergency-stop-active.jpg")))
+    }
+
+    private fun scrollUntilVisible(device: UiDevice, text: String, attempts: Int = 8) {
+        repeat(attempts) {
+            val target = device.findObject(By.text(text))
+            if (target != null && target.visibleBounds.height() > 0) return
+            scrollContentDown(device)
+        }
+        val target = device.findObject(By.text(text))
+        check(target != null && target.visibleBounds.height() > 0) {
+            "UI text did not become visible after scrolling: $text"
+        }
+    }
+
+    private fun scrollUntilVisibleStartingWith(device: UiDevice, text: String, attempts: Int = 8) {
+        repeat(attempts) {
+            val target = device.findObject(By.textStartsWith(text))
+            if (target != null && target.visibleBounds.height() > 0) return
+            scrollContentDown(device)
+        }
+        val target = device.findObject(By.textStartsWith(text))
+        check(target != null && target.visibleBounds.height() > 0) {
+            "UI text did not become visible after scrolling: $text"
+        }
+    }
+
+    private fun scrollContentDown(device: UiDevice) {
+        val x = device.displayWidth / 2
+        device.swipe(
+            x,
+            (device.displayHeight * 0.70f).toInt(),
+            x,
+            (device.displayHeight * 0.35f).toInt(),
+            24,
+        )
+        device.waitForIdle()
+    }
+
+    private fun clickVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
+        val target = device.wait(Until.findObject(By.text(text)), timeoutMs)
+            ?: error("Visible UI text not found: $text")
+        target.click()
+        device.waitForIdle()
+    }
+
+    private fun clickVisibleTextContaining(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
+        val target = device.wait(Until.findObject(By.textContains(text)), timeoutMs)
+            ?: error("Visible UI text containing '$text' not found")
+        target.click()
+        device.waitForIdle()
+    }
+
+    private fun clickVisibleTextStartingWith(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
+        val target = device.wait(Until.findObject(By.textStartsWith(text)), timeoutMs)
+            ?: error("Visible UI text starting with '$text' not found")
+        target.click()
+        device.waitForIdle()
+    }
+
+    private fun waitForVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
+        check(device.wait(Until.hasObject(By.text(text)), timeoutMs)) {
+            "Visible UI text did not appear: $text"
+        }
+    }
+}
