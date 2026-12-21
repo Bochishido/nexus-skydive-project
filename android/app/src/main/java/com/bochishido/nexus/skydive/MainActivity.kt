@@ -558,6 +558,7 @@ class MainActivity : ComponentActivity() {
                 onCreatePlan = ::createCorePlan,
                 deviceSelfTestStatus = deviceSelfTestStatus,
                 deviceSelfTestSummary = deviceSelfTestSummary,
+                deviceSelfTestReportPreview = deviceSelfTestReportText,
                 isRunningDeviceSelfTest = isRunningDeviceSelfTest,
                 hasDeviceSelfTestReport = deviceSelfTestReportText.isNotBlank(),
                 onRunDeviceSelfTest = ::runDeviceSelfTest,
