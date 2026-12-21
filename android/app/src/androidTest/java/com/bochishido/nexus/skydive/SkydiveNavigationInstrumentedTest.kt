@@ -53,7 +53,7 @@ class SkydiveNavigationInstrumentedTest {
             textAsString().contains("SAFETY") && isClickable
         }.click()
         onElement(10_000) {
-            textAsString() == "Approvals" && !isClickable
+            textAsString() == "Approvals" && isSelected
         }.waitForStable()
         activeWindow().waitForStable()
 
