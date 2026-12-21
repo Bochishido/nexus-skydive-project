@@ -115,6 +115,51 @@ class DeviceSelfTestReportSerializerTest {
         DeviceSelfTestReportSerializer.serialize(report)
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsMalformedSourceCommit() {
+        val report = sampleReport().copy(
+            app = sampleReport().app.copy(sourceCommit = "not-a-commit"),
+        )
+        DeviceSelfTestReportSerializer.serialize(report)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsDuplicateCheckIds() {
+        val report = sampleReport(
+            listOf(
+                DeviceSelfTestCheck("app.identity", DeviceSelfTestStatus.PASS, "Identity readable."),
+                DeviceSelfTestCheck("app.identity", DeviceSelfTestStatus.FAIL, "Duplicate identity check."),
+            ),
+        )
+        DeviceSelfTestReportSerializer.serialize(report)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsTooManyLimitations() {
+        val report = sampleReport().copy(limitations = (1..13).map { "Limitation $it" })
+        DeviceSelfTestReportSerializer.serialize(report)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsEngineReadyWithoutImportedAndVerifiedModel() {
+        val report = sampleReport().copy(
+            capabilities = sampleReport().capabilities.copy(
+                localModelImported = false,
+                localModelIntegrityVerified = false,
+                localModelEngineReady = true,
+            ),
+        )
+        DeviceSelfTestReportSerializer.serialize(report)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsInvalidThermalState() {
+        val report = sampleReport().copy(
+            device = sampleReport().device.copy(thermalStatus = "HOT"),
+        )
+        DeviceSelfTestReportSerializer.serialize(report)
+    }
+
     private fun assertNoForbiddenKeys(value: Any?, forbidden: Set<String>) {
         when (value) {
             is JSONObject -> {
