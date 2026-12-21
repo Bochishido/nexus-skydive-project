@@ -226,6 +226,7 @@ class SkydiveNavigationInstrumentedTest {
         val appPackage = instrumentation.targetContext.packageName
         val device = UiDevice.getInstance(instrumentation)
 
+        device.executeShellCommand("am force-stop $appPackage")
         startApp(appPackage)
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
 
@@ -267,6 +268,7 @@ class SkydiveNavigationInstrumentedTest {
         val appPackage = instrumentation.targetContext.packageName
         val device = UiDevice.getInstance(instrumentation)
 
+        device.executeShellCommand("am force-stop $appPackage")
         startApp(appPackage)
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
         clickVisibleText(device, "Tasks")
