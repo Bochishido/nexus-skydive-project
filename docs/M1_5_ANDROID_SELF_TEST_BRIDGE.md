@@ -185,3 +185,12 @@ The Android workflow concurrency group now includes `github.event_name` as well 
 ### Exact-head Node regression trigger
 
 The Node CI workflow previously ignored documentation-only commits, which meant the final M1.5 documentation head could not receive an exact-SHA Node run. PR #27 now removes that ignore filter so the normal Skydive/Core Node regression suites run for documentation and evidence changes as well. This is an evidence-qualification change, not a change to application runtime behavior. The follow-up documentation commit will trigger both Android and Node workflows on the same final branch head.
+
+
+### Corrected emulator action execution model — final runner fix
+
+The first `pwd -P` repair was insufficient. The follow-up job log proved that `reactivecircus/android-emulator-runner` executes each line supplied in its `script` input as an independent `/usr/bin/sh -c` invocation. Shell variables and multi-line control-flow blocks therefore did not persist between lines; the observed empty `GITHUB_WORKSPACE` was only part of the symptom. The multi-line `if` failed with `Syntax error: end of file unexpected (expecting "fi")` before APK installation.
+
+The final repair moves all stateful shell work into `scripts/ci/run-android-emulator-tests.sh` and invokes it with one command from the action, passing `${{ github.workspace }}` explicitly as an argument. The script itself runs under Bash with `set -Eeuo pipefail`, installs and checksum-verifies both APKs, runs instrumentation, correctly evaluates JUnit/Instrumentation outcomes, validates the persisted report on PR #27, and collects sanitized logcat, screenshots and output from an EXIT trap. PR #26 calls it with report validation disabled; PR #27 requires the report.
+
+Latest branch heads after this repair: PR #26 `c8ac5cb307d88d4323e541750782de064649eaf9`; PR #27 `a312bae23304193e9c32554079f9955ea336bb7a`, parents `af4613a1290c7590d8c6afa124c0b8f54ba1bd8d` and `c8ac5cb307d88d4323e541750782de064649eaf9`. PR #27 is 57 ahead / 0 behind and GitHub reports it mergeable. No PR was merged.
