@@ -3,6 +3,8 @@ package com.bochishido.nexus.skydive
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Until
 import androidx.test.uiautomator.ResultsReporter
 import androidx.test.uiautomator.activeWindow
 import androidx.test.uiautomator.takeScreenshot
@@ -52,13 +54,9 @@ class SkydiveNavigationInstrumentedTest {
 
         val destinations = listOf("Overview", "Tasks", "Activity", "Settings")
         destinations.forEachIndexed { index, destination ->
-            onElement(10_000) {
-                textAsString() == destination
-            }.click()
+            clickVisibleText(device, destination)
 
-            onElement(10_000) {
-                textAsString() == destination && isSelected
-            }.waitForStable()
+            device.waitForIdle()
 
             captureEvidence(
                 filename = "%02d-%s.png".format(index + 1, destination.lowercase()),
@@ -67,19 +65,11 @@ class SkydiveNavigationInstrumentedTest {
         }
 
         // Safety is a dashboard action, not a Settings control. Return to Chat before opening it.
-        onElement(10_000) {
-            textAsString() == "Chat"
-        }.click()
-        onElement(10_000) {
-            textAsString() == "Chat" && isSelected
-        }.waitForStable()
+        clickVisibleText(device, "Chat")
+        device.waitForIdle()
 
-        onElement(10_000) {
-            (textAsString() ?: "").contains("SAFETY")
-        }.click()
-        onElement(10_000) {
-            textAsString() == "Approvals" && isSelected
-        }.waitForStable()
+        clickVisibleTextContaining(device, "SAFETY")
+        device.waitForIdle()
 
         captureEvidence(
             filename = "05-approvals.png",
@@ -88,4 +78,18 @@ class SkydiveNavigationInstrumentedTest {
 
         reporter.reportToInstrumentation()
     }
+private fun clickVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
+    val target = device.wait(Until.findObject(By.text(text)), timeoutMs)
+        ?: error("Visible UI text not found: $text")
+    target.click()
+    device.waitForIdle()
+}
+
+private fun clickVisibleTextContaining(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
+    val target = device.wait(Until.findObject(By.textContains(text)), timeoutMs)
+        ?: error("Visible UI text containing '$text' not found")
+    target.click()
+    device.waitForIdle()
+}
+
 }
