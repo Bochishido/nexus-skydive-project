@@ -1,5 +1,7 @@
 package com.bochishido.nexus.skydive.diagnostics
 
+import com.bochishido.nexus.skydive.BuildConfig
+
 import android.Manifest
 import android.app.ActivityManager
 import android.content.Context
