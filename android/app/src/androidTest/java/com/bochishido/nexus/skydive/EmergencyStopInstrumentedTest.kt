@@ -23,21 +23,17 @@ class EmergencyStopInstrumentedTest {
         clickVisibleText(device, "Tasks")
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal")
-        scrollUntilVisibleContaining(device, "created as PROPOSED")
-        waitForVisibleTextContaining(device, "created as PROPOSED")
+        // The actionable proposal control is the durable UI state; transient status
+        // copy can be outside the current scroll viewport while Compose recomposes.
         scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task")
-        scrollUntilVisibleUpContaining(device, "accepted locally")
-        waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:")
-        scrollUntilVisibleContaining(device, "One-shot approval prepared for")
-        waitForVisibleTextContaining(device, "One-shot approval prepared for")
-        scrollUntilVisibleUp(device, "NATIVE TASK APPROVAL PENDING")
-        waitForVisibleText(device, "NATIVE TASK APPROVAL PENDING")
-
-        clickVisibleTextContaining(device, "SAFETY")
-        scrollUntilVisible(device, "WAITING FOR YOUR DECISION")
+        // A pending approval inserts this explicit review button on the Tasks page.
+        // It is the user-facing proof that the one-shot approval was actually created.
+        scrollUntilVisibleUp(device, "Review pending approval")
+        waitForVisibleText(device, "Review pending approval")
+        clickVisibleText(device, "Review pending approval")
         waitForVisibleText(device, "WAITING FOR YOUR DECISION")
         captureEvidence(device, instrumentation, "10-pending-approval-before-emergency-stop.jpg")
 

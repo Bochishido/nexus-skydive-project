@@ -33,7 +33,9 @@ class PermissionDeniedInstrumentedTest {
         clickSystemPermissionDeny(device)
         check(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
         clickVisibleText(device, "Overview")
-        scrollUntilVisible(device, "Microphone permission denied")
+        // Wait for the destination's own content, not merely the persistent nav label.
+        waitForVisibleText(device, "System overview")
+        scrollUntilVisibleContaining(device, "Microphone permission denied")
         waitForVisibleTextContaining(device, "Microphone permission denied")
         waitForVisibleText(device, "MIC OFF")
         captureEvidence(device, context, "15-microphone-permission-denied.jpg")
@@ -41,6 +43,7 @@ class PermissionDeniedInstrumentedTest {
         clickVisibleText(device, "Chat")
         clickVisibleText(device, "Camera")
         clickSystemPermissionDeny(device)
+        waitForVisibleText(device, "System overview")
         waitForVisibleTextContaining(device, "Camera permission denied")
         check(context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
         captureEvidence(device, context, "16-camera-permission-denied.jpg")
@@ -86,6 +89,18 @@ class PermissionDeniedInstrumentedTest {
         val target = device.findObject(By.text(text))
         check(target != null && target.visibleBounds.height() > 0) {
             "UI text did not become visible after scrolling: $text"
+        }
+    }
+
+    private fun scrollUntilVisibleContaining(device: UiDevice, text: String, attempts: Int = 12) {
+        repeat(attempts) {
+            val target = device.findObject(By.textContains(text))
+            if (target != null && target.visibleBounds.height() > 0) return
+            scrollContentDown(device)
+        }
+        val target = device.findObject(By.textContains(text))
+        check(target != null && target.visibleBounds.height() > 0) {
+            "UI text containing '$text' did not become visible after scrolling"
         }
     }
 

@@ -72,8 +72,13 @@ class SkydiveNavigationInstrumentedTest {
         val destinations = listOf("Overview", "Tasks", "Activity", "Settings")
         destinations.forEachIndexed { index, destination ->
             clickVisibleText(device, destination)
-
             device.waitForIdle()
+            when (destination) {
+                "Overview" -> waitForVisibleText(device, "System overview")
+                "Tasks" -> waitForVisibleText(device, "Task proposals")
+                "Activity" -> waitForVisibleText(device, "EVENT JOURNAL")
+                "Settings" -> waitForVisibleText(device, "DEVICE SELF-TEST")
+            }
 
             captureEvidence(
                 filename = "%02d-%s.jpg".format(index + 1, destination.lowercase()),

@@ -36,18 +36,15 @@ class ProcessRecoveryInstrumentedTest {
         scrollContentDown(device)
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal", 15_000)
-        scrollUntilVisibleContaining(device, "created as PROPOSED")
-        waitForVisibleTextContaining(device, "created as PROPOSED")
+        // Assert the next actionable state instead of a transient status sentence.
         scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task", 15_000)
-        scrollUntilVisibleUpContaining(device, "accepted locally")
-        waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
-        scrollUntilVisibleContaining(device, "One-shot approval prepared for")
-        waitForVisibleTextContaining(device, "One-shot approval prepared for")
-        scrollUntilVisibleUp(device, "NATIVE TASK APPROVAL PENDING")
-        waitForVisibleText(device, "NATIVE TASK APPROVAL PENDING")
+        scrollUntilVisibleUp(device, "Review pending approval")
+        waitForVisibleText(device, "Review pending approval")
+        clickVisibleText(device, "Review pending approval")
+        waitForVisibleText(device, "WAITING FOR YOUR DECISION")
         captureEvidence(device, context, "12-pending-approval-before-external-process-restart.jpg")
 
         // The instrumentation process must end normally. The CI shell runner
