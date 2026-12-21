@@ -48,7 +48,6 @@ class SkydiveNavigationInstrumentedTest {
         val appPackage = instrumentation.targetContext.packageName
         val device = UiDevice.getInstance(instrumentation)
 
-        resetSkydiveAppData(device, appPackage)
         startApp(appPackage)
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
 
@@ -205,7 +204,6 @@ class SkydiveNavigationInstrumentedTest {
         val appPackage = instrumentation.targetContext.packageName
         val device = UiDevice.getInstance(instrumentation)
 
-        resetSkydiveAppData(device, appPackage)
         startApp(appPackage)
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
 
@@ -249,7 +247,6 @@ class SkydiveNavigationInstrumentedTest {
         val appPackage = instrumentation.targetContext.packageName
         val device = UiDevice.getInstance(instrumentation)
 
-        resetSkydiveAppData(device, appPackage)
         startApp(appPackage)
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
         clickVisibleText(device, "Tasks")

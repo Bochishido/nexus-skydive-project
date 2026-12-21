@@ -102,6 +102,15 @@ jobs:
         with:
           category: "/language:${{ matrix.language }}"
 
+      - name: Upload CodeQL SARIF for PEC triage
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: nexus-codeql-${{ matrix.language }}-sarif
+          path: results/*.sarif
+          if-no-files-found: warn
+          retention-days: 30
+
   dependency-review:
     name: Dependency vulnerability review
     if: github.event_name == 'pull_request'

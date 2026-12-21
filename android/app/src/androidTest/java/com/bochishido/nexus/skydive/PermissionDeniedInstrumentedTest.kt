@@ -23,7 +23,6 @@ class PermissionDeniedInstrumentedTest {
         val appPackage = context.packageName
         val device = UiDevice.getInstance(instrumentation)
 
-        resetSkydiveAppData(device, appPackage)
         startApp(appPackage)
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
         check(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)

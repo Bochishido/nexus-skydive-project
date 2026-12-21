@@ -93,6 +93,21 @@ adb shell am force-stop "$app_package"
 : > "$evidence_dir/instrumentation-output.txt"
 test_exit=0
 
+reset_app_private_data() {
+  local scenario="$1"
+  local result
+  echo "=== Reset app-private state before $scenario (external CI shell) ==="
+  if ! result="$(adb shell pm clear "$app_package" 2>&1 | tr -d '\r')"; then
+    echo "App-data reset command failed before $scenario: $result"
+    return 1
+  fi
+  if [[ "$result" != "Success" ]]; then
+    echo "App-data reset did not report Success before $scenario: $result"
+    return 1
+  fi
+  echo "APP_DATA_RESET=$scenario PASS"
+}
+
 run_instrumentation_suite() {
   local suite_name="$1"
   local class_name="$2"
@@ -119,7 +134,14 @@ run_instrumentation_suite() {
 
 run_instrumentation_suite navigation "com.bochishido.nexus.skydive.SkydiveNavigationInstrumentedTest"
 run_instrumentation_suite permission-denied "com.bochishido.nexus.skydive.PermissionDeniedInstrumentedTest"
+
+# Do not invoke pm clear from inside AndroidJUnitRunner: its process is hosted
+# in the target app, so clearing that package kills the test process.
+# Clear between completed suites from this external CI shell instead.
+reset_app_private_data "emergency-stop"
 run_instrumentation_suite emergency-stop "com.bochishido.nexus.skydive.EmergencyStopInstrumentedTest"
+
+reset_app_private_data "process-recovery-prepare"
 run_instrumentation_suite process-recovery-prepare "com.bochishido.nexus.skydive.ProcessRecoveryInstrumentedTest"
 
 # AndroidJUnitRunner executes within the target app process. Terminate the app only

@@ -21,7 +21,6 @@ class ProcessRecoveryInstrumentedTest {
 
         // Start with fresh task/report state, then preserve it across the explicit
         // external force-stop/relaunch performed by the CI runner.
-        resetSkydiveAppData(device, appPackage)
         startApp(appPackage)
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
 
