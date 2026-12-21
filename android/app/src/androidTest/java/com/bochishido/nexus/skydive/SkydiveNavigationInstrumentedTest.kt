@@ -8,8 +8,6 @@ import androidx.test.uiautomator.Until
 import androidx.test.uiautomator.ResultsReporter
 import androidx.test.uiautomator.activeWindow
 import androidx.test.uiautomator.takeScreenshot
-import androidx.test.uiautomator.textAsString
-import androidx.test.uiautomator.waitForStable
 import androidx.test.uiautomator.saveToFile
 import androidx.test.uiautomator.uiAutomator
 import org.junit.Test
