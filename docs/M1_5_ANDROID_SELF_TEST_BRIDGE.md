@@ -133,7 +133,7 @@ The in-app report now preserves bounded timing evidence from the most recent, se
 
 - **Total local inference duration** from request start until stream completion/failure.
 - **First readable token latency** from request start until the first non-empty model text arrives.
-- **Safe diagnostic runtime** for the current self-test itself.
+- **Safe local check-collection runtime** for the self-test's local check-collection phase.
 
 The self-test only copies timing values already measured by the separate local inference action. It does not start inference, request a network connection, transmit prompts or generated text, or capture media. A first-token value is accepted only when it is non-negative and no greater than the corresponding total inference duration. Tests validate this relationship both before serialization and when reading a persisted report.
 

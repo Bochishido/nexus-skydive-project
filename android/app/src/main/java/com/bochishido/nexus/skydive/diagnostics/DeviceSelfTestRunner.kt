@@ -161,9 +161,9 @@ class DeviceSelfTestRunner(private val context: Context) {
             durationMs = firstTokenDurationMs ?: 0L,
         )
         checks += DeviceSelfTestCheck(
-            testId = "diagnostics.total_runtime",
+            testId = "diagnostics.checks_runtime",
             status = DeviceSelfTestStatus.PASS,
-            summary = "Elapsed time for this safe local diagnostic run; no model generation or network request was started.",
+            summary = "Elapsed time for local self-test checks before report serialization; no model generation or network request was started.",
             durationMs = (SystemClock.elapsedRealtime() - diagnosticsStartedAtMs).coerceIn(0L, 3_600_000L),
         )
 

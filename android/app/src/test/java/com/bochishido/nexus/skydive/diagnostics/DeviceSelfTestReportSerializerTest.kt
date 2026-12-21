@@ -99,7 +99,7 @@ class DeviceSelfTestReportSerializerTest {
                     durationMs = 876L,
                 ),
                 DeviceSelfTestCheck(
-                    testId = "diagnostics.total_runtime",
+                    testId = "diagnostics.checks_runtime",
                     status = DeviceSelfTestStatus.PASS,
                     summary = "Safe local diagnostic runtime.",
                     durationMs = 12L,

@@ -1810,7 +1810,7 @@ class MainActivity : ComponentActivity() {
                 val blocked = totals[DeviceSelfTestStatus.BLOCKED] ?: 0
                 val notRun = totals[DeviceSelfTestStatus.NOT_RUN] ?: 0
                 val diagnosticDurationMs = report.checks
-                    .firstOrNull { it.testId == "diagnostics.total_runtime" }?.durationMs ?: 0L
+                    .firstOrNull { it.testId == "diagnostics.checks_runtime" }?.durationMs ?: 0L
                 val firstTokenDurationMs = report.checks
                     .firstOrNull { it.testId == "model.first_token_latency" && it.status == DeviceSelfTestStatus.PASS }
                     ?.durationMs
