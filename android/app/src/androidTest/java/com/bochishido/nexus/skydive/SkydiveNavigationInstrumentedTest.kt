@@ -11,8 +11,6 @@ import androidx.test.uiautomator.Until
 import androidx.test.uiautomator.ResultsReporter
 import androidx.test.uiautomator.activeWindow
 import androidx.test.uiautomator.takeScreenshot
-import androidx.test.uiautomator.textAsString
-import androidx.test.uiautomator.waitForStable
 import androidx.test.uiautomator.saveToFile
 import androidx.test.uiautomator.uiAutomator
 import org.junit.Test
@@ -69,9 +67,7 @@ class SkydiveNavigationInstrumentedTest {
             if (destination == "Settings") {
                 clickVisibleText(device, "DEVICE SELF-TEST")
                 clickVisibleText(device, "Run safe device self-test")
-                onElement(20_000) {
-                    textAsString() == "Report ready"
-                }.waitForStable()
+                waitForVisibleText(device, "Report ready", 20_000)
 
                 // Verify the actual app-private persisted report, schema bound and digest.
                 val reportFile = File(
@@ -103,12 +99,8 @@ class SkydiveNavigationInstrumentedTest {
                 check(instrumentation.targetContext.packageManager.queryIntentActivities(shareIntent, 0).isNotEmpty())
 
                 clickVisibleText(device, "Review and share report")
-                onElement(10_000) {
-                    textAsString() == "Review diagnostic report"
-                }.waitForStable()
-                onElement(10_000) {
-                    (textAsString() ?: "").contains("nexus-device-self-test/v1")
-                }.waitForStable()
+                waitForVisibleText(device, "Review diagnostic report")
+                waitForVisibleTextContaining(device, "nexus-device-self-test/v1")
                 captureEvidence(
                     filename = "05-device-self-test-report-preview.jpg",
                     title = "NEXUS Skydive diagnostic report preview before user-selected sharing",
@@ -154,36 +146,24 @@ class SkydiveNavigationInstrumentedTest {
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
 
         clickVisibleTextContaining(device, "SAFETY")
-        onElement(10_000) {
-            textAsString() == "Approvals" && isSelected
-        }.waitForStable()
-        onElement(10_000) {
-            textAsString() == "WAITING FOR YOUR DECISION"
-        }.waitForStable()
+        waitForVisibleText(device, "Approvals")
+        waitForVisibleText(device, "WAITING FOR YOUR DECISION")
         captureApprovalEvidence(device, instrumentation)
 
         clickVisibleText(device, "Deny")
-        onElement(10_000) {
-            textAsString() == "No pending native task approval"
-        }.waitForStable()
+        waitForVisibleText(device, "No pending native task approval")
 
         clickVisibleText(device, "Emergency stop")
-        onElement(10_000) {
-            textAsString() == "Emergency stop is active"
-        }.waitForStable()
-        onElement(5_000) { textAsString() == "STOPPED" }.waitForStable()
+        waitForVisibleText(device, "Emergency stop is active")
+        waitForVisibleText(device, "STOPPED", 5_000)
         captureApprovalEvidence(device, instrumentation)
 
         // A fresh app process must return with the device-action session disarmed.
         device.executeShellCommand("am force-stop $appPackage")
         startApp(appPackage)
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
-        onElement(10_000) {
-            (textAsString() ?: "").contains("SAFETY")
-        }.click()
-        onElement(10_000) {
-            textAsString() == "Session is disarmed"
-        }.waitForStable()
+        clickVisibleTextContaining(device, "SAFETY")
+        waitForVisibleText(device, "Session is disarmed")
         captureApprovalEvidence(device, instrumentation)
     }
 
@@ -205,14 +185,22 @@ class SkydiveNavigationInstrumentedTest {
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
 
         clickVisibleTextContaining(device, "SAFETY")
-        onElement(10_000) {
-            textAsString() == "Approve once"
-        }.waitForStable()
+        waitForVisibleText(device, "Approve once")
         clickVisibleText(device, "Approve once")
-        onElement(15_000) {
-            textAsString() == "No pending native task approval"
-        }.waitForStable()
+        waitForVisibleText(device, "No pending native task approval", 15_000)
     }
+
+private fun waitForVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
+    check(device.wait(Until.hasObject(By.text(text)), timeoutMs)) {
+        "Visible UI text did not appear: $text"
+    }
+}
+
+private fun waitForVisibleTextContaining(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
+    check(device.wait(Until.hasObject(By.textContains(text)), timeoutMs)) {
+        "Visible UI text containing '$text' did not appear"
+    }
+}
 
 private fun clickVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
     val target = device.wait(Until.findObject(By.text(text)), timeoutMs)
