@@ -281,3 +281,7 @@ PR #26's own Android run `50776399465` showed the same empty `GITHUB_WORKSPACE` 
 ### CI event isolation follow-up
 
 The Android workflow concurrency group now includes the event type (`push` versus `pull_request`) to prevent one event from cancelling the other for the same branch. This is committed to PR #26 at `d8f962541c82243d9f37188f67f007fb3b86bb53` and included in PR #27 head `b8e84bd92c827dc867a3e97f664cdcafb53b310d`. PR #27 is 47 commits ahead and 0 behind its PR #26 base. The exact-head PR #27 Android and Node runs `50826884958` and `50826885011` were queued at record time; PR #26 Android run `50826848661` was in progress. Final acceptance remains pending exact-head results.
+
+### Exact-head Node CI evidence trigger
+
+The Node workflow now runs on documentation-only M1.5 changes as well as source changes. This removes the previous `paths-ignore` exclusion for docs so the final acceptance/evidence SHA can receive a real Node regression run. The workflow change is in PR #27 commit `9fb9482b24c390046db5e3c3bf5d1a28069b6d4c`; the following documentation commit triggers both Node and Android CI for the final branch head.
