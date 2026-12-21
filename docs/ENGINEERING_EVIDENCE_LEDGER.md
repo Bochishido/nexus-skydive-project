@@ -241,3 +241,12 @@ An Android 15 cloud test device could be started. The APK Runner accepted the lo
 - Additional serializer regression source commit: `1d57e07974b52efd15cebaec64576f0396b92bf6` (malformed source SHA, duplicate check IDs, limitation bound, inconsistent model readiness and invalid thermal label).
 - M1.5 candidate artifact naming update: `92e98d6caec86bc3c6590c9255e26c19d50ea809`; expected artifact name `nexus-skydive-m1-5-arm64-debug-candidate`, APK filename `NEXUS_Skydive_M1_5_Alpha33_ARM64_debug.apk`.
 - The final exact-head CI must include these commits and the evidence-document follow-up. Earlier in-progress/cancelled workflow runs are not acceptance evidence for the final branch head.
+
+
+### PR #26 and #27 stacked branch follow-up
+
+- PR #26 independently exhibited the same empty workspace failure in Android run [50776399465](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50776399465): its Android build/unit/lint/ARM64 artifact job passed, while the Android 15 emulator job failed before APK installation/instrumentation.
+- PR #26 workflow fix commit: `3a32d466dbd141dd407b5168e35686e7fd8c547f`. This applies `pwd -P` workspace resolution and EXIT-trap screenshot/log capture to the base emulator pipeline.
+- PR #27 now includes PR #26's updated head as second parent in merge commit `a19cf4db581bdb9dfcfed6351dfa075e3d6a9ee0`. Parent SHAs: PR #27 prior head `61e7f2a37714b79ea09d9cf10788ddb19125ae1f`, PR #26 head `3a32d466dbd141dd407b5168e35686e7fd8c547f`.
+- PR #26 remains open/draft and is based on M1.4 safe execution. PR #27 remains open/draft and is based on PR #26. The PR #27 comparison is 42 ahead / 0 behind.
+- PR #26 Android requalification run [50826646244](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50826646244) was in progress at record time. PR #27 Android run [50826671052](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50826671052) was pending; Node run [50826671088](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50826671088) was queued. These do not include this later documentation-only commit.
