@@ -31,6 +31,8 @@ class EmergencyStopInstrumentedTest {
         waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:")
+        scrollUntilVisibleContaining(device, "One-shot approval prepared for")
+        waitForVisibleTextContaining(device, "One-shot approval prepared for")
         scrollUntilVisibleUp(device, "NATIVE TASK APPROVAL PENDING")
         waitForVisibleText(device, "NATIVE TASK APPROVAL PENDING")
 

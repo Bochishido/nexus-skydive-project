@@ -155,7 +155,7 @@ suite = ET.Element("testsuite", {
     "errors": "0",
     "skipped": "0",
 })
-for name in ("navigation", "emergency-stop", "process-recovery"):
+for name in ("navigation", "permission-denied", "emergency-stop", "process-recovery-prepare", "process-recovery-verify"):
     path = root_dir / f"instrumentation-{name}-results.xml"
     if not path.is_file():
         continue
@@ -177,7 +177,7 @@ print(
     f"errors={suite.get('errors')} skipped={suite.get('skipped')}"
 )
 if int(suite.get("tests", "0")) != 9:
-    raise SystemExit("Expected exactly seven Android instrumentation tests")
+    raise SystemExit("Expected exactly nine Android instrumentation tests")
 if any(int(suite.get(field, "0")) for field in ("failures", "errors")):
     raise SystemExit("Android instrumentation failures or errors remain")
 PY

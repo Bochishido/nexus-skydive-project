@@ -226,7 +226,6 @@ class SkydiveNavigationInstrumentedTest {
         captureApprovalEvidence(device, instrumentation)
 
         scrollUntilVisible(device, "Deny")
-        scrollUntilVisible(device, "Deny")
         clickVisibleText(device, "Deny")
         scrollUntilVisible(device, "No pending native task approval")
         waitForVisibleText(device, "No pending native task approval")
