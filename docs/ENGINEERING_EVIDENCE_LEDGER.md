@@ -258,3 +258,8 @@ An Android 15 cloud test device could be started. The APK Runner accepted the lo
 - PR #26 workflow commit: `d8f962541c82243d9f37188f67f007fb3b86bb53`.
 - PR #27 head after incorporating PR #26: `b8e84bd92c827dc867a3e97f664cdcafb53b310d`, parents `7707e3aabd1dcb56abf399fa883a3ca5fb11532c` and `d8f962541c82243d9f37188f67f007fb3b86bb53`; 47 ahead / 0 behind its base.
 - PR #27 exact-head Android run [50826884958](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50826884958) and Node run [50826885011](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50826885011) were queued. PR #26 Android run [50826848661](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50826848661) was in progress. No PASS is awarded from these pending states.
+
+### Exact final-head Node CI qualification
+
+- The Node CI workflow previously excluded Markdown/docs-only commits, so it could not produce a run on the final evidence-document SHA. PR #27 removes that ignore filter in commit `9fb9482b24c390046db5e3c3bf5d1a28069b6d4c`.
+- The subsequent documentation commit will be the final source head for this mission and will trigger both Android and Node workflows. Only those exact-head results will be used for final software acceptance.
