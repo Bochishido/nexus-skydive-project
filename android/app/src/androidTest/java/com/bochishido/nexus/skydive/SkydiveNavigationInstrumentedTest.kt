@@ -1,6 +1,22 @@
 package com.bochishido.nexus.skydive
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.bochishido.nexus.skydive.agent.AgentActionJournal
+import com.bochishido.nexus.skydive.agent.AgentActionJournalStatus
+import com.bochishido.nexus.skydive.agent.AgentApprovalCapabilityException
+import com.bochishido.nexus.skydive.agent.AgentApprovalCapabilityStore
+import com.bochishido.nexus.skydive.agent.AgentTaskExecutionCoordinator
+import com.bochishido.nexus.skydive.agent.AgentTaskExecutionCoordinatorException
+import com.bochishido.nexus.skydive.agent.AgentTaskExecutionJournal
+import com.bochishido.nexus.skydive.agent.AgentTaskGraphInput
+import com.bochishido.nexus.skydive.agent.AgentTaskGraphStore
+import com.bochishido.nexus.skydive.agent.AgentTaskStepPlan
+import com.bochishido.nexus.skydive.agent.AgentTaskBudget
+import com.bochishido.nexus.skydive.agent.AgentTaskStatus
+import com.bochishido.nexus.skydive.agent.AgentTaskDispatchResult
+import com.bochishido.nexus.skydive.agent.RegisteredAndroidTaskToolAdapter
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import android.content.Intent
 import org.json.JSONObject
 import java.security.MessageDigest
@@ -235,6 +251,132 @@ class SkydiveNavigationInstrumentedTest {
         waitForVisibleText(device, "Approve once")
         clickVisibleText(device, "Approve once")
         waitForVisibleText(device, "No pending native task approval", 15_000)
+    }
+
+    @Test
+    fun approvalExpiryAndDuplicateConsumptionFailClosedOnAndroidRuntime() = uiAutomator {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.cacheDir, "pec-m1-5-coordinator-" + UUID.randomUUID())
+        check(directory.mkdirs())
+        val session = UUID.randomUUID().toString()
+        val taskStore = AgentTaskGraphStore(File(directory, "tasks.json"), session)
+        val approvalStore = AgentApprovalCapabilityStore(File(directory, "approvals.json"), session)
+        val executionJournal = AgentTaskExecutionJournal(File(directory, "execution.json"), session)
+        val dispatchCount = AtomicInteger()
+        val coordinator = AgentTaskExecutionCoordinator(
+            taskStore = taskStore,
+            capabilityStore = approvalStore,
+            executionJournal = executionJournal,
+            adapter = RegisteredAndroidTaskToolAdapter {
+                dispatchCount.incrementAndGet()
+                AgentTaskDispatchResult.AcceptedUnverified("deterministic Android instrumentation fixture")
+            },
+            processSessionId = session,
+        )
+        val wallNow = 1_800_000_000_000L
+        val elapsedNow = 25_000L
+
+        try {
+            fun createPlannedTask(taskId: String, timestamp: Long) : com.bochishido.nexus.skydive.agent.AgentTaskGraph {
+                val proposal = coordinator.createLocalTask(
+                    AgentTaskGraphInput(
+                        objective = "Read the local NEXUS runtime status",
+                        successCriteria = "The registered read-only status adapter returns a bounded result",
+                        steps = listOf(
+                            AgentTaskStepPlan(
+                                id = "read-status",
+                                description = "Read local runtime status",
+                                acceptanceCriteria = "The local status adapter returns a result",
+                                toolName = "get_skydive_status",
+                                timeoutMs = 10_000L,
+                            ),
+                        ),
+                        budget = AgentTaskBudget(maxSteps = 1, maxToolCalls = 1, maxElapsedMs = 30_000L),
+                        id = taskId,
+                    ),
+                    timestamp,
+                )
+                return coordinator.acceptLocalTask(proposal.id, proposal.checkpointRevision, timestamp + 1)
+            }
+
+            val expiredTask = createPlannedTask("nx-m15-expiry", wallNow)
+            val expiredApproval = coordinator.requestApproval(
+                taskId = expiredTask.id,
+                stepId = expiredTask.steps.single().id,
+                expectedRevision = expiredTask.checkpointRevision,
+                nowEpochMs = wallNow + 2,
+                nowElapsedRealtimeMs = elapsedNow,
+            )
+            val expiryFailure = runCatching {
+                coordinator.approve(
+                    expiredApproval.taskId,
+                    expiredApproval.stepId,
+                    expiredApproval.checkpointRevision,
+                    wallNow + 3,
+                    expiredApproval.expiresAtElapsedRealtimeMs,
+                )
+            }.exceptionOrNull()
+            check(expiryFailure is AgentApprovalCapabilityException &&
+                expiryFailure.code == "APPROVAL_EXPIRED")
+            check(dispatchCount.get() == 0)
+            check(taskStore.get(expiredTask.id)?.status == AgentTaskStatus.CANCELLED)
+            check(approvalStore.records().single().state.name == "EXPIRED")
+
+            val duplicateTask = createPlannedTask("nx-m15-duplicate", wallNow + 100)
+            val duplicateApproval = coordinator.requestApproval(
+                taskId = duplicateTask.id,
+                stepId = duplicateTask.steps.single().id,
+                expectedRevision = duplicateTask.checkpointRevision,
+                nowEpochMs = wallNow + 102,
+                nowElapsedRealtimeMs = elapsedNow + 100_000,
+            )
+            val firstResult = coordinator.approve(
+                duplicateApproval.taskId,
+                duplicateApproval.stepId,
+                duplicateApproval.checkpointRevision,
+                wallNow + 103,
+                elapsedNow + 100_001,
+            )
+            check(firstResult is com.bochishido.nexus.skydive.agent.AgentTaskExecutionResult.AcceptedUnverified)
+            val duplicateFailure = runCatching {
+                coordinator.approve(
+                    duplicateApproval.taskId,
+                    duplicateApproval.stepId,
+                    duplicateApproval.checkpointRevision,
+                    wallNow + 104,
+                    elapsedNow + 100_002,
+                )
+            }.exceptionOrNull()
+            check(duplicateFailure is AgentTaskExecutionCoordinatorException &&
+                duplicateFailure.code == "APPROVAL_NOT_PENDING")
+            check(dispatchCount.get() == 1)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun interruptedActionJournalRecoversAsUnknownWithoutReplayOnAndroidRuntime() = uiAutomator {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.cacheDir, "pec-m1-5-recovery-" + UUID.randomUUID())
+        check(directory.mkdirs())
+        val journalFile = File(directory, "action-journal.json")
+        val actionId = "qa-" + UUID.randomUUID().toString()
+        val journal = AgentActionJournal(journalFile)
+        try {
+            journal.append(actionId, "get_skydive_status", null, AgentActionJournalStatus.PROPOSED, 1L)
+            journal.append(actionId, "get_skydive_status", null, AgentActionJournalStatus.APPROVED, 2L)
+            journal.append(actionId, "get_skydive_status", null, AgentActionJournalStatus.ACTION_STARTED, 3L)
+
+            val recovered = AgentActionJournal(journalFile).recoverInterrupted(nowEpochMs = 4L)
+            val latest = recovered.last { it.actionId == actionId }
+            check(latest.status == AgentActionJournalStatus.OUTCOME_UNKNOWN)
+            check(latest.summary.contains("never replayed"))
+            check(recovered.count { it.actionId == actionId } == 4)
+            check(recovered.none { it.actionId == actionId && it.status == AgentActionJournalStatus.COMPLETED })
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 
 private fun scrollContentDown(device: UiDevice) {
