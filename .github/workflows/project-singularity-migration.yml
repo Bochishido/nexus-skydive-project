@@ -1,0 +1,142 @@
+name: One-time Project Singularity archive migration
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/project-singularity-migration.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  preserve-legacy-snapshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout canonical Skydive repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Copy both legacy branch snapshots and preserve Git history
+        shell: bash
+        env:
+          EXPECTED_MAIN: "7efe13e77e0d9e549d29f6c78e718b7dfdd46a84"
+          EXPECTED_RECOVERY: "71ef6bcdd1f815b0ec1150ffbf6efc4e5ed5b91f"
+          MIGRATION_BRANCH: "migration/project-singularity-complete-copy"
+        run: |
+          set -euo pipefail
+
+          MIRROR="$RUNNER_TEMP/project-singularity.git"
+          DEST="$GITHUB_WORKSPACE/provenance/project-singularity/legacy-repository"
+          mkdir -p "$DEST/main" "$DEST/recovery/core-0.33.2-binary-transfer"
+
+          git clone --mirror https://github.com/Bochishido/NEXUS-project-singularity-.git "$MIRROR"
+
+          test "$(git --git-dir="$MIRROR" rev-parse refs/heads/main)" = "$EXPECTED_MAIN"
+          test "$(git --git-dir="$MIRROR" rev-parse refs/heads/recovery/core-0.33.2-binary-transfer)" = "$EXPECTED_RECOVERY"
+
+          git --git-dir="$MIRROR" archive --format=tar "$EXPECTED_MAIN" | tar -xf - -C "$DEST/main"
+          git --git-dir="$MIRROR" archive --format=tar "$EXPECTED_RECOVERY" | tar -xf - -C "$DEST/recovery/core-0.33.2-binary-transfer"
+
+          git --git-dir="$MIRROR" bundle create "$DEST/project-singularity-history.bundle" --all
+          git --git-dir="$MIRROR" bundle verify "$DEST/project-singularity-history.bundle"
+          git --git-dir="$MIRROR" bundle list-heads "$DEST/project-singularity-history.bundle" > "$DEST/BUNDLE_REFS.txt"
+
+          python3 - "$MIRROR" "$DEST" "$EXPECTED_MAIN" "$EXPECTED_RECOVERY" <<'PY'
+          import hashlib
+          import os
+          import pathlib
+          import subprocess
+          import sys
+
+          mirror, dest, main_sha, recovery_sha = sys.argv[1:]
+          dest = pathlib.Path(dest)
+          sources = [
+              ("main", main_sha, dest / "main"),
+              ("recovery/core-0.33.2-binary-transfer", recovery_sha,
+               dest / "recovery" / "core-0.33.2-binary-transfer"),
+          ]
+
+          inventory = []
+          for label, ref, root in sources:
+              raw = subprocess.check_output(
+                  ["git", "--git-dir=" + mirror, "ls-tree", "-r", "-z", ref]
+              )
+              count = 0
+              for record in raw.split(b"\0"):
+                  if not record:
+                      continue
+                  metadata, raw_path = record.split(b"\t", 1)
+                  mode, kind, blob_sha = metadata.decode().split()
+                  if kind != "blob":
+                      raise SystemExit(f"Unexpected non-blob entry: {raw_path!r}")
+                  rel = pathlib.Path(os.fsdecode(raw_path))
+                  path = root / rel
+                  if not path.is_file():
+                      raise SystemExit(f"Missing migrated file: {path}")
+                  actual = subprocess.check_output(
+                      ["git", "-C", str(dest.parents[2]), "hash-object", str(path)]
+                  ).decode().strip()
+                  if actual != blob_sha:
+                      raise SystemExit(f"Git blob mismatch: {label}:{rel}")
+                  data = path.read_bytes()
+                  digest = hashlib.sha256(data).hexdigest()
+                  inventory.append((label, str(rel), blob_sha, len(data), digest))
+                  count += 1
+              print(f"VERIFIED {label}: {count} files")
+          
+          bundle = dest / "project-singularity-history.bundle"
+          bundle_sha = hashlib.sha256(bundle.read_bytes()).hexdigest()
+          report = [
+              "# Project Singularity repository migration record",
+              "",
+              "This is an exact file snapshot of both source branches plus a Git bundle preserving their commit graph and refs.",
+              "",
+              f"- Source repository: https://github.com/Bochishido/NEXUS-project-singularity-",
+              f"- Canonical destination: https://github.com/Bochishido/nexus-skydive-project",
+              f"- Source main head: `{main_sha}`",
+              f"- Source recovery head: `{recovery_sha}`",
+              f"- History bundle: `project-singularity-history.bundle`",
+              f"- History bundle SHA-256: `{bundle_sha}`",
+              "",
+              "All source paths were checked against their original Git blob SHA-1 after copying.",
+              "Legacy workflows remain nested inside the provenance snapshot and are not active Skydive workflows.",
+              "",
+              "| Source branch | Original path | Git blob SHA-1 | Bytes | SHA-256 |",
+              "|---|---|---|---:|---|",
+          ]
+          report.extend(
+              f"| {branch} | `{path}` | `{sha}` | {size} | `{digest}` |"
+              for branch, path, sha, size, digest in inventory
+          )
+          (dest / "MIGRATION_RECORD.md").write_text("\n".join(report) + "\n", encoding="utf-8")
+
+          sums = []
+          for path in sorted(p for p in dest.rglob("*") if p.is_file() and p.name != "SHA256SUMS.txt"):
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              sums.append(f"{digest}  {path.relative_to(dest).as_posix()}")
+          (dest / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n", encoding="utf-8")
+          print(f"VERIFIED bundle: {bundle.stat().st_size} bytes, SHA-256 {bundle_sha}")
+          PY
+
+          cd "$GITHUB_WORKSPACE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main "$MIGRATION_BRANCH"
+          git switch --force-create "$MIGRATION_BRANCH" "origin/$MIGRATION_BRANCH"
+          git merge --ff-only origin/main
+          git add provenance/project-singularity/legacy-repository
+          git commit -m "Preserve complete Project Singularity archive and history"
+          git push origin "$MIGRATION_BRANCH"
+
+          {
+            echo "## Project Singularity archive migration"
+            echo "- Both pinned legacy branch snapshots copied."
+            echo "- Git blob hashes verified against source for every copied file."
+            echo "- Full legacy Git history bundle created and verified."
+            echo "- Migration branch: `$MIGRATION_BRANCH`."
+          } >> "$GITHUB_STEP_SUMMARY"
