@@ -256,8 +256,6 @@ fun SkydiveDashboard(
     hasDeviceSelfTestReport: Boolean,
     onRunDeviceSelfTest: () -> Unit,
     onShareDeviceSelfTestReport: () -> Unit,
-    onRunInferenceSmokeTest: () -> Unit,
-    onCancelInference: () -> Unit,
 ) {
     var destination by rememberSaveable { mutableStateOf(SkydiveDestination.CHAT) }
     var companionMinimal by rememberSaveable { mutableStateOf(false) }
