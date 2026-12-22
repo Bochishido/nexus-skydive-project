@@ -446,3 +446,16 @@ No additional Android runtime acceptance points are awarded by writing the workf
 | VQA-06 Physical HONOR | NOT RUN | [Issue #29](https://github.com/Bochishido/nexus-skydive-project/issues/29); no hosted result is a physical device pass. |
 
 Historical baseline M1.5 source `92699d224a13f87a3dd0d02db2ecc9ade133ead2` passed 10/10 Android 15 instrumentation tests. This does not qualify the newer UI fixes. Latest exact-head Android jobs remain pending and no current M1.5/live-AV PR is UI-qualified until before/after screenshots are reviewed.
+
+
+## 2026-12-23 provider compliance overlay
+
+| Gate | Status | Evidence |
+|---|---|---|
+| GEM-01 Direct Gemini API build | PENDING exact-head CI | PR #34 head `8c57be549d13686501bc373da7e1cd746e36e554`; [Android run 51128236419](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51128236419), [Node run 51128236385](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51128236385). |
+| GEM-02 Supported region | BLOCKED for Myanmar | Official [Available Regions](https://ai.google.dev/gemini-api/docs/available-regions) checked 23 Dec 2026; Myanmar absent. |
+| GEM-03 Permitted intended use | NOT CLEARED | [Additional Terms](https://ai.google.dev/gemini-api/terms) state professional/business developer use, not consumer use. Issue [#45](https://github.com/Bochishido/nexus-skydive-project/issues/45). |
+| GEM-04 Unpaid-tier privacy | INCOMPATIBLE with personal content | Unpaid terms allow product improvement and human review; do not submit sensitive, confidential or personal information. `store=false` does not override this. |
+| GEM-05 User-facing integration | BLOCKED / DO NOT MERGE | Keep LiteRT-LM only. Gemini branch is offline/mock-only until compliance cleared. |
+
+A successful compile or emulator test does not clear these policy gates. No network request or real key has been used.
