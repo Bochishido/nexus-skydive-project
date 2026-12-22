@@ -32,6 +32,21 @@ Audit snapshot: 22 December 2026. Re-check live GitHub evidence before relying o
 - **GitHub Spec Kit:** MIT spec-driven workflow templates. Its spec/plan/tasks/verification discipline is adopted in this repository's lightweight instructions; installing its full CLI is unnecessary for this monorepo.
 - **Pydantic AI / LangGraph:** not adopted in the Android/Kotlin + Node Core path; adding a Python orchestration stack would duplicate existing task and control-plane abstractions without a demonstrated gap.
 
+
+## Real-time audiovisual capability is a first-class Skydive requirement
+
+NEXUS is expected to understand user-consented live video and audio together. Screenshot polling is retained for one-off screen questions and bounded UI observation, but it is not treated as a continuous video pipeline.
+
+The source inspection of PR #27's M1.5 line found local 16 kHz audio framing, completed-chunk Nara ASR, CameraX preview + one-shot still capture and bounded live-session policy helpers. It did not find a continuous CameraX ImageAnalysis pipeline, streaming partial ASR, a persistent live capture foreground service, or end-to-end timestamp-aligned audiovisual inference. See [REALTIME_MULTIMODAL_ARCHITECTURE.md](REALTIME_MULTIMODAL_ARCHITECTURE.md) and [issue #28](https://github.com/Bochishido/nexus-skydive-project/issues/28).
+
+The design uses CameraX ImageAnalysis with latest-frame backpressure, short timestamped audio, partial ASR/VAD, a monotonic synchronized media timeline, bounded buffers, a single safe model scheduler, explicit visible foreground sessions, task lifecycle separation and no silent capture recovery. Exact Android runtime + model + ARM64 device support must be verified before claims. Do not force every frame through the LLM; adapt sampling/resolution to memory, thermal, latency and battery.
+
+## Workflow safety hardening
+
+- The checksum-verified NEXUS Core import workflow is now manual-only, requires an explicit confirmation string, verifies the pinned archive, and prepares an isolated branch/PR rather than pushing replacement Core source to `main`.
+- The one-time Project Singularity migration is manual-only and refuses to replay after the canonical migration record exists.
+- The Git-history snapshot workflow is manual-only, requires an explicit confirmation string, and prepares a review branch/PR rather than pushing a backup commit directly to `main`.
+
 ## Change safety
 
 No merge, release, deletion, destructive migration, production deployment, account-setting change, or paid service is part of this engineering-system setup.
