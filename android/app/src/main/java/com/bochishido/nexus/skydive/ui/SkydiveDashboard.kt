@@ -552,7 +552,10 @@ fun SkydiveDashboard(
                         containerColor = Panel,
                     )
                 }
-                when (destination) {
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) {
+                    when (destination) {
                     SkydiveDestination.CHAT -> ChatPage(
                         messages = chatMessages,
                         draft = chatDraft,
@@ -722,6 +725,7 @@ fun SkydiveDashboard(
                         onRunInferenceSmokeTest = onRunInferenceSmokeTest,
                         onCancelInference = onCancelInference,
                     )
+                    }
                 }
             }
         }
