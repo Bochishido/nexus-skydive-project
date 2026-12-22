@@ -150,10 +150,11 @@ preserve_app_screenshots() {
 
   # Clear only this app's test screenshot files after the copy has been checked.
   # Do not touch reports, task state, preferences or any other app data.
-  if [[ "$copy_ok" -eq 1 ]] && adb shell "find '$source_dir' -maxdepth 1 -type f -name '*.jpg' -delete" >/dev/null 2>&1; then
+  if [[ "$copy_ok" -eq 1 ]] && adb shell "rm -f '$source_dir'/*.jpg" >/dev/null 2>&1; then
     echo "SCREENSHOT_SOURCE_CLEARED[$suite_name]=PASS"
   elif [[ "$copy_ok" -eq 1 ]]; then
-    echo "SCREENSHOT_SOURCE_CLEARED[$suite_name]=WARN"
+    echo "SCREENSHOT_SOURCE_CLEARED[$suite_name]=FAIL"
+    test_exit=1
   fi
 }
 
