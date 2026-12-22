@@ -27,6 +27,7 @@ class PermissionDeniedInstrumentedTest {
         check(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
         check(context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
 
+        scrollToTop(device)
         scrollUntilVisible(device, "Listen")
         clickVisibleText(device, "Listen")
         clickSystemPermissionDeny(device)
@@ -41,6 +42,7 @@ class PermissionDeniedInstrumentedTest {
 
         clickVisibleText(device, "Chat")
         clickVisibleText(device, "Camera")
+        scrollToTop(device)
         clickSystemPermissionDeny(device)
         waitForVisibleText(device, "System overview")
         scrollUntilVisibleContaining(device, "Camera permission denied")
@@ -49,6 +51,9 @@ class PermissionDeniedInstrumentedTest {
         captureEvidence(device, context, "16-camera-permission-denied.jpg")
 
         clickVisibleText(device, "Settings")
+        // Settings may restore a scroll offset left by previous instrumentation screens.
+        // Always begin from the top before searching for the self-test section.
+        scrollToTop(device)
         scrollUntilVisible(device, "DEVICE SELF-TEST")
         clickVisibleText(device, "DEVICE SELF-TEST")
         clickVisibleText(device, "Run safe device self-test")
