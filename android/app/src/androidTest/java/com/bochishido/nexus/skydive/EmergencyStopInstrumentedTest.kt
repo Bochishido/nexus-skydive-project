@@ -40,6 +40,7 @@ class EmergencyStopInstrumentedTest {
         clickVisibleText(device, "Chat")
         clickVisibleTextContaining(device, "SAFETY")
         waitForVisibleText(device, "Approvals")
+        scrollUntilVisible(device, "WAITING FOR YOUR DECISION", attempts = 16)
         waitForVisibleText(device, "WAITING FOR YOUR DECISION")
         captureEvidence(device, instrumentation, "10-pending-approval-before-emergency-stop.jpg")
 

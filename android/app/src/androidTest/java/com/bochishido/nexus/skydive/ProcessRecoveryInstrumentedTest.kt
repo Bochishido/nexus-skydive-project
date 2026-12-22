@@ -37,9 +37,24 @@ class ProcessRecoveryInstrumentedTest {
         clickVisibleText(device, "Tasks")
         waitForVisibleText(device, "Task proposals", 15_000)
         scrollUntilVisible(device, "Create local task proposal")
-        clickVisibleText(device, "Create local task proposal", 15_000)
-        scrollUntilVisibleContaining(device, "created as PROPOSED")
-        waitForVisibleTextContaining(device, "created as PROPOSED")
+        val createTaskButton = device.wait(
+            Until.findObject(By.text("Create local task proposal")),
+            15_000,
+        ) ?: error("Local task creation button was not present. | Visible text: ${uiTextSnapshot(device)}")
+        check(createTaskButton.isEnabled) {
+            "Local task creation button is disabled. | Visible text: ${uiTextSnapshot(device)}"
+        }
+        val createTaskBounds = createTaskButton.visibleBounds
+        check(createTaskBounds.width() > 0 && createTaskBounds.height() > 0) {
+            "Local task creation button is not visible."
+        }
+        captureEvidence(device, context, "15-local-task-form-before-create.jpg")
+        check(device.click(createTaskBounds.centerX(), createTaskBounds.centerY())) {
+            "Coordinate tap was rejected: Create local task proposal"
+        }
+        device.waitForIdle()
+        waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
+        captureEvidence(device, context, "16-local-task-created-as-proposed.jpg")
         scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task", 15_000)
         scrollUntilVisibleUpContaining(device, "accepted locally")
@@ -52,6 +67,7 @@ class ProcessRecoveryInstrumentedTest {
         clickVisibleText(device, "Chat")
         clickVisibleTextContaining(device, "SAFETY")
         waitForVisibleText(device, "Approvals")
+        scrollUntilVisible(device, "WAITING FOR YOUR DECISION", attempts = 16)
         waitForVisibleText(device, "WAITING FOR YOUR DECISION")
         captureEvidence(device, context, "12-pending-approval-before-external-process-restart.jpg")
 

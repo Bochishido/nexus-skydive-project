@@ -168,6 +168,8 @@ class SkydiveNavigationInstrumentedTest {
                     filename = "05-device-self-test-report-preview.jpg",
                     title = "NEXUS Skydive diagnostic report preview before user-selected sharing",
                 )
+                // Open the Android Sharesheet only after the full report was reviewed.
+                clickVisibleText(device, "Share report")
                 // The app supplies this exact chooser title to Intent.createChooser().
                 // Assert the title contract rather than hard-coding OEM/system labels.
                 waitForVisibleText(device, "Share device self-test report")

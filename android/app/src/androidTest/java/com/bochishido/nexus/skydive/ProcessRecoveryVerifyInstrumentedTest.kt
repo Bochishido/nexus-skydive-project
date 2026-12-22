@@ -95,14 +95,18 @@ class ProcessRecoveryVerifyInstrumentedTest {
     private fun clickVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
         val target = device.wait(Until.findObject(By.text(text)), timeoutMs)
             ?: error("Visible UI text not found: $text")
-        target.click()
+        val bounds = target.visibleBounds
+        check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
+        check(device.click(bounds.centerX(), bounds.centerY())) { "Coordinate tap was rejected: $text" }
         device.waitForIdle()
     }
 
     private fun clickVisibleTextContaining(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
         val target = device.wait(Until.findObject(By.textContains(text)), timeoutMs)
             ?: error("Visible UI text containing '$text' not found")
-        target.click()
+        val bounds = target.visibleBounds
+        check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
+        check(device.click(bounds.centerX(), bounds.centerY())) { "Coordinate tap was rejected: $text" }
         device.waitForIdle()
     }
 

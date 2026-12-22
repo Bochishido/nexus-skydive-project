@@ -92,6 +92,8 @@ import com.bochishido.nexus.skydive.model.LocalInferenceResponseAccumulator
 import com.bochishido.nexus.skydive.model.LocalInferenceResponseOutcome
 import com.bochishido.nexus.skydive.model.LocalModelStore
 import com.bochishido.nexus.skydive.model.LocalModelMemoryPolicy
+import com.bochishido.nexus.skydive.model.LocalModelOperationPolicy
+import com.bochishido.nexus.skydive.model.LocalModelOperationState
 import com.bochishido.nexus.skydive.model.RuntimePerformanceSummary
 import com.bochishido.nexus.skydive.model.LocalModelUiState
 import com.bochishido.nexus.skydive.model.ModelInputProvider
@@ -824,6 +826,7 @@ class MainActivity : ComponentActivity() {
                 }
             } catch (cancelled: CancellationException) {
                 // Leave ACTION_STARTED nonterminal. The next Activity records OUTCOME_UNKNOWN.
+                isSendingChat = false
                 throw cancelled
             } catch (failure: Exception) {
                 result = "FAILED: NEXUS could not safely finish this approved tool request. No retry was attempted."
@@ -846,8 +849,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             } finally {
+                // Keep the model-operation gate held until the approved tool result is
+                // handed back to the current Conversation below.
                 isResolvingAgentTool = false
-                isSendingChat = false
                 runCatching {
                     agentActionJournalEntries = withContext(Dispatchers.IO) {
                         agentActionJournal.recent()
@@ -948,6 +952,8 @@ class MainActivity : ComponentActivity() {
         if (runtime?.isReady != true) {
             agentToolStatus = "The local model runtime is not available. The action result was not sent to the model."
             runtimeViewModel.updateChatMessage(responseId, "Approved action result: $result")
+            isSendingChat = false
+            chatJob = null
             return
         }
         isSendingChat = true
@@ -1640,8 +1646,9 @@ class MainActivity : ComponentActivity() {
             cameraAnalysisStatus = "Import and initialize a compatible local LiteRT-LM model before local image analysis. No image was uploaded."
             return
         }
-        if (isRunningInference || isSendingChat || cameraImageJob?.isActive == true) {
-            cameraAnalysisStatus = "Another local model request is active. Stop it before analyzing a camera image."
+        if (!canStartLocalModelOperation()) {
+            cameraAnalysisStatus =
+                "Finish the active chat, resolve its tool approval, or stop the current model operation before analyzing a camera image."
             return
         }
 
@@ -2510,12 +2517,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun canStartLocalModelOperation(): Boolean =
+        LocalModelOperationPolicy.canStart(
+            LocalModelOperationState(
+                importing = localModelState.isImporting || importJob?.isActive == true,
+                initializing = isInitializingModel || initializationJob?.isActive == true,
+                inferenceActive = isRunningInference || inferenceJob?.isActive == true,
+                chatOrApprovalActive = isSendingChat || chatJob?.isActive == true || isResolvingAgentTool,
+                pendingToolApproval = runtimeViewModel.pendingAgentToolProposal != null,
+                cameraAnalysisActive = isCapturingCameraImage || isAnalyzingCameraImage ||
+                    cameraImageJob?.isActive == true,
+            ),
+        )
+
     private fun importModel(uri: Uri) {
-        if (
-            importJob?.isActive == true || isInitializingModel || isRunningInference ||
-            cameraImageJob?.isActive == true
-        ) {
-            modelStatus = "Stop camera analysis before replacing the local model."
+        if (!canStartLocalModelOperation()) {
+            modelStatus =
+                "Finish the active chat, resolve its tool approval, or stop the current model operation before importing or replacing a model."
             return
         }
 
@@ -2630,11 +2648,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun initializeLocalModel() {
-        if (
-            localModelState.isImporting || isInitializingModel || isRunningInference || isSendingChat ||
-            cameraImageJob?.isActive == true
-        ) {
-            modelStatus = "Stop camera analysis before initializing or replacing the local model."
+        if (!canStartLocalModelOperation()) {
+            modelStatus =
+                "Finish the active chat, resolve its tool approval, or stop the current model operation before initializing LiteRT-LM."
             return
         }
         if (systemLowMemory) {
@@ -2985,21 +3001,16 @@ class MainActivity : ComponentActivity() {
         val typedPrompt = ChatHistoryPolicy.boundedText(chatDraft.trim(), 4_000)
         val imageUri = selectedChatImageUri
         if ((typedPrompt.isBlank() && imageUri == null) || isSendingChat) return
-        if (localModelState.isImporting || isInitializingModel) {
-            chatStatus = "Wait for model setup to finish before sending a message."
+        if (!canStartLocalModelOperation()) {
+            chatStatus = if (runtimeViewModel.pendingAgentToolProposal != null) {
+                "Approve or reject the pending AI tool request in the Approvals screen before starting another turn."
+            } else {
+                "Finish or stop the current local model operation before sending another chat message."
+            }
             return
         }
         if (!localModelState.canStartLiveSession || modelRuntime?.isReady != true) {
             chatStatus = "Import a compatible .litertlm model, verify it and initialize LiteRT-LM in Settings first."
-            return
-        }
-        if (isRunningInference || inferenceJob?.isActive == true || cameraImageJob?.isActive == true) {
-            chatStatus = "Another local model request is active. Finish or stop it before sending a chat message."
-            return
-        }
-
-        if (runtimeViewModel.pendingAgentToolProposal != null) {
-            chatStatus = "Approve or reject the pending AI tool request in the Approvals screen before starting another turn."
             return
         }
         agentToolApprovalsThisTurn = 0
@@ -3145,11 +3156,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun runLocalInferenceSmokeTest() {
-        if (isSendingChat || cameraImageJob?.isActive == true) {
-            inferenceStatus = "Wait for or cancel the active chat or camera request before starting another local model request."
+        if (!canStartLocalModelOperation()) {
+            inferenceStatus =
+                "Finish the active chat, resolve its tool approval, or stop the current model operation before starting the local smoke test."
             return
         }
-        if (isRunningInference || inferenceJob?.isActive == true) return
 
         val runtime = modelRuntime
         if (!localModelState.canStartLiveSession || runtime?.isReady != true) {
