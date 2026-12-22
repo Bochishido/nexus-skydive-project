@@ -161,6 +161,7 @@ if [[ "$app_restarted" -ne 1 ]]; then
   test_exit=1
 fi
 run_instrumentation_suite process-recovery-verify "com.bochishido.nexus.skydive.ProcessRecoveryVerifyInstrumentedTest"
+run_instrumentation_suite gemini-provider-settings "com.bochishido.nexus.skydive.gemini.GeminiProviderSettingsInstrumentedTest"
 
 set +e
 python3 - "$evidence_dir" <<'PY'
@@ -177,7 +178,7 @@ suite = ET.Element("testsuite", {
     "errors": "0",
     "skipped": "0",
 })
-for name in ("navigation", "permission-denied", "emergency-stop", "process-recovery-prepare", "process-recovery-verify"):
+for name in ("navigation", "permission-denied", "emergency-stop", "process-recovery-prepare", "process-recovery-verify", "gemini-provider-settings"):
     path = root_dir / f"instrumentation-{name}-results.xml"
     if not path.is_file():
         continue
@@ -198,8 +199,8 @@ print(
     f"tests={suite.get('tests')} failures={suite.get('failures')} "
     f"errors={suite.get('errors')} skipped={suite.get('skipped')}"
 )
-if int(suite.get("tests", "0")) != 9:
-    raise SystemExit("Expected exactly nine Android instrumentation tests")
+if int(suite.get("tests", "0")) != 10:
+    raise SystemExit("Expected exactly ten Android instrumentation tests")
 if any(int(suite.get(field, "0")) for field in ("failures", "errors")):
     raise SystemExit("Android instrumentation failures or errors remain")
 PY

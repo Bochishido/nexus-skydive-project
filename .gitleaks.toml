@@ -1,0 +1,22 @@
+# Extend the upstream Gitleaks rules. The single exception below is a reviewed
+# synthetic unit-test fixture in one historical commit; current source constructs
+# the test value at runtime. All three conditions must match.
+title = "NEXUS Skydive secret scanning"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Exact synthetic Gemini test fixture from commit 8bfef115; not a usable Google credential"
+condition = "AND"
+commits = ["8bfef1155b32aa182391f3291a3b2ee40824024c"]
+paths = [
+  '''^android/app/src/test/java/com/bochishido/nexus/skydive/gemini/GeminiApiClientTest\.kt$''',
+]
+regexTarget = "line"
+regexes = [
+  '''^\s*val fixtureKey = "nexus-test-fixture-1234567890"\s*$''',
+]

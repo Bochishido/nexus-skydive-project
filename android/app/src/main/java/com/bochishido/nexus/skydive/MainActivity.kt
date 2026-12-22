@@ -61,6 +61,10 @@ import com.bochishido.nexus.skydive.agent.AgentTaskExecutionJournalException
 import com.bochishido.nexus.skydive.agent.AgentTaskExecutionReceipt
 import com.bochishido.nexus.skydive.agent.RegisteredAndroidTaskToolAdapter
 import com.bochishido.nexus.skydive.model.ToolResponseInput
+import com.bochishido.nexus.skydive.gemini.GeminiApiClient
+import com.bochishido.nexus.skydive.gemini.GeminiApiException
+import com.bochishido.nexus.skydive.gemini.GeminiCredentialStore
+import com.bochishido.nexus.skydive.gemini.GeminiProviderPolicy
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.ToolCall
 import kotlinx.coroutines.flow.Flow
@@ -150,6 +154,12 @@ class MainActivity : ComponentActivity() {
     private var agentTaskExecutionReceipts by mutableStateOf<List<AgentTaskExecutionReceipt>>(emptyList())
     private var agentToolApprovalsThisTurn = 0
     private val deniedAgentToolFingerprints = mutableSetOf<String>()
+    private var geminiApiKeyInput by mutableStateOf("")
+    private var geminiApiKeySaved by mutableStateOf(false)
+    private var geminiProviderEnabled by mutableStateOf(false)
+    private var geminiProviderStatus by mutableStateOf("Gemini is off. On-device inference remains the default.")
+    private var isTestingGemini by mutableStateOf(false)
+    private var geminiTestJob: Job? = null
     private var localModelState by mutableStateOf(LocalModelUiState())
     private var modelStatus by mutableStateOf("No local model imported. Download a compatible .litertlm file, then select it here.")
     private var availableModelStorage by mutableStateOf("Checking...")
@@ -259,6 +269,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var modelStore: LocalModelStore
     private lateinit var runtimeViewModel: SkydiveRuntimeViewModel
     private lateinit var coreCredentialStore: NexusCoreCredentialStore
+    private lateinit var geminiCredentialStore: GeminiCredentialStore
     private lateinit var agentActionJournal: AgentActionJournal
     private lateinit var agentTaskGraphStore: AgentTaskGraphStore
     private lateinit var agentTaskExecutionCoordinator: AgentTaskExecutionCoordinator
@@ -421,6 +432,8 @@ class MainActivity : ComponentActivity() {
         }
         coreCredentialStore = NexusCoreCredentialStore(applicationContext)
         restoreCoreCredentials()
+        geminiCredentialStore = GeminiCredentialStore(applicationContext)
+        restoreGeminiSettings()
         modelStore = LocalModelStore(
             modelDirectory = File(filesDir, "models"),
             inputProvider = ModelInputProvider { sourceUri ->
@@ -455,6 +468,9 @@ class MainActivity : ComponentActivity() {
                 onChatDraftChange = { chatDraft = ChatHistoryPolicy.boundedText(it, 4_000) },
                 onSendChat = ::sendChatMessage,
                 onCancelChat = ::cancelChatMessage,
+                geminiProviderEnabled = geminiProviderEnabled,
+                geminiApiKeySaved = geminiApiKeySaved,
+                geminiProviderStatus = geminiProviderStatus,
                 ttsVoiceId = ttsVoiceId,
                 ttsVoiceInstalled = ttsVoiceInstalled,
                 autoSpeakReplies = autoSpeakReplies,
@@ -534,6 +550,13 @@ class MainActivity : ComponentActivity() {
                 onInitializeModel = ::initializeLocalModel,
                 onRunInferenceSmokeTest = ::runLocalInferenceSmokeTest,
                 onCancelInference = ::cancelLocalInference,
+                geminiApiKeyInput = geminiApiKeyInput,
+                isTestingGemini = isTestingGemini,
+                onGeminiApiKeyChange = { geminiApiKeyInput = it.take(256) },
+                onSaveGeminiApiKey = ::saveGeminiApiKey,
+                onForgetGeminiApiKey = ::forgetGeminiApiKey,
+                onSetGeminiProviderEnabled = ::updateGeminiProviderEnabled,
+                onTestGeminiConnection = ::testGeminiConnection,
                 onOpenGemmaModel = {
                     openExternalUrl(GEMMA_MODEL_URL)
                 },
@@ -982,6 +1005,128 @@ class MainActivity : ComponentActivity() {
             "Encrypted credentials found. Test the Worker connection before use."
         } else {
             "Not configured"
+        }
+    }
+
+    private fun restoreGeminiSettings() {
+        val savedKey = runCatching { geminiCredentialStore.load() }.getOrNull()
+        geminiApiKeySaved = savedKey != null
+        val preferences = getSharedPreferences("nexus_gemini_provider", MODE_PRIVATE)
+        val requestedEnabled = preferences.getBoolean("provider_enabled", false)
+        geminiProviderEnabled = requestedEnabled && geminiApiKeySaved
+        if (requestedEnabled && !geminiApiKeySaved) {
+            preferences.edit().putBoolean("provider_enabled", false).apply()
+        }
+        geminiProviderStatus = when {
+            geminiProviderEnabled -> "Gemini enabled · each send transmits only the current message and any image you selected."
+            geminiApiKeySaved -> "API key encrypted on this phone. Gemini remains off until explicitly selected."
+            else -> "Gemini is off. On-device inference remains the default."
+        }
+    }
+
+    private fun updateGeminiProviderEnabled(enabled: Boolean) {
+        if (isSendingChat || isTestingGemini) {
+            geminiProviderStatus = "Stop the active model request before switching providers."
+            return
+        }
+        if (enabled && !geminiApiKeySaved) {
+            geminiProviderEnabled = false
+            geminiProviderStatus = "Save a Gemini API key first. The provider stays disabled."
+            return
+        }
+        geminiProviderEnabled = enabled
+        getSharedPreferences("nexus_gemini_provider", MODE_PRIVATE)
+            .edit()
+            .putBoolean("provider_enabled", enabled)
+            .apply()
+        geminiProviderStatus = if (enabled) {
+            "Gemini enabled · text and selected images go to Google. No chat history, device data or tools are sent."
+        } else {
+            "Gemini disabled · chat uses the on-device provider only."
+        }
+    }
+
+    private fun saveGeminiApiKey() {
+        if (isSendingChat || isTestingGemini) {
+            geminiProviderStatus = "Stop the active model request before changing the Gemini credential."
+            return
+        }
+        val apiKey = GeminiProviderPolicy.normalizeApiKey(geminiApiKeyInput)
+        if (apiKey == null) {
+            geminiProviderStatus = GeminiProviderPolicy.userMessageForError(GeminiProviderPolicy.API_KEY_INVALID)
+            return
+        }
+        activityScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    geminiCredentialStore.save(apiKey)
+                }
+                geminiApiKeyInput = ""
+                geminiApiKeySaved = true
+                geminiProviderStatus = "Gemini API key encrypted with Android Keystore. Provider remains off until you enable it."
+            } catch (_: Exception) {
+                geminiProviderStatus = "Could not save the Gemini key securely. No plaintext fallback was used."
+            }
+        }
+    }
+
+    private fun forgetGeminiApiKey() {
+        if (isSendingChat || isTestingGemini) {
+            geminiProviderStatus = "Stop the active model request before forgetting the Gemini key."
+            return
+        }
+        activityScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    geminiCredentialStore.clear()
+                }
+                geminiApiKeyInput = ""
+                geminiApiKeySaved = false
+                geminiProviderEnabled = false
+                getSharedPreferences("nexus_gemini_provider", MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("provider_enabled", false)
+                    .apply()
+                geminiProviderStatus = "Gemini API key forgotten and provider disabled."
+            } catch (_: Exception) {
+                geminiProviderStatus = "Could not clear encrypted Gemini credentials."
+            }
+        }
+    }
+
+    private fun testGeminiConnection() {
+        if (isTestingGemini || isSendingChat) return
+        if (!GeminiProviderPolicy.isRequestAllowed(geminiProviderEnabled, geminiApiKeySaved)) {
+            geminiProviderStatus = if (geminiApiKeySaved) {
+                "Enable Gemini before testing the connection. No network request was sent."
+            } else {
+                "Save a Gemini API key before testing the provider. No network request was sent."
+            }
+            return
+        }
+        isTestingGemini = true
+        geminiProviderStatus = "Sending one live test request. It uses Google project quota and may be billed if this key belongs to a paid project…"
+        geminiTestJob = activityScope.launch {
+            try {
+                val apiKey = withContext(Dispatchers.IO) { geminiCredentialStore.load() }
+                    ?: throw GeminiApiException(GeminiProviderPolicy.API_KEY_INVALID)
+                val response = StringBuilder()
+                GeminiApiClient(apiKey).streamText("Reply with exactly: NEXUS READY").collect {
+                    response.append(it)
+                }
+                geminiProviderStatus = if (response.isNotBlank()) {
+                    "Gemini connection verified · ${GeminiProviderPolicy.DEFAULT_MODEL_ID}. One test request consumed Google project quota; paid-tier usage may be billed."
+                } else {
+                    GeminiProviderPolicy.userMessageForError(GeminiProviderPolicy.EMPTY_RESPONSE)
+                }
+            } catch (failure: GeminiApiException) {
+                geminiProviderStatus = failure.message ?: "Gemini connection test failed."
+            } catch (_: Exception) {
+                geminiProviderStatus = "Gemini connection test failed. No alternate provider was tried."
+            } finally {
+                isTestingGemini = false
+                geminiTestJob = null
+            }
         }
     }
 
@@ -2774,7 +2919,11 @@ class MainActivity : ComponentActivity() {
         }.getOrNull()
         selectedChatImageUri = uri
         selectedChatImageName = ChatImageAttachmentPolicy.safeDisplayName(displayName)
-        chatStatus = "Photo selected. It will be resized and analyzed locally; no cloud upload."
+        chatStatus = if (geminiProviderEnabled) {
+            "Photo selected. It stays on this phone until you press Send; with Gemini selected it will be sent with the current message."
+        } else {
+            "Photo selected. It will be resized and analyzed locally; no cloud upload."
+        }
     }
 
     private fun clearChatImage() {
@@ -2830,24 +2979,38 @@ class MainActivity : ComponentActivity() {
     private fun sendChatMessage() {
         val typedPrompt = ChatHistoryPolicy.boundedText(chatDraft.trim(), 4_000)
         val imageUri = selectedChatImageUri
+        val useGemini = geminiProviderEnabled
         if ((typedPrompt.isBlank() && imageUri == null) || isSendingChat) return
-        if (localModelState.isImporting || isInitializingModel) {
-            chatStatus = "Wait for model setup to finish before sending a message."
+        if (isTestingGemini) {
+            chatStatus = "Wait for the Gemini connection test to finish."
             return
         }
-        if (!localModelState.canStartLiveSession || modelRuntime?.isReady != true) {
-            chatStatus = "Import a compatible .litertlm model, verify it and initialize LiteRT-LM in Settings first."
+        if (useGemini) {
+            if (!GeminiProviderPolicy.isRequestAllowed(useGemini, geminiApiKeySaved)) {
+                chatStatus = "Save a Gemini API key in Settings before selecting the cloud provider."
+                return
+            }
+        } else {
+            if (localModelState.isImporting || isInitializingModel) {
+                chatStatus = "Wait for local model setup to finish before sending a message."
+                return
+            }
+            if (!localModelState.canStartLiveSession || modelRuntime?.isReady != true) {
+                chatStatus = "Import and initialize a compatible .litertlm model in Settings, or explicitly enable Gemini."
+                return
+            }
+        }
+        if (isRunningInference || inferenceJob?.isActive == true ||
+            cameraImageJob?.isActive == true || (useGemini && geminiTestJob?.isActive == true)
+        ) {
+            chatStatus = "Another model request is active. Finish or stop it before sending a chat message."
             return
         }
-        if (isRunningInference || inferenceJob?.isActive == true || cameraImageJob?.isActive == true) {
-            chatStatus = "Another local model request is active. Finish or stop it before sending a chat message."
-            return
-        }
-
         if (runtimeViewModel.pendingAgentToolProposal != null) {
             chatStatus = "Approve or reject the pending AI tool request in the Approvals screen before starting another turn."
             return
         }
+
         agentToolApprovalsThisTurn = 0
         deniedAgentToolFingerprints.clear()
         val prompt = typedPrompt.ifBlank { "Please describe the attached photo." }
@@ -2872,13 +3035,14 @@ class MainActivity : ComponentActivity() {
         )
         chatDraft = ""
         isSendingChat = true
-        chatStatus = if (imageUri != null) {
+        chatStatus = if (useGemini) {
+            "Gemini cloud mode · only this message and your selected image are sent. The request is stateless (store=false); free-tier content may be used to improve Google products."
+        } else if (imageUri != null) {
             "Preparing your photo on this phone · no upload · local LiteRT-LM only."
         } else {
             "Thinking on this phone · local LiteRT-LM only · no automatic cloud fallback."
         }
-        val runtime = checkNotNull(modelRuntime)
-        val runtimePrompt = runtimeViewModel.promptWithRestoredContext(prompt)
+        val localRuntime = if (useGemini) null else checkNotNull(modelRuntime)
         val accumulator = LocalInferenceResponseAccumulator()
 
         chatJob = activityScope.launch {
@@ -2888,9 +3052,51 @@ class MainActivity : ComponentActivity() {
                 val preparedImage = if (imageUri != null) {
                     prepareChatImageForLocalModel(imageUri).also { modelImageFile = it }
                 } else null
-                if (preparedImage != null) {
-                    chatStatus = "Analyzing the selected photo locally · temporary input · no network request."
+
+                if (useGemini) {
+                    val apiKey = withContext(Dispatchers.IO) {
+                        geminiCredentialStore.load()
+                    } ?: throw GeminiApiException(GeminiProviderPolicy.API_KEY_INVALID)
+                    if (preparedImage != null) {
+                        chatStatus = "Sending the current message and selected photo to Google Gemini. No other app data is included."
+                    } else {
+                        chatStatus = "Connecting to Google Gemini · streaming response · no local chat history is uploaded."
+                    }
+                    val responseStartedAtMs = SystemClock.elapsedRealtime()
+                    var firstTokenElapsedMs: Long? = null
+                    val cloudResponse = StringBuilder()
+                    GeminiApiClient(apiKey).streamText(prompt, preparedImage).collect { chunk ->
+                        if (firstTokenElapsedMs == null && chunk.isNotEmpty()) {
+                            firstTokenElapsedMs = SystemClock.elapsedRealtime() - responseStartedAtMs
+                        }
+                        cloudResponse.append(chunk)
+                        runtimeViewModel.updateChatMessage(responseId, cloudResponse.toString())
+                        chatStatus = "Gemini is responding · ${cloudResponse.length} characters received."
+                    }
+                    completedNormally = true
+                    runtimeViewModel.markChatContextNeedsRestore()
+                    val responseText = cloudResponse.toString()
+                    if (responseText.isBlank()) {
+                        runtimeViewModel.updateChatMessage(
+                            responseId,
+                            GeminiProviderPolicy.userMessageForError(GeminiProviderPolicy.EMPTY_RESPONSE),
+                        )
+                        chatStatus = GeminiProviderPolicy.userMessageForError(GeminiProviderPolicy.EMPTY_RESPONSE)
+                    } else {
+                        chatStatus = "Gemini response complete · ${GeminiProviderPolicy.DEFAULT_MODEL_ID} · first text ${firstTokenElapsedMs ?: -1L} ms. No device action was executed."
+                    }
+                    if (imageUri != null && selectedChatImageUri == imageUri) {
+                        selectedChatImageUri = null
+                        selectedChatImageName = null
+                    }
+                    if ((autoSpeakReplies && ttsVoiceInstalled && responseText.isNotBlank())) {
+                        speakChatMessage(responseId, responseText)
+                    }
+                    return@launch
                 }
+
+                val runtime = checkNotNull(localRuntime)
+                val runtimePrompt = runtimeViewModel.promptWithRestoredContext(prompt)
                 val responseStartedAtMs = SystemClock.elapsedRealtime()
                 var firstTokenElapsedMs: Long? = null
                 val responseFlow = if (preparedImage != null) {
@@ -2949,20 +3155,25 @@ class MainActivity : ComponentActivity() {
                 if (accumulator.text.isBlank()) {
                     runtimeViewModel.updateChatMessage(responseId, "Response cancelled.")
                 }
-                chatStatus = "Response cancelled. The local model session is recovering."
+                chatStatus = "Response cancelled. The active model request was stopped."
                 throw cancelled
+            } catch (failure: GeminiApiException) {
+                runtimeViewModel.updateChatMessage(responseId, failure.message ?: "Gemini request failed.")
+                chatStatus = failure.message ?: "Gemini request failed. No local or paid fallback was attempted."
             } catch (failure: OutOfMemoryError) {
                 runtimeViewModel.updateChatMessage(
                     responseId,
                     "Android ran out of memory during this response. Free memory before trying again.",
                 )
-                chatStatus = "Local inference stopped after an out-of-memory condition."
+                chatStatus = "Model inference stopped after an out-of-memory condition."
             } catch (failure: Exception) {
                 runtimeViewModel.updateChatMessage(
                     responseId,
-                    "The local model could not complete this response.",
+                    "The selected model provider could not complete this response.",
                 )
-                chatStatus = if (imageUri != null) {
+                chatStatus = if (useGemini) {
+                    "Gemini request failed · no automatic model switch or paid fallback was attempted."
+                } else if (imageUri != null) {
                     "Local photo analysis failed · the selected photo remains available for retry · no cloud fallback."
                 } else {
                     "Local response failed · no cloud fallback was attempted."
@@ -2977,7 +3188,7 @@ class MainActivity : ComponentActivity() {
                 isSendingChat = false
                 chatJob = null
                 if (!completedNormally && chatStatus.startsWith("Thinking")) {
-                    chatStatus = "Local response stopped."
+                    chatStatus = "Model response stopped."
                 }
             }
         }
