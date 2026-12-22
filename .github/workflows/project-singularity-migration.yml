@@ -1,11 +1,12 @@
 name: One-time Project Singularity archive migration
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/project-singularity-migration.yml"
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type RUN_PROJECT_SINGULARITY_MIGRATION to run the one-time copy"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -16,10 +17,19 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout canonical Skydive repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: main
           fetch-depth: 0
+
+      - name: Require explicit confirmation and refuse a repeat migration
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRMATION" == "RUN_PROJECT_SINGULARITY_MIGRATION" ]] || { echo "Explicit migration confirmation is missing." >&2; exit 1; }
+          test ! -f provenance/project-singularity/legacy-repository/MIGRATION_RECORD.md || { echo "The canonical migration record already exists; refusing to replay the one-time migration." >&2; exit 1; }
 
       - name: Copy both legacy branch snapshots and preserve Git history
         shell: bash
@@ -138,5 +148,5 @@ jobs:
             echo "- Both pinned legacy branch snapshots copied."
             echo "- Git blob hashes verified against source for every copied file."
             echo "- Full legacy Git history bundle created and verified."
-            echo "- Migration branch: `$MIGRATION_BRANCH`."
+            printf '%s\n' "- Migration branch: \`$MIGRATION_BRANCH\`."
           } >> "$GITHUB_STEP_SUMMARY"

@@ -1,51 +1,86 @@
-name: Import and verify NEXUS Core 0.33.2
+name: Prepare checksum-verified NEXUS Core import PR
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/import-core.yml
   workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type IMPORT_CORE_0_33_2_TO_PULL_REQUEST to prepare an isolated PR"
+        required: true
+        type: string
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
   import-core:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out canonical main
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          ref: main
           persist-credentials: true
+
+      - name: Require explicit manual confirmation
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$CONFIRMATION" != "IMPORT_CORE_0_33_2_TO_PULL_REQUEST" ]]; then
+            echo "Explicit Core import confirmation is missing; no source files were changed." >&2
+            exit 1
+          fi
+
       - name: Download and verify upstream archive
         shell: bash
         run: |
           set -euo pipefail
           name="NEXUS_Core_0.33.2_Phase6.2_Qualification_Candidate.zip"
-          url="https://raw.githubusercontent.com/Bochishido/NEXUS-project-singularity-/main/${name}"
-          mkdir -p provenance/upstream core
-          curl --fail --location --retry 3 --retry-all-errors --connect-timeout 20 --max-time 180 "${url}" -o "provenance/upstream/${name}"
-          test "$(stat -c '%s' "provenance/upstream/${name}")" = "3493622"
-          printf '%s  %s\n' "65d50f981c4f56ce7a888178efbd48362827a5e8a6e6a1f6b3838394a4fa026d" "provenance/upstream/${name}" | sha256sum --check --strict
-          unzip -t "provenance/upstream/${name}"
-          printf '%s  %s\n' "65d50f981c4f56ce7a888178efbd48362827a5e8a6e6a1f6b3838394a4fa026d" "${name}" > "provenance/upstream/${name}.sha256"
-      - name: Extract Core into the canonical monorepo path
+          url="https://raw.githubusercontent.com/Bochishido/NEXUS-project-singularity-/main/$name"
+          mkdir -p provenance/upstream
+          curl --fail --location --retry 3 --retry-all-errors --connect-timeout 20 --max-time 180 "$url" -o "provenance/upstream/$name"
+          test "$(stat -c '%s' "provenance/upstream/$name")" = "3493622"
+          printf '%s  %s\n' "65d50f981c4f56ce7a888178efbd48362827a5e8a6e6a1f6b3838394a4fa026d" "provenance/upstream/$name" | sha256sum --check --strict
+          unzip -t "provenance/upstream/$name"
+          printf '%s  %s\n' "65d50f981c4f56ce7a888178efbd48362827a5e8a6e6a1f6b3838394a4fa026d" "$name" > "provenance/upstream/$name.sha256"
+
+      - name: Validate Core in isolated staging directory
         shell: bash
         run: |
           set -euo pipefail
-          rm -rf core
+          staging="$RUNNER_TEMP/nexus-core-0.33.2-staging"
+          mkdir -p "$staging"
+          unzip -q "provenance/upstream/NEXUS_Core_0.33.2_Phase6.2_Qualification_Candidate.zip" -d "$staging"
+          test -f "$staging/package.json"
+          node - "$staging/package.json" <<'NODE'
+          const fs = require("node:fs");
+          const p = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          if (!p.version || !p.version.startsWith("0.33.2")) {
+            throw new Error("Staged archive did not contain the expected NEXUS Core 0.33.2 package.");
+          }
+          console.log("Verified staged Core:", p.name, p.version);
+          NODE
           mkdir -p core
-          unzip -q "provenance/upstream/NEXUS_Core_0.33.2_Phase6.2_Qualification_Candidate.zip" -d core
-          test -f core/package.json
-          node -e "const p=require('./core/package.json'); if (!p.version || !p.version.startsWith('0.33.2')) process.exit(1); console.log('Recovered Core package:', p.name, p.version)"
-      - name: Commit verified Core source
+          rsync -a --delete "$staging/" core/
+
+      - name: Create isolated import branch and pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
+          candidate_branch="automation/nexus-core-0.33.2-import-$GITHUB_RUN_ID"
+          git switch -c "$candidate_branch"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add core provenance/upstream
-          if git diff --cached --quiet; then echo "Core source is already current"; exit 0; fi
-          git commit -m "Import checksum-verified NEXUS Core 0.33.2 source"
-          git push origin HEAD:main
+          if git diff --cached --quiet; then
+            echo "The checksum-verified Core archive matches the canonical source; no PR is necessary."
+            exit 0
+          fi
+          git commit -m "Prepare checksum-verified NEXUS Core 0.33.2 import"
+          git push --set-upstream origin "$candidate_branch"
+          gh pr create --base main --head "$candidate_branch" --title "Prepare verified NEXUS Core 0.33.2 import" --body "Automated candidate only. The upstream archive is pinned to its recorded byte size and SHA-256. Review the complete Core diff and provenance before merging. This workflow does not push to main, merge, deploy, or release."
