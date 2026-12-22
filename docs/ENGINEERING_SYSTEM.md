@@ -5,7 +5,7 @@ Audit snapshot: 22 December 2026. Re-check live GitHub evidence before relying o
 ## Adopted free/open-source checks
 
 - **actionlint 1.7.12 (MIT):** validates GitHub Actions YAML, expression types, action inputs/outputs, reusable workflow contracts and common workflow mistakes. The workflow downloads the Linux x86_64 release asset and verifies its published SHA-256 before running it.
-- **zizmor 1.33.1 (MIT):** audits workflow security patterns. The pinned `zizmor-action` wrapper is commit `53290badfa369cb0bf7ad16342cb62c2fa47ac7b` (v0.8.0). The current gate annotates findings at HIGH severity or above; it does not upload SARIF to GitHub Advanced Security.
+- **zizmor 1.33.1 (MIT):** audits workflow security patterns. The pinned `zizmor-action` wrapper is commit `1b4550e929643b8b26a62303c6bd64814271a4f1` (v0.9.2), with its 1.33.1 wheel hash-locked by the action release. The current gate annotates findings at HIGH severity or above; it does not upload SARIF to GitHub Advanced Security.
 
 ## Existing project-specific checks
 
