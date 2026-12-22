@@ -151,9 +151,13 @@ class LiteRtMultimodalRuntime(
             "Live multimodal media is empty or exceeds the bounded payload limits."
         }
 
-        val ownedImageBytes = imageBytes?.copyOf()
-        val ownedAudioBytes = audioBytes?.copyOf()
+        var ownedImageBytes: ByteArray? = null
+        var ownedAudioBytes: ByteArray? = null
         try {
+            // Allocate inside the cleanup scope: if the second allocation fails,
+            // any first copied media buffer is still zeroed in finally.
+            ownedImageBytes = imageBytes?.copyOf()
+            ownedAudioBytes = audioBytes?.copyOf()
             streamRequest(
                 prompt = prompt,
                 imageFile = null,
