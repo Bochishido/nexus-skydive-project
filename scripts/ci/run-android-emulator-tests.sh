@@ -134,6 +134,7 @@ run_instrumentation_suite() {
 
 run_instrumentation_suite navigation "com.bochishido.nexus.skydive.SkydiveNavigationInstrumentedTest"
 run_instrumentation_suite permission-denied "com.bochishido.nexus.skydive.PermissionDeniedInstrumentedTest"
+run_instrumentation_suite yuv-jpeg-encoding "com.bochishido.nexus.skydive.camera.Yuv420888JpegEncoderInstrumentedTest"
 
 # Do not invoke pm clear from inside AndroidJUnitRunner: its process is hosted
 # in the target app, so clearing that package kills the test process.
@@ -178,7 +179,7 @@ suite = ET.Element("testsuite", {
     "errors": "0",
     "skipped": "0",
 })
-for name in ("navigation", "permission-denied", "emergency-stop", "process-recovery-prepare", "process-recovery-verify", "github-report-credentials"):
+for name in ("navigation", "permission-denied", "yuv-jpeg-encoding", "emergency-stop", "process-recovery-prepare", "process-recovery-verify", "github-report-credentials"):
     path = root_dir / f"instrumentation-{name}-results.xml"
     if not path.is_file():
         continue
@@ -199,8 +200,8 @@ print(
     f"tests={suite.get('tests')} failures={suite.get('failures')} "
     f"errors={suite.get('errors')} skipped={suite.get('skipped')}"
 )
-if int(suite.get("tests", "0")) != 10:
-    raise SystemExit("Expected exactly ten Android instrumentation tests")
+if int(suite.get("tests", "0")) != 11:
+    raise SystemExit("Expected exactly eleven Android instrumentation tests")
 if any(int(suite.get(field, "0")) for field in ("failures", "errors")):
     raise SystemExit("Android instrumentation failures or errors remain")
 PY
