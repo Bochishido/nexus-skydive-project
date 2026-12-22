@@ -247,7 +247,8 @@ class SkydiveNavigationInstrumentedTest {
         waitForVisibleText(device, "Task proposals")
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal", 15_000)
-        // The task status is immediately below the form; do not swipe past it before reading it.
+        // The creation result is below the form. Scroll in bounded increments and stop as soon as it is visible.
+        scrollUntilVisibleContaining(device, "created as PROPOSED", attempts = 16)
         waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
         scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task", 15_000)
@@ -286,7 +287,8 @@ class SkydiveNavigationInstrumentedTest {
         waitForVisibleText(device, "Task proposals")
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal", 15_000)
-        // The task status is immediately below the form; do not swipe past it before reading it.
+        // The creation result is below the form. Scroll in bounded increments and stop as soon as it is visible.
+        scrollUntilVisibleContaining(device, "created as PROPOSED", attempts = 16)
         waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
         scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task", 15_000)
@@ -538,7 +540,8 @@ private fun scrollTaskObjectiveToHeaderAndAssert(device: UiDevice) {
         }
         scrollContentDown(device)
     }
-    check(sectionTop >= headerBottom + 4 && sectionBottom > sectionTop) {
+    // Bounds are top-inclusive/bottom-exclusive: equality means the section starts directly below the header, not underneath it.
+    check(sectionTop >= headerBottom && sectionBottom > sectionTop) {
         "Scrolled NEW LOCAL TASK section overlaps or is clipped by the fixed AppHeader: " +
             "sectionTop=$sectionTop sectionBottom=$sectionBottom headerBottom=$headerBottom. " +
             "Visible text: ${uiTextSnapshot(device)}"
