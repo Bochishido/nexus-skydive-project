@@ -35,8 +35,11 @@ class EmergencyStopInstrumentedTest {
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
         waitForVisibleTextContaining(device, "One-shot approval prepared for", 15_000)
-        scrollToTop(device)
+        // Reach Approvals through the fixed bottom navigation. Avoid six slow swipes
+        // here: the one-shot capability intentionally expires after 30 seconds.
+        clickVisibleText(device, "Chat")
         clickVisibleTextContaining(device, "SAFETY")
+        waitForVisibleText(device, "Approvals")
         waitForVisibleText(device, "WAITING FOR YOUR DECISION")
         captureEvidence(device, instrumentation, "10-pending-approval-before-emergency-stop.jpg")
 
