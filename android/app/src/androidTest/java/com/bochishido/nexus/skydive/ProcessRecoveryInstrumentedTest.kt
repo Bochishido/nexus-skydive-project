@@ -47,8 +47,11 @@ class ProcessRecoveryInstrumentedTest {
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
         waitForVisibleTextContaining(device, "One-shot approval prepared for", 15_000)
-        scrollToTop(device)
+        // Use the fixed bottom navigation to avoid spending the short approval TTL
+        // on repeated full-screen swipes before the process-restart checkpoint.
+        clickVisibleText(device, "Chat")
         clickVisibleTextContaining(device, "SAFETY")
+        waitForVisibleText(device, "Approvals")
         waitForVisibleText(device, "WAITING FOR YOUR DECISION")
         captureEvidence(device, context, "12-pending-approval-before-external-process-restart.jpg")
 
