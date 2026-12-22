@@ -1610,7 +1610,7 @@ private fun DashboardPage(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Listening", color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (isCapturingAudio) "Listening" else "Microphone idle", color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Text("Burmese / English · 16 kHz mono PCM16", color = Muted, fontSize = 10.sp)
                 }
                 StatusPill(if (isCapturingAudio) "MIC ACTIVE" else "MIC OFF", if (isCapturingAudio) SeaGlass else Muted)
