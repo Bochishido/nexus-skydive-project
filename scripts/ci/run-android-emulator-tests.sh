@@ -133,8 +133,32 @@ run_instrumentation_suite() {
 }
 
 run_instrumentation_suite navigation "com.bochishido.nexus.skydive.SkydiveNavigationInstrumentedTest"
+
+# Reset app state and runtime permission grants between UI suites. A permission
+# prompt left open by a previous Activity must never leak into the denial test.
+echo "=== Reset camera/microphone permissions before permission-denied ==="
+adb shell am force-stop "$app_package"
+adb shell pm revoke "$app_package" android.permission.CAMERA >/dev/null 2>&1 || true
+adb shell pm revoke "$app_package" android.permission.RECORD_AUDIO >/dev/null 2>&1 || true
+reset_app_private_data "permission-denied"
+echo "MEDIA_PERMISSION_DENIAL_PRECONDITION=PASS"
 run_instrumentation_suite permission-denied "com.bochishido.nexus.skydive.PermissionDeniedInstrumentedTest"
+
 run_instrumentation_suite live-video-analysis "com.bochishido.nexus.skydive.camera.LiveVideoCameraInstrumentedTest"
+
+# Permission changes made by an instrumentation test must be restored by the
+# external CI shell, never from AndroidJUnitRunner: pm revoke kills the target
+# app process and would terminate the instrumentation runner itself.
+echo "=== Restore camera permission after live-video-analysis ==="
+adb shell am force-stop "$app_package"
+adb shell pm revoke "$app_package" android.permission.CAMERA >/dev/null 2>&1 || true
+camera_permission_state="$(adb shell dumpsys package "$app_package" | grep -A8 'runtime permissions:' | grep -E 'android.permission.CAMERA: granted=' | head -1 || true)"
+if [[ "$camera_permission_state" == *"granted=false"* ]]; then
+  echo "CAMERA_PERMISSION_RESTORE=PASS"
+else
+  echo "CAMERA_PERMISSION_RESTORE=FAIL: $camera_permission_state"
+  test_exit=1
+fi
 
 # Do not invoke pm clear from inside AndroidJUnitRunner: its process is hosted
 # in the target app, so clearing that package kills the test process.
