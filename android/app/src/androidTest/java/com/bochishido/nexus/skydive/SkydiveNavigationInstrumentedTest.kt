@@ -162,7 +162,14 @@ class SkydiveNavigationInstrumentedTest {
                 scrollUntilVisible(device, "Review and share report")
                 clickVisibleText(device, "Review and share report")
                 waitForVisibleText(device, "Review diagnostic report")
-                waitForVisibleTextContaining(device, "schemaVersion")
+                waitForVisibleText(device, "APP & BUILD")
+                waitForVisibleText(device, "DEVICE")
+                waitForVisibleText(device, "CAPABILITIES")
+                waitForVisibleText(device, "CHECK RESULTS")
+                waitForVisibleTextContaining(device, "BLOCKED")
+                check(device.findObject(By.textContains("schemaVersion")) == null) {
+                    "The diagnostic preview must not expose the raw serialized JSON as its primary UI."
+                }
                 captureEvidence(
                     filename = "05-device-self-test-report-preview.jpg",
                     title = "NEXUS Skydive diagnostic report preview before user-selected sharing",
