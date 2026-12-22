@@ -168,7 +168,7 @@ private fun waitForVisibleTextContaining(device: UiDevice, text: String, timeout
 
 private fun uiTextSnapshot(device: UiDevice): String =
     device.findObjects(By.clazz("android.widget.TextView"))
-        .mapNotNull { it.text?.toString()?.takeIf(String::isNotBlank) }
+        .mapNotNull { it.text?.takeIf(String::isNotBlank) }
         .distinct()
         .take(120)
         .joinToString(" | ")

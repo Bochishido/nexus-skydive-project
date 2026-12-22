@@ -2726,7 +2726,7 @@ class MainActivity : ComponentActivity() {
                 val postInitializationMemoryInfo = ActivityManager.MemoryInfo()
                 memoryManager.getMemoryInfo(postInitializationMemoryInfo)
                 val processPssKilobytes = withContext(Dispatchers.IO) {
-                    runCatching { android.os.Debug.getPss().toLong() }.getOrNull()
+                    runCatching { android.os.Debug.getPss() }.getOrNull()
                 }
                 refreshDeviceMemory()
 
