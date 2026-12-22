@@ -2,6 +2,7 @@ package com.bochishido.nexus.skydive.ui
 
 import com.bochishido.nexus.skydive.BuildConfig
 import android.net.Uri
+import org.json.JSONObject
 import androidx.camera.view.PreviewView
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -93,6 +94,7 @@ import com.bochishido.nexus.skydive.character.CompanionIdentity
 import com.bochishido.nexus.skydive.tts.NaraTtsVoiceCatalog
 import com.bochishido.nexus.skydive.model.LocalModelUiState
 import com.bochishido.nexus.skydive.runtime.ExecutionGateSnapshot
+import com.bochishido.nexus.skydive.diagnostics.DeviceSelfTestReportSerializer
 import com.bochishido.nexus.skydive.agent.AgentToolProposal
 import com.bochishido.nexus.skydive.agent.AgentActionJournalEntry
 import com.bochishido.nexus.skydive.agent.AgentActionJournalStatus
@@ -118,6 +120,103 @@ private val Danger = Color(0xFFE58F88)
 private val Blue = Color(0xFF91B9C3)
 private val Mint = SeaGlass
 private val Gold = Copper
+
+private data class DeviceSelfTestCheckPreview(
+    val status: String,
+    val title: String,
+    val summary: String,
+    val durationMs: Long,
+    val failureCode: String?,
+)
+
+private data class DeviceSelfTestReportPreview(
+    val versionName: String,
+    val versionCode: Int,
+    val packageName: String,
+    val sourceCommit: String,
+    val sourceBranch: String,
+    val buildType: String,
+    val supportedAbis: String,
+    val manufacturer: String,
+    val model: String,
+    val androidApiLevel: Int,
+    val totalMemoryBytes: Long,
+    val availableMemoryBytes: Long,
+    val availableStorageBytes: Long,
+    val thermalStatus: String,
+    val capabilities: List<Pair<String, String>>,
+    val checks: List<DeviceSelfTestCheckPreview>,
+    val limitations: List<String>,
+)
+
+private fun parseDeviceSelfTestReportPreview(encoded: String): DeviceSelfTestReportPreview? =
+    runCatching {
+        // The preview is a view of the same validated report that sharing and upload
+        // use. Never render unvalidated JSON or build a replacement export payload.
+        require(DeviceSelfTestReportSerializer.isValidSerialized(encoded))
+        val payload = JSONObject(encoded).getJSONObject("payload")
+        val app = payload.getJSONObject("app")
+        val device = payload.getJSONObject("device")
+        val capability = payload.getJSONObject("capabilities")
+        val checkArray = payload.getJSONArray("checks")
+        val checks = (0 until checkArray.length()).map { index ->
+            val item = checkArray.getJSONObject(index)
+            DeviceSelfTestCheckPreview(
+                status = item.getString("status"),
+                title = item.getString("testId").replace('.', ' ').replace('_', ' ')
+                    .lowercase().replaceFirstChar(Char::uppercase),
+                summary = item.getString("summary"),
+                durationMs = item.getLong("durationMs"),
+                failureCode = item.optString("failureCode").takeIf { it.isNotBlank() },
+            )
+        }
+        DeviceSelfTestReportPreview(
+            versionName = app.getString("versionName"),
+            versionCode = app.getInt("versionCode"),
+            packageName = app.getString("packageName"),
+            sourceCommit = app.getString("sourceCommit"),
+            sourceBranch = app.getString("sourceBranch"),
+            buildType = app.getString("buildType"),
+            supportedAbis = (0 until app.getJSONArray("supportedAbis").length())
+                .joinToString(", ") { app.getJSONArray("supportedAbis").getString(it) },
+            manufacturer = device.getString("manufacturer"),
+            model = device.getString("model"),
+            androidApiLevel = device.getInt("androidApiLevel"),
+            totalMemoryBytes = device.getLong("totalMemoryBytes"),
+            availableMemoryBytes = device.getLong("availableMemoryBytes"),
+            availableStorageBytes = device.getLong("availableStorageBytes"),
+            thermalStatus = device.getString("thermalStatus"),
+            capabilities = listOf(
+                "Android Keystore" to if (capability.getBoolean("androidKeystoreAvailable")) "AVAILABLE" else "UNAVAILABLE",
+                "NEXUS Core" to when {
+                    capability.getBoolean("coreConnectionReady") -> "CONNECTED"
+                    capability.getBoolean("coreConfigured") -> "CONFIGURED · NOT CONNECTED"
+                    else -> "NOT CONFIGURED"
+                },
+                "Local model" to when {
+                    capability.getBoolean("localModelEngineReady") -> "READY"
+                    capability.getBoolean("localModelImported") -> "IMPORTED · NOT READY"
+                    else -> "NOT IMPORTED"
+                },
+                "Camera permission" to if (capability.getBoolean("cameraPermissionGranted")) "GRANTED" else "BLOCKED",
+                "Microphone permission" to if (capability.getBoolean("microphonePermissionGranted")) "GRANTED" else "BLOCKED",
+                "Accessibility" to when {
+                    capability.getBoolean("accessibilityServiceConnected") -> "CONNECTED"
+                    capability.getBoolean("accessibilityEnabled") -> "ENABLED · NOT CONNECTED"
+                    else -> "DISABLED"
+                },
+                "Offline ASR pack" to if (capability.getBoolean("offlineAsrPackInstalled")) "INSTALLED" else "NOT INSTALLED",
+                "Offline voice pack" to if (capability.getBoolean("offlineVoicePackInstalled")) "INSTALLED" else "NOT INSTALLED",
+            ),
+            checks = checks,
+            limitations = (0 until payload.getJSONArray("limitations").length())
+                .map { payload.getJSONArray("limitations").getString(it) },
+        )
+    }.getOrNull()
+
+private fun formatDiagnosticGiB(bytes: Long): String =
+    String.format(Locale.US, "%.1f GiB", bytes.toDouble() / 1_073_741_824.0)
+
 
 private enum class SkydiveDestination(val title: String, val glyph: String) {
     CHAT("Chat", "◉"),
@@ -453,7 +552,10 @@ fun SkydiveDashboard(
                         containerColor = Panel,
                     )
                 }
-                when (destination) {
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) {
+                    when (destination) {
                     SkydiveDestination.CHAT -> ChatPage(
                         messages = chatMessages,
                         draft = chatDraft,
@@ -623,6 +725,7 @@ fun SkydiveDashboard(
                         onRunInferenceSmokeTest = onRunInferenceSmokeTest,
                         onCancelInference = onCancelInference,
                     )
+                    }
                 }
             }
         }
@@ -2574,12 +2677,19 @@ private fun SettingsPage(
                                 color = Muted,
                                 fontSize = 11.sp,
                             )
-                            Text(
-                                deviceSelfTestReportPreview,
-                                color = Paper,
-                                fontSize = 9.sp,
-                                lineHeight = 12.sp,
-                            )
+                            val parsedPreview = remember(deviceSelfTestReportPreview) {
+                                parseDeviceSelfTestReportPreview(deviceSelfTestReportPreview)
+                            }
+                            if (parsedPreview == null) {
+                                Text(
+                                    "This diagnostic report could not be validated for display. The original report has not been changed; close this preview and rerun the safe device self-test.",
+                                    color = Danger,
+                                    fontSize = 11.sp,
+                                    lineHeight = 16.sp,
+                                )
+                            } else {
+                                DeviceSelfTestReportSummary(parsedPreview)
+                            }
                         }
                     },
                     confirmButton = {
@@ -3027,6 +3137,93 @@ private fun SettingGroup(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     content = content,
                 )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun DeviceSelfTestReportSummary(report: DeviceSelfTestReportPreview) {
+    val totals = report.checks.groupingBy { it.status }.eachCount()
+    val totalsLabel = listOf(
+        "${totals["PASS"] ?: 0} PASS",
+        "${totals["FAIL"] ?: 0} FAIL",
+        "${totals["BLOCKED"] ?: 0} BLOCKED",
+        "${totals["NOT_RUN"] ?: 0} NOT RUN",
+    ).joinToString(" · ")
+
+    PanelCard {
+        SectionHeading("APP & BUILD", "Exact identity of the app that generated this report.")
+        StateLine("Version", "${report.versionName} (${report.versionCode})")
+        StateLine("Package", report.packageName)
+        StateLine("Build", report.buildType.uppercase())
+        StateLine("ABI", report.supportedAbis)
+        StateLine("Source", report.sourceCommit.take(12))
+        StateLine("Branch", report.sourceBranch)
+    }
+
+    PanelCard {
+        SectionHeading("DEVICE", "Resource snapshot at the time the self-test ran.")
+        StateLine("Device", "${report.manufacturer} ${report.model}")
+        StateLine("Android API", report.androidApiLevel.toString())
+        StateLine(
+            "Memory available",
+            "${formatDiagnosticGiB(report.availableMemoryBytes)} / ${formatDiagnosticGiB(report.totalMemoryBytes)}",
+        )
+        StateLine("Free storage", formatDiagnosticGiB(report.availableStorageBytes))
+        StateLine("Thermal state", report.thermalStatus.replace('_', ' '))
+    }
+
+    PanelCard {
+        SectionHeading("CAPABILITIES", "Permission and component readiness. A blocked capability was not exercised.")
+        report.capabilities.forEach { (label, value) ->
+            StateLine(label, value)
+        }
+    }
+
+    PanelCard {
+        SectionHeading("CHECK RESULTS", totalsLabel)
+        report.checks.forEachIndexed { index, check ->
+            if (index > 0) DividerLine()
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        check.title,
+                        Modifier.weight(1f),
+                        color = Paper,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    val statusColor = when (check.status) {
+                        "PASS" -> SeaGlass
+                        "FAIL" -> Danger
+                        "BLOCKED" -> Copper
+                        else -> Muted
+                    }
+                    StatusPill(check.status.replace('_', ' '), statusColor)
+                }
+                Text(check.summary, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                check.failureCode?.let { code ->
+                    StateLine("Failure code", code)
+                }
+                if (check.durationMs > 0L) {
+                    StateLine("Duration", "${check.durationMs} ms")
+                }
+            }
+        }
+    }
+
+    if (report.limitations.isNotEmpty()) {
+        PanelCard {
+            SectionHeading("LIMITATIONS", "What this diagnostic did not prove.")
+            report.limitations.forEach { limitation ->
+                Text("• $limitation", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
             }
         }
     }
