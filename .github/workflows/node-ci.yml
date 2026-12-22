@@ -2,7 +2,8 @@ name: NEXUS Skydive Project — Node CI
 
 on:
   push:
-    branches: [main, "feature/**"]
+    # Feature branch validation runs on the pull_request event; avoid duplicate push CI.
+    branches: [main]
   pull_request:
     branches: [main, "feature/**"]
   workflow_dispatch:
