@@ -1,57 +1,78 @@
-name: Snapshot canonical NEXUS Skydive GitHub history
+name: Prepare verified canonical Git history snapshot PR
 
 on:
   workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type SNAPSHOT_NEXUS_GITHUB_HISTORY_TO_PR to prepare a review branch"
+        required: true
+        type: string
 
 permissions:
   contents: write
-
-# Refresh the canonical backup after the alpha.12 public hosting and QA register update.
+  pull-requests: write
 
 jobs:
   snapshot-history:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Check out complete canonical history
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
           persist-credentials: true
+
+      - name: Require explicit manual confirmation
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRMATION" == "SNAPSHOT_NEXUS_GITHUB_HISTORY_TO_PR" ]] || {
+            echo "Explicit history snapshot confirmation is missing." >&2
+            exit 1
+          }
 
       - name: Create and verify canonical Git bundle
         shell: bash
         run: |
           set -euo pipefail
-          git bundle create /tmp/NEXUS_SKYDIVE_PROJECT_GITHUB_HISTORY.bundle --all
-          mkdir -p /tmp/history-verify
-          git -C /tmp/history-verify init -q
-          git -C /tmp/history-verify bundle verify /tmp/NEXUS_SKYDIVE_PROJECT_GITHUB_HISTORY.bundle
-          git clone -q /tmp/NEXUS_SKYDIVE_PROJECT_GITHUB_HISTORY.bundle /tmp/history-clone
-          git -C /tmp/history-clone rev-parse HEAD
-          git -C /tmp/history-clone cat-file -e HEAD:skydive/package.json
-          git -C /tmp/history-clone cat-file -e HEAD:core/package.json
-          git -C /tmp/history-clone cat-file -e HEAD:skydive/src/computer-use-gateway.mjs
+          git bundle create "$RUNNER_TEMP/NEXUS_SKYDIVE_PROJECT_GITHUB_HISTORY.bundle" --all
+          mkdir -p "$RUNNER_TEMP/history-verify"
+          git -C "$RUNNER_TEMP/history-verify" init -q
+          git -C "$RUNNER_TEMP/history-verify" bundle verify "$RUNNER_TEMP/NEXUS_SKYDIVE_PROJECT_GITHUB_HISTORY.bundle"
+          git clone -q "$RUNNER_TEMP/NEXUS_SKYDIVE_PROJECT_GITHUB_HISTORY.bundle" "$RUNNER_TEMP/history-clone"
+          git -C "$RUNNER_TEMP/history-clone" cat-file -e HEAD:skydive/package.json
+          git -C "$RUNNER_TEMP/history-clone" cat-file -e HEAD:core/package.json
+          git -C "$RUNNER_TEMP/history-clone" cat-file -e HEAD:skydive/src/computer-use-gateway.mjs
 
-      - name: Store verified canonical history snapshot
+      - name: Store snapshot on review branch
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
+          git switch -c "automation/history-snapshot-$GITHUB_RUN_ID"
           mkdir -p release/0.1.0-alpha.12/history
-          cp /tmp/NEXUS_SKYDIVE_PROJECT_GITHUB_HISTORY.bundle release/0.1.0-alpha.12/history/
+          cp "$RUNNER_TEMP/NEXUS_SKYDIVE_PROJECT_GITHUB_HISTORY.bundle" release/0.1.0-alpha.12/history/
           sha256sum release/0.1.0-alpha.12/history/NEXUS_SKYDIVE_PROJECT_GITHUB_HISTORY.bundle > release/0.1.0-alpha.12/history/SHA256SUMS.txt
           cat > release/0.1.0-alpha.12/history/README.md <<'EOF'
           # Canonical GitHub history snapshot
 
           This bundle captures all refs available in the canonical GitHub repository when the snapshot workflow ran.
-          It is a backup of the public NEXUS Skydive Project history, not a reconstruction of the original upstream Project Singularity commit graph.
+          It is a backup of the NEXUS Skydive Project history, not a reconstruction of the original upstream Project Singularity commit graph.
           Verify with `git bundle verify NEXUS_SKYDIVE_PROJECT_GITHUB_HISTORY.bundle`.
           EOF
           printf '\\nSnapshot source commit: %s\\n' "$GITHUB_SHA" >> release/0.1.0-alpha.12/history/README.md
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add release/0.1.0-alpha.12/history
-          git commit -m 'Archive verified canonical GitHub history snapshot'
-          git push origin HEAD:main
+          if git diff --cached --quiet; then
+            echo "The existing history snapshot matches; no PR is necessary."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Prepare verified canonical Git history snapshot"
+          git push --set-upstream origin "automation/history-snapshot-$GITHUB_RUN_ID"
+          gh pr create --base main --head "automation/history-snapshot-$GITHUB_RUN_ID" --title "Prepare verified NEXUS Skydive history snapshot" --body "Review-only history backup candidate. It does not modify main, merge, deploy, or release."
