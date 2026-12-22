@@ -20,6 +20,17 @@ The M1.5 source line already contains:
 
 It did not yet contain continuous video analysis, timestamp-aligned AV fusion, a persistent media foreground service or a complete live session controller.
 
+## YUV-to-model image bridge
+
+This branch adds a stride-aware conversion path between an owned CameraX `LiveVideoFrame` and the bounded in-memory LiteRT image API:
+
+- `LiveVideoPlane.bufferOffset` preserves the original ByteBuffer position as well as rowStride/pixelStride.
+- `Yuv420888FramePacker` validates the crop and plane bounds, aligns the crop inward to even 4:2:0 coordinates, and packs Y + interleaved VU bytes into NV21. Tests cover planar input, padded rows, interleaved chroma, crop alignment, nonzero buffer offsets, malformed input and wiping.
+- `Yuv420888JpegEncoder` converts NV21 to JPEG, applies camera rotation, downsizes to 640 px maximum dimension and enforces a 2 MiB JPEG cap. Intermediate NV21, JPEG stream buffers, encoded intermediates and bitmap pixels are cleared/released; the returned JPEG belongs to the caller.
+- An Android 15 instrumentation test decodes the emitted JPEG and checks rotation, output dimensions, size bound and source-plane wiping.
+
+This still needs integration with the live session scheduler. It does not yet schedule encoded frames into `streamMultimodalBytes()`, nor does it provide AV clock synchronization, partial response handling or model-signature capability negotiation.
+
 ## Implemented in this branch
 
 - `LiveVideoFrame`: owned short-lived YUV plane copies with dimensions, crop, rotation and raw CameraX timestamp. Close wipes the copied plane bytes.
