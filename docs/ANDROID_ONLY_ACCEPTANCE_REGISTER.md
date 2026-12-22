@@ -529,3 +529,39 @@ Older runs on heads `5e628ff`, `5f05c1b`, `d492f94`, `3b8ce84`, and `8cb5757` we
 ### GitHub milestone-object boundary
 
 The connected GitHub action set does not expose GitHub milestone-object create/update operations. The acceptance register, evidence ledger and this handoff are the canonical milestone-status record for this session. No GitHub milestone object is claimed updated. M1.5 remains draft/pending exact-head Android evidence; no milestone completion or release is claimed.
+
+
+## 2026-12-23 late exact-head verification checkpoint
+
+This checkpoint supersedes the older `51132...` run table above. Every status below is tied to the exact current PR head; older cancelled or failed merge-preview runs are not reused as proof.
+
+| Workstream | Exact current head | Node CI | Android build / emulator | Security / guardrails |
+|---|---|---|---|---|
+| M1.5 self-test / PR #27 | `3531359330d32eecda73286095b08fc22c5e0348` | PASS [51138611033](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51138611033) | Android build/JVM/lint/ARM64 PASS; Android 15 emulator IN PROGRESS [51138610928](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51138610928) | Gitleaks PASS; CodeQL Actions + JS/TS PASS; Java/Kotlin CodeQL IN PROGRESS; Dependency Review BLOCKED by repository Dependency Graph setting [51138610836](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51138610836) |
+| CameraX foundation / PR #36 | `70621f00a0ab6553db5938ac102256b171ed6787` | PASS [51138618805](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51138618805) | Android build/JVM/lint/ARM64 PASS; Android 15 emulator IN PROGRESS [51138618579](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51138618579) | Guardrails PASS [51138618751](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51138618751); Gitleaks PASS; CodeQL Actions + JS/TS PASS; Java/Kotlin CodeQL IN PROGRESS; Dependency Review BLOCKED [51138618601](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51138618601) |
+| CameraX emulator qualification / PR #37 | `871adfafe975af712455f00f55b440eaf412a614` | PASS [51138629115](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51138629115) | Android build/JVM/lint/ARM64 PASS; Android 15 emulator IN PROGRESS [51138629188](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51138629188) | Guardrails PASS [51138629237](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51138629237); Gitleaks PASS; CodeQL Actions + JS/TS + Java/Kotlin PASS; Dependency Review BLOCKED [51138629072](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51138629072) |
+| Bounded in-memory multimodal input / PR #38 | `8a2e8375c2f62a3e86b7f09528343f27d0604aca` | PASS [51139053265](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51139053265) | Android build/JVM/lint/ARM64 IN PROGRESS [51139053434](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51139053434) | Guardrails PASS [51139053303](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51139053303); Gitleaks PASS; CodeQL Actions + JS/TS PASS; Java/Kotlin IN PROGRESS; Dependency Review BLOCKED [51139053298](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51139053298) |
+| Stride-safe YUV/JPEG bridge / PR #39 | `76c2e14ad4f11763ecd2b39a836d166db61c9860` | PASS [51139359958](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51139359958) | Android build/JVM/lint/ARM64 IN PROGRESS [51139359779](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51139359779) | Guardrails PASS [51139359882](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51139359882); Gitleaks PASS; CodeQL Actions + JS/TS PASS; Java/Kotlin IN PROGRESS; Dependency Review BLOCKED [51139359800](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51139359800) |
+
+### Stack and source-integrity reconciliation
+
+- PR #37 is based on the current PR #36 CameraX head and is mergeable. Its history-preserving merge commit is [e1b6724a67375a3d1c3c044daa898adccc3c4150](https://github.com/Bochishido/nexus-skydive-project/commit/e1b6724a67375a3d1c3c044daa898adccc3c4150).
+- PR #38 incorporates the current camera foundation plus the bounded in-memory `streamMultimodalBytes` path, payload policy and tests. Its history-preserving merge commit is [8a2e8375c2f62a3e86b7f09528343f27d0604aca](https://github.com/Bochishido/nexus-skydive-project/commit/8a2e8375c2f62a3e86b7f09528343f27d0604aca).
+- PR #39 incorporates the current multimodal parent plus the original-buffer-offset-aware YUV packing, bounded JPEG conversion, source-buffer cleanup and instrumentation tests. Its history-preserving merge commit is [76c2e14ad4f11763ecd2b39a836d166db61c9860](https://github.com/Bochishido/nexus-skydive-project/commit/76c2e14ad4f11763ecd2b39a836d166db61c9860).
+- PR #36/#37/#38/#39 merge previews each contain one copy of the navigation geometry helpers. All five PRs remain OPEN and DRAFT; no PR merge, release or milestone completion is claimed.
+- The security workflow now scans the full PR ancestry from merge-base to head using pinned Gitleaks CLI `v8.24.3`, rather than using the action's first-parent-only revision range. Exact current Gitleaks results pass for all five PR heads.
+
+### Current acceptance and blocker state
+
+- Screenshot collection is performed immediately after each instrumentation suite, in isolated artifact directories, with required filenames verified before the next app-data reset. The collector is source-implemented; the new exact-head emulator runs have not yet completed, so the complete screenshot set is NOT YET ACCEPTED.
+- The M1.5 Android build stage is PASS, and its Android 15 emulator stage is still in progress. PR #36/#37 build stages are also PASS; their emulator stages are still in progress. PR #38/#39 Android build stages are still in progress.
+- PR #37 full CodeQL Java/Kotlin analysis is PASS. Java/Kotlin CodeQL remains in progress on #27, #36, #38 and #39. CodeQL Actions and JavaScript/TypeScript checks pass on all five current heads. Gitleaks passes on all five current heads.
+- Dependency Review is still blocked because repository Dependency Graph is disabled (issue #31). This is a repository configuration blocker, not a dependency vulnerability finding and not a clean dependency audit.
+- Issues #40–#48 remain open where their exact screenshot/retest acceptance criteria are not yet satisfied. In particular #40 full visual QA, #41 readable report preview, #42 instrumentation reliability, #43 fixed chrome, #47 microphone label and #48 screenshot retention still require completed emulator artifacts and inspection.
+- Direct Gemini API use remains blocked pending the region/terms review in issue #45. No test request, personal API key use or paid fallback is claimed.
+- Live interruptible voice + durable background task execution remains incomplete (issue #28). Physical HONOR ALI-AN00 / MagicOS 9 qualification is NOT RUN (issue #29); emulator results are not device qualification.
+- Lint findings remain triaged but not blanket-suppressed. Target SDK 35 is intentionally retained for Android 15 validation; runtime/dependency upgrades still require separate compatibility qualification (issue #46).
+
+### Milestone status
+
+M1.5 remains OPEN / DRAFT pending completed Android 15 emulator tests, complete screenshot artifacts, security completion including Dependency Review, and physical HONOR qualification. Live AV camera foundation, bounded byte-input runtime and YUV/JPEG bridge are implemented on stacked draft branches but are not yet integrated into `main` or product-accepted. No milestone is reported complete.
