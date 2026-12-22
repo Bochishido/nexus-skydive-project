@@ -24,6 +24,8 @@ class ProcessRecoveryInstrumentedTest {
         SkydiveTestAppLauncher.launch(context, device)
 
         clickVisibleText(device, "Settings")
+        // Settings may restore a previous scroll position after the earlier navigation suite.
+        scrollToTop(device)
         scrollUntilVisible(device, "DEVICE SELF-TEST")
         clickVisibleText(device, "DEVICE SELF-TEST")
         clickVisibleText(device, "Run safe device self-test")
@@ -35,6 +37,8 @@ class ProcessRecoveryInstrumentedTest {
 
         clickVisibleText(device, "Tasks")
         waitForVisibleText(device, "Task proposals", 15_000)
+        // Do not assume another instrumentation method left Tasks at the top.
+        scrollToTop(device)
         scrollUntilVisible(device, "Create local task proposal")
         val createTaskButton = device.wait(
             Until.findObject(By.text("Create local task proposal")),
@@ -47,22 +51,24 @@ class ProcessRecoveryInstrumentedTest {
         check(createTaskBounds.width() > 0 && createTaskBounds.height() > 0) {
             "Local task creation button is not visible."
         }
+        check(createTaskButton.isEnabled) { "Local task creation button became disabled before the tap." }
         captureEvidence(device, context, "15-local-task-form-before-create.jpg")
-        check(device.click(createTaskBounds.centerX(), createTaskBounds.centerY())) {
-            "Coordinate tap was rejected: Create local task proposal"
-        }
+        // Use the semantic button accessibility action instead of a screen coordinate.
+        createTaskButton.click()
         device.waitForIdle()
         // The transition status lives below the creation form in the scrollable Tasks page.
         // Bring it into the viewport before waiting for the Compose accessibility node.
-        scrollUntilVisibleContaining(device, "created as PROPOSED")
+        // The creation status sits immediately below the form. Assert it before any extra scroll.
         waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
         captureEvidence(device, context, "16-local-task-created-as-proposed.jpg")
         scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task", 15_000)
+        waitForVisibleTextContaining(device, "accepted locally", 15_000)
         scrollUntilVisibleUpContaining(device, "accepted locally")
-        waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
+        // Approval status lives above the task list; return to the top before asserting it.
+        scrollToTop(device)
         waitForVisibleTextContaining(device, "One-shot approval prepared for", 15_000)
         // Use the fixed bottom navigation to avoid spending the short approval TTL
         // on repeated full-screen swipes before the process-restart checkpoint.
@@ -185,7 +191,15 @@ private fun clickVisibleText(device: UiDevice, text: String, timeoutMs: Long = 1
         ?: error("Visible UI text not found: $text | Visible text: ${uiTextSnapshot(device)}")
     val bounds = target.visibleBounds
     check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
-    check(device.click(bounds.centerX(), bounds.centerY())) { "Coordinate tap was rejected: $text" }
+    // Trigger the exact semantic control. Fall back to coordinates only if the
+    // accessibility action itself is unavailable.
+    if (runCatching { target.click() }.isFailure) {
+        val refreshed = target.visibleBounds
+        check(refreshed.width() > 0 && refreshed.height() > 0) { "Target is not visible: $text" }
+        check(device.click(refreshed.centerX(), refreshed.centerY())) {
+            "Accessibility and coordinate clicks were rejected: $text"
+        }
+    }
     device.waitForIdle()
 }
 
@@ -203,7 +217,18 @@ private fun clickVisibleTextStartingWith(device: UiDevice, text: String, timeout
         ?: error("Visible UI text starting with '$text' not found")
     val bounds = target.visibleBounds
     check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
-    check(device.click(bounds.centerX(), bounds.centerY())) { "Coordinate tap was rejected: $text" }
+
+    // Prefer the Android accessibility action on the semantic button node.
+    // A coordinate tap can land under the fixed bottom NavigationBar when only
+    // a small part of a long-page button is currently visible.
+    val accessibilityClick = runCatching { target.click() }.isSuccess
+    if (!accessibilityClick) {
+        val refreshed = target.visibleBounds
+        check(refreshed.width() > 0 && refreshed.height() > 0) { "Target is not visible: $text" }
+        check(device.click(refreshed.centerX(), refreshed.centerY())) {
+            "Accessibility and coordinate clicks were rejected: $text"
+        }
+    }
     device.waitForIdle()
 }
 }

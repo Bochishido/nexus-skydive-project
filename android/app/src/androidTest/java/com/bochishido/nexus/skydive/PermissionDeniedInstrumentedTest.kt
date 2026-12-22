@@ -37,6 +37,7 @@ class PermissionDeniedInstrumentedTest {
         scrollUntilVisibleContaining(device, "Microphone permission denied")
         waitForVisibleTextContaining(device, "Microphone permission denied")
         waitForVisibleText(device, "MIC OFF")
+        waitForVisibleText(device, "Microphone idle")
         captureEvidence(device, context, "15-microphone-permission-denied.jpg")
 
         clickVisibleText(device, "Chat")
@@ -73,14 +74,21 @@ class PermissionDeniedInstrumentedTest {
     private fun clickSystemPermissionDeny(device: UiDevice) {
         // Android 15 renders this label with a typographic apostrophe ("Don’t allow")
         // on the API 35 Google APIs emulator; accept either Unicode spelling.
-        val denyPattern = Pattern.compile("(?i).*don['’]?t\\s+allow.*")
-        val deny = device.wait(Until.findObject(By.text(denyPattern)), 15_000)
+        val denySelector = By.text(Pattern.compile("(?i).*don['’]?t\\s+allow.*"))
+        val deny = device.wait(Until.findObject(denySelector), 15_000)
             ?: error("Android runtime permission dialog did not expose its Don't allow action.")
         deny.click()
         device.waitForIdle()
+
+        // Do not assume UiObject2.click() dismissed the system-owned sheet. A
+        // following assertion must not race the still-visible permission dialog.
+        val dismissed = device.wait(Until.gone(denySelector), 5_000) == true
+        check(dismissed) {
+            "Android permission denial action was tapped but the dialog remained visible. " +
+                "Visible text: ${uiTextSnapshot(device)}"
+        }
     }
 
-        
 private fun scrollUntilVisible(device: UiDevice, text: String, attempts: Int = 48) {
     fun visible() = device.findObject(By.text(text))?.visibleBounds?.height()?.let { it > 0 } == true
     if (visible()) return

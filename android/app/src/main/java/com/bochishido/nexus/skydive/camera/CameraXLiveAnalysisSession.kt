@@ -279,6 +279,7 @@ class CameraXLiveAnalysisSession(
             bytes = bytes,
             rowStride = plane.rowStride,
             pixelStride = plane.pixelStride,
+            bufferOffset = source.position() - bytes.size,
         )
     }
 
