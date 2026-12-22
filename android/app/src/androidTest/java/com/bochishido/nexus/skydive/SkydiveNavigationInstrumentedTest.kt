@@ -96,6 +96,15 @@ class SkydiveNavigationInstrumentedTest {
                 title = "NEXUS Skydive $destination destination on Android 15 emulator",
             )
 
+            if (destination == "Tasks") {
+                assertScrolledTasksPageRespectsFixedChrome(device)
+                captureEvidence(
+                    filename = "20-tasks-scrolled-fixed-chrome.jpg",
+                    title = "NEXUS Skydive Tasks page at scrolled top and bottom boundaries with fixed app chrome",
+                )
+                scrollToTop(device)
+            }
+
             if (destination == "Settings") {
                 scrollUntilVisible(device, "DEVICE SELF-TEST")
                 clickVisibleText(device, "DEVICE SELF-TEST")
@@ -499,6 +508,55 @@ private fun assertPageContentBelowHeader(device: UiDevice, pageTitle: String) {
         "Page heading '$pageTitle' overlaps the fixed AppHeader: headingTop=$headingTop, headerBottom=$headerBottom"
     }
 }
+
+private fun assertScrolledTasksPageRespectsFixedChrome(device: UiDevice) {
+    val headerBottom = device.wait(Until.findObject(By.text("Choose her name")), 5_000)
+        ?.visibleBounds?.bottom
+        ?: error("Persistent AppHeader anchor was not exposed while checking the scrolled Tasks page.")
+
+    // Scroll the Task objective label toward the fixed header. Stop as soon as it
+    // reaches the top boundary, before a swipe can move it completely off-screen.
+    var objectiveTop = -1
+    var objectiveBottom = -1
+    for (attempt in 0 until 32) {
+        val objective = device.findObject(By.text("Task objective"))
+        if (objective != null) {
+            val bounds = objective.visibleBounds
+            if (bounds.height() > 0 && bounds.top <= headerBottom + 44) {
+                objectiveTop = bounds.top
+                objectiveBottom = bounds.bottom
+                break
+            }
+        }
+        scrollContentDown(device)
+    }
+    check(objectiveTop >= headerBottom + 4 && objectiveBottom > objectiveTop) {
+        "Scrolled Task objective label overlaps or is clipped by the fixed AppHeader: " +
+            "labelTop=$objectiveTop labelBottom=$objectiveBottom headerBottom=$headerBottom. " +
+            "Visible text: ${uiTextSnapshot(device)}"
+    }
+
+    // Scroll to the final local-task section and verify that it remains above
+    // the fixed bottom navigation. The clean test app starts without stored tasks.
+    repeat(48) { scrollContentDown(device) }
+    val emptyState = device.wait(
+        Until.findObject(By.textContains("No local task snapshots yet.")),
+        5_000,
+    ) ?: error(
+        "The final local-task empty state was not reachable after scrolling to the bottom. " +
+            "Visible text: ${uiTextSnapshot(device)}"
+    )
+    val navigationSettings = device.wait(Until.findObject(By.text("Settings")), 5_000)
+        ?: error("Fixed bottom NavigationBar Settings item was not exposed.")
+    val emptyBounds = emptyState.visibleBounds
+    val navigationTop = navigationSettings.visibleBounds.top
+    check(emptyBounds.height() > 0 && emptyBounds.bottom < navigationTop) {
+        "Final local-task content is obscured by fixed bottom navigation: " +
+            "contentBottom=${emptyBounds.bottom} navigationTop=$navigationTop. " +
+            "Visible text: ${uiTextSnapshot(device)}"
+    }
+}
+
 
 private fun waitForVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
     check(device.wait(Until.hasObject(By.text(text)), timeoutMs)) {
