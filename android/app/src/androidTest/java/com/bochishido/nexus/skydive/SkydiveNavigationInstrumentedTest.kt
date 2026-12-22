@@ -73,16 +73,42 @@ class SkydiveNavigationInstrumentedTest {
             clickVisibleText(device, destination)
             device.waitForIdle()
             when (destination) {
-                "Overview" -> waitForVisibleText(device, "System overview")
-                "Tasks" -> waitForVisibleText(device, "Task proposals")
-                "Activity" -> waitForVisibleText(device, "EVENT JOURNAL")
-                "Settings" -> waitForVisibleText(device, "DEVICE SELF-TEST")
+                "Overview" -> {
+                    waitForVisibleText(device, "System overview")
+                    assertPageContentBelowHeader(device, "System overview")
+                }
+                "Tasks" -> {
+                    waitForVisibleText(device, "Task proposals")
+                    assertPageContentBelowHeader(device, "Task proposals")
+                }
+                "Activity" -> {
+                    waitForVisibleText(device, "EVENT JOURNAL")
+                    assertPageContentBelowHeader(device, "EVENT JOURNAL")
+                }
+                "Settings" -> {
+                    waitForVisibleText(device, "05 / PREFERENCES")
+                    assertPageContentBelowHeader(device, "05 / PREFERENCES")
+                }
             }
 
             captureEvidence(
                 filename = "%02d-%s.jpg".format(index + 1, destination.lowercase()),
                 title = "NEXUS Skydive $destination destination on Android 15 emulator",
             )
+
+            if (destination == "Tasks") {
+                scrollTaskObjectiveToHeaderAndAssert(device)
+                captureEvidence(
+                    filename = "20-new-local-task-section-below-fixed-header.jpg",
+                    title = "NEXUS Skydive NEW LOCAL TASK section remains below the fixed AppHeader while scrolling",
+                )
+                scrollToBottomAndAssertLocalTaskState(device)
+                captureEvidence(
+                    filename = "21-local-task-records-above-navigation.jpg",
+                    title = "NEXUS Skydive final local-task state remaining above the fixed bottom NavigationBar",
+                )
+                scrollToTop(device)
+            }
 
             if (destination == "Settings") {
                 scrollUntilVisible(device, "DEVICE SELF-TEST")
@@ -162,7 +188,14 @@ class SkydiveNavigationInstrumentedTest {
                 scrollUntilVisible(device, "Review and share report")
                 clickVisibleText(device, "Review and share report")
                 waitForVisibleText(device, "Review diagnostic report")
-                waitForVisibleTextContaining(device, "schemaVersion")
+                waitForVisibleText(device, "APP & BUILD")
+                waitForVisibleText(device, "DEVICE")
+                waitForVisibleText(device, "CAPABILITIES")
+                waitForVisibleText(device, "CHECK RESULTS")
+                waitForVisibleTextContaining(device, "BLOCKED")
+                check(device.findObject(By.textContains("schemaVersion")) == null) {
+                    "The diagnostic preview must not expose the raw serialized JSON as its primary UI."
+                }
                 captureEvidence(
                     filename = "05-device-self-test-report-preview.jpg",
                     title = "NEXUS Skydive diagnostic report preview before user-selected sharing",
@@ -468,6 +501,82 @@ private fun scrollContentDown(device: UiDevice) {
     device.swipe(x, (device.displayHeight * 0.70f).toInt(), x, (device.displayHeight * 0.57f).toInt(), 12)
     device.waitForIdle()
 }
+
+private fun waitForVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
+    check(device.wait(Until.hasObject(By.text(text)), timeoutMs)) {
+        "Visible UI text did not appear: $text | Visible text: ${uiTextSnapshot(device)}"
+    }
+}
+
+private fun waitForVisibleTextContaining(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
+    check(device.wait(Until.hasObject(By.textContains(text)), timeoutMs)) {
+        "Visible UI text containing '$text' did not appear | Visible text: ${uiTextSnapshot(device)}"
+    }
+}
+
+private fun assertPageContentBelowHeader(device: UiDevice, pageTitle: String) {
+    val headerBottomText = device.wait(Until.findObject(By.text("Choose her name")), 5_000)
+        ?: error("Persistent AppHeader anchor was not exposed to accessibility. | Visible text: ${uiTextSnapshot(device)}")
+    val pageHeading = device.wait(Until.findObject(By.text(pageTitle)), 5_000)
+        ?: error("Page heading was not exposed to accessibility: $pageTitle")
+    val headerBottom = headerBottomText.visibleBounds.bottom
+    val headingTop = pageHeading.visibleBounds.top
+    check(headingTop > headerBottom) {
+        "Page heading '$pageTitle' overlaps the fixed AppHeader: headingTop=$headingTop, headerBottom=$headerBottom"
+    }
+}
+
+private fun scrollTaskObjectiveToHeaderAndAssert(device: UiDevice) {
+    val headerBottom = device.wait(Until.findObject(By.text("Choose her name")), 5_000)
+        ?.visibleBounds?.bottom
+        ?: error("Persistent AppHeader anchor was not exposed while checking the scrolled Tasks page.")
+
+    // Use the static section heading rather than the OutlinedTextField label.
+    // Compose exposes the static heading as its own accessibility node, while
+    // the floating TextField label may be merged into the editable control.
+    var sectionTop = -1
+    var sectionBottom = -1
+    for (attempt in 0 until 32) {
+        val section = device.findObject(By.text("NEW LOCAL TASK"))
+        if (section != null) {
+            val bounds = section.visibleBounds
+            if (bounds.height() > 0 && bounds.top <= headerBottom + 44) {
+                sectionTop = bounds.top
+                sectionBottom = bounds.bottom
+                break
+            }
+        }
+        scrollContentDown(device)
+    }
+    check(sectionTop >= headerBottom + 4 && sectionBottom > sectionTop) {
+        "Scrolled NEW LOCAL TASK section overlaps or is clipped by the fixed AppHeader: " +
+            "sectionTop=$sectionTop sectionBottom=$sectionBottom headerBottom=$headerBottom. " +
+            "Visible text: ${uiTextSnapshot(device)}"
+    }
+}
+
+private fun scrollToBottomAndAssertLocalTaskState(device: UiDevice) {
+    // The clean test app starts without stored tasks. Scroll until the final
+    // local-task empty state is visible inside the fixed app viewport.
+    repeat(48) { scrollContentDown(device) }
+    val emptyState = device.wait(
+        Until.findObject(By.textContains("No local task snapshots yet.")),
+        5_000,
+    ) ?: error(
+        "The final local-task empty state was not reachable after scrolling to the bottom. " +
+            "Visible text: ${uiTextSnapshot(device)}"
+    )
+    val navigationSettings = device.wait(Until.findObject(By.text("Settings")), 5_000)
+        ?: error("Fixed bottom NavigationBar Settings item was not exposed.")
+    val emptyBounds = emptyState.visibleBounds
+    val navigationTop = navigationSettings.visibleBounds.top
+    check(emptyBounds.height() > 0 && emptyBounds.bottom < navigationTop) {
+        "Final local-task content is obscured by fixed bottom navigation: " +
+            "contentBottom=${emptyBounds.bottom} navigationTop=$navigationTop. " +
+            "Visible text: ${uiTextSnapshot(device)}"
+    }
+}
+
 
 private fun waitForVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
     check(device.wait(Until.hasObject(By.text(text)), timeoutMs)) {
