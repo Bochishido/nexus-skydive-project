@@ -337,3 +337,34 @@ Current guardrails are PASS on #37 [51131241418](https://github.com/Bochishido/n
 - Physical HONOR ALI-AN00 / MagicOS 9 qualification remains NOT RUN. No emulator result is represented as HONOR performance, audio, camera or background-service acceptance.
 - Gemini direct API remains separately blocked by region/terms suitability (issue #45). No request, key or paid fallback is used.
 - M1.5 and all live-AV PRs remain drafts. No merge, release or milestone completion is claimed on these in-progress results.
+
+
+## 2026-12-23 exact-head status snapshot
+
+This status snapshot supersedes earlier run references where a newer commit cancelled the older job. All current PRs remain **DRAFT / OPEN**. No merge, release or physical-device qualification was performed.
+
+| Workstream | Exact source head | Node CI | Android build / emulator | Guardrails | Security |
+|---|---|---|---|---|---|
+| M1.5 / PR #27 | `d2c72a8c2d2cf47347b546f37c68d8f8682f722d` | PASS [51132013463](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51132013463) | IN PROGRESS [51132013451](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51132013451) | Pending | QUEUED [51132013448](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51132013448) |
+| CameraX foundation / PR #36 | `662f9b0a93675a0aa7a3c40aa0958b64845fea50` | PASS [51131969142](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131969142) | IN PROGRESS [51131969280](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131969280) | PASS [51131969163](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131969163) | QUEUED [51131969279](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131969279) |
+| CameraX emulator test / PR #37 | `e049163b9c69549b3b0535d2deac9e7ee5256a40` | PASS [51131985536](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131985536) | IN PROGRESS [51131985507](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131985507) | PASS [51131985498](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131985498) | IN PROGRESS [51131985495](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131985495) |
+| Bounded multimodal input / PR #38 | `f3162aa26107e21e3a23d8a35467136bb934b842` | PASS [51131994720](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131994720) | IN PROGRESS [51131994887](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131994887) | PASS [51131994508](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131994508) | IN PROGRESS [51131994753](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131994753) |
+| YUV/JPEG bridge / PR #39 | `3420f09f0163ef6deeb786a583e0d7e9e99df1f2` | IN PROGRESS [51132004797](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51132004797) | IN PROGRESS [51132004658](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51132004658) | PASS [51132004596](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51132004596) | IN PROGRESS [51132004578](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51132004578) |
+
+Older runs on heads `5e628ff`, `5f05c1b`, `d492f94`, `3b8ce84`, and `8cb5757` were superseded/cancelled. Cancellation is not a pass or failure. Exact-head Android emulator proof for the diagnostic preview and fixed-header layout remains pending.
+
+### Current blocker register
+
+- [#40 visual QA gate](https://github.com/Bochishido/nexus-skydive-project/issues/40): workflow is on default `main` and the M1.5 feature line; full screen/control coverage and exact-head screenshot review remain in progress.
+- [#41 diagnostic preview](https://github.com/Bochishido/nexus-skydive-project/issues/41): structured validated preview and assertions are present on active branches; final screenshots and Android results pending.
+- [#42 instrumentation reliability](https://github.com/Bochishido/nexus-skydive-project/issues/42): viewport normalization, semantic taps and async status waits are committed; exact-head emulator retests pending.
+- [#43 fixed-chrome viewport](https://github.com/Bochishido/nexus-skydive-project/issues/43): weighted page viewport plus initial/scrolled bounds assertions are present on active UI-validation branches; screenshots pending. Duplicate [#44](https://github.com/Bochishido/nexus-skydive-project/issues/44) was closed as a duplicate of #43.
+- [#31 Dependency Review](https://github.com/Bochishido/nexus-skydive-project/issues/31): repository Dependency Graph remains disabled. CodeQL/Gitleaks do not replace Dependency Review.
+- [#45 Gemini compliance](https://github.com/Bochishido/nexus-skydive-project/issues/45): direct Gemini API remains blocked for the intended personal NEXUS use in Myanmar; no live request, user key or paid fallback is used.
+- [#46 lint triage](https://github.com/Bochishido/nexus-skydive-project/issues/46): 19 warnings / 2 hints need deliberate triage; none is suppressed or declared fixed here.
+- [#28 live interruptible background voice/task session](https://github.com/Bochishido/nexus-skydive-project/issues/28): incomplete.
+- [#29 physical HONOR ALI-AN00 / MagicOS 9 qualification](https://github.com/Bochishido/nexus-skydive-project/issues/29): NOT RUN. Emulator success is not HONOR qualification.
+
+### GitHub milestone-object boundary
+
+The connected GitHub action set does not expose GitHub milestone-object create/update operations. The acceptance register, evidence ledger and this handoff are the canonical milestone-status record for this session. No GitHub milestone object is claimed updated. M1.5 remains draft/pending exact-head Android evidence; no milestone completion or release is claimed.
