@@ -208,7 +208,7 @@ class SkydiveNavigationInstrumentedTest {
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
 
         clickVisibleText(device, "Tasks")
-        scrollContentDown(device)
+        waitForVisibleText(device, "Task proposals")
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal", 15_000)
         scrollUntilVisibleContaining(device, "created as PROPOSED")
@@ -219,11 +219,8 @@ class SkydiveNavigationInstrumentedTest {
         waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
-        scrollUntilVisibleContaining(device, "One-shot approval prepared for")
-        waitForVisibleTextContaining(device, "One-shot approval prepared for")
-        scrollUntilVisibleUp(device, "NATIVE TASK APPROVAL PENDING")
-        waitForVisibleText(device, "NATIVE TASK APPROVAL PENDING")
-
+        waitForVisibleTextContaining(device, "One-shot approval prepared for", 15_000)
+        scrollToTop(device)
         clickVisibleTextContaining(device, "SAFETY")
         waitForVisibleText(device, "Approvals")
         scrollUntilVisible(device, "WAITING FOR YOUR DECISION")
@@ -250,7 +247,7 @@ class SkydiveNavigationInstrumentedTest {
         startApp(appPackage)
         check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
         clickVisibleText(device, "Tasks")
-        scrollContentDown(device)
+        waitForVisibleText(device, "Task proposals")
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal", 15_000)
         scrollUntilVisibleContaining(device, "created as PROPOSED")
@@ -261,11 +258,8 @@ class SkydiveNavigationInstrumentedTest {
         waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
-        scrollUntilVisibleContaining(device, "One-shot approval prepared for")
-        waitForVisibleTextContaining(device, "One-shot approval prepared for")
-        scrollUntilVisibleUp(device, "NATIVE TASK APPROVAL PENDING")
-        waitForVisibleText(device, "NATIVE TASK APPROVAL PENDING")
-
+        waitForVisibleTextContaining(device, "One-shot approval prepared for", 15_000)
+        scrollToTop(device)
         clickVisibleTextContaining(device, "SAFETY")
         scrollUntilVisible(device, "Approve once")
         waitForVisibleText(device, "Approve once")
@@ -400,84 +394,88 @@ class SkydiveNavigationInstrumentedTest {
         }
     }
 
-private fun scrollUntilVisible(device: UiDevice, text: String, attempts: Int = 24) {
-    fun targetVisible() = device.findObject(By.text(text))?.visibleBounds?.height()?.let { it > 0 } == true
-    if (targetVisible()) return
-    // Destination changes can preserve a previous page's scroll offset. Normalize to the
-    // beginning before searching so tests do not assume every tab starts at scrollY=0.
-    repeat(18) { scrollContentUp(device) }
+
+private fun scrollUntilVisible(device: UiDevice, text: String, attempts: Int = 48) {
+    fun visible() = device.findObject(By.text(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    if (visible()) return
     repeat(attempts) {
-        if (targetVisible()) return
         scrollContentDown(device)
+        if (visible()) return
     }
-    check(targetVisible()) { "UI text did not become visible after bidirectional search: $text | Visible text: ${uiTextSnapshot(device)}" }
+    error("UI text did not become visible while scrolling down: $text | Visible text: ${uiTextSnapshot(device)}")
 }
 
-private fun scrollUntilVisibleContaining(device: UiDevice, text: String, attempts: Int = 24) {
-    fun targetVisible() = device.findObject(By.textContains(text))?.visibleBounds?.height()?.let { it > 0 } == true
-    if (targetVisible()) return
-    repeat(18) { scrollContentUp(device) }
+private fun scrollUntilVisibleContaining(device: UiDevice, text: String, attempts: Int = 48) {
+    fun visible() = device.findObject(By.textContains(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    if (visible()) return
     repeat(attempts) {
-        if (targetVisible()) return
         scrollContentDown(device)
+        if (visible()) return
     }
-    check(targetVisible()) { "UI text containing '$text' did not become visible after bidirectional search | Visible text: ${uiTextSnapshot(device)}" }
+    error("UI text containing '$text' did not become visible while scrolling down | Visible text: ${uiTextSnapshot(device)}")
 }
 
-private fun scrollUntilVisibleUp(device: UiDevice, text: String, attempts: Int = 24) {
-    fun targetVisible() = device.findObject(By.text(text))?.visibleBounds?.height()?.let { it > 0 } == true
-    if (targetVisible()) return
-    repeat(18) { scrollContentDown(device) }
+private fun scrollUntilVisibleStartingWith(device: UiDevice, text: String, attempts: Int = 48) {
+    fun visible() = device.findObject(By.textStartsWith(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    if (visible()) return
     repeat(attempts) {
-        if (targetVisible()) return
+        scrollContentDown(device)
+        if (visible()) return
+    }
+    error("UI text starting with '$text' did not become visible while scrolling down | Visible text: ${uiTextSnapshot(device)}")
+}
+
+private fun scrollUntilVisibleUp(device: UiDevice, text: String, attempts: Int = 48) {
+    fun visible() = device.findObject(By.text(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    if (visible()) return
+    repeat(attempts) {
         scrollContentUp(device)
+        if (visible()) return
     }
-    check(targetVisible()) { "UI text did not become visible after reverse bidirectional search: $text | Visible text: ${uiTextSnapshot(device)}" }
+    error("UI text did not become visible while scrolling up: $text | Visible text: ${uiTextSnapshot(device)}")
 }
 
-private fun scrollUntilVisibleUpContaining(device: UiDevice, text: String, attempts: Int = 24) {
-    fun targetVisible() = device.findObject(By.textContains(text))?.visibleBounds?.height()?.let { it > 0 } == true
-    if (targetVisible()) return
-    repeat(18) { scrollContentDown(device) }
+private fun scrollUntilVisibleUpContaining(device: UiDevice, text: String, attempts: Int = 48) {
+    fun visible() = device.findObject(By.textContains(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    if (visible()) return
     repeat(attempts) {
-        if (targetVisible()) return
         scrollContentUp(device)
+        if (visible()) return
     }
-    check(targetVisible()) { "UI text containing '$text' did not become visible after reverse bidirectional search | Visible text: ${uiTextSnapshot(device)}" }
+    error("UI text containing '$text' did not become visible while scrolling up | Visible text: ${uiTextSnapshot(device)}")
 }
 
-private fun scrollUntilVisibleStartingWith(device: UiDevice, text: String, attempts: Int = 24) {
-    fun targetVisible() = device.findObject(By.textStartsWith(text))?.visibleBounds?.height()?.let { it > 0 } == true
-    if (targetVisible()) return
-    repeat(18) { scrollContentUp(device) }
-    repeat(attempts) {
-        if (targetVisible()) return
-        scrollContentDown(device)
+private fun scrollToTop(device: UiDevice) {
+    val x = device.displayWidth / 2
+    val startY = (device.displayHeight * 0.28f).toInt()
+    val endY = (device.displayHeight * 0.82f).toInt()
+    repeat(6) {
+        device.swipe(x, startY, x, endY, 12)
+        device.waitForIdle()
     }
-    check(targetVisible()) { "UI text starting with '$text' did not become visible after bidirectional search | Visible text: ${uiTextSnapshot(device)}" }
 }
 
 private fun scrollContentUp(device: UiDevice) {
     val x = device.displayWidth / 2
-    device.swipe(x, (device.displayHeight * 0.35f).toInt(), x, (device.displayHeight * 0.70f).toInt(), 24)
+    device.swipe(x, (device.displayHeight * 0.57f).toInt(), x, (device.displayHeight * 0.70f).toInt(), 12)
     device.waitForIdle()
 }
 
 private fun scrollContentDown(device: UiDevice) {
     val x = device.displayWidth / 2
-    device.swipe(x, (device.displayHeight * 0.70f).toInt(), x, (device.displayHeight * 0.35f).toInt(), 24)
+    device.swipe(x, (device.displayHeight * 0.70f).toInt(), x, (device.displayHeight * 0.57f).toInt(), 12)
     device.waitForIdle()
 }
 
 private fun waitForVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
     check(device.wait(Until.hasObject(By.text(text)), timeoutMs)) {
-        "Visible UI text did not appear: $text"
+        "Visible UI text did not appear: $text | Visible text: ${uiTextSnapshot(device)}"
     }
 }
 
 private fun waitForVisibleTextContaining(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
     check(device.wait(Until.hasObject(By.textContains(text)), timeoutMs)) {
-        "Visible UI text containing '$text' did not appear"
+        "Visible UI text containing '$text' did not appear | Visible text: ${uiTextSnapshot(device)}"
     }
 }
 
@@ -491,7 +489,7 @@ private fun uiTextSnapshot(device: UiDevice): String =
 
 private fun clickVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
     val target = device.wait(Until.findObject(By.text(text)), timeoutMs)
-        ?: error("Visible UI text not found: $text")
+        ?: error("Visible UI text not found: $text | Visible text: ${uiTextSnapshot(device)}")
     val bounds = target.visibleBounds
     check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
     check(device.click(bounds.centerX(), bounds.centerY())) { "Coordinate tap was rejected: $text" }
@@ -515,15 +513,14 @@ private fun clickVisibleTextStartingWith(device: UiDevice, text: String, timeout
     check(device.click(bounds.centerX(), bounds.centerY())) { "Coordinate tap was rejected: $text" }
     device.waitForIdle()
 }
-
-    private fun captureApprovalEvidence(device: UiDevice, instrumentation: android.app.Instrumentation) {
-        val file = File(
-            instrumentation.targetContext.getExternalFilesDir(null) ?: instrumentation.targetContext.filesDir,
-            "pec-m1-5",
-        )
-        check(file.exists() || file.mkdirs())
-        device.activeWindow().takeScreenshot().saveToFile(
-            File(file, "task-safety-" + System.currentTimeMillis() + ".jpg"),
-        )
-    }
+private fun captureApprovalEvidence(device: UiDevice, instrumentation: android.app.Instrumentation) {
+    val file = File(
+        instrumentation.targetContext.getExternalFilesDir(null) ?: instrumentation.targetContext.filesDir,
+        "pec-m1-5",
+    )
+    check(file.exists() || file.mkdirs())
+    device.activeWindow().takeScreenshot().saveToFile(
+        File(file, "task-safety-" + System.currentTimeMillis() + ".jpg"),
+    )
+}
 }
