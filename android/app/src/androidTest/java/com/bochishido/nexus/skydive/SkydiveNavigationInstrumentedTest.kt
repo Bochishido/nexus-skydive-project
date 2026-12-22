@@ -170,9 +170,10 @@ class SkydiveNavigationInstrumentedTest {
                 )
                 // Open the Android Sharesheet only after the full report was reviewed.
                 clickVisibleText(device, "Share report")
-                // The app supplies this exact chooser title to Intent.createChooser().
-                // Assert the title contract rather than hard-coding OEM/system labels.
-                waitForVisibleText(device, "Share device self-test report")
+                // Android 15's text ACTION_SEND chooser exposes the system heading
+                // "Sharing text"; OEM/system wording does not preserve the app chooser title.
+                waitForVisibleText(device, "Sharing text")
+                waitForVisibleTextContaining(device, "nexus-device-self-test")
                 captureEvidence(
                     filename = "06-device-self-test-sharesheet.jpg",
                     title = "Android Sharesheet opened only after the user reviewed the diagnostic report",

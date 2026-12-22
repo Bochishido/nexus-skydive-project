@@ -53,6 +53,9 @@ class ProcessRecoveryInstrumentedTest {
             "Coordinate tap was rejected: Create local task proposal"
         }
         device.waitForIdle()
+        // The transition status lives below the creation form in the scrollable Tasks page.
+        // Bring it into the viewport before waiting for the Compose accessibility node.
+        scrollUntilVisibleContaining(device, "created as PROPOSED")
         waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
         captureEvidence(device, context, "16-local-task-created-as-proposed.jpg")
         scrollUntilVisible(device, "Accept this local task")
