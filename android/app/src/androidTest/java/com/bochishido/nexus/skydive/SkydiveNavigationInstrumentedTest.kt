@@ -160,6 +160,7 @@ class SkydiveNavigationInstrumentedTest {
                 val shareIntent = Intent(Intent.ACTION_SEND).setType("text/plain")
                 check(instrumentation.targetContext.packageManager.queryIntentActivities(shareIntent, 0).isNotEmpty())
 
+                scrollUntilVisible(device, "Review and share report")
                 clickVisibleText(device, "Review and share report")
                 waitForVisibleText(device, "Review diagnostic report")
                 waitForVisibleTextContaining(device, "schemaVersion")
