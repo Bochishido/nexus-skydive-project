@@ -314,3 +314,10 @@ An Android 15 cloud test device could be started. The APK Runner accepted the lo
 - Added stable, bounded failure codes for app identity, memory snapshot, storage snapshot and a previously attempted local inference failure. Raw exception text and device file paths are not exported.
 - Strengthened `DeviceSelfTestReportSerializer.isValidSerialized` to rebuild the typed report and rerun all semantic validation constraints before export/upload. Exact keys, source, IDs, timestamps, device ranges, capability consistency, test status/failure code formats, field lengths, limitations, 32 KiB size and payload digest are checked.
 - Added tamper regressions for invalid failure-code and app metadata content even when the payload SHA-256 is recomputed. Exact-head CI has not yet run for this follow-up commit.
+
+
+### 2026-12-22 — local inference diagnostic outcome accuracy
+
+- Replaced inference-result inference from a mutable UI status string with explicit attempted/passed/running/cancelled/failure-code state.
+- User cancellation and active inference map to `NOT_RUN`, not `FAIL`. Preflight blocks do not overwrite the last actual inference result. OOM, empty output, interrupted stream and runtime exception have distinct stable codes.
+- Added pure JVM policy tests for cancellation, active state, pass, failure code and fallback behavior. Exact-head CI is pending for this follow-up.

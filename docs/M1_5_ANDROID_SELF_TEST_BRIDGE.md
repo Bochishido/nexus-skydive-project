@@ -260,3 +260,8 @@ The report now attaches bounded machine-readable failure codes to local identity
 The export/upload validator now reconstructs the complete report object and re-runs all creation-time semantic rules: report ID/timestamp, app/source identity, device resource ranges, allowed thermal state, capability consistency, check IDs/statuses/summary lengths/duration/failure-code format, and limitation bounds. It also requires the expected `in_app` source, exact allowlisted JSON keys, SHA-256 integrity and the 32 KiB bound. Recomputed digests do not make semantically malformed content valid.
 
 Regression tests mutate the failure code and app metadata, recompute the digest, and verify rejection before upload.
+
+
+### 2026-12-22 inference diagnostics correction
+
+The last local smoke-test result is now tracked explicitly rather than inferred from display text. Preflight-blocked attempts preserve the previous actual test result; active or user-cancelled tests are `NOT_RUN`; completed output is `PASS`; empty output, interrupted streams, Android OOM and runtime exceptions receive separate bounded failure codes. Raw exception messages are shown locally but never exported in the report. JVM policy tests cover these outcome branches.

@@ -338,3 +338,6 @@ No M1.5 completion percentage is awarded from source presence. The relay's sourc
 ### 2026-12-22 M1.5 self-test report integrity follow-up
 
 The report now emits stable diagnostic failure codes for selected failed local checks, and the persisted/exported report validator re-applies the complete typed semantic constraints, not only shape/digest checks. Tampered failure codes and app metadata with recomputed digests are now explicitly rejected in JVM tests. Exact-head CI/emulator qualification is pending.
+
+
+M1.5 follow-up: diagnostic outcome mapping now explicitly distinguishes a user-cancelled smoke test from a failed inference. Raw exception text is not included in report JSON; stable failure codes are. The mapping has unit tests, pending exact-head CI.

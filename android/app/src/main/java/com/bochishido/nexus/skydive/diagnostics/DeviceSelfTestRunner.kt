@@ -28,6 +28,8 @@ data class DeviceSelfTestInputs(
     val localInferenceSmokeTestAttempted: Boolean,
     val localInferenceSmokeTestPassed: Boolean,
     val localInferenceSmokeTestRunning: Boolean,
+    val localInferenceSmokeTestCancelled: Boolean = false,
+    val localInferenceSmokeTestFailureCode: String? = null,
     val localInferenceSmokeTestDurationMs: Long? = null,
     val localInferenceFirstTokenDurationMs: Long? = null,
 )
@@ -138,27 +140,13 @@ class DeviceSelfTestRunner(private val context: Context) {
             "The local inference engine reports ready; no generation was started by the safe diagnostic.",
             "The local inference engine is not ready.",
         )
-        checks += DeviceSelfTestCheck(
-            testId = "model.inference",
-            status = when {
-                inputs.localInferenceSmokeTestRunning -> DeviceSelfTestStatus.NOT_RUN
-                inputs.localInferenceSmokeTestPassed -> DeviceSelfTestStatus.PASS
-                inputs.localInferenceSmokeTestAttempted -> DeviceSelfTestStatus.FAIL
-                else -> DeviceSelfTestStatus.NOT_RUN
-            },
-            summary = when {
-                inputs.localInferenceSmokeTestRunning ->
-                    "A local inference smoke test is in progress; its output was not included."
-                inputs.localInferenceSmokeTestPassed ->
-                    "The app's latest text-only local inference smoke test completed; generated text was excluded."
-                inputs.localInferenceSmokeTestAttempted ->
-                    "The app's latest local inference smoke test did not complete successfully; generated text was excluded."
-                else -> "No model generation was started by the safe diagnostic."
-            },
-            durationMs = inferenceDurationMs ?: 0L,
-            failureCode = if (inputs.localInferenceSmokeTestAttempted &&
-                !inputs.localInferenceSmokeTestPassed && !inputs.localInferenceSmokeTestRunning
-            ) "LOCAL_INFERENCE_FAILED" else null,
+        checks += DeviceSelfTestInferencePolicy.createCheck(
+            attempted = inputs.localInferenceSmokeTestAttempted,
+            passed = inputs.localInferenceSmokeTestPassed,
+            running = inputs.localInferenceSmokeTestRunning,
+            cancelled = inputs.localInferenceSmokeTestCancelled,
+            durationMs = inferenceDurationMs,
+            failureCode = inputs.localInferenceSmokeTestFailureCode,
         )
         checks += DeviceSelfTestCheck(
             testId = "model.first_token_latency",

@@ -123,3 +123,6 @@ A successful token check confirms repository identity and authentication only; C
 
 
 The self-test upload validator reconstructs the typed report and re-runs all semantic constraints before an export/upload, including failure-code format and device/app/capability bounds. Selected failing checks now carry stable error codes rather than raw exception text. New tamper tests ensure recomputing the payload digest cannot make invalid report content pass validation.
+
+
+The local inference self-test result is explicit: user cancellation and active requests remain `NOT_RUN`; successful complete/truncated output is `PASS`; empty output, interrupted streams, OOM and runtime failures use bounded failure codes. Raw exception text stays local to the UI and is not included in a GitHub diagnostic upload.

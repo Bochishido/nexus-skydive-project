@@ -165,6 +165,10 @@ class MainActivity : ComponentActivity() {
     private var isRunningInference by mutableStateOf(false)
     // Timings from the last separately-run local smoke test. Diagnostics only report these values;
     // they never start another inference request.
+    private var lastLocalInferenceSmokeTestAttempted by mutableStateOf(false)
+    private var lastLocalInferenceSmokeTestPassed by mutableStateOf(false)
+    private var lastLocalInferenceSmokeTestCancelled by mutableStateOf(false)
+    private var lastLocalInferenceSmokeTestFailureCode by mutableStateOf<String?>(null)
     private var lastLocalInferenceTotalDurationMs by mutableStateOf<Long?>(null)
     private var lastLocalInferenceFirstTokenDurationMs by mutableStateOf<Long?>(null)
     private var companionName by mutableStateOf(CompanionIdentity.DEFAULT_NAME)
@@ -1824,9 +1828,11 @@ class MainActivity : ComponentActivity() {
             accessibilityServiceConnected = gateState.serviceConnected,
             offlineAsrPackInstalled = naraSarInstalled,
             offlineVoicePackInstalled = ttsVoiceInstalled,
-            localInferenceSmokeTestAttempted = inferenceStatus != "No local inference test has run.",
-            localInferenceSmokeTestPassed = inferenceStatus.startsWith("Completed:"),
+            localInferenceSmokeTestAttempted = lastLocalInferenceSmokeTestAttempted,
+            localInferenceSmokeTestPassed = lastLocalInferenceSmokeTestPassed,
             localInferenceSmokeTestRunning = isRunningInference,
+            localInferenceSmokeTestCancelled = lastLocalInferenceSmokeTestCancelled,
+            localInferenceSmokeTestFailureCode = lastLocalInferenceSmokeTestFailureCode,
             localInferenceSmokeTestDurationMs = lastLocalInferenceTotalDurationMs,
             localInferenceFirstTokenDurationMs = lastLocalInferenceFirstTokenDurationMs,
         )
@@ -3149,6 +3155,10 @@ class MainActivity : ComponentActivity() {
             return
         }
 
+        lastLocalInferenceSmokeTestAttempted = true
+        lastLocalInferenceSmokeTestPassed = false
+        lastLocalInferenceSmokeTestCancelled = false
+        lastLocalInferenceSmokeTestFailureCode = null
         isRunningInference = true
         lastLocalInferenceTotalDurationMs = null
         lastLocalInferenceFirstTokenDurationMs = null
@@ -3172,22 +3182,34 @@ class MainActivity : ComponentActivity() {
                     firstTokenDurationMs = firstTokenElapsedMs,
                 )
 
-                inferenceStatus = when (accumulator.outcomeAfterNormalCompletion()) {
-                    LocalInferenceResponseOutcome.COMPLETE ->
-                        "Completed: model-authored local stream · $timingSummary."
-                    LocalInferenceResponseOutcome.DISPLAY_TRUNCATED ->
-                        "Completed: display capped at ${LocalInferenceResponseAccumulator.DEFAULT_MAX_DISPLAY_CHARACTERS} characters · $timingSummary."
-                    LocalInferenceResponseOutcome.EMPTY_RESPONSE ->
-                        "No model-authored text was returned · $timingSummary · not counted as a successful inference."
-                    LocalInferenceResponseOutcome.INTERRUPTED ->
-                        "The local inference stream was interrupted · $timingSummary."
+                when (accumulator.outcomeAfterNormalCompletion()) {
+                    LocalInferenceResponseOutcome.COMPLETE -> {
+                        lastLocalInferenceSmokeTestPassed = true
+                        inferenceStatus = "Completed: model-authored local stream · $timingSummary."
+                    }
+                    LocalInferenceResponseOutcome.DISPLAY_TRUNCATED -> {
+                        lastLocalInferenceSmokeTestPassed = true
+                        inferenceStatus = "Completed: display capped at ${LocalInferenceResponseAccumulator.DEFAULT_MAX_DISPLAY_CHARACTERS} characters · $timingSummary."
+                    }
+                    LocalInferenceResponseOutcome.EMPTY_RESPONSE -> {
+                        lastLocalInferenceSmokeTestFailureCode = "LOCAL_INFERENCE_EMPTY_RESPONSE"
+                        inferenceStatus = "No model-authored text was returned · $timingSummary · not counted as a successful inference."
+                    }
+                    LocalInferenceResponseOutcome.INTERRUPTED -> {
+                        lastLocalInferenceSmokeTestFailureCode = "LOCAL_INFERENCE_INTERRUPTED"
+                        inferenceStatus = "The local inference stream was interrupted · $timingSummary."
+                    }
                 }
             } catch (cancelled: CancellationException) {
+                lastLocalInferenceSmokeTestCancelled = true
+                lastLocalInferenceSmokeTestFailureCode = null
                 inferenceStatus = "Local inference was cancelled."
                 throw cancelled
             } catch (failure: OutOfMemoryError) {
+                lastLocalInferenceSmokeTestFailureCode = "LOCAL_INFERENCE_OUT_OF_MEMORY"
                 inferenceStatus = "Android ran out of memory during local inference. The request was stopped; retry only after freeing memory."
             } catch (failure: Exception) {
+                lastLocalInferenceSmokeTestFailureCode = "LOCAL_INFERENCE_FAILED"
                 inferenceStatus = "Local inference failed: " +
                     (failure.message ?: failure.javaClass.simpleName)
             } finally {

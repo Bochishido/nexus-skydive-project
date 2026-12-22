@@ -139,6 +139,27 @@ class DeviceSelfTestReportSerializerTest {
     }
 
     @Test
+    fun structuredFailureCodesAreSerializedWithoutRawExceptionText() {
+        val report = sampleReport(
+            listOf(
+                DeviceSelfTestCheck(
+                    testId = "model.inference",
+                    status = DeviceSelfTestStatus.FAIL,
+                    summary = "The local inference smoke test did not complete successfully.",
+                    failureCode = "LOCAL_INFERENCE_OUT_OF_MEMORY",
+                ),
+            ),
+        )
+        val payload = JSONObject(DeviceSelfTestReportSerializer.serialize(report))
+            .getJSONObject("payload")
+        val check = payload.getJSONArray("checks").getJSONObject(0)
+
+        assertEquals("FAIL", check.getString("status"))
+        assertEquals("LOCAL_INFERENCE_OUT_OF_MEMORY", check.getString("failureCode"))
+        assertFalse(payload.toString().contains("OutOfMemoryError: heap dump path /data/user/0"))
+    }
+
+    @Test
     fun persistedValidationRejectsInvalidFailureCodeEvenWhenDigestMatches() {
         val report = sampleReport(
             listOf(
