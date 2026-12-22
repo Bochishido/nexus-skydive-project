@@ -1,15 +1,20 @@
 # NEXUS SKYDIVE — CANONICAL CONTINUATION HANDOFF
 
-**Snapshot:** 2026-12-22  
+**Snapshot:** 22 December 2026  
 **Repository:** `Bochishido/nexus-skydive-project`  
 **Product:** NEXUS Skydive Android  
-**Package:** `com.bochishido.nexus.skydive` (the CI debug candidate uses the side-by-side `.m14test` suffix)  
+**Package:** `com.bochishido.nexus.skydive` (CI qualification package uses side-by-side suffix `.m14test`)  
 **App version:** `0.1.0-alpha.33`  
-**Target:** HONOR ALI-AN00 / Android 15 / ARM64  
-**Active branch:** `feature/m1-5-device-self-test`  
-**Current source checkpoint:** `341d0a07761c7ed18597556ea0e6a4cd6bee4daf`  
+**Target:** HONOR ALI-AN00 / Android 15 / MagicOS 9 / ARM64  
+**Active M1.5 branch:** `feature/m1-5-device-self-test`  
+**Latest M1.5 branch head:** `d4b3ccc8697fa6f2fef96487cb2e9400e6058987`  
+**M1.5 UI report-preview fix:** `5326d216472254de991c8a6cc360ff29126c0977`  
+**M1.5 report-preview regression test:** `7d8e08c2d338ac58c0d6c095191205366a7e7fd9`  
+**M1.5 page-layout fix:** `20d97995185abd86acea2701de6ac28ae2bf207e`  
+**M1.5 header-overlap assertion:** `d4b3ccc8697fa6f2fef96487cb2e9400e6058987`  
 **Draft PR:** [#27 — M1.5 self-test and diagnostic report](https://github.com/Bochishido/nexus-skydive-project/pull/27)  
-**Base PR:** [#26 — Android 15 emulator/evidence pipeline](https://github.com/Bochishido/nexus-skydive-project/pull/26)
+**Base PR:** [#26 — Android 15 emulator/evidence pipeline](https://github.com/Bochishido/nexus-skydive-project/pull/26)  
+**Live-AV review stack:** [#36](https://github.com/Bochishido/nexus-skydive-project/pull/36) · [#37](https://github.com/Bochishido/nexus-skydive-project/pull/37) · [#38](https://github.com/Bochishido/nexus-skydive-project/pull/38) · [#39](https://github.com/Bochishido/nexus-skydive-project/pull/39)
 
 ## Authority and boundaries
 
@@ -34,18 +39,29 @@
 
 The direct GitHub upload path stores a user-provided fine-grained token with Android Keystore AES-256-GCM, verifies the repository identity, uploads only the bounded diagnostic JSON to the dedicated `nexus-device-reports` branch, and checks existing file bytes before idempotent success. The repository is public; uploaded reports are publicly readable. No real token or live upload is used in CI.
 
-## Current qualification and known failures
+## Current qualification and known failures — 22 December 2026
 
-- **Node CI:** PASS on source SHA `341d0a07761c7ed18597556ea0e6a4cd6bee4daf`, run [51005447499](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51005447499).
-- **Android exact-head CI:** run [51005447471](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51005447471) was in progress at this snapshot. The push event also launched a duplicate Android run [51005442129](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51005442129).
-- **Security:** Gitleaks PASS; CodeQL Actions and JavaScript/TypeScript PASS. Java/Kotlin CodeQL was still running. Dependency Review fails before scanning because repository Dependency Graph is disabled (`GITHUB_DEPENDENCY_GRAPH_ENABLED=false`), tracked in [issue #31](https://github.com/Bochishido/nexus-skydive-project/issues/31). This is not a clean dependency audit.
-- **Previous Android source SHA:** `5771b77556990e7fe517de2c245958f17f996ee0`, run [51003524276](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51003524276). Android JVM/unit tests, lint and ARM64 debug APK build/verification passed. Emulator install/checksum checks passed, but instrumentation ran 10 tests with 4 failures:
-  - Navigation/self-test report preview button was not scrolled into view.
-  - Emergency-stop and process-recovery preparation exceeded the 30-second one-shot approval TTL before the UI assertion.
-  - Process-recovery verifier likewise did not scroll the restored-report preview button into view.
-- **Fixes in current source checkpoint:** the report tests now scroll the review button into view; approval/recovery tests use the fixed bottom navigation rather than six slow swipes. The 30-second TTL, safety gate and app behavior are unchanged. Exact-head Android rerun is pending.
-- **Physical HONOR:** NOT RUN. No emulator result counts as physical device evidence.
-- **Live report upload:** NOT RUN. Mocked HTTP tests and an Android Keystore credential lifecycle test are in source; a real, user-reviewed report upload has not been performed.
+### M1.5 software and visual QA
+
+- Previous complete M1.5 exact-head software pass: source SHA `92699d224a13f87a3dd0d02db2ecc9ade133ead2`, Android run [51017368593](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51017368593). Android build/lint/ARM64 debug APK passed; Android 15 emulator instrumentation **10/10**, with report schema, payload digest and privacy field validation PASS. Evidence artifact ID `17530691665`.
+- That evidence artifact and app-scoped logs were inspected. The report preview was raw JSON; it is now implemented as a validated structured summary (app/build, device, capabilities, checks, limitations) in commit [5326d21](https://github.com/Bochishido/nexus-skydive-project/commit/5326d216472254de991c8a6cc360ff29126c0977). Share/upload still use the original exact serialized report bytes.
+- Instrumentation now requires the structured preview sections and fails if raw `schemaVersion` JSON is visible: commit [7d8e08c](https://github.com/Bochishido/nexus-skydive-project/commit/7d8e08c2d338ac58c0d6c095191205366a7e7fd9).
+- Screenshot review also identified fixed-header/page-content overlap. Destination pages are constrained below fixed app chrome in [commit 20d9799](https://github.com/Bochishido/nexus-skydive-project/commit/20d97995185abd86acea2701de6ac28ae2bf207e). A UiAutomator geometry assertion now checks the Tasks heading begins below the header in commit [d4b3ccc](https://github.com/Bochishido/nexus-skydive-project/commit/d4b3ccc8697fa6f2fef96487cb2e9400e6058987).
+- Latest M1.5 exact-head Android/Node/security runs for head `d4b3ccc8697fa6f2fef96487cb2e9400e6058987`: Android [51126018642](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126018642) pending, Node [51126018647](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126018647) pending/in progress, Security [51126018665](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126018665) queued/pending at this snapshot. Subsequent documentation-only commits may supersede these runs; always inspect the latest head and its matching run.
+- Visual-QA definition: [docs/ANDROID_VISUAL_QA_WORKFLOW.md](docs/ANDROID_VISUAL_QA_WORKFLOW.md). Rollout issues: [#40](https://github.com/Bochishido/nexus-skydive-project/issues/40), preview usability [#41](https://github.com/Bochishido/nexus-skydive-project/issues/41), viewport-independent instrumentation [#42](https://github.com/Bochishido/nexus-skydive-project/issues/42).
+
+### Live audiovisual branches
+
+- PR #39 branch `feature/live-av-media-encoding` latest head `f2edce3253b2`; Android run [51126025816](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126025816) queued, Node run [51126025988](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126025988) queued/in progress, Security run [51126025751](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126025751) in progress. Previous Android stage passed unit tests/lint/ARM64 APK before emulator UI failures; the JPEG encoder instrumentation and YUV conversion tests passed.
+- PR #37 branch `test/live-av-camera-emulator` latest head `04878495d453`; Android run [51126032340](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126032340) pending, Node run [51126032289](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126032289) in progress, Security run [51126032317](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126032317) queued/in progress. The earlier run confirmed actual CameraX ImageAnalysis frame delivery but had a Settings viewport test failure.
+- The earlier UI failures are recorded as test-harness defects in [issue #42](https://github.com/Bochishido/nexus-skydive-project/issues/42). Viewport resets, permission-sheet ordering and semantic click handling are committed; the latest exact-head emulator reruns must prove them.
+- Both child branches inherit the structured report-preview UI fix and add a geometry assertion for the fixed header. Exact-head emulator screenshots must be inspected before marking the visual-QA defect fixed.
+
+### Security
+
+- Gitleaks and CodeQL Actions / JavaScript / Java-Kotlin passed on earlier live-AV heads. Latest CodeQL runs are pending for the current heads.
+- Dependency Review still fails before scanning because GitHub Dependency Graph is disabled. Issue [#31](https://github.com/Bochishido/nexus-skydive-project/issues/31) remains OPEN/BLOCKED. This is not a vulnerability finding and is not a clean dependency audit.
+- The default `main` README now explicitly distinguishes the archive-migration baseline from the active draft Android PR stack. No Android code was merged to `main`.
 
 ## Milestone state
 
@@ -66,16 +82,20 @@ M1.5 gate-level PASS/FAIL/BLOCKED/NOT RUN labels and the evidence IDs live in `d
 - [Issue #30](https://github.com/Bochishido/nexus-skydive-project/issues/30): duplicate push/PR Android builds still consume extra GitHub Actions minutes.
 - [Issue #31](https://github.com/Bochishido/nexus-skydive-project/issues/31): enable GitHub Dependency Graph to unblock Dependency Review.
 - [Issue #32](https://github.com/Bochishido/nexus-skydive-project/issues/32): optional Gemini provider scope; separate from M1.5.
+- [Issue #40](https://github.com/Bochishido/nexus-skydive-project/issues/40): mandatory visual QA rollout.
+- [Issue #41](https://github.com/Bochishido/nexus-skydive-project/issues/41): structured diagnostic report preview.
+- [Issue #42](https://github.com/Bochishido/nexus-skydive-project/issues/42): viewport-independent Android instrumentation.
 - PR #33 is an earlier Gemini implementation draft; PR #34 is the clean candidate but is based on an older M1.5 base SHA and GitHub reports it non-mergeable. Neither is included in this branch.
 
 ## Next gates
 
-1. Finish exact-head Android build/unit/lint/ARM64 APK checks and inspect their reports.
-2. Finish the Android 15 emulator suite, inspect all ten test results, screenshots and sanitized logs, then repair any remaining genuine failures.
-3. Re-run exact-head security analysis; enable Dependency Graph in repository security settings before treating Dependency Review as PASS.
-4. Verify APK identity, package, ABI, signature and SHA-256 from the same source SHA as the emulator tests.
-5. Keep emulator and physical HONOR results separate. The owner must install/qualify a final candidate on HONOR only after CI and APK integrity gates pass.
-6. Keep PRs #26 and #27 draft until all M1.5 acceptance gates pass. Do not start M1.6 or merge/release without explicit approval.
+1. Complete Android build/JVM/lint/ARM64 packaging and Android 15 emulator runs on the latest exact heads of #27, #37 and #39.
+2. Download and inspect each latest emulator screenshot/log artifact. Verify every primary destination, scroll boundary, permission state, report preview, task approval and camera frame; file exact-SHA defects and rerun fixes.
+3. Requalify the structured diagnostic preview and header-layout assertion from the current M1.5 branch, not the older 92699 source.
+4. Complete the current Gitleaks/CodeQL runs. Enable Dependency Graph in repository settings and rerun Dependency Review before claiming a clean dependency audit.
+5. Verify APK package/version/ABI/signature/checksum and tie all evidence to its exact source SHA.
+6. Physical HONOR qualification remains NOT RUN and cannot be replaced by emulator evidence. The owner must install the final candidate once CI gates pass; verify real model, camera/mic, performance, thermal and MagicOS background behavior separately.
+7. Keep PRs #26/#27/#36–#39 as drafts until their own exit gates pass. Do not start M1.6, merge or publish a release without explicit approval.
 
 ## Key records
 
