@@ -9,7 +9,7 @@
 
 ## Build
 
-Pinned toolchain: JDK 17, Android Gradle Plugin 9.4.1, Gradle 9.6.0, compile SDK 36. The application packages `arm64-v8a` native libraries only.
+Pinned toolchain: JDK 17, Android Gradle Plugin 9.3.2, Kotlin/Compose compiler 2.4.21, Gradle 9.6.0, compile SDK 36. Kotlin 2.4.21 includes the June 2026 build-cache deserialization security fix and remains within the supported CodeQL Kotlin 2.4.x range. The application packages `arm64-v8a` native libraries only.
 
 ```bash
 gradle -p android testDebugUnitTest lintDebug assembleDebug --no-daemon
