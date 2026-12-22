@@ -40,25 +40,10 @@ class GeminiApiClient(
             throw GeminiApiException(GeminiProviderPolicy.MODEL_UNAVAILABLE)
         }
 
-        val imageBytes = imageFile?.let { file ->
-            if (!file.isFile || file.length() !in 1..GeminiProviderPolicy.MAX_IMAGE_BYTES.toLong()) {
-                throw GeminiApiException(GeminiProviderPolicy.REQUEST_REJECTED)
-            }
-            file.readBytes().also {
-                if (it.size > GeminiProviderPolicy.MAX_IMAGE_BYTES) {
-                    throw GeminiApiException(GeminiProviderPolicy.REQUEST_REJECTED)
-                }
-            }
-        }
-        val mimeType = if (imageBytes == null) null else "image/jpeg"
-        val requestBody = try {
-            GeminiProviderPolicy.buildRequestBody(prompt, imageBytes, mimeType)
-        } catch (_: IllegalArgumentException) {
-            throw GeminiApiException(GeminiProviderPolicy.REQUEST_REJECTED)
-        }
+        var imageBytes: ByteArray? = null
+        var requestBody: String? = null
 
-        // Google documents alt=sse for REST streaming. Accept alone does not opt the
-        // Interactions endpoint into its SSE response mode.
+        // Interactions REST streaming is enabled with stream=true in the request body.
         val endpoint = URL("https://generativelanguage.googleapis.com/v1beta/interactions")
         val connectionRef = AtomicReference<HttpURLConnection?>(null)
         // The watcher is a child of this request. Cancellation disconnects the blocking
@@ -74,6 +59,24 @@ class GeminiApiClient(
         }
 
         try {
+            imageBytes = imageFile?.let { file ->
+                if (!file.isFile || file.length() !in 1..GeminiProviderPolicy.MAX_IMAGE_BYTES.toLong()) {
+                    throw GeminiApiException(GeminiProviderPolicy.REQUEST_REJECTED)
+                }
+                val owned = file.readBytes()
+                if (owned.size > GeminiProviderPolicy.MAX_IMAGE_BYTES) {
+                    owned.fill(0)
+                    throw GeminiApiException(GeminiProviderPolicy.REQUEST_REJECTED)
+                }
+                owned
+            }
+            val mimeType = if (imageBytes == null) null else "image/jpeg"
+            requestBody = try {
+                GeminiProviderPolicy.buildRequestBody(prompt, imageBytes, mimeType)
+            } catch (_: IllegalArgumentException) {
+                throw GeminiApiException(GeminiProviderPolicy.REQUEST_REJECTED)
+            }
+
             val connection = connectionFactory(endpoint)
             connectionRef.set(connection)
             currentCoroutineContext().ensureActive()
@@ -90,9 +93,16 @@ class GeminiApiClient(
                 setRequestProperty("x-goog-api-key", normalizedKey)
             }
 
-            connection.outputStream.use { output ->
-                output.write(requestBody.toByteArray(Charsets.UTF_8))
-                output.flush()
+            val requestBuffer = checkNotNull(requestBody).toByteArray(Charsets.UTF_8)
+            try {
+                connection.outputStream.use { output ->
+                    output.write(requestBuffer)
+                    output.flush()
+                }
+            } finally {
+                // This temporary UTF-8 payload can contain Base64 image data.
+                requestBuffer.fill(0)
+                requestBody = null
             }
 
             val responseCode = connection.responseCode
@@ -189,6 +199,9 @@ class GeminiApiClient(
             currentCoroutineContext().ensureActive()
             throw GeminiApiException(GeminiProviderPolicy.NETWORK_UNAVAILABLE)
         } finally {
+            // Wipe the owned image copy on success, HTTP failure, stream failure or cancellation.
+            imageBytes?.fill(0)
+            requestBody = null
             disconnectOnCancellation.cancel()
             connectionRef.get()?.disconnect()
         }
