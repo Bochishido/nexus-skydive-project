@@ -138,5 +138,5 @@ jobs:
             echo "- Both pinned legacy branch snapshots copied."
             echo "- Git blob hashes verified against source for every copied file."
             echo "- Full legacy Git history bundle created and verified."
-            echo "- Migration branch: `$MIGRATION_BRANCH`."
+            printf '%s\n' "- Migration branch: \`$MIGRATION_BRANCH\`."
           } >> "$GITHUB_STEP_SUMMARY"
