@@ -72,7 +72,7 @@ jobs:
 
       - name: Run JVM unit tests, lint, and assemble production-targeted ARM64 debug APK
         run: |
-          gradle -p android testDebugUnitTest lintDebug assembleDebug --no-daemon
+          bash scripts/ci/gradle-with-plugin-resolution-retry.sh gradle -p android testDebugUnitTest lintDebug assembleDebug --no-daemon
 
       - name: Verify APK identity, permissions, signature and checksum
         shell: bash
@@ -132,7 +132,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gradle -p android -PskydiveEmulator=true assembleDebug assembleDebugAndroidTest --no-daemon
+          bash scripts/ci/gradle-with-plugin-resolution-retry.sh gradle -p android -PskydiveEmulator=true assembleDebug assembleDebugAndroidTest --no-daemon
           app_apk="android/app/build/outputs/apk/debug/app-debug.apk"
           test_apk="android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
           test -s "$app_apk"
