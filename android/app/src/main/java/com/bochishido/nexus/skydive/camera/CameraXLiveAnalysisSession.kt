@@ -130,15 +130,16 @@ class CameraXLiveAnalysisSession(
                                 LiveVideoFramePolicy.TARGET_WIDTH,
                                 LiveVideoFramePolicy.TARGET_HEIGHT,
                             ),
-                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER,
                         ),
                     )
                     .build()
 
                 analysis = ImageAnalysis.Builder()
                     .setResolutionSelector(resolutionSelector)
+                    // KEEP_ONLY_LATEST has its own single pending-image behavior;
+                    // setImageQueueDepth only applies to BLOCK_PRODUCER.
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .setImageQueueDepth(1)
                     .build()
                     .also { useCase ->
                         useCase.setAnalyzer(analysisExecutor, ::analyze)
@@ -240,6 +241,12 @@ class CameraXLiveAnalysisSession(
                 copiedU?.bytes?.fill(0)
                 copiedV?.bytes?.fill(0)
                 throw failure
+            } catch (failure: OutOfMemoryError) {
+                copiedY?.bytes?.fill(0)
+                copiedU?.bytes?.fill(0)
+                copiedV?.bytes?.fill(0)
+                incrementOversizedDrops()
+                return
             }
 
             // Ownership has moved into LiveVideoFrame; advance the sample clock only after a valid copy.
