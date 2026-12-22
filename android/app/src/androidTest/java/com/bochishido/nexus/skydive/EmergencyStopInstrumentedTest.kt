@@ -30,14 +30,16 @@ class EmergencyStopInstrumentedTest {
         captureEvidence(device, instrumentation, "10-local-task-create-result.jpg")
         // Wait for each durable task transition before interacting with its next control.
         // The same sequence is covered by the passing navigation approval scenario.
-        scrollUntilVisibleContaining(device, "created as PROPOSED")
-        waitForVisibleTextContaining(device, "created as PROPOSED")
+        // The creation status is already below the form. Wait before scrolling so the test does not swipe past it.
+        waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
         scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task", 15_000)
         scrollUntilVisibleUpContaining(device, "accepted locally")
         waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
+        // Approval status lives above the long task list; return to the top before asserting it.
+        scrollToTop(device)
         waitForVisibleTextContaining(device, "One-shot approval prepared for", 15_000)
         // Reach Approvals through the fixed bottom navigation. Avoid six slow swipes
         // here: the one-shot capability intentionally expires after 30 seconds.
