@@ -4,7 +4,8 @@
 
 **Active Android continuation handoff:** [NEXUS_START_HERE.md on the M1.5 branch](https://github.com/Bochishido/nexus-skydive-project/blob/feature/m1-5-device-self-test/NEXUS_START_HERE.md)  
 **Current Android acceptance register:** [Android-only acceptance register](https://github.com/Bochishido/nexus-skydive-project/blob/feature/m1-5-device-self-test/docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md)  
-**Required screen/screenshot QA workflow:** [Android visual QA workflow](https://github.com/Bochishido/nexus-skydive-project/blob/feature/m1-5-device-self-test/docs/ANDROID_VISUAL_QA_WORKFLOW.md)
+**Required screen/screenshot QA workflow:** [Android visual QA workflow](docs/ANDROID_VISUAL_QA_WORKFLOW.md)  
+**Pull-request evidence checklist:** [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md)
 
 **Primary product:** NEXUS Skydive for Android phones  
 **Integrated component:** NEXUS Core  
