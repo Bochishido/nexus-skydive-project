@@ -9,6 +9,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCase
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
@@ -86,6 +87,7 @@ class CameraXLiveAnalysisSession(
         if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) !=
             PackageManager.PERMISSION_GRANTED
         ) {
+            started.set(false)
             mainExecutor.execute {
                 if (!closed.get()) onFailure("Camera permission is not granted. Live video remains stopped.")
             }
@@ -140,10 +142,9 @@ class CameraXLiveAnalysisSession(
                 val selector = CameraSelector.Builder()
                     .requireLensFacing(lensFacing)
                     .build()
-                val useCases = buildList {
-                    preview?.let(::add)
-                    add(analysis)
-                }.toTypedArray()
+                val useCases = mutableListOf<UseCase>()
+                preview?.let { useCases.add(it) }
+                useCases.add(analysis)
 
                 if (closed.get()) {
                     analysis.clearAnalyzer()
@@ -151,10 +152,10 @@ class CameraXLiveAnalysisSession(
                     return@addListener
                 }
 
-                resolvedProvider.bindToLifecycle(lifecycleOwner, selector, *useCases)
+                resolvedProvider.bindToLifecycle(lifecycleOwner, selector, *useCases.toTypedArray())
 
                 if (closed.get()) {
-                    resolvedProvider.unbind(*useCases)
+                    resolvedProvider.unbind(*useCases.toTypedArray())
                     analysis.clearAnalyzer()
                     analysisExecutor.shutdown()
                     return@addListener
@@ -202,7 +203,14 @@ class CameraXLiveAnalysisSession(
                 return
             }
 
-            val frame = LiveVideoFrame(
+            var copiedY: LiveVideoPlane? = null
+            var copiedU: LiveVideoPlane? = null
+            var copiedV: LiveVideoPlane? = null
+            val frame = try {
+                copiedY = copyPlane(planes[0])
+                copiedU = copyPlane(planes[1])
+                copiedV = copyPlane(planes[2])
+                LiveVideoFrame(
                 sequenceNumber = nextSequenceNumber++,
                 timestampNs = timestamp,
                 width = image.width,
@@ -212,19 +220,27 @@ class CameraXLiveAnalysisSession(
                 cropTop = image.cropRect.top,
                 cropRight = image.cropRect.right,
                 cropBottom = image.cropRect.bottom,
-                yPlane = copyPlane(planes[0]),
-                uPlane = copyPlane(planes[1]),
-                vPlane = copyPlane(planes[2]),
-            )
+                    yPlane = checkNotNull(copiedY),
+                    uPlane = checkNotNull(copiedU),
+                    vPlane = checkNotNull(copiedV),
+                )
+            } catch (failure: Exception) {
+                copiedY?.bytes?.fill(0)
+                copiedU?.bytes?.fill(0)
+                copiedV?.bytes?.fill(0)
+                throw failure
+            }
 
-            // Advance the sample clock only after a valid, bounded frame was copied.
+            // Ownership has moved into LiveVideoFrame; advance the sample clock only after a valid copy.
             lastAcceptedTimestampNs = timestamp
             synchronized(this) { sampledFrames += 1L }
-            frameBuffer.offer(frame)
-            try {
-                onFrameAvailable()
-            } catch (_: Exception) {
-                // A notification callback must not kill CameraX's analyzer thread.
+            val offered = frameBuffer.offer(frame)
+            if (offered != LatestOnlyLiveVideoFrameBuffer.OfferResult.REJECTED_CLOSED) {
+                try {
+                    onFrameAvailable()
+                } catch (_: Exception) {
+                    // A notification callback must not kill CameraX's analyzer thread.
+                }
             }
         } catch (_: Exception) {
             incrementMalformedDrops()
