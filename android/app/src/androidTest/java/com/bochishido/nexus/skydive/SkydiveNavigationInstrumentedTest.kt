@@ -99,8 +99,8 @@ class SkydiveNavigationInstrumentedTest {
             if (destination == "Tasks") {
                 scrollTaskObjectiveToHeaderAndAssert(device)
                 captureEvidence(
-                    filename = "20-task-objective-below-fixed-header.jpg",
-                    title = "NEXUS Skydive Task objective label positioned near the fixed AppHeader without overlap",
+                    filename = "20-new-local-task-section-below-fixed-header.jpg",
+                    title = "NEXUS Skydive NEW LOCAL TASK section remains below the fixed AppHeader while scrolling",
                 )
                 scrollToBottomAndAssertLocalTaskState(device)
                 captureEvidence(
@@ -519,25 +519,26 @@ private fun scrollTaskObjectiveToHeaderAndAssert(device: UiDevice) {
         ?.visibleBounds?.bottom
         ?: error("Persistent AppHeader anchor was not exposed while checking the scrolled Tasks page.")
 
-    // Scroll the Task objective label toward the fixed header. Stop as soon as it
-    // reaches the top boundary, before a swipe can move it completely off-screen.
-    var objectiveTop = -1
-    var objectiveBottom = -1
+    // Use the static section heading rather than the OutlinedTextField label.
+    // Compose exposes the static heading as its own accessibility node, while
+    // the floating TextField label may be merged into the editable control.
+    var sectionTop = -1
+    var sectionBottom = -1
     for (attempt in 0 until 32) {
-        val objective = device.findObject(By.text("Task objective"))
-        if (objective != null) {
-            val bounds = objective.visibleBounds
+        val section = device.findObject(By.text("NEW LOCAL TASK"))
+        if (section != null) {
+            val bounds = section.visibleBounds
             if (bounds.height() > 0 && bounds.top <= headerBottom + 44) {
-                objectiveTop = bounds.top
-                objectiveBottom = bounds.bottom
+                sectionTop = bounds.top
+                sectionBottom = bounds.bottom
                 break
             }
         }
         scrollContentDown(device)
     }
-    check(objectiveTop >= headerBottom + 4 && objectiveBottom > objectiveTop) {
-        "Scrolled Task objective label overlaps or is clipped by the fixed AppHeader: " +
-            "labelTop=$objectiveTop labelBottom=$objectiveBottom headerBottom=$headerBottom. " +
+    check(sectionTop >= headerBottom + 4 && sectionBottom > sectionTop) {
+        "Scrolled NEW LOCAL TASK section overlaps or is clipped by the fixed AppHeader: " +
+            "sectionTop=$sectionTop sectionBottom=$sectionBottom headerBottom=$headerBottom. " +
             "Visible text: ${uiTextSnapshot(device)}"
     }
 }
