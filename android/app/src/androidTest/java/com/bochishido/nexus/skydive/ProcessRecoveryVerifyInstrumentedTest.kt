@@ -30,8 +30,18 @@ class ProcessRecoveryVerifyInstrumentedTest {
         scrollUntilVisible(device, "Review and share report")
         clickVisibleText(device, "Review and share report")
         waitForVisibleText(device, "Review diagnostic report")
-        waitForVisibleTextContaining(device, "schemaVersion")
+        waitForVisibleText(device, "APP & BUILD")
+        waitForVisibleText(device, "DEVICE")
         captureEvidence(device, context, "13-device-self-test-report-restored-after-process-restart.jpg")
+        scrollUntilVisible(device, "CAPABILITIES")
+        waitForVisibleText(device, "CAPABILITIES")
+        scrollUntilVisible(device, "CHECK RESULTS")
+        waitForVisibleText(device, "CHECK RESULTS")
+        scrollUntilVisible(device, "LIMITATIONS")
+        waitForVisibleText(device, "LIMITATIONS")
+        check(device.findObject(By.textContains("schemaVersion")) == null) {
+            "The restored diagnostic preview must show structured sections, not raw JSON."
+        }
         clickVisibleText(device, "Cancel")
 
         clickVisibleTextContaining(device, "SAFETY")
