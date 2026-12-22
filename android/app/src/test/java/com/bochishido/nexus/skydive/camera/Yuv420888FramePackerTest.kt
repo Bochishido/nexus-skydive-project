@@ -91,6 +91,32 @@ class Yuv420888FramePackerTest {
     }
 
     @Test
+    fun appliesNonZeroCameraBufferOffsetsToCroppedPlaneCoordinates() {
+        val frame = frame(
+            width = 4,
+            height = 4,
+            crop = intArrayOf(2, 2, 4, 4),
+            y = LiveVideoPlane(
+                byteArrayOf(9, 10, 11, 12, 13, 14, 15, 16),
+                rowStride = 4,
+                pixelStride = 1,
+                bufferOffset = 8,
+            ),
+            u = LiveVideoPlane(byteArrayOf(4), rowStride = 2, pixelStride = 1, bufferOffset = 3),
+            v = LiveVideoPlane(byteArrayOf(8), rowStride = 2, pixelStride = 1, bufferOffset = 3),
+        )
+        val packed = Yuv420888FramePacker.pack(frame)
+        try {
+            assertEquals(2, packed.width)
+            assertEquals(2, packed.height)
+            assertArrayEquals(byteArrayOf(11, 12, 15, 16, 8, 4), packed.nv21)
+        } finally {
+            packed.close()
+            frame.close()
+        }
+    }
+
+    @Test
     fun closingPackedFrameWipesItsNv21Buffer() {
         val frame = frame(
             width = 2,
