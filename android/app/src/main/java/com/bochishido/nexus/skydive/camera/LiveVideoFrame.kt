@@ -47,4 +47,6 @@ data class LiveVideoPlane(
     val bytes: ByteArray,
     val rowStride: Int,
     val pixelStride: Int,
+    /** Original ByteBuffer position from which [bytes] were copied. */
+    val bufferOffset: Int = 0,
 )
