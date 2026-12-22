@@ -9,7 +9,7 @@
 
 ## Build
 
-Pinned toolchain: JDK 17, Android Gradle Plugin 9.4.1, Gradle 9.6.0, compile SDK 36. The application packages `arm64-v8a` native libraries only.
+Pinned toolchain: JDK 17, Android Gradle Plugin 9.3.2, Kotlin/Compose compiler 2.4.21, Gradle 9.6.0, compile SDK 36. Kotlin 2.4.21 includes the June 2026 build-cache deserialization security fix and remains within the supported CodeQL Kotlin 2.4.x range. The Compose plugin ID resolves directly to the published implementation module in Maven Central, avoiding a separate Gradle Plugin Portal marker lookup. The application packages `arm64-v8a` native libraries only.
 
 ```bash
 gradle -p android testDebugUnitTest lintDebug assembleDebug --no-daemon
@@ -109,3 +109,23 @@ Until this evidence is collected, Android runtime acceptance remains **0/100**. 
 - [Alpha.29 bounded offline ASR QA](../docs/ALPHA29_BOUNDED_OFFLINE_ASR_QA.md)
 - [Free-first multimodal architecture](../docs/ANDROID_MULTIMODAL_FREE_FIRST_ARCHITECTURE.md)
 - [Nocturne Observatory design research](../docs/NOCTURNE_OBSERVATORY_DESIGN_RESEARCH.md)
+
+
+## Device self-test GitHub report relay
+
+The optional relay uploads only the schema-validated `nexus-device-self-test/v1` JSON report after the user reviews it and taps **Upload to GitHub**. It writes to the dedicated `nexus-device-reports` branch under `qa/device-self-tests/`; it does not push to or modify `main`. Duplicate report paths are not committed twice.
+
+Configure a fine-grained GitHub personal access token for this repository only. Grant **Contents: read and write** (repository metadata read is also required to verify the destination). The token is verified against this exact repository, encrypted with Android Keystore AES-256-GCM and never included in the report, diagnostics, logs or APK constants. The Settings screen can forget it and remove the encrypted credential.
+
+**Privacy warning:** this repository is currently public. Reports uploaded here are publicly readable. Each report contains app version/source commit/branch, manufacturer/model, Android API level, RAM/storage snapshot, thermal status, capability flags and bounded diagnostic statuses. It excludes chats, prompts, generated model text, media, location, clipboard, contacts, notifications and unique device identifiers. Do not upload unless that metadata is acceptable to publish.
+
+A successful token check confirms repository identity and authentication only; Contents write permission is confirmed by the upload operation. A report is not marked uploaded until the GitHub Contents API returns success. If GitHub is unavailable, the locally saved report remains available for manual sharing.
+
+
+The self-test upload validator reconstructs the typed report and re-runs all semantic constraints before an export/upload, including failure-code format and device/app/capability bounds. Selected failing checks now carry stable error codes rather than raw exception text. New tamper tests ensure recomputing the payload digest cannot make invalid report content pass validation.
+
+
+The local inference self-test result is explicit: user cancellation and active requests remain `NOT_RUN`; successful complete/truncated output is `PASS`; empty output, interrupted streams, OOM and runtime failures use bounded failure codes. Raw exception text stays local to the UI and is not included in a GitHub diagnostic upload.
+
+
+The report relay verifies the byte contents of any pre-existing file at the unique report path. Identical content is treated as an idempotent prior upload; mismatched or unverifiable content fails closed without overwriting or claiming success.

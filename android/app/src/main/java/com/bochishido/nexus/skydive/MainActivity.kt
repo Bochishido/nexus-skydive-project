@@ -92,6 +92,8 @@ import com.bochishido.nexus.skydive.model.LocalInferenceResponseAccumulator
 import com.bochishido.nexus.skydive.model.LocalInferenceResponseOutcome
 import com.bochishido.nexus.skydive.model.LocalModelStore
 import com.bochishido.nexus.skydive.model.LocalModelMemoryPolicy
+import com.bochishido.nexus.skydive.model.LocalModelOperationPolicy
+import com.bochishido.nexus.skydive.model.LocalModelOperationState
 import com.bochishido.nexus.skydive.model.RuntimePerformanceSummary
 import com.bochishido.nexus.skydive.model.LocalModelUiState
 import com.bochishido.nexus.skydive.model.ModelInputProvider
@@ -127,6 +129,14 @@ import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.TimeoutException
 import java.io.FileOutputStream
 import java.util.UUID
+import com.bochishido.nexus.skydive.diagnostics.DeviceSelfTestInputs
+import com.bochishido.nexus.skydive.diagnostics.DeviceSelfTestReportSerializer
+import com.bochishido.nexus.skydive.diagnostics.DeviceSelfTestRunner
+import com.bochishido.nexus.skydive.diagnostics.DeviceSelfTestStatus
+import com.bochishido.nexus.skydive.diagnostics.GitHubDeviceReportClient
+import com.bochishido.nexus.skydive.diagnostics.GitHubDeviceReportException
+import com.bochishido.nexus.skydive.diagnostics.GitHubReportCredentialStore
+import com.bochishido.nexus.skydive.diagnostics.GitHubReportPolicy
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -155,6 +165,14 @@ class MainActivity : ComponentActivity() {
     private var inferenceStatus by mutableStateOf("No local inference test has run.")
     private var inferenceOutput by mutableStateOf("")
     private var isRunningInference by mutableStateOf(false)
+    // Timings from the last separately-run local smoke test. Diagnostics only report these values;
+    // they never start another inference request.
+    private var lastLocalInferenceSmokeTestAttempted by mutableStateOf(false)
+    private var lastLocalInferenceSmokeTestPassed by mutableStateOf(false)
+    private var lastLocalInferenceSmokeTestCancelled by mutableStateOf(false)
+    private var lastLocalInferenceSmokeTestFailureCode by mutableStateOf<String?>(null)
+    private var lastLocalInferenceTotalDurationMs by mutableStateOf<Long?>(null)
+    private var lastLocalInferenceFirstTokenDurationMs by mutableStateOf<Long?>(null)
     private var companionName by mutableStateOf(CompanionIdentity.DEFAULT_NAME)
     private var chatDraft by mutableStateOf("")
     private var selectedChatImageUri: Uri? = null
@@ -213,6 +231,17 @@ class MainActivity : ComponentActivity() {
     private var coreTokenInput by mutableStateOf("")
     private var hasSavedCoreCredentials by mutableStateOf(false)
     private var coreConnectionStatus by mutableStateOf("Not configured")
+    private var deviceSelfTestStatus by mutableStateOf("Not run")
+    private var deviceSelfTestSummary by mutableStateOf("Check app identity, private storage, Keystore and device resource state. No media or network access is performed.")
+    private var deviceSelfTestReportText by mutableStateOf("")
+    private var isRunningDeviceSelfTest by mutableStateOf(false)
+    private var githubReportTokenInput by mutableStateOf("")
+    private var hasSavedGitHubReportToken by mutableStateOf(false)
+    private var githubReportCredentialStatus by mutableStateOf("No upload token saved. Reports remain private on this phone.")
+    private var githubReportUploadStatus by mutableStateOf("Not uploaded")
+    private var githubReportUploadUrl by mutableStateOf("")
+    private var isSavingGitHubReportToken by mutableStateOf(false)
+    private var isUploadingGitHubReport by mutableStateOf(false)
     private var coreConnectionReady by mutableStateOf(false)
     private var isTestingCoreConnection by mutableStateOf(false)
     private var planObjective by mutableStateOf("")
@@ -247,6 +276,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var modelStore: LocalModelStore
     private lateinit var runtimeViewModel: SkydiveRuntimeViewModel
     private lateinit var coreCredentialStore: NexusCoreCredentialStore
+    private lateinit var githubReportCredentialStore: GitHubReportCredentialStore
     private lateinit var agentActionJournal: AgentActionJournal
     private lateinit var agentTaskGraphStore: AgentTaskGraphStore
     private lateinit var agentTaskExecutionCoordinator: AgentTaskExecutionCoordinator
@@ -339,6 +369,17 @@ class MainActivity : ComponentActivity() {
                 agentToolStatus = "An interrupted tool request was reconciled. No action was replayed; check any target app manually."
             }
         }
+        activityScope.launch {
+            val savedDiagnostic = withContext(Dispatchers.IO) {
+                readPersistedDeviceSelfTestReport()
+            }
+            if (savedDiagnostic != null) {
+                deviceSelfTestReportText = savedDiagnostic
+                deviceSelfTestStatus = "Saved report ready"
+                deviceSelfTestSummary =
+                    "Restored the latest diagnostic report from app-private storage. Review it before choosing a share destination."
+            }
+        }
         companionName = getSharedPreferences(COMPANION_PREFERENCES, MODE_PRIVATE)
             .getString(COMPANION_NAME_KEY, CompanionIdentity.DEFAULT_NAME)
             ?.takeIf(CompanionIdentity::isValidName)
@@ -397,7 +438,19 @@ class MainActivity : ComponentActivity() {
             chatStatus = "Previous chat restored. The local model will use recent transcript context for this session."
         }
         coreCredentialStore = NexusCoreCredentialStore(applicationContext)
+        githubReportCredentialStore = GitHubReportCredentialStore(applicationContext)
         restoreCoreCredentials()
+        activityScope.launch {
+            val restored = withContext(Dispatchers.IO) {
+                githubReportCredentialStore.load() != null
+            }
+            hasSavedGitHubReportToken = restored
+            githubReportCredentialStatus = if (restored) {
+                "Fine-grained token encrypted with Android Keystore. Repository identity can be checked before upload."
+            } else {
+                "No upload token saved. Reports remain private on this phone."
+            }
+        }
         modelStore = LocalModelStore(
             modelDirectory = File(filesDir, "models"),
             inputProvider = ModelInputProvider { sourceUri ->
@@ -548,6 +601,24 @@ class MainActivity : ComponentActivity() {
                 onCancelLocalTask = ::cancelNativeLocalTask,
                 onPlanObjectiveChange = { planObjective = it.take(4_000) },
                 onCreatePlan = ::createCorePlan,
+                deviceSelfTestStatus = deviceSelfTestStatus,
+                deviceSelfTestSummary = deviceSelfTestSummary,
+                deviceSelfTestReportPreview = deviceSelfTestReportText,
+                isRunningDeviceSelfTest = isRunningDeviceSelfTest,
+                hasDeviceSelfTestReport = deviceSelfTestReportText.isNotBlank(),
+                onRunDeviceSelfTest = ::runDeviceSelfTest,
+                onShareDeviceSelfTestReport = ::shareDeviceSelfTestReport,
+                githubReportTokenInput = githubReportTokenInput,
+                hasSavedGitHubReportToken = hasSavedGitHubReportToken,
+                githubReportCredentialStatus = githubReportCredentialStatus,
+                githubReportUploadStatus = githubReportUploadStatus,
+                githubReportUploadUrl = githubReportUploadUrl,
+                isSavingGitHubReportToken = isSavingGitHubReportToken,
+                isUploadingGitHubReport = isUploadingGitHubReport,
+                onGitHubReportTokenChange = { githubReportTokenInput = it.take(GitHubReportPolicy.MAX_TOKEN_CHARACTERS) },
+                onSaveGitHubReportToken = ::saveGitHubReportToken,
+                onForgetGitHubReportToken = ::forgetGitHubReportToken,
+                onUploadDeviceSelfTestReport = ::uploadDeviceSelfTestReport,
             )
         }
     }
@@ -755,6 +826,7 @@ class MainActivity : ComponentActivity() {
                 }
             } catch (cancelled: CancellationException) {
                 // Leave ACTION_STARTED nonterminal. The next Activity records OUTCOME_UNKNOWN.
+                isSendingChat = false
                 throw cancelled
             } catch (failure: Exception) {
                 result = "FAILED: NEXUS could not safely finish this approved tool request. No retry was attempted."
@@ -777,8 +849,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             } finally {
+                // Keep the model-operation gate held until the approved tool result is
+                // handed back to the current Conversation below.
                 isResolvingAgentTool = false
-                isSendingChat = false
                 runCatching {
                     agentActionJournalEntries = withContext(Dispatchers.IO) {
                         agentActionJournal.recent()
@@ -879,6 +952,8 @@ class MainActivity : ComponentActivity() {
         if (runtime?.isReady != true) {
             agentToolStatus = "The local model runtime is not available. The action result was not sent to the model."
             runtimeViewModel.updateChatMessage(responseId, "Approved action result: $result")
+            isSendingChat = false
+            chatJob = null
             return
         }
         isSendingChat = true
@@ -1571,8 +1646,9 @@ class MainActivity : ComponentActivity() {
             cameraAnalysisStatus = "Import and initialize a compatible local LiteRT-LM model before local image analysis. No image was uploaded."
             return
         }
-        if (isRunningInference || isSendingChat || cameraImageJob?.isActive == true) {
-            cameraAnalysisStatus = "Another local model request is active. Stop it before analyzing a camera image."
+        if (!canStartLocalModelOperation()) {
+            cameraAnalysisStatus =
+                "Finish the active chat, resolve its tool approval, or stop the current model operation before analyzing a camera image."
             return
         }
 
@@ -1741,6 +1817,226 @@ class MainActivity : ComponentActivity() {
                 }
                 ?.forEach { it.delete() }
         }
+    }
+
+    private fun runDeviceSelfTest() {
+        if (isRunningDeviceSelfTest) return
+        isRunningDeviceSelfTest = true
+        deviceSelfTestStatus = "Running"
+        deviceSelfTestSummary = "Running safe, local-only checks. No permission prompts or network requests will be made."
+
+        val inputs = DeviceSelfTestInputs(
+            coreConfigured = hasSavedCoreCredentials,
+            coreConnectionReady = coreConnectionReady,
+            localModelImported = localModelState.displayName != null,
+            localModelIntegrityVerified = localModelState.integrityVerified,
+            localModelEngineReady = localModelState.engineReady,
+            accessibilityEnabled = gateState.accessibilityEnabled,
+            accessibilityServiceConnected = gateState.serviceConnected,
+            offlineAsrPackInstalled = naraSarInstalled,
+            offlineVoicePackInstalled = ttsVoiceInstalled,
+            localInferenceSmokeTestAttempted = lastLocalInferenceSmokeTestAttempted,
+            localInferenceSmokeTestPassed = lastLocalInferenceSmokeTestPassed,
+            localInferenceSmokeTestRunning = isRunningInference,
+            localInferenceSmokeTestCancelled = lastLocalInferenceSmokeTestCancelled,
+            localInferenceSmokeTestFailureCode = lastLocalInferenceSmokeTestFailureCode,
+            localInferenceSmokeTestDurationMs = lastLocalInferenceTotalDurationMs,
+            localInferenceFirstTokenDurationMs = lastLocalInferenceFirstTokenDurationMs,
+        )
+
+        activityScope.launch {
+            try {
+                val report = withContext(Dispatchers.IO) {
+                    DeviceSelfTestRunner(applicationContext).run(inputs)
+                }
+                val encoded = DeviceSelfTestReportSerializer.serialize(report)
+                deviceSelfTestReportText = encoded
+                githubReportUploadStatus = "Not uploaded · review the report before sending it to GitHub."
+                githubReportUploadUrl = ""
+                val saved = withContext(Dispatchers.IO) { persistDeviceSelfTestReport(encoded) }
+                val totals = report.checks.groupingBy { it.status }.eachCount()
+                val pass = totals[DeviceSelfTestStatus.PASS] ?: 0
+                val fail = totals[DeviceSelfTestStatus.FAIL] ?: 0
+                val blocked = totals[DeviceSelfTestStatus.BLOCKED] ?: 0
+                val notRun = totals[DeviceSelfTestStatus.NOT_RUN] ?: 0
+                val diagnosticDurationMs = report.checks
+                    .firstOrNull { it.testId == "diagnostics.checks_runtime" }?.durationMs ?: 0L
+                val firstTokenDurationMs = report.checks
+                    .firstOrNull { it.testId == "model.first_token_latency" && it.status == DeviceSelfTestStatus.PASS }
+                    ?.durationMs
+                val timingSummary = buildString {
+                    append("$diagnosticDurationMs ms local diagnostics")
+                    firstTokenDurationMs?.let { append(" · $it ms model first-token latency (last local test)") }
+                }
+                deviceSelfTestStatus = "Report ready"
+                deviceSelfTestSummary = "$pass PASS · $fail FAIL · $blocked BLOCKED · $notRun NOT RUN · $timingSummary. " +
+                    if (saved) {
+                        "Saved privately on this phone. Review it before choosing GitHub upload or Android sharing."
+                    } else {
+                        "Report is ready to share, but private local storage could not save a copy."
+                    }
+            } catch (cancelled: CancellationException) {
+                deviceSelfTestStatus = "Cancelled"
+                deviceSelfTestSummary = "The safe device self-test was cancelled."
+                throw cancelled
+            } catch (_: Exception) {
+                deviceSelfTestStatus = "Failed"
+                deviceSelfTestSummary = "The diagnostic report could not be generated. No external data was uploaded."
+                deviceSelfTestReportText = ""
+            } finally {
+                isRunningDeviceSelfTest = false
+            }
+        }
+    }
+
+    private fun readPersistedDeviceSelfTestReport(): String? {
+        val reportFile = File(filesDir, "diagnostics/latest-device-self-test.json")
+        if (!reportFile.isFile || reportFile.length() !in 1L..DeviceSelfTestReportSerializer.MAX_REPORT_BYTES.toLong()) {
+            return null
+        }
+        val encoded = runCatching { reportFile.readText(Charsets.UTF_8) }.getOrNull() ?: return null
+        return encoded.takeIf { DeviceSelfTestReportSerializer.isValidSerialized(it) }
+    }
+
+    private fun persistDeviceSelfTestReport(content: String): Boolean = runCatching {
+        require(content.toByteArray(Charsets.UTF_8).size <= DeviceSelfTestReportSerializer.MAX_REPORT_BYTES)
+        val directory = File(filesDir, "diagnostics")
+        check(directory.exists() || directory.mkdirs()) { "DIAGNOSTICS_DIRECTORY_UNAVAILABLE" }
+        val temporary = File(directory, "latest-device-self-test.json.tmp")
+        val destination = File(directory, "latest-device-self-test.json")
+        FileOutputStream(temporary).use { output ->
+            output.write(content.toByteArray(Charsets.UTF_8))
+            output.fd.sync()
+        }
+        check(temporary.renameTo(destination)) { "DIAGNOSTICS_REPORT_ATOMIC_RENAME_FAILED" }
+        true
+    }.getOrDefault(false)
+
+    private fun shareDeviceSelfTestReport() {
+        val report = deviceSelfTestReportText
+        if (report.isBlank()) return
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "NEXUS Skydive device self-test report")
+            putExtra(Intent.EXTRA_TEXT, report)
+        }
+        try {
+            startActivity(Intent.createChooser(intent, "Share device self-test report"))
+        } catch (_: ActivityNotFoundException) {
+            deviceSelfTestStatus = "Share unavailable"
+            deviceSelfTestSummary = "Android did not provide a compatible share destination. The report remains saved privately on this phone."
+        }
+    }
+
+    private fun saveGitHubReportToken() {
+        if (isSavingGitHubReportToken || isUploadingGitHubReport) return
+        val token = GitHubReportPolicy.normalizeFineGrainedToken(githubReportTokenInput)
+        if (token == null) {
+            githubReportCredentialStatus =
+                "Enter a valid GitHub fine-grained token beginning with github_pat_."
+            return
+        }
+        isSavingGitHubReportToken = true
+        githubReportCredentialStatus = "Checking repository access before encrypting the token…"
+        activityScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    GitHubDeviceReportClient(token).verifyRepositoryAccess()
+                    githubReportCredentialStore.save(token)
+                }
+                githubReportTokenInput = ""
+                hasSavedGitHubReportToken = true
+                githubReportCredentialStatus =
+                    "Token encrypted with Android Keystore. Contents: write permission is checked when you upload."
+            } catch (failure: GitHubDeviceReportException) {
+                githubReportCredentialStatus = githubReportUserMessage(failure.code)
+            } catch (_: Exception) {
+                githubReportCredentialStatus =
+                    "GitHub token could not be verified or saved. No plaintext fallback was used."
+            } finally {
+                isSavingGitHubReportToken = false
+            }
+        }
+    }
+
+    private fun forgetGitHubReportToken() {
+        if (isSavingGitHubReportToken || isUploadingGitHubReport) return
+        activityScope.launch {
+            try {
+                withContext(Dispatchers.IO) { githubReportCredentialStore.clear() }
+                githubReportTokenInput = ""
+                hasSavedGitHubReportToken = false
+                githubReportCredentialStatus = "GitHub report token removed from this phone."
+                githubReportUploadStatus = "Not uploaded · no GitHub token is saved."
+                githubReportUploadUrl = ""
+            } catch (_: Exception) {
+                githubReportCredentialStatus = "GitHub report token could not be completely removed."
+            }
+        }
+    }
+
+    private fun uploadDeviceSelfTestReport() {
+        if (isUploadingGitHubReport || isRunningDeviceSelfTest || isSavingGitHubReportToken) return
+        val report = deviceSelfTestReportText
+        if (!DeviceSelfTestReportSerializer.isValidSerialized(report)) {
+            githubReportUploadStatus = "Upload blocked · no valid self-test report is available."
+            return
+        }
+        if (!hasSavedGitHubReportToken) {
+            githubReportUploadStatus = "Upload blocked · configure a fine-grained GitHub token first."
+            return
+        }
+
+        isUploadingGitHubReport = true
+        githubReportUploadStatus = "Uploading the reviewed diagnostic report to the report branch…"
+        activityScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val token = githubReportCredentialStore.load()
+                        ?: throw GitHubDeviceReportException("GITHUB_REPORT_TOKEN_INVALID")
+                    GitHubDeviceReportClient(token).uploadReport(report)
+                }
+                githubReportUploadUrl = result.fileUrl
+                val commitLabel = result.commitSha?.take(7) ?: "created"
+                githubReportUploadStatus = if (result.alreadyPresent) {
+                    "Already uploaded · no duplicate commit was created."
+                } else {
+                    "Uploaded · commit $commitLabel."
+                }
+                deviceSelfTestSummary =
+                    "Device self-test report is stored locally and available on GitHub. " +
+                    "The upload contains only the reviewed diagnostic JSON."
+            } catch (cancelled: CancellationException) {
+                githubReportUploadStatus = "Upload cancelled. The local report remains saved on this phone."
+                throw cancelled
+            } catch (failure: GitHubDeviceReportException) {
+                githubReportUploadStatus = githubReportUserMessage(failure.code) +
+                    " The local diagnostic report remains saved on this phone."
+            } catch (_: Exception) {
+                githubReportUploadStatus =
+                    "GitHub upload failed. No alternate destination was tried; the local report remains saved."
+            } finally {
+                isUploadingGitHubReport = false
+            }
+        }
+    }
+
+    private fun githubReportUserMessage(code: String): String = when (code) {
+        "GITHUB_REPORT_TOKEN_INVALID", "GITHUB_REPORT_TOKEN_REJECTED" ->
+            "GitHub rejected the token. Replace it with a valid fine-grained token."
+        "GITHUB_REPORT_PERMISSION_OR_RATE_LIMIT" ->
+            "GitHub denied the request or rate-limited it. Confirm repository Contents: write permission."
+        "GITHUB_REPORT_REPOSITORY_OR_REF_NOT_FOUND", "GITHUB_REPORT_REPOSITORY_MISMATCH" ->
+            "The configured GitHub repository or report branch could not be verified."
+        "GITHUB_REPORT_NETWORK_UNAVAILABLE", "GITHUB_REPORT_TIMEOUT" ->
+            "GitHub could not be reached. Check the network and retry manually."
+        "GITHUB_REPORT_SERVICE_UNAVAILABLE" ->
+            "GitHub is temporarily unavailable. The report is still stored locally."
+        "GITHUB_REPORT_RESPONSE_TOO_LARGE" ->
+            "GitHub returned an unexpected oversized response. The report was not marked uploaded."
+        "GITHUB_REPORT_PATH_CONFLICT", "GITHUB_REPORT_EXISTING_FILE_UNVERIFIABLE" ->
+            "A report file already exists at this path but does not match this report. No overwrite was attempted; the local report remains saved."
+        else -> "GitHub report operation failed ($code). The local report remains available."
     }
 
     private fun clearCoreSettings() {
@@ -2221,12 +2517,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun canStartLocalModelOperation(): Boolean =
+        LocalModelOperationPolicy.canStart(
+            LocalModelOperationState(
+                importing = localModelState.isImporting || importJob?.isActive == true,
+                initializing = isInitializingModel || initializationJob?.isActive == true,
+                inferenceActive = isRunningInference || inferenceJob?.isActive == true,
+                chatOrApprovalActive = isSendingChat || chatJob?.isActive == true || isResolvingAgentTool,
+                pendingToolApproval = runtimeViewModel.pendingAgentToolProposal != null,
+                cameraAnalysisActive = isCapturingCameraImage || isAnalyzingCameraImage ||
+                    cameraImageJob?.isActive == true,
+            ),
+        )
+
     private fun importModel(uri: Uri) {
-        if (
-            importJob?.isActive == true || isInitializingModel || isRunningInference ||
-            cameraImageJob?.isActive == true
-        ) {
-            modelStatus = "Stop camera analysis before replacing the local model."
+        if (!canStartLocalModelOperation()) {
+            modelStatus =
+                "Finish the active chat, resolve its tool approval, or stop the current model operation before importing or replacing a model."
             return
         }
 
@@ -2341,11 +2648,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun initializeLocalModel() {
-        if (
-            localModelState.isImporting || isInitializingModel || isRunningInference || isSendingChat ||
-            cameraImageJob?.isActive == true
-        ) {
-            modelStatus = "Stop camera analysis before initializing or replacing the local model."
+        if (!canStartLocalModelOperation()) {
+            modelStatus =
+                "Finish the active chat, resolve its tool approval, or stop the current model operation before initializing LiteRT-LM."
             return
         }
         if (systemLowMemory) {
@@ -2437,7 +2742,7 @@ class MainActivity : ComponentActivity() {
                 val postInitializationMemoryInfo = ActivityManager.MemoryInfo()
                 memoryManager.getMemoryInfo(postInitializationMemoryInfo)
                 val processPssKilobytes = withContext(Dispatchers.IO) {
-                    runCatching { android.os.Debug.getPss().toLong() }.getOrNull()
+                    runCatching { android.os.Debug.getPss() }.getOrNull()
                 }
                 refreshDeviceMemory()
 
@@ -2696,21 +3001,16 @@ class MainActivity : ComponentActivity() {
         val typedPrompt = ChatHistoryPolicy.boundedText(chatDraft.trim(), 4_000)
         val imageUri = selectedChatImageUri
         if ((typedPrompt.isBlank() && imageUri == null) || isSendingChat) return
-        if (localModelState.isImporting || isInitializingModel) {
-            chatStatus = "Wait for model setup to finish before sending a message."
+        if (!canStartLocalModelOperation()) {
+            chatStatus = if (runtimeViewModel.pendingAgentToolProposal != null) {
+                "Approve or reject the pending AI tool request in the Approvals screen before starting another turn."
+            } else {
+                "Finish or stop the current local model operation before sending another chat message."
+            }
             return
         }
         if (!localModelState.canStartLiveSession || modelRuntime?.isReady != true) {
             chatStatus = "Import a compatible .litertlm model, verify it and initialize LiteRT-LM in Settings first."
-            return
-        }
-        if (isRunningInference || inferenceJob?.isActive == true || cameraImageJob?.isActive == true) {
-            chatStatus = "Another local model request is active. Finish or stop it before sending a chat message."
-            return
-        }
-
-        if (runtimeViewModel.pendingAgentToolProposal != null) {
-            chatStatus = "Approve or reject the pending AI tool request in the Approvals screen before starting another turn."
             return
         }
         agentToolApprovalsThisTurn = 0
@@ -2856,11 +3156,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun runLocalInferenceSmokeTest() {
-        if (isSendingChat || cameraImageJob?.isActive == true) {
-            inferenceStatus = "Wait for or cancel the active chat or camera request before starting another local model request."
+        if (!canStartLocalModelOperation()) {
+            inferenceStatus =
+                "Finish the active chat, resolve its tool approval, or stop the current model operation before starting the local smoke test."
             return
         }
-        if (isRunningInference || inferenceJob?.isActive == true) return
 
         val runtime = modelRuntime
         if (!localModelState.canStartLiveSession || runtime?.isReady != true) {
@@ -2868,7 +3168,13 @@ class MainActivity : ComponentActivity() {
             return
         }
 
+        lastLocalInferenceSmokeTestAttempted = true
+        lastLocalInferenceSmokeTestPassed = false
+        lastLocalInferenceSmokeTestCancelled = false
+        lastLocalInferenceSmokeTestFailureCode = null
         isRunningInference = true
+        lastLocalInferenceTotalDurationMs = null
+        lastLocalInferenceFirstTokenDurationMs = null
         inferenceOutput = ""
         inferenceStatus = "Sending a text-only diagnostic prompt to the on-device model..."
         val accumulator = LocalInferenceResponseAccumulator()
@@ -2889,25 +3195,42 @@ class MainActivity : ComponentActivity() {
                     firstTokenDurationMs = firstTokenElapsedMs,
                 )
 
-                inferenceStatus = when (accumulator.outcomeAfterNormalCompletion()) {
-                    LocalInferenceResponseOutcome.COMPLETE ->
-                        "Completed: model-authored local stream · $timingSummary."
-                    LocalInferenceResponseOutcome.DISPLAY_TRUNCATED ->
-                        "Completed: display capped at ${LocalInferenceResponseAccumulator.DEFAULT_MAX_DISPLAY_CHARACTERS} characters · $timingSummary."
-                    LocalInferenceResponseOutcome.EMPTY_RESPONSE ->
-                        "No model-authored text was returned · $timingSummary · not counted as a successful inference."
-                    LocalInferenceResponseOutcome.INTERRUPTED ->
-                        "The local inference stream was interrupted · $timingSummary."
+                when (accumulator.outcomeAfterNormalCompletion()) {
+                    LocalInferenceResponseOutcome.COMPLETE -> {
+                        lastLocalInferenceSmokeTestPassed = true
+                        inferenceStatus = "Completed: model-authored local stream · $timingSummary."
+                    }
+                    LocalInferenceResponseOutcome.DISPLAY_TRUNCATED -> {
+                        lastLocalInferenceSmokeTestPassed = true
+                        inferenceStatus = "Completed: display capped at ${LocalInferenceResponseAccumulator.DEFAULT_MAX_DISPLAY_CHARACTERS} characters · $timingSummary."
+                    }
+                    LocalInferenceResponseOutcome.EMPTY_RESPONSE -> {
+                        lastLocalInferenceSmokeTestFailureCode = "LOCAL_INFERENCE_EMPTY_RESPONSE"
+                        inferenceStatus = "No model-authored text was returned · $timingSummary · not counted as a successful inference."
+                    }
+                    LocalInferenceResponseOutcome.INTERRUPTED -> {
+                        lastLocalInferenceSmokeTestFailureCode = "LOCAL_INFERENCE_INTERRUPTED"
+                        inferenceStatus = "The local inference stream was interrupted · $timingSummary."
+                    }
                 }
             } catch (cancelled: CancellationException) {
+                lastLocalInferenceSmokeTestCancelled = true
+                lastLocalInferenceSmokeTestFailureCode = null
                 inferenceStatus = "Local inference was cancelled."
                 throw cancelled
             } catch (failure: OutOfMemoryError) {
+                lastLocalInferenceSmokeTestFailureCode = "LOCAL_INFERENCE_OUT_OF_MEMORY"
                 inferenceStatus = "Android ran out of memory during local inference. The request was stopped; retry only after freeing memory."
             } catch (failure: Exception) {
+                lastLocalInferenceSmokeTestFailureCode = "LOCAL_INFERENCE_FAILED"
                 inferenceStatus = "Local inference failed: " +
                     (failure.message ?: failure.javaClass.simpleName)
             } finally {
+                val totalElapsedMs = (SystemClock.elapsedRealtime() - requestStartedAtMs)
+                    .coerceIn(0L, 3_600_000L)
+                lastLocalInferenceTotalDurationMs = totalElapsedMs
+                lastLocalInferenceFirstTokenDurationMs = firstTokenElapsedMs
+                    ?.coerceIn(0L, totalElapsedMs)
                 isRunningInference = false
                 inferenceJob = null
             }
@@ -2984,8 +3307,10 @@ class MainActivity : ComponentActivity() {
             .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
             .any { service ->
                 val info = service.resolveInfo?.serviceInfo
-                info?.packageName == packageName &&
-                    info.name == SkydiveAccessibilityService::class.java.name
+                info?.let { serviceInfo ->
+                    serviceInfo.packageName == packageName &&
+                        serviceInfo.name == SkydiveAccessibilityService::class.java.name
+                } == true
             }
 
         ExecutionGate.updateAccessibilityEnabled(isEnabled)

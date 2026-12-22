@@ -20,38 +20,61 @@ test_exit=1
 sanitize_log() {
   local source_file="$1"
   local destination_file="$2"
-  sed -E 's/((Authorization|Bearer|access[_-]?token|refresh[_-]?token|api[_-]?key|password)[=: ]+)[^[:space:]]+/\1[REDACTED]/Ig' "$source_file" > "$destination_file"
+  sed -E \
+    -e 's/(Authorization[=: ]+)([A-Za-z][A-Za-z0-9_-]*[[:space:]]+)?[^[:space:],;]+/\1[REDACTED]/Ig' \
+    -e 's/((Bearer|access[_-]?token|refresh[_-]?token|api[_-]?key|password)[=: ]+)[^[:space:],;]+/\1[REDACTED]/Ig' \
+    -e 's/(gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})/[REDACTED]/Ig' \
+    "$source_file" > "$destination_file"
+}
+
+verify_log_sanitizer() {
+  local fixture="$evidence_dir/sanitizer-fixture.log"
+  local sanitized="$evidence_dir/sanitizer-fixture-redacted.log"
+  printf '%s\n' \
+    'Authorization: Bearer fixture-token-value' \
+    'Bearer standalone-fixture-value' \
+    'access_token=fixture-access-value' \
+    'ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaa' \
+    'github_pat_bbbbbbbbbbbbbbbbbbbbbbbbbbbb' > "$fixture"
+  sanitize_log "$fixture" "$sanitized"
+  if grep -Eq 'fixture-token-value|standalone-fixture-value|fixture-access-value|ghp_|github_pat_' "$sanitized"; then
+    echo "Log sanitizer regression check failed; sensitive fixture material remained."
+    return 1
+  fi
+  rm -f "$fixture" "$sanitized"
+  echo "LOG_SANITIZER_REGRESSION=PASS"
 }
 
 collect_evidence() {
   local shell_exit=$?
   set +e
   echo "Evidence collection: shell_exit=$shell_exit test_exit=$test_exit"
-  adb wait-for-device >/dev/null 2>&1
-  adb logcat -d -b crash -v threadtime > "$evidence_dir/crash-logcat-raw.txt" 2>/dev/null
+  timeout 20s adb wait-for-device >/dev/null 2>&1
+  timeout 15s adb logcat -d -b crash -v threadtime > "$evidence_dir/crash-logcat-raw.txt" 2>/dev/null
   if [[ -s "$evidence_dir/crash-logcat-raw.txt" ]]; then
     sanitize_log "$evidence_dir/crash-logcat-raw.txt" "$evidence_dir/crash-logcat.txt"
     rm -f "$evidence_dir/crash-logcat-raw.txt"
   fi
-  app_pid="$(adb shell pidof -s "$app_package" 2>/dev/null | tr -d '\r')"
+  app_pid="$(timeout 10s adb shell pidof -s "$app_package" 2>/dev/null | tr -d '\r')"
   if [[ -n "$app_pid" ]]; then
-    adb logcat -d -b all --pid="$app_pid" -v threadtime > "$evidence_dir/app-logcat-raw.txt" 2>/dev/null
+    timeout 15s adb logcat -d -b all --pid="$app_pid" -v threadtime > "$evidence_dir/app-logcat-raw.txt" 2>/dev/null
   else
-    adb logcat -d -b all -v threadtime | grep -F "$app_package" > "$evidence_dir/app-logcat-raw.txt" 2>/dev/null
+    timeout 15s adb logcat -d -b all -v threadtime | grep -F "$app_package" > "$evidence_dir/app-logcat-raw.txt" 2>/dev/null
   fi
   if [[ -s "$evidence_dir/app-logcat-raw.txt" ]]; then
     sanitize_log "$evidence_dir/app-logcat-raw.txt" "$evidence_dir/app-logcat.txt"
     rm -f "$evidence_dir/app-logcat-raw.txt"
   fi
-  adb shell screencap -p /sdcard/pec-emulator-final.png >/dev/null 2>&1
-  adb pull /sdcard/pec-emulator-final.png "$evidence_dir/final-screen.png" >/dev/null 2>&1
-  adb pull "/sdcard/Android/data/$app_package/files/pec-m1-5" "$evidence_dir/screenshots/" >/dev/null 2>&1
+  timeout 15s adb shell screencap -p /sdcard/pec-emulator-final.png >/dev/null 2>&1
+  timeout 20s adb pull /sdcard/pec-emulator-final.png "$evidence_dir/final-screen.png" >/dev/null 2>&1
+  timeout 20s adb pull "/sdcard/Android/data/$app_package/files/pec-m1-5" "$evidence_dir/screenshots/" >/dev/null 2>&1
   echo "EMULATOR_TEST_EXIT=$test_exit"
   echo "SCRIPT_EXIT=$shell_exit"
   return 0
 }
 trap collect_evidence EXIT
 
+verify_log_sanitizer
 echo "Resolved explicit workspace: $workspace"
 echo "Action working directory: $PWD"
 test -d "$bundle_dir"
@@ -67,16 +90,174 @@ adb shell pm path "$app_package"
 adb shell pm path "$test_package"
 adb shell am force-stop "$app_package"
 
-set +e
-adb shell am instrument -w -r "$test_package/androidx.test.runner.AndroidJUnitRunner" > "$evidence_dir/instrumentation-output.txt" 2>&1
-test_exit=$?
-set -e
-cat "$evidence_dir/instrumentation-output.txt"
-if grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|INSTRUMENTATION_STATUS_CODE: -[23]' "$evidence_dir/instrumentation-output.txt"; then
+: > "$evidence_dir/instrumentation-output.txt"
+test_exit=0
+
+reset_app_private_data() {
+  local scenario="$1"
+  local result
+  echo "=== Reset app-private state before $scenario (external CI shell) ==="
+  if ! result="$(adb shell pm clear "$app_package" 2>&1 | tr -d '\r')"; then
+    echo "App-data reset command failed before $scenario: $result"
+    return 1
+  fi
+  if [[ "$result" != "Success" ]]; then
+    echo "App-data reset did not report Success before $scenario: $result"
+    return 1
+  fi
+  echo "APP_DATA_RESET=$scenario PASS"
+}
+
+preserve_app_screenshots() {
+  local suite_name="$1"
+  local expected_list="${2:-}"
+  local source_dir="/sdcard/Android/data/$app_package/files/pec-m1-5"
+  local destination="$evidence_dir/screenshots/$suite_name"
+  local pull_ok=1
+  local expected_count=0
+  local -a expected_files=()
+
+  mkdir -p "$destination"
+  rm -f "$destination"/*.jpg
+
+  if adb shell test -d "$source_dir"; then
+    if ! adb pull "$source_dir/." "$destination/" >/dev/null 2>&1; then
+      echo "SCREENSHOT_EVIDENCE[$suite_name]=COPY_FAILED"
+      test_exit=1
+      pull_ok=0
+    fi
+  elif [[ -n "$expected_list" ]]; then
+    echo "SCREENSHOT_EVIDENCE[$suite_name]=SOURCE_DIRECTORY_MISSING"
+    test_exit=1
+    pull_ok=0
+  fi
+
+  if [[ -n "$expected_list" ]]; then
+    IFS=',' read -r -a expected_files <<< "$expected_list"
+    expected_count="${#expected_files[@]}"
+    for filename in "${expected_files[@]}"; do
+      if [[ ! -s "$destination/$filename" ]]; then
+        echo "SCREENSHOT_EVIDENCE[$suite_name]=MISSING:$filename"
+        test_exit=1
+      fi
+    done
+  fi
+
+  local captured_count
+  captured_count="$(find "$destination" -maxdepth 1 -type f -name '*.jpg' | wc -l | tr -d ' ')"
+  echo "SCREENSHOT_EVIDENCE[$suite_name]=$captured_count expected=$expected_count"
+
+  # Clear only this app's test screenshot files after the copy has been checked.
+  # Do not touch reports, task state, preferences or any other app data.
+  if [[ "$pull_ok" -eq 1 ]] && adb shell "rm -f '$source_dir'/*.jpg" >/dev/null 2>&1; then
+    echo "SCREENSHOT_SOURCE_CLEARED[$suite_name]=PASS"
+  elif [[ "$pull_ok" -eq 1 ]]; then
+    echo "SCREENSHOT_SOURCE_CLEARED[$suite_name]=FAIL"
+    test_exit=1
+  fi
+}
+
+run_instrumentation_suite() {
+  local suite_name="$1"
+  local class_name="$2"
+  local expected_screenshots="${3:-}"
+  local output_file="$evidence_dir/instrumentation-$suite_name-output.txt"
+  local xml_file="$evidence_dir/instrumentation-$suite_name-results.xml"
+  local command_exit=0
+
+  echo "=== Android instrumentation suite: $suite_name ($class_name) ==="
+  set +e
+  adb shell am instrument -w -r -e class "$class_name" \
+    "$test_package/androidx.test.runner.AndroidJUnitRunner" > "$output_file" 2>&1
+  command_exit=$?
+  set -e
+  cat "$output_file" | tee -a "$evidence_dir/instrumentation-output.txt"
+  python3 "$workspace/scripts/ci/instrumentation-to-junit.py" "$output_file" "$xml_file"
+
+  if [[ "$command_exit" -ne 0 ]] ||
+     grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|INSTRUMENTATION_STATUS_CODE: -[23]|Process crashed' "$output_file" ||
+     ! grep -Eq 'OK \([1-9][0-9]* tests?\)' "$output_file"; then
+    echo "Instrumentation suite failed: $suite_name (exit=$command_exit)"
+    test_exit=1
+  fi
+  preserve_app_screenshots "$suite_name" "$expected_screenshots"
+}
+
+run_instrumentation_suite navigation "com.bochishido.nexus.skydive.SkydiveNavigationInstrumentedTest" "00-home.jpg,01-overview.jpg,02-tasks.jpg,03-activity.jpg,04-settings.jpg,20-new-local-task-section-below-fixed-header.jpg,21-local-task-records-above-navigation.jpg,05-device-self-test-report-preview.jpg,06-device-self-test-sharesheet.jpg,07-device-self-test.jpg,09-approvals.jpg"
+run_instrumentation_suite permission-denied "com.bochishido.nexus.skydive.PermissionDeniedInstrumentedTest" "15-microphone-permission-denied.jpg,16-camera-permission-denied.jpg,17-self-test-records-denied-permissions.jpg"
+
+# Do not invoke pm clear from inside AndroidJUnitRunner: its process is hosted
+# in the target app, so clearing that package kills the test process.
+# Clear between completed suites from this external CI shell instead.
+reset_app_private_data "emergency-stop"
+run_instrumentation_suite emergency-stop "com.bochishido.nexus.skydive.EmergencyStopInstrumentedTest" "10-pending-approval-before-emergency-stop.jpg,11-emergency-stop-session-disarmed.jpg,11-emergency-stop-revoked-approval.jpg"
+
+reset_app_private_data "process-recovery-prepare"
+run_instrumentation_suite process-recovery-prepare "com.bochishido.nexus.skydive.ProcessRecoveryInstrumentedTest" "15-local-task-form-before-create.jpg,16-local-task-created-as-proposed.jpg,12-pending-approval-before-external-process-restart.jpg"
+
+# AndroidJUnitRunner executes within the target app process. Terminate the app only
+# after the prepare suite has returned, then relaunch it before the independent verifier.
+adb shell am force-stop "$app_package"
+adb shell monkey -p "$app_package" -c android.intent.category.LAUNCHER 1
+app_restarted=0
+for attempt in $(seq 1 30); do
+  if adb shell pidof "$app_package" >/dev/null 2>&1; then
+    app_restarted=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$app_restarted" -ne 1 ]]; then
+  echo "App did not relaunch after the external process restart."
   test_exit=1
 fi
-if ! grep -Eq 'OK \([1-9][0-9]* tests?\)' "$evidence_dir/instrumentation-output.txt"; then
-  echo "Instrumentation did not report at least one successful test."
+run_instrumentation_suite process-recovery-verify "com.bochishido.nexus.skydive.ProcessRecoveryVerifyInstrumentedTest" "13-device-self-test-report-restored-after-process-restart.jpg,14-no-pending-approval-after-process-restart.jpg"
+run_instrumentation_suite github-report-credentials "com.bochishido.nexus.skydive.diagnostics.GitHubReportCredentialStoreInstrumentedTest"
+
+set +e
+python3 - "$evidence_dir" <<'PY'
+import copy
+import pathlib
+import sys
+import xml.etree.ElementTree as ET
+
+root_dir = pathlib.Path(sys.argv[1])
+suite = ET.Element("testsuite", {
+    "name": "NEXUS Skydive Android 15 instrumentation",
+    "tests": "0",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0",
+})
+for name in ("navigation", "permission-denied", "emergency-stop", "process-recovery-prepare", "process-recovery-verify", "github-report-credentials"):
+    path = root_dir / f"instrumentation-{name}-results.xml"
+    if not path.is_file():
+        continue
+    source = ET.parse(path).getroot()
+    for field in ("tests", "failures", "errors", "skipped"):
+        suite.set(field, str(int(suite.get(field, "0")) + int(source.get(field, "0"))))
+    for case in list(source):
+        suite.append(copy.deepcopy(case))
+
+ET.indent(suite, space="  ")
+ET.ElementTree(suite).write(
+    root_dir / "instrumentation-results.xml",
+    encoding="utf-8",
+    xml_declaration=True,
+)
+print(
+    "JUNIT_XML=instrumentation-results.xml "
+    f"tests={suite.get('tests')} failures={suite.get('failures')} "
+    f"errors={suite.get('errors')} skipped={suite.get('skipped')}"
+)
+if int(suite.get("tests", "0")) != 10:
+    raise SystemExit("Expected exactly ten Android instrumentation tests")
+if any(int(suite.get(field, "0")) for field in ("failures", "errors")):
+    raise SystemExit("Android instrumentation failures or errors remain")
+PY
+merge_exit=$?
+set -e
+if [[ "$merge_exit" -ne 0 ]]; then
   test_exit=1
 fi
 
@@ -85,7 +266,9 @@ if [[ "$require_report" == "1" ]]; then
   if adb shell run-as "$app_package" test -s "$report_path"; then
     adb shell run-as "$app_package" cat "$report_path" > "$evidence_dir/persisted-device-self-test.json"
     python3 - "$evidence_dir/persisted-device-self-test.json" <<'PY'
+import hashlib
 import json
+import os
 import pathlib
 import re
 import sys
@@ -100,6 +283,18 @@ if set(report) != {"payload", "payloadSha256"}:
 if not re.fullmatch(r"[0-9a-f]{64}", report["payloadSha256"]):
     raise SystemExit("Malformed report payload SHA-256")
 payload = report["payload"]
+raw_text = raw.decode("utf-8")
+payload_key = raw_text.find('"payload"')
+if payload_key < 0:
+    raise SystemExit("Persisted report has no raw payload field")
+payload_start = raw_text.find(":", payload_key) + 1
+while payload_start < len(raw_text) and raw_text[payload_start].isspace():
+    payload_start += 1
+_, payload_end = json.JSONDecoder().raw_decode(raw_text, payload_start)
+raw_payload = raw_text[payload_start:payload_end].encode("utf-8")
+actual_digest = hashlib.sha256(raw_payload).hexdigest()
+if actual_digest != report["payloadSha256"]:
+    raise SystemExit("Persisted report payload SHA-256 does not match its exact serialized bytes")
 expected_payload = {
     "schemaVersion", "source", "reportId", "createdAtEpochMs",
     "app", "device", "capabilities", "checks", "limitations",
@@ -108,6 +303,17 @@ if set(payload) != expected_payload:
     raise SystemExit("Unexpected diagnostic payload fields")
 if payload["schemaVersion"] != "nexus-device-self-test/v1":
     raise SystemExit("Unexpected diagnostic report schema")
+app_info = payload["app"]
+if app_info["packageName"] != "com.bochishido.nexus.skydive.m14test":
+    raise SystemExit("Persisted report package identity does not match the tested app")
+if app_info["versionName"] != "0.1.0-alpha.33" or app_info["versionCode"] != 33:
+    raise SystemExit("Persisted report version identity does not match the tested app")
+expected_commit = os.environ.get("NEXUS_SOURCE_COMMIT") or os.environ.get("GITHUB_SHA", "")
+if re.fullmatch(r"[0-9a-fA-F]{40}", expected_commit) and app_info["sourceCommit"] != expected_commit:
+    raise SystemExit("Persisted report source SHA does not match this workflow run")
+expected_branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME", "")
+if expected_branch and app_info["sourceBranch"] != expected_branch:
+    raise SystemExit("Persisted report source branch does not match this workflow run")
 expected_nested = {
     "app": {"versionName", "versionCode", "packageName", "sourceCommit", "sourceBranch", "buildType", "supportedAbis"},
     "device": {"manufacturer", "model", "androidApiLevel", "totalMemoryBytes", "availableMemoryBytes", "availableStorageBytes", "thermalStatus"},
@@ -138,6 +344,7 @@ for limitation in payload["limitations"]:
 print(f"REPORT_SCHEMA={payload['schemaVersion']}")
 print(f"REPORT_BYTES={len(raw)}")
 print(f"REPORT_PAYLOAD_SHA256={report['payloadSha256']}")
+print("REPORT_DIGEST_VERIFICATION=PASS")
 print("REPORT_FIELD_ALLOWLIST=PASS")
 print("REPORT_PRIVACY_FIELD_VALIDATION=PASS")
 PY

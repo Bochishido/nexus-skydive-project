@@ -1,6 +1,8 @@
 package com.bochishido.nexus.skydive.ui
 
+import com.bochishido.nexus.skydive.BuildConfig
 import android.net.Uri
+import org.json.JSONObject
 import androidx.camera.view.PreviewView
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -92,6 +94,7 @@ import com.bochishido.nexus.skydive.character.CompanionIdentity
 import com.bochishido.nexus.skydive.tts.NaraTtsVoiceCatalog
 import com.bochishido.nexus.skydive.model.LocalModelUiState
 import com.bochishido.nexus.skydive.runtime.ExecutionGateSnapshot
+import com.bochishido.nexus.skydive.diagnostics.DeviceSelfTestReportSerializer
 import com.bochishido.nexus.skydive.agent.AgentToolProposal
 import com.bochishido.nexus.skydive.agent.AgentActionJournalEntry
 import com.bochishido.nexus.skydive.agent.AgentActionJournalStatus
@@ -117,6 +120,103 @@ private val Danger = Color(0xFFE58F88)
 private val Blue = Color(0xFF91B9C3)
 private val Mint = SeaGlass
 private val Gold = Copper
+
+private data class DeviceSelfTestCheckPreview(
+    val status: String,
+    val title: String,
+    val summary: String,
+    val durationMs: Long,
+    val failureCode: String?,
+)
+
+private data class DeviceSelfTestReportPreview(
+    val versionName: String,
+    val versionCode: Int,
+    val packageName: String,
+    val sourceCommit: String,
+    val sourceBranch: String,
+    val buildType: String,
+    val supportedAbis: String,
+    val manufacturer: String,
+    val model: String,
+    val androidApiLevel: Int,
+    val totalMemoryBytes: Long,
+    val availableMemoryBytes: Long,
+    val availableStorageBytes: Long,
+    val thermalStatus: String,
+    val capabilities: List<Pair<String, String>>,
+    val checks: List<DeviceSelfTestCheckPreview>,
+    val limitations: List<String>,
+)
+
+private fun parseDeviceSelfTestReportPreview(encoded: String): DeviceSelfTestReportPreview? =
+    runCatching {
+        // The preview is a view of the same validated report that sharing and upload
+        // use. Never render unvalidated JSON or build a replacement export payload.
+        require(DeviceSelfTestReportSerializer.isValidSerialized(encoded))
+        val payload = JSONObject(encoded).getJSONObject("payload")
+        val app = payload.getJSONObject("app")
+        val device = payload.getJSONObject("device")
+        val capability = payload.getJSONObject("capabilities")
+        val checkArray = payload.getJSONArray("checks")
+        val checks = (0 until checkArray.length()).map { index ->
+            val item = checkArray.getJSONObject(index)
+            DeviceSelfTestCheckPreview(
+                status = item.getString("status"),
+                title = item.getString("testId").replace('.', ' ').replace('_', ' ')
+                    .lowercase().replaceFirstChar(Char::uppercase),
+                summary = item.getString("summary"),
+                durationMs = item.getLong("durationMs"),
+                failureCode = item.optString("failureCode").takeIf { it.isNotBlank() },
+            )
+        }
+        DeviceSelfTestReportPreview(
+            versionName = app.getString("versionName"),
+            versionCode = app.getInt("versionCode"),
+            packageName = app.getString("packageName"),
+            sourceCommit = app.getString("sourceCommit"),
+            sourceBranch = app.getString("sourceBranch"),
+            buildType = app.getString("buildType"),
+            supportedAbis = (0 until app.getJSONArray("supportedAbis").length())
+                .joinToString(", ") { app.getJSONArray("supportedAbis").getString(it) },
+            manufacturer = device.getString("manufacturer"),
+            model = device.getString("model"),
+            androidApiLevel = device.getInt("androidApiLevel"),
+            totalMemoryBytes = device.getLong("totalMemoryBytes"),
+            availableMemoryBytes = device.getLong("availableMemoryBytes"),
+            availableStorageBytes = device.getLong("availableStorageBytes"),
+            thermalStatus = device.getString("thermalStatus"),
+            capabilities = listOf(
+                "Android Keystore" to if (capability.getBoolean("androidKeystoreAvailable")) "AVAILABLE" else "UNAVAILABLE",
+                "NEXUS Core" to when {
+                    capability.getBoolean("coreConnectionReady") -> "CONNECTED"
+                    capability.getBoolean("coreConfigured") -> "CONFIGURED · NOT CONNECTED"
+                    else -> "NOT CONFIGURED"
+                },
+                "Local model" to when {
+                    capability.getBoolean("localModelEngineReady") -> "READY"
+                    capability.getBoolean("localModelImported") -> "IMPORTED · NOT READY"
+                    else -> "NOT IMPORTED"
+                },
+                "Camera permission" to if (capability.getBoolean("cameraPermissionGranted")) "GRANTED" else "BLOCKED",
+                "Microphone permission" to if (capability.getBoolean("microphonePermissionGranted")) "GRANTED" else "BLOCKED",
+                "Accessibility" to when {
+                    capability.getBoolean("accessibilityServiceConnected") -> "CONNECTED"
+                    capability.getBoolean("accessibilityEnabled") -> "ENABLED · NOT CONNECTED"
+                    else -> "DISABLED"
+                },
+                "Offline ASR pack" to if (capability.getBoolean("offlineAsrPackInstalled")) "INSTALLED" else "NOT INSTALLED",
+                "Offline voice pack" to if (capability.getBoolean("offlineVoicePackInstalled")) "INSTALLED" else "NOT INSTALLED",
+            ),
+            checks = checks,
+            limitations = (0 until payload.getJSONArray("limitations").length())
+                .map { payload.getJSONArray("limitations").getString(it) },
+        )
+    }.getOrNull()
+
+private fun formatDiagnosticGiB(bytes: Long): String =
+    String.format(Locale.US, "%.1f GiB", bytes.toDouble() / 1_073_741_824.0)
+
 
 private enum class SkydiveDestination(val title: String, val glyph: String) {
     CHAT("Chat", "◉"),
@@ -249,6 +349,24 @@ fun SkydiveDashboard(
     onCancelLocalTask: (String, Long) -> Unit,
     onPlanObjectiveChange: (String) -> Unit,
     onCreatePlan: () -> Unit,
+    deviceSelfTestStatus: String,
+    deviceSelfTestSummary: String,
+    deviceSelfTestReportPreview: String,
+    isRunningDeviceSelfTest: Boolean,
+    hasDeviceSelfTestReport: Boolean,
+    onRunDeviceSelfTest: () -> Unit,
+    onShareDeviceSelfTestReport: () -> Unit,
+    githubReportTokenInput: String,
+    hasSavedGitHubReportToken: Boolean,
+    githubReportCredentialStatus: String,
+    githubReportUploadStatus: String,
+    githubReportUploadUrl: String,
+    isSavingGitHubReportToken: Boolean,
+    isUploadingGitHubReport: Boolean,
+    onGitHubReportTokenChange: (String) -> Unit,
+    onSaveGitHubReportToken: () -> Unit,
+    onForgetGitHubReportToken: () -> Unit,
+    onUploadDeviceSelfTestReport: () -> Unit,
 ) {
     var destination by rememberSaveable { mutableStateOf(SkydiveDestination.CHAT) }
     var companionMinimal by rememberSaveable { mutableStateOf(false) }
@@ -434,7 +552,10 @@ fun SkydiveDashboard(
                         containerColor = Panel,
                     )
                 }
-                when (destination) {
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) {
+                    when (destination) {
                     SkydiveDestination.CHAT -> ChatPage(
                         messages = chatMessages,
                         draft = chatDraft,
@@ -582,7 +703,29 @@ fun SkydiveDashboard(
                             ttsDialogVoiceId = ttsVoiceId
                             showTtsSetupDialog = true
                         },
+                        deviceSelfTestStatus = deviceSelfTestStatus,
+                        deviceSelfTestSummary = deviceSelfTestSummary,
+                        deviceSelfTestReportPreview = deviceSelfTestReportPreview,
+                        isRunningDeviceSelfTest = isRunningDeviceSelfTest,
+                        hasDeviceSelfTestReport = hasDeviceSelfTestReport,
+                        onRunDeviceSelfTest = onRunDeviceSelfTest,
+                        onShareDeviceSelfTestReport = onShareDeviceSelfTestReport,
+                        githubReportTokenInput = githubReportTokenInput,
+                        hasSavedGitHubReportToken = hasSavedGitHubReportToken,
+                        githubReportCredentialStatus = githubReportCredentialStatus,
+                        githubReportUploadStatus = githubReportUploadStatus,
+                        githubReportUploadUrl = githubReportUploadUrl,
+                        isSavingGitHubReportToken = isSavingGitHubReportToken,
+                        isUploadingGitHubReport = isUploadingGitHubReport,
+                        onGitHubReportTokenChange = onGitHubReportTokenChange,
+                        onSaveGitHubReportToken = onSaveGitHubReportToken,
+                        onForgetGitHubReportToken = onForgetGitHubReportToken,
+                        onUploadDeviceSelfTestReport = onUploadDeviceSelfTestReport,
+                        inferenceStatus = inferenceStatus,
+                        onRunInferenceSmokeTest = onRunInferenceSmokeTest,
+                        onCancelInference = onCancelInference,
                     )
+                    }
                 }
             }
         }
@@ -1467,7 +1610,7 @@ private fun DashboardPage(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Listening", color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (isCapturingAudio) "Listening" else "Microphone idle", color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Text("Burmese / English · 16 kHz mono PCM16", color = Muted, fontSize = 10.sp)
                 }
                 StatusPill(if (isCapturingAudio) "MIC ACTIVE" else "MIC OFF", if (isCapturingAudio) SeaGlass else Muted)
@@ -2427,7 +2570,31 @@ private fun SettingsPage(
     ttsDownloadStatus: String,
     ttsDownloadProgress: String,
     onOpenTtsSetup: () -> Unit,
+    deviceSelfTestStatus: String,
+    deviceSelfTestSummary: String,
+    deviceSelfTestReportPreview: String,
+    isRunningDeviceSelfTest: Boolean,
+    hasDeviceSelfTestReport: Boolean,
+    onRunDeviceSelfTest: () -> Unit,
+    onShareDeviceSelfTestReport: () -> Unit,
+    githubReportTokenInput: String,
+    hasSavedGitHubReportToken: Boolean,
+    githubReportCredentialStatus: String,
+    githubReportUploadStatus: String,
+    githubReportUploadUrl: String,
+    isSavingGitHubReportToken: Boolean,
+    isUploadingGitHubReport: Boolean,
+    onGitHubReportTokenChange: (String) -> Unit,
+    onSaveGitHubReportToken: () -> Unit,
+    onForgetGitHubReportToken: () -> Unit,
+    onUploadDeviceSelfTestReport: () -> Unit,
+    inferenceStatus: String,
+    onRunInferenceSmokeTest: () -> Unit,
+    onCancelInference: () -> Unit,
 ) {
+    var selfTestExpanded by rememberSaveable { mutableStateOf(false) }
+    var showDeviceSelfTestReportPreview by rememberSaveable { mutableStateOf(false) }
+    var githubReportExpanded by rememberSaveable { mutableStateOf(false) }
     var coreExpanded by rememberSaveable { mutableStateOf(false) }
     var modelExpanded by rememberSaveable { mutableStateOf(true) }
     var voiceExpanded by rememberSaveable { mutableStateOf(false) }
@@ -2462,6 +2629,164 @@ private fun SettingsPage(
                 "SAFETY",
                 if (gate.emergencyStopped) "Stopped" else "Fail-closed",
                 if (gate.emergencyStopped) Danger else SeaGlass,
+            )
+        }
+
+        SettingGroup(
+            title = "DEVICE SELF-TEST",
+            summary = deviceSelfTestStatus,
+            expanded = selfTestExpanded,
+            onToggle = { selfTestExpanded = !selfTestExpanded },
+        ) {
+            Text(
+                "Safe local diagnostics for app identity, private storage, Android Keystore, memory, storage, thermal state and permission readiness. This does not read chats, capture media, contact the network or change permissions.",
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+            StateLine("Result", deviceSelfTestStatus)
+            Text(deviceSelfTestSummary, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            StateLine("GitHub upload", githubReportUploadStatus)
+            if (githubReportUploadUrl.isNotBlank()) {
+                Text(githubReportUploadUrl, color = Blue, fontSize = 9.sp, lineHeight = 12.sp)
+            }
+            Button(
+                onClick = onRunDeviceSelfTest,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isRunningDeviceSelfTest,
+                colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
+            ) {
+                Text(if (isRunningDeviceSelfTest) "Running safe checks…" else "Run safe device self-test", fontSize = 11.sp)
+            }
+            OutlinedButton(
+                onClick = { showDeviceSelfTestReportPreview = true },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = hasDeviceSelfTestReport && !isRunningDeviceSelfTest,
+            ) { Text("Review and share report", fontSize = 11.sp) }
+            if (showDeviceSelfTestReportPreview) {
+                AlertDialog(
+                    onDismissRequest = { showDeviceSelfTestReportPreview = false },
+                    title = { Text("Review diagnostic report") },
+                    text = {
+                        Column(
+                            Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                "Review the app/device metadata and check statuses. The report excludes chats, prompts, media, location and unique device IDs. GitHub upload is a separate explicit action.",
+                                color = Muted,
+                                fontSize = 11.sp,
+                            )
+                            val parsedPreview = remember(deviceSelfTestReportPreview) {
+                                parseDeviceSelfTestReportPreview(deviceSelfTestReportPreview)
+                            }
+                            if (parsedPreview == null) {
+                                Text(
+                                    "This diagnostic report could not be validated for display. The original report has not been changed; close this preview and rerun the safe device self-test.",
+                                    color = Danger,
+                                    fontSize = 11.sp,
+                                    lineHeight = 16.sp,
+                                )
+                            } else {
+                                DeviceSelfTestReportSummary(parsedPreview)
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (hasSavedGitHubReportToken) {
+                                TextButton(
+                                    onClick = {
+                                        showDeviceSelfTestReportPreview = false
+                                        onUploadDeviceSelfTestReport()
+                                    },
+                                    enabled = !isUploadingGitHubReport && !isSavingGitHubReportToken,
+                                ) {
+                                    Text(if (isUploadingGitHubReport) "Uploading…" else "Upload to GitHub")
+                                }
+                            }
+                            TextButton(onClick = {
+                                showDeviceSelfTestReportPreview = false
+                                onShareDeviceSelfTestReport()
+                            }) { Text("Share report") }
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showDeviceSelfTestReportPreview = false }) {
+                            Text("Cancel")
+                        }
+                    },
+                )
+            }
+            DividerLine()
+            Text(
+                "Optional model test. It runs a short text-only prompt on the local model, can use CPU/RAM and battery, and does not use cloud fallback.",
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+            StateLine("Local inference", inferenceStatus)
+            OutlinedButton(
+                onClick = onRunInferenceSmokeTest,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = localModel.engineReady && !isRunningInference && !isRunningDeviceSelfTest,
+            ) { Text("Run local model inference test", fontSize = 11.sp) }
+            OutlinedButton(
+                onClick = onCancelInference,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = isRunningInference,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+            ) { Text("Cancel local inference", fontSize = 11.sp) }
+        }
+
+        SettingGroup(
+            title = "GITHUB REPORT RELAY",
+            summary = when {
+                isUploadingGitHubReport -> "Uploading reviewed diagnostic"
+                hasSavedGitHubReportToken -> "Encrypted token · nexus-device-reports"
+                else -> "Optional · not configured"
+            },
+            expanded = githubReportExpanded,
+            onToggle = { githubReportExpanded = !githubReportExpanded },
+        ) {
+            Text(
+                "Optional direct report relay for this repository. This repository is currently PUBLIC, so uploaded reports are publicly readable. Use a fine-grained token restricted to this repository with Contents: read and write. NEXUS stores it encrypted with Android Keystore; the token is never included in reports or logs.",
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+            OutlinedTextField(
+                value = githubReportTokenInput,
+                onValueChange = onGitHubReportTokenChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(if (hasSavedGitHubReportToken) "Replace GitHub token" else "GitHub fine-grained token") },
+                placeholder = { Text(if (hasSavedGitHubReportToken) "A token is already encrypted on this phone" else "github_pat_…") },
+                visualTransformation = PasswordVisualTransformation(),
+                enabled = !isSavingGitHubReportToken && !isUploadingGitHubReport,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onSaveGitHubReportToken,
+                    modifier = Modifier.weight(1f),
+                    enabled = githubReportTokenInput.isNotBlank() &&
+                        !isSavingGitHubReportToken && !isUploadingGitHubReport,
+                ) {
+                    Text(if (isSavingGitHubReportToken) "Verifying…" else "Encrypt & verify")
+                }
+                OutlinedButton(
+                    onClick = onForgetGitHubReportToken,
+                    modifier = Modifier.weight(1f),
+                    enabled = hasSavedGitHubReportToken &&
+                        !isSavingGitHubReportToken && !isUploadingGitHubReport,
+                ) { Text("Forget token") }
+            }
+            StateLine("Credential", githubReportCredentialStatus)
+            Text(
+                "Uploads are never automatic. After reviewing a self-test report, you must tap Upload to GitHub. Files go only to the isolated nexus-device-reports branch under qa/device-self-tests; the default branch is not changed. Do not upload reports if you do not agree to publish the included device model, Android version, memory snapshot and diagnostic statuses.",
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
             )
         }
 
@@ -2695,11 +3020,14 @@ private fun SettingsPage(
             onToggle = { buildExpanded = !buildExpanded },
         ) {
             StateLine("Application", "NEXUS Skydive")
-            StateLine("Version", "0.1.0-alpha.28")
-            StateLine("Package", "com.bochishido.nexus.skydive")
+            StateLine("Version", BuildConfig.VERSION_NAME)
+            StateLine("Package", BuildConfig.APPLICATION_ID)
+            StateLine("Build type", BuildConfig.BUILD_TYPE)
+            StateLine("Source commit", BuildConfig.SOURCE_COMMIT.take(12))
+            StateLine("Source branch", BuildConfig.SOURCE_BRANCH)
             StateLine("Inference", "NEXUS Core HTTPS · optional local CPU")
             StateLine("Network", "HTTPS only · Keystore credentials")
-            StateLine("Signing", "Debug certificate")
+            StateLine("Signing", if (BuildConfig.DEBUG) "Debug certificate" else "Release signing")
         }
     }
 }
@@ -2809,6 +3137,93 @@ private fun SettingGroup(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     content = content,
                 )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun DeviceSelfTestReportSummary(report: DeviceSelfTestReportPreview) {
+    val totals = report.checks.groupingBy { it.status }.eachCount()
+    val totalsLabel = listOf(
+        "${totals["PASS"] ?: 0} PASS",
+        "${totals["FAIL"] ?: 0} FAIL",
+        "${totals["BLOCKED"] ?: 0} BLOCKED",
+        "${totals["NOT_RUN"] ?: 0} NOT RUN",
+    ).joinToString(" · ")
+
+    PanelCard {
+        SectionHeading("APP & BUILD", "Exact identity of the app that generated this report.")
+        StateLine("Version", "${report.versionName} (${report.versionCode})")
+        StateLine("Package", report.packageName)
+        StateLine("Build", report.buildType.uppercase())
+        StateLine("ABI", report.supportedAbis)
+        StateLine("Source", report.sourceCommit.take(12))
+        StateLine("Branch", report.sourceBranch)
+    }
+
+    PanelCard {
+        SectionHeading("DEVICE", "Resource snapshot at the time the self-test ran.")
+        StateLine("Device", "${report.manufacturer} ${report.model}")
+        StateLine("Android API", report.androidApiLevel.toString())
+        StateLine(
+            "Memory available",
+            "${formatDiagnosticGiB(report.availableMemoryBytes)} / ${formatDiagnosticGiB(report.totalMemoryBytes)}",
+        )
+        StateLine("Free storage", formatDiagnosticGiB(report.availableStorageBytes))
+        StateLine("Thermal state", report.thermalStatus.replace('_', ' '))
+    }
+
+    PanelCard {
+        SectionHeading("CAPABILITIES", "Permission and component readiness. A blocked capability was not exercised.")
+        report.capabilities.forEach { (label, value) ->
+            StateLine(label, value)
+        }
+    }
+
+    PanelCard {
+        SectionHeading("CHECK RESULTS", totalsLabel)
+        report.checks.forEachIndexed { index, check ->
+            if (index > 0) DividerLine()
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        check.title,
+                        Modifier.weight(1f),
+                        color = Paper,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    val statusColor = when (check.status) {
+                        "PASS" -> SeaGlass
+                        "FAIL" -> Danger
+                        "BLOCKED" -> Copper
+                        else -> Muted
+                    }
+                    StatusPill(check.status.replace('_', ' '), statusColor)
+                }
+                Text(check.summary, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                check.failureCode?.let { code ->
+                    StateLine("Failure code", code)
+                }
+                if (check.durationMs > 0L) {
+                    StateLine("Duration", "${check.durationMs} ms")
+                }
+            }
+        }
+    }
+
+    if (report.limitations.isNotEmpty()) {
+        PanelCard {
+            SectionHeading("LIMITATIONS", "What this diagnostic did not prove.")
+            report.limitations.forEach { limitation ->
+                Text("• $limitation", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
             }
         }
     }
