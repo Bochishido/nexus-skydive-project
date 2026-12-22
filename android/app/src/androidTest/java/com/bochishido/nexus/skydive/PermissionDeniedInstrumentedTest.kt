@@ -38,6 +38,7 @@ class PermissionDeniedInstrumentedTest {
         scrollUntilVisibleContaining(device, "Microphone permission denied")
         waitForVisibleTextContaining(device, "Microphone permission denied")
         waitForVisibleText(device, "MIC OFF")
+        waitForVisibleText(device, "Microphone idle")
         captureEvidence(device, context, "15-microphone-permission-denied.jpg")
 
         clickVisibleText(device, "Chat")
