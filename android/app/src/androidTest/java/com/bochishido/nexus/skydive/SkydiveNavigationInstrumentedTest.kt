@@ -247,7 +247,8 @@ class SkydiveNavigationInstrumentedTest {
         waitForVisibleText(device, "Task proposals")
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal", 15_000)
-        // The task status is immediately below the form; do not swipe past it before reading it.
+        // The creation result is below the form. Scroll in bounded increments and stop as soon as it is visible.
+        scrollUntilVisibleContaining(device, "created as PROPOSED", attempts = 16)
         waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
         scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task", 15_000)
@@ -286,7 +287,8 @@ class SkydiveNavigationInstrumentedTest {
         waitForVisibleText(device, "Task proposals")
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal", 15_000)
-        // The task status is immediately below the form; do not swipe past it before reading it.
+        // The creation result is below the form. Scroll in bounded increments and stop as soon as it is visible.
+        scrollUntilVisibleContaining(device, "created as PROPOSED", attempts = 16)
         waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
         scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task", 15_000)
