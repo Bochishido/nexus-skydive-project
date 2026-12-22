@@ -1,13 +1,13 @@
 # NEXUS SKYDIVE — CANONICAL CONTINUATION HANDOFF
 
-**Snapshot:** 22 December 2026  
+**Snapshot:** 23 December 2026  
 **Repository:** `Bochishido/nexus-skydive-project`  
 **Product:** NEXUS Skydive Android  
 **Package:** `com.bochishido.nexus.skydive` (CI qualification package uses side-by-side suffix `.m14test`)  
 **App version:** `0.1.0-alpha.33`  
 **Target:** HONOR ALI-AN00 / Android 15 / MagicOS 9 / ARM64  
 **Active M1.5 branch:** `feature/m1-5-device-self-test`  
-**Latest M1.5 branch head:** `d4b3ccc8697fa6f2fef96487cb2e9400e6058987`  
+**Latest M1.5 branch head:** `5831f39469b7ad13556116a13a3878d4f0f59c0e`  
 **M1.5 UI report-preview fix:** `5326d216472254de991c8a6cc360ff29126c0977`  
 **M1.5 report-preview regression test:** `7d8e08c2d338ac58c0d6c095191205366a7e7fd9`  
 **M1.5 page-layout fix:** `20d97995185abd86acea2701de6ac28ae2bf207e`  
@@ -157,3 +157,12 @@ Unpaid Services may use submitted content/responses to improve Google products a
 **Disposition:** PR #33/#34 remain unmerged drafts. On-device LiteRT-LM stays the only user-facing provider. No live Gemini request, user API key, billing change, paid fallback or regional workaround is permitted. Track in [issue #45](https://github.com/Bochishido/nexus-skydive-project/issues/45). This is a compliance/product-suitability blocker, not a security-vulnerability finding.
 
 Do not recommend or enable direct Gemini API for this personal-assistant use from Myanmar. See issue #45.
+## 2026-12-23 exact-head continuation checkpoint
+
+- M1.5 head: 5831f39469b7ad13556116a13a3878d4f0f59c0e; Node [51129188790](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51129188790), Android [51129194754](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51129194754), Security [51129189024](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51129189024) active / partial at latest check.
+- PR #37 head eb761911ca4c7f4ecf54f3b2fcdcbf3c8d8d6b12: Node, repository guardrails and Android build/JVM/lint/ARM64 passed; emulator UI/screenshot run [51127857177](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51127857177) remains in progress. Gitleaks and all three CodeQL analyzers passed; Dependency Review blocked by issue #31.
+- PR #39 head 74aeb94ece285a588ce405f8bbd7ccbdfd91dbc7: Node, repository guardrails and Android build/JVM/lint/ARM64 passed; emulator UI/screenshot run [51127854972](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51127854972) remains in progress. Gitleaks and all three CodeQL analyzers passed; Dependency Review blocked by issue #31.
+- The prior 10/10 M1.5 emulator result at 92699d224a13f87a3dd0d02db2ecc9ade133ead2 is historical baseline only, not verification of current screenshot-driven UI fixes.
+- Gemini direct API stays blocked / unshippable by issue #45. Myanmar is not a supported region in the official list, intended personal-consumer use is not cleared by Google's terms, and unpaid-tier prompts can be reviewed/used for product improvement. LiteRT-LM remains the only user-facing provider.
+- Physical HONOR ALI-AN00/MagicOS 9 remains NOT RUN; live interruptible background voice/task continuity remains incomplete (#28); Dependency Graph setting remains blocked (#31); full visual coverage remains in progress (#40).
+- The connected GitHub action set does not expose milestone object editing. The acceptance register and this canonical handoff contain current milestone evidence; no milestone completion or release is claimed.
