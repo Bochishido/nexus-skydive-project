@@ -41,8 +41,9 @@ class PermissionDeniedInstrumentedTest {
         captureEvidence(device, context, "15-microphone-permission-denied.jpg")
 
         clickVisibleText(device, "Chat")
-        clickVisibleText(device, "Camera")
+        // Reset the app scroll before opening the system-owned permission sheet.
         scrollToTop(device)
+        clickVisibleText(device, "Camera")
         clickSystemPermissionDeny(device)
         waitForVisibleText(device, "System overview")
         scrollUntilVisibleContaining(device, "Camera permission denied")
