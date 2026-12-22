@@ -247,16 +247,17 @@ class SkydiveNavigationInstrumentedTest {
         waitForVisibleText(device, "Task proposals")
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal", 15_000)
-        scrollUntilVisibleContaining(device, "created as PROPOSED")
-        waitForVisibleTextContaining(device, "created as PROPOSED")
+        // The task status is immediately below the form; do not swipe past it before reading it.
+        waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
         scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task", 15_000)
         scrollUntilVisibleUpContaining(device, "accepted locally")
         waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
-        waitForVisibleTextContaining(device, "One-shot approval prepared for", 15_000)
+        // Approval status is in the summary panel above the task list.
         scrollToTop(device)
+        waitForVisibleTextContaining(device, "One-shot approval prepared for", 15_000)
         clickVisibleTextContaining(device, "SAFETY")
         waitForVisibleText(device, "Approvals")
         scrollUntilVisible(device, "WAITING FOR YOUR DECISION")
@@ -285,16 +286,17 @@ class SkydiveNavigationInstrumentedTest {
         waitForVisibleText(device, "Task proposals")
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal", 15_000)
-        scrollUntilVisibleContaining(device, "created as PROPOSED")
-        waitForVisibleTextContaining(device, "created as PROPOSED")
+        // The task status is immediately below the form; do not swipe past it before reading it.
+        waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
         scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task", 15_000)
         scrollUntilVisibleUpContaining(device, "accepted locally")
         waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
-        waitForVisibleTextContaining(device, "One-shot approval prepared for", 15_000)
+        // Approval status is in the summary panel above the task list.
         scrollToTop(device)
+        waitForVisibleTextContaining(device, "One-shot approval prepared for", 15_000)
         clickVisibleTextContaining(device, "SAFETY")
         scrollUntilVisible(device, "Approve once")
         waitForVisibleText(device, "Approve once")
@@ -502,18 +504,6 @@ private fun scrollContentDown(device: UiDevice) {
     device.waitForIdle()
 }
 
-private fun waitForVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
-    check(device.wait(Until.hasObject(By.text(text)), timeoutMs)) {
-        "Visible UI text did not appear: $text | Visible text: ${uiTextSnapshot(device)}"
-    }
-}
-
-private fun waitForVisibleTextContaining(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
-    check(device.wait(Until.hasObject(By.textContains(text)), timeoutMs)) {
-        "Visible UI text containing '$text' did not appear | Visible text: ${uiTextSnapshot(device)}"
-    }
-}
-
 private fun assertPageContentBelowHeader(device: UiDevice, pageTitle: String) {
     val headerBottomText = device.wait(Until.findObject(By.text("Choose her name")), 5_000)
         ?: error("Persistent AppHeader anchor was not exposed to accessibility. | Visible text: ${uiTextSnapshot(device)}")
@@ -577,6 +567,18 @@ private fun scrollToBottomAndAssertLocalTaskState(device: UiDevice) {
     }
 }
 
+
+private fun waitForVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
+    check(device.wait(Until.hasObject(By.text(text)), timeoutMs)) {
+        "Visible UI text did not appear: $text | Visible text: ${uiTextSnapshot(device)}"
+    }
+}
+
+private fun waitForVisibleTextContaining(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
+    check(device.wait(Until.hasObject(By.textContains(text)), timeoutMs)) {
+        "Visible UI text containing '$text' did not appear | Visible text: ${uiTextSnapshot(device)}"
+    }
+}
 
 private fun uiTextSnapshot(device: UiDevice): String =
     device.findObjects(By.clazz("android.widget.TextView"))
