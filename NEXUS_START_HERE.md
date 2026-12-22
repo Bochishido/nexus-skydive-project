@@ -84,3 +84,12 @@ M1.5 gate-level PASS/FAIL/BLOCKED/NOT RUN labels and the evidence IDs live in `d
 - [Engineering evidence ledger](docs/ENGINEERING_EVIDENCE_LEDGER.md)
 - [M1.5 self-test bridge](docs/M1_5_ANDROID_SELF_TEST_BRIDGE.md)
 - [Android architecture decision](docs/ADR-0001-ANDROID-LOCAL-RUNTIME.md)
+
+
+## Mandatory Android visual QA gate — 2026-12-22
+
+Every Android PR must now follow [docs/ANDROID_VISUAL_QA_WORKFLOW.md](docs/ANDROID_VISUAL_QA_WORKFLOW.md): install the exact build on Android 15, inspect every primary destination and Safety/Approvals, exercise safe controls and lifecycle/permission states, capture and visually review screenshots, inspect sanitized app logs/ANR/crashes, file defects with exact SHA and evidence, add regressions, and rerun the same exact-head scenarios.
+
+- Workflow rollout and complete route/control coverage: [issue #40](https://github.com/Bochishido/nexus-skydive-project/issues/40).
+- M1.5 report-preview usability defect found during screenshot inspection: [issue #41](https://github.com/Bochishido/nexus-skydive-project/issues/41).
+- A successful build, JUnit count or APK artifact is not a substitute for screenshot review. Emulator and HONOR ALI-AN00/MagicOS 9 evidence stay separate.
