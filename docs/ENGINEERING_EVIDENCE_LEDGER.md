@@ -321,3 +321,8 @@ An Android 15 cloud test device could be started. The APK Runner accepted the lo
 - Replaced inference-result inference from a mutable UI status string with explicit attempted/passed/running/cancelled/failure-code state.
 - User cancellation and active inference map to `NOT_RUN`, not `FAIL`. Preflight blocks do not overwrite the last actual inference result. OOM, empty output, interrupted stream and runtime exception have distinct stable codes.
 - Added pure JVM policy tests for cancellation, active state, pass, failure code and fallback behavior. Exact-head CI is pending for this follow-up.
+
+
+### 2026-12-22 report duplicate-path integrity
+
+The GitHub relay now byte-compares any existing report file before returning an "already uploaded" result. If contents differ or the existing file cannot be verified, it fails with a conflict/unverifiable error and does not overwrite. A mocked test covers path collision. This follow-up awaits exact-head CI.

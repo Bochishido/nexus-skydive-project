@@ -65,12 +65,17 @@ class GitHubDeviceReportClientTest {
     @Test
     fun anExistingReportIsNotCommittedTwice() {
         val path = GitHubReportPolicy.reportFilePath(validReport())
+        val existingBody = JSONObject()
+            .put("encoding", "base64")
+            .put("content", Base64.getEncoder().encodeToString(validReport().toByteArray(Charsets.UTF_8)))
+            .put("html_url", "https://github.com/Bochishido/nexus-skydive-project/blob/nexus-device-reports/$path")
+            .toString()
         val responseQueue = ArrayDeque(
             listOf(
                 FakeResponse(200, """{"ref":"refs/heads/nexus-device-reports"}"""),
                 FakeResponse(
                     200,
-                    """{"html_url":"https://github.com/Bochishido/nexus-skydive-project/blob/nexus-device-reports/$path"}""",
+                    existingBody,
                 ),
             ),
         )
@@ -84,6 +89,31 @@ class GitHubDeviceReportClientTest {
 
         assertTrue(result.alreadyPresent)
         assertEquals(2, requests)
+    }
+
+    @Test
+    fun conflictingExistingReportIsRejectedInsteadOfClaimedAsUploaded() {
+        val responseQueue = ArrayDeque(
+            listOf(
+                FakeResponse(200, """{"ref":"refs/heads/nexus-device-reports"}"""),
+                FakeResponse(
+                    200,
+                    JSONObject()
+                        .put("encoding", "base64")
+                        .put("content", Base64.getEncoder().encodeToString("different diagnostic".toByteArray()))
+                        .put("html_url", "https://github.com/Bochishido/nexus-skydive-project/blob/nexus-device-reports/conflict.json")
+                        .toString(),
+                ),
+            ),
+        )
+        val client = GitHubDeviceReportClient(validToken()) { url ->
+            FakeConnection(url, responseQueue.removeFirst())
+        }
+
+        val failure = runCatching { client.uploadReport(validReport()) }.exceptionOrNull()
+
+        assertTrue(failure is GitHubDeviceReportException)
+        assertEquals("GITHUB_REPORT_PATH_CONFLICT", (failure as GitHubDeviceReportException).code)
     }
 
     @Test

@@ -265,3 +265,8 @@ Regression tests mutate the failure code and app metadata, recompute the digest,
 ### 2026-12-22 inference diagnostics correction
 
 The last local smoke-test result is now tracked explicitly rather than inferred from display text. Preflight-blocked attempts preserve the previous actual test result; active or user-cancelled tests are `NOT_RUN`; completed output is `PASS`; empty output, interrupted streams, Android OOM and runtime exceptions receive separate bounded failure codes. Raw exception messages are shown locally but never exported in the report. JVM policy tests cover these outcome branches.
+
+
+### 2026-12-22 existing-report integrity
+
+When the report path already exists, the relay now fetches and decodes its base64 content and compares the exact UTF-8 bytes with the report being uploaded. An identical file is idempotently recognized; a mismatching or unverifiable file produces a conflict and is never overwritten. The new mocked regression confirms a different file at the same report path is not reported as a successful upload.

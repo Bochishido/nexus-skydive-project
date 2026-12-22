@@ -47,16 +47,10 @@ class GitHubDeviceReportClient(
             "$contentsPath?ref=${encodeQuery(GitHubReportPolicy.REPORT_BRANCH)}",
         )
         if (existing.status == 200) {
-            val existingJson = JSONObject(existing.body)
-            val existingUrl = existingJson.optString("html_url").takeIf(::isGitHubUrl)
-                ?: fallbackFileUrl(filePath)
-            return GitHubDeviceReportUploadResult(
-                repository = GitHubReportPolicy.FULL_NAME,
-                branch = GitHubReportPolicy.REPORT_BRANCH,
+            return alreadyPresentResult(
+                responseBody = existing.body,
+                serializedReport = serializedReport,
                 filePath = filePath,
-                fileUrl = existingUrl,
-                commitSha = null,
-                alreadyPresent = true,
             )
         }
         if (existing.status != 404) requireStatus(existing, setOf(404))
@@ -75,16 +69,10 @@ class GitHubDeviceReportClient(
                 "$contentsPath?ref=${encodeQuery(GitHubReportPolicy.REPORT_BRANCH)}",
             )
             if (raced.status == 200) {
-                val racedJson = JSONObject(raced.body)
-                val racedUrl = racedJson.optString("html_url").takeIf(::isGitHubUrl)
-                    ?: fallbackFileUrl(filePath)
-                return GitHubDeviceReportUploadResult(
-                    repository = GitHubReportPolicy.FULL_NAME,
-                    branch = GitHubReportPolicy.REPORT_BRANCH,
+                return alreadyPresentResult(
+                    responseBody = raced.body,
+                    serializedReport = serializedReport,
                     filePath = filePath,
-                    fileUrl = racedUrl,
-                    commitSha = null,
-                    alreadyPresent = true,
                 )
             }
         }
@@ -102,6 +90,38 @@ class GitHubDeviceReportClient(
             fileUrl = url,
             commitSha = commitSha,
             alreadyPresent = false,
+        )
+    }
+
+    private fun alreadyPresentResult(
+        responseBody: String,
+        serializedReport: String,
+        filePath: String,
+    ): GitHubDeviceReportUploadResult {
+        val existing = JSONObject(responseBody)
+        if (existing.optString("encoding") != "base64") {
+            throw GitHubDeviceReportException("GITHUB_REPORT_EXISTING_FILE_UNVERIFIABLE")
+        }
+        val encodedContent = existing.optString("content")
+        if (encodedContent.isBlank()) {
+            throw GitHubDeviceReportException("GITHUB_REPORT_EXISTING_FILE_UNVERIFIABLE")
+        }
+        val existingBytes = runCatching {
+            Base64.getMimeDecoder().decode(encodedContent)
+        }.getOrElse {
+            throw GitHubDeviceReportException("GITHUB_REPORT_EXISTING_FILE_UNVERIFIABLE")
+        }
+        if (!existingBytes.contentEquals(serializedReport.toByteArray(Charsets.UTF_8))) {
+            throw GitHubDeviceReportException("GITHUB_REPORT_PATH_CONFLICT")
+        }
+        val url = existing.optString("html_url").takeIf(::isGitHubUrl) ?: fallbackFileUrl(filePath)
+        return GitHubDeviceReportUploadResult(
+            repository = GitHubReportPolicy.FULL_NAME,
+            branch = GitHubReportPolicy.REPORT_BRANCH,
+            filePath = filePath,
+            fileUrl = url,
+            commitSha = null,
+            alreadyPresent = true,
         )
     }
 

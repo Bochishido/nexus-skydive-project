@@ -2027,6 +2027,8 @@ class MainActivity : ComponentActivity() {
             "GitHub is temporarily unavailable. The report is still stored locally."
         "GITHUB_REPORT_RESPONSE_TOO_LARGE" ->
             "GitHub returned an unexpected oversized response. The report was not marked uploaded."
+        "GITHUB_REPORT_PATH_CONFLICT", "GITHUB_REPORT_EXISTING_FILE_UNVERIFIABLE" ->
+            "A report file already exists at this path but does not match this report. No overwrite was attempted; the local report remains saved."
         else -> "GitHub report operation failed ($code). The local report remains available."
     }
 

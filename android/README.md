@@ -126,3 +126,6 @@ The self-test upload validator reconstructs the typed report and re-runs all sem
 
 
 The local inference self-test result is explicit: user cancellation and active requests remain `NOT_RUN`; successful complete/truncated output is `PASS`; empty output, interrupted streams, OOM and runtime failures use bounded failure codes. Raw exception text stays local to the UI and is not included in a GitHub diagnostic upload.
+
+
+The report relay verifies the byte contents of any pre-existing file at the unique report path. Identical content is treated as an idempotent prior upload; mismatched or unverifiable content fails closed without overwriting or claiming success.
