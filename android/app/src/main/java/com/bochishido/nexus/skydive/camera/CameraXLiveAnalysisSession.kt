@@ -1,0 +1,279 @@
+package com.bochishido.nexus.skydive.camera
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.ImageFormat
+import android.util.Size
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleOwner
+import java.io.Closeable
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Foreground Activity-bound CameraX video analysis.
+ *
+ * This is a real continuous ImageAnalysis stream, not repeated ImageCapture
+ * calls. CameraX uses KEEP_ONLY_LATEST, analysis is throttled by the camera
+ * sensor timestamp, every ImageProxy is closed in finally, copied YUV is
+ * bounded, and the handoff retains at most one newest frame.
+ *
+ * This first slice does not start a foreground service or claim background
+ * camera access. The owner must start it from a visible, permission-granted
+ * UI state and close it on Stop, permission revocation or lifecycle teardown.
+ */
+class CameraXLiveAnalysisSession(
+    context: Context,
+    private val lifecycleOwner: LifecycleOwner,
+    private val frameBuffer: LatestOnlyLiveVideoFrameBuffer,
+    private val previewView: PreviewView? = null,
+    private val lensFacing: Int = CameraSelector.LENS_FACING_BACK,
+    private val minimumSampleIntervalNs: Long = LiveVideoFramePolicy.DEFAULT_SAMPLE_INTERVAL_NS,
+    private val onReady: () -> Unit,
+    private val onFrameAvailable: () -> Unit,
+    private val onFailure: (String) -> Unit,
+) : Closeable {
+    private val appContext = context.applicationContext
+    private val mainExecutor = ContextCompat.getMainExecutor(appContext)
+    private val analysisExecutor: ExecutorService =
+        Executors.newSingleThreadExecutor { task ->
+            Thread(task, "NEXUS-Live-Camera-Analysis").apply { isDaemon = true }
+        }
+    private val closed = AtomicBoolean(false)
+    private val started = AtomicBoolean(false)
+
+    @Volatile private var provider: ProcessCameraProvider? = null
+    @Volatile private var analysisUseCase: ImageAnalysis? = null
+    @Volatile private var previewUseCase: Preview? = null
+    @Volatile private var lastAcceptedTimestampNs: Long? = null
+    @Volatile private var nextSequenceNumber = 0L
+
+    private var sampledFrames = 0L
+    private var intervalDrops = 0L
+    private var malformedDrops = 0L
+    private var oversizedDrops = 0L
+
+    data class Stats(
+        val sampledFrames: Long,
+        val intervalDrops: Long,
+        val malformedDrops: Long,
+        val oversizedDrops: Long,
+        val bufferedReplacements: Long,
+        val pendingFrames: Int,
+    )
+
+    @Synchronized
+    fun stats(): Stats = Stats(
+        sampledFrames = sampledFrames,
+        intervalDrops = intervalDrops,
+        malformedDrops = malformedDrops,
+        oversizedDrops = oversizedDrops,
+        bufferedReplacements = frameBuffer.replacedFrames,
+        pendingFrames = frameBuffer.depth,
+    )
+
+    fun start() {
+        if (closed.get() || !started.compareAndSet(false, true)) return
+
+        if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            mainExecutor.execute {
+                if (!closed.get()) onFailure("Camera permission is not granted. Live video remains stopped.")
+            }
+            return
+        }
+
+        if (lensFacing != CameraSelector.LENS_FACING_BACK &&
+            lensFacing != CameraSelector.LENS_FACING_FRONT
+        ) {
+            mainExecutor.execute {
+                if (!closed.get()) onFailure("Unsupported camera lens selection.")
+            }
+            return
+        }
+
+        val providerFuture = try {
+            ProcessCameraProvider.getInstance(appContext)
+        } catch (_: Exception) {
+            mainExecutor.execute {
+                if (!closed.get()) onFailure("CameraX could not access the camera provider.")
+            }
+            return
+        }
+
+        providerFuture.addListener({
+            if (closed.get()) return@addListener
+
+            var resolvedProvider: ProcessCameraProvider? = null
+            var preview: Preview? = null
+            var analysis: ImageAnalysis? = null
+            try {
+                resolvedProvider = providerFuture.get()
+
+                analysis = ImageAnalysis.Builder()
+                    .setTargetResolution(Size(
+                        LiveVideoFramePolicy.TARGET_WIDTH,
+                        LiveVideoFramePolicy.TARGET_HEIGHT,
+                    ))
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .setImageQueueDepth(1)
+                    .build()
+                    .also { useCase ->
+                        useCase.setAnalyzer(analysisExecutor, ::analyze)
+                    }
+
+                previewView?.let { view ->
+                    preview = Preview.Builder()
+                        .build()
+                        .also { it.setSurfaceProvider(view.surfaceProvider) }
+                }
+
+                val selector = CameraSelector.Builder()
+                    .requireLensFacing(lensFacing)
+                    .build()
+                val useCases = buildList {
+                    preview?.let(::add)
+                    add(analysis)
+                }.toTypedArray()
+
+                if (closed.get()) {
+                    analysis.clearAnalyzer()
+                    analysisExecutor.shutdown()
+                    return@addListener
+                }
+
+                resolvedProvider.bindToLifecycle(lifecycleOwner, selector, *useCases)
+
+                if (closed.get()) {
+                    resolvedProvider.unbind(*useCases)
+                    analysis.clearAnalyzer()
+                    analysisExecutor.shutdown()
+                    return@addListener
+                }
+
+                provider = resolvedProvider
+                previewUseCase = preview
+                analysisUseCase = analysis
+                onReady()
+            } catch (_: Exception) {
+                runCatching { analysis?.clearAnalyzer() }
+                if (resolvedProvider != null) {
+                    val useCases = listOfNotNull(preview, analysis).toTypedArray()
+                    if (useCases.isNotEmpty()) runCatching { resolvedProvider.unbind(*useCases) }
+                }
+                analysisExecutor.shutdown()
+                if (!closed.get()) {
+                    mainExecutor.execute {
+                        if (!closed.get()) onFailure("CameraX could not start live video analysis. Camera remains stopped.")
+                    }
+                }
+            }
+        }, mainExecutor)
+    }
+
+    private fun analyze(image: ImageProxy) {
+        try {
+            if (closed.get()) return
+            if (image.format != ImageFormat.YUV_420_888 || image.planes.size != 3) {
+                incrementMalformedDrops()
+                return
+            }
+
+            val timestamp = image.imageInfo.timestamp
+            val previous = lastAcceptedTimestampNs
+            if (!LiveVideoFramePolicy.shouldSample(timestamp, previous, minimumSampleIntervalNs)) {
+                incrementIntervalDrops()
+                return
+            }
+
+            val planes = image.planes
+            val byteCounts = planes.map { it.buffer.remaining().toLong() }
+            if (!LiveVideoFramePolicy.isFrameWithinBounds(image.width, image.height, byteCounts)) {
+                incrementOversizedDrops()
+                return
+            }
+
+            val frame = LiveVideoFrame(
+                sequenceNumber = nextSequenceNumber++,
+                timestampNs = timestamp,
+                width = image.width,
+                height = image.height,
+                rotationDegrees = image.imageInfo.rotationDegrees,
+                cropLeft = image.cropRect.left,
+                cropTop = image.cropRect.top,
+                cropRight = image.cropRect.right,
+                cropBottom = image.cropRect.bottom,
+                yPlane = copyPlane(planes[0]),
+                uPlane = copyPlane(planes[1]),
+                vPlane = copyPlane(planes[2]),
+            )
+
+            // Advance the sample clock only after a valid, bounded frame was copied.
+            lastAcceptedTimestampNs = timestamp
+            synchronized(this) { sampledFrames += 1L }
+            frameBuffer.offer(frame)
+            try {
+                onFrameAvailable()
+            } catch (_: Exception) {
+                // A notification callback must not kill CameraX's analyzer thread.
+            }
+        } catch (_: Exception) {
+            incrementMalformedDrops()
+        } finally {
+            image.close()
+        }
+    }
+
+    private fun copyPlane(plane: ImageProxy.PlaneProxy): LiveVideoPlane {
+        val source = plane.buffer.duplicate()
+        val bytes = ByteArray(source.remaining())
+        source.get(bytes)
+        return LiveVideoPlane(
+            bytes = bytes,
+            rowStride = plane.rowStride,
+            pixelStride = plane.pixelStride,
+        )
+    }
+
+    @Synchronized
+    private fun incrementIntervalDrops() {
+        intervalDrops += 1L
+    }
+
+    @Synchronized
+    private fun incrementMalformedDrops() {
+        malformedDrops += 1L
+    }
+
+    @Synchronized
+    private fun incrementOversizedDrops() {
+        oversizedDrops += 1L
+    }
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        val activeProvider = provider
+        val activeAnalysis = analysisUseCase
+        val activePreview = previewUseCase
+        provider = null
+        analysisUseCase = null
+        previewUseCase = null
+
+        activeAnalysis?.clearAnalyzer()
+        if (activeProvider != null) {
+            val useCases = listOfNotNull(activePreview, activeAnalysis).toTypedArray()
+            if (useCases.isNotEmpty()) runCatching { activeProvider.unbind(*useCases) }
+        }
+        analysisExecutor.shutdown()
+        frameBuffer.close()
+    }
+}
