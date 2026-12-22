@@ -19,8 +19,7 @@ class ProcessRecoveryVerifyInstrumentedTest {
         val context = instrumentation.targetContext
         val device = UiDevice.getInstance(instrumentation)
 
-        startApp(appPackage)
-        check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
+        SkydiveTestAppLauncher.launch(context, device)
 
         clickVisibleText(device, "Settings")
         scrollUntilVisible(device, "DEVICE SELF-TEST")

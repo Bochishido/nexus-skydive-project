@@ -48,8 +48,7 @@ class SkydiveNavigationInstrumentedTest {
         val appPackage = instrumentation.targetContext.packageName
         val device = UiDevice.getInstance(instrumentation)
 
-        startApp(appPackage)
-        check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
+        SkydiveTestAppLauncher.launch(instrumentation.targetContext, device)
 
         val reporter = ResultsReporter("NEXUS Skydive Android 15 navigation")
         val screenshotDirectory = File(
@@ -209,8 +208,7 @@ class SkydiveNavigationInstrumentedTest {
         val appPackage = instrumentation.targetContext.packageName
         val device = UiDevice.getInstance(instrumentation)
 
-        startApp(appPackage)
-        check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
+        SkydiveTestAppLauncher.launch(instrumentation.targetContext, device)
 
         clickVisibleText(device, "Tasks")
         waitForVisibleText(device, "Task proposals")
@@ -249,8 +247,7 @@ class SkydiveNavigationInstrumentedTest {
         val appPackage = instrumentation.targetContext.packageName
         val device = UiDevice.getInstance(instrumentation)
 
-        startApp(appPackage)
-        check(waitForAppToBeVisible(appPackage, timeoutMs = 20_000))
+        SkydiveTestAppLauncher.launch(instrumentation.targetContext, device)
         clickVisibleText(device, "Tasks")
         waitForVisibleText(device, "Task proposals")
         scrollUntilVisible(device, "Create local task proposal")
