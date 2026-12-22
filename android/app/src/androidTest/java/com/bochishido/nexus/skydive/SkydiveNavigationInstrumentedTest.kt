@@ -73,13 +73,23 @@ class SkydiveNavigationInstrumentedTest {
             clickVisibleText(device, destination)
             device.waitForIdle()
             when (destination) {
-                "Overview" -> waitForVisibleText(device, "System overview")
+                "Overview" -> {
+                    waitForVisibleText(device, "System overview")
+                    assertPageContentBelowHeader(device, "System overview")
+                }
                 "Tasks" -> {
                     waitForVisibleText(device, "Task proposals")
                     assertPageContentBelowHeader(device, "Task proposals")
                 }
-                "Activity" -> waitForVisibleText(device, "EVENT JOURNAL")
-                "Settings" -> waitForVisibleText(device, "DEVICE SELF-TEST")
+                "Activity" -> {
+                    waitForVisibleText(device, "EVENT JOURNAL")
+                    assertPageContentBelowHeader(device, "EVENT JOURNAL")
+                }
+                "Settings" -> {
+                    waitForVisibleText(device, "05 / PREFERENCES")
+                    assertPageContentBelowHeader(device, "05 / PREFERENCES")
+                    waitForVisibleText(device, "DEVICE SELF-TEST")
+                }
             }
 
             captureEvidence(
