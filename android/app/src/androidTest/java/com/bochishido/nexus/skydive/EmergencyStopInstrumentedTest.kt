@@ -34,8 +34,8 @@ class EmergencyStopInstrumentedTest {
         waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
         scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task", 15_000)
+        waitForVisibleTextContaining(device, "accepted locally", 15_000)
         scrollUntilVisibleUpContaining(device, "accepted locally")
-        waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
         // Approval status lives above the long task list; return to the top before asserting it.
@@ -163,7 +163,15 @@ private fun clickVisibleText(device: UiDevice, text: String, timeoutMs: Long = 1
         ?: error("Visible UI text not found: $text | Visible text: ${uiTextSnapshot(device)}")
     val bounds = target.visibleBounds
     check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
-    check(device.click(bounds.centerX(), bounds.centerY())) { "Coordinate tap was rejected: $text" }
+    // Trigger the exact semantic control. Fall back to coordinates only if the
+    // accessibility action itself is unavailable.
+    if (runCatching { target.click() }.isFailure) {
+        val refreshed = target.visibleBounds
+        check(refreshed.width() > 0 && refreshed.height() > 0) { "Target is not visible: $text" }
+        check(device.click(refreshed.centerX(), refreshed.centerY())) {
+            "Accessibility and coordinate clicks were rejected: $text"
+        }
+    }
     device.waitForIdle()
 }
 
@@ -181,7 +189,13 @@ private fun clickVisibleTextStartingWith(device: UiDevice, text: String, timeout
         ?: error("Visible UI text starting with '$text' not found")
     val bounds = target.visibleBounds
     check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
-    check(device.click(bounds.centerX(), bounds.centerY())) { "Coordinate tap was rejected: $text" }
+    if (runCatching { target.click() }.isFailure) {
+        val refreshed = target.visibleBounds
+        check(refreshed.width() > 0 && refreshed.height() > 0) { "Target is not visible: $text" }
+        check(device.click(refreshed.centerX(), refreshed.centerY())) {
+            "Accessibility and coordinate clicks were rejected: $text"
+        }
+    }
     device.waitForIdle()
 }
 private fun captureEvidence(
