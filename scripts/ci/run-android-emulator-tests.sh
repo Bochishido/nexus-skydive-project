@@ -108,9 +108,59 @@ reset_app_private_data() {
   echo "APP_DATA_RESET=$scenario PASS"
 }
 
+preserve_app_screenshots() {
+  local suite_name="$1"
+  local expected_list="${2:-}"
+  local source_dir="/sdcard/Android/data/$app_package/files/pec-m1-5"
+  local destination="$evidence_dir/screenshots/$suite_name"
+  local copy_ok=1
+  local expected_count=0
+  local -a expected_files=()
+
+  mkdir -p "$destination"
+  rm -f "$destination"/*.jpg
+
+  if adb shell test -d "$source_dir"; then
+    if ! adb pull "$source_dir/." "$destination/" >/dev/null 2>&1; then
+      echo "SCREENSHOT_EVIDENCE[$suite_name]=COPY_FAILED"
+      test_exit=1
+      copy_ok=0
+    fi
+  elif [[ -n "$expected_list" ]]; then
+    echo "SCREENSHOT_EVIDENCE[$suite_name]=SOURCE_DIRECTORY_MISSING"
+    test_exit=1
+    copy_ok=0
+  fi
+
+  if [[ -n "$expected_list" ]]; then
+    IFS=',' read -r -a expected_files <<< "$expected_list"
+    expected_count="${#expected_files[@]}"
+    for filename in "${expected_files[@]}"; do
+      if [[ ! -s "$destination/$filename" ]]; then
+        echo "SCREENSHOT_EVIDENCE[$suite_name]=MISSING:$filename"
+        test_exit=1
+        copy_ok=0
+      fi
+    done
+  fi
+
+  local captured_count
+  captured_count="$(find "$destination" -maxdepth 1 -type f -name '*.jpg' | wc -l | tr -d ' ')"
+  echo "SCREENSHOT_EVIDENCE[$suite_name]=$captured_count expected=$expected_count"
+
+  # Clear only this app's test screenshot files after the copy has been checked.
+  # Do not touch reports, task state, preferences or any other app data.
+  if [[ "$copy_ok" -eq 1 ]] && adb shell "find '$source_dir' -maxdepth 1 -type f -name '*.jpg' -delete" >/dev/null 2>&1; then
+    echo "SCREENSHOT_SOURCE_CLEARED[$suite_name]=PASS"
+  elif [[ "$copy_ok" -eq 1 ]]; then
+    echo "SCREENSHOT_SOURCE_CLEARED[$suite_name]=WARN"
+  fi
+}
+
 run_instrumentation_suite() {
   local suite_name="$1"
   local class_name="$2"
+  local expected_screenshots="${3:-}"
   local output_file="$evidence_dir/instrumentation-$suite_name-output.txt"
   local xml_file="$evidence_dir/instrumentation-$suite_name-results.xml"
   local command_exit=0
@@ -130,20 +180,21 @@ run_instrumentation_suite() {
     echo "Instrumentation suite failed: $suite_name (exit=$command_exit)"
     test_exit=1
   fi
+  preserve_app_screenshots "$suite_name" "$expected_screenshots"
 }
 
-run_instrumentation_suite navigation "com.bochishido.nexus.skydive.SkydiveNavigationInstrumentedTest"
-run_instrumentation_suite permission-denied "com.bochishido.nexus.skydive.PermissionDeniedInstrumentedTest"
+run_instrumentation_suite navigation "com.bochishido.nexus.skydive.SkydiveNavigationInstrumentedTest" "00-home.jpg,01-overview.jpg,02-tasks.jpg,03-activity.jpg,04-settings.jpg,20-new-local-task-section-below-fixed-header.jpg,21-local-task-records-above-navigation.jpg,05-device-self-test-report-preview.jpg,06-device-self-test-sharesheet.jpg,07-device-self-test.jpg,09-approvals.jpg"
+run_instrumentation_suite permission-denied "com.bochishido.nexus.skydive.PermissionDeniedInstrumentedTest" "15-microphone-permission-denied.jpg,16-camera-permission-denied.jpg,17-self-test-records-denied-permissions.jpg"
 run_instrumentation_suite yuv-jpeg-encoding "com.bochishido.nexus.skydive.camera.Yuv420888JpegEncoderInstrumentedTest"
 
 # Do not invoke pm clear from inside AndroidJUnitRunner: its process is hosted
 # in the target app, so clearing that package kills the test process.
 # Clear between completed suites from this external CI shell instead.
 reset_app_private_data "emergency-stop"
-run_instrumentation_suite emergency-stop "com.bochishido.nexus.skydive.EmergencyStopInstrumentedTest"
+run_instrumentation_suite emergency-stop "com.bochishido.nexus.skydive.EmergencyStopInstrumentedTest" "10-pending-approval-before-emergency-stop.jpg,11-emergency-stop-session-disarmed.jpg,11-emergency-stop-revoked-approval.jpg"
 
 reset_app_private_data "process-recovery-prepare"
-run_instrumentation_suite process-recovery-prepare "com.bochishido.nexus.skydive.ProcessRecoveryInstrumentedTest"
+run_instrumentation_suite process-recovery-prepare "com.bochishido.nexus.skydive.ProcessRecoveryInstrumentedTest" "15-local-task-form-before-create.jpg,16-local-task-created-as-proposed.jpg,12-pending-approval-before-external-process-restart.jpg"
 
 # AndroidJUnitRunner executes within the target app process. Terminate the app only
 # after the prepare suite has returned, then relaunch it before the independent verifier.
@@ -161,7 +212,7 @@ if [[ "$app_restarted" -ne 1 ]]; then
   echo "App did not relaunch after the external process restart."
   test_exit=1
 fi
-run_instrumentation_suite process-recovery-verify "com.bochishido.nexus.skydive.ProcessRecoveryVerifyInstrumentedTest"
+run_instrumentation_suite process-recovery-verify "com.bochishido.nexus.skydive.ProcessRecoveryVerifyInstrumentedTest" "13-device-self-test-report-restored-after-process-restart.jpg,14-no-pending-approval-after-process-restart.jpg"
 run_instrumentation_suite github-report-credentials "com.bochishido.nexus.skydive.diagnostics.GitHubReportCredentialStoreInstrumentedTest"
 
 set +e
