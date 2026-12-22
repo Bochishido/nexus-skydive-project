@@ -88,7 +88,10 @@ class GeminiProviderPolicyTest {
         assertEquals(GeminiProviderPolicy.PROJECT_NOT_ALLOWED, GeminiProviderPolicy.errorCodeForHttpStatus(403))
         assertEquals(GeminiProviderPolicy.MODEL_UNAVAILABLE, GeminiProviderPolicy.errorCodeForHttpStatus(404))
         assertEquals(GeminiProviderPolicy.QUOTA_EXCEEDED, GeminiProviderPolicy.errorCodeForHttpStatus(429))
+        assertEquals(GeminiProviderPolicy.PROVIDER_UNAVAILABLE, GeminiProviderPolicy.errorCodeForHttpStatus(500))
+        assertEquals(GeminiProviderPolicy.PROVIDER_UNAVAILABLE, GeminiProviderPolicy.errorCodeForHttpStatus(502))
         assertEquals(GeminiProviderPolicy.PROVIDER_UNAVAILABLE, GeminiProviderPolicy.errorCodeForHttpStatus(503))
+        assertEquals(GeminiProviderPolicy.PROVIDER_UNAVAILABLE, GeminiProviderPolicy.errorCodeForHttpStatus(599))
         assertEquals(
             "Gemini quota or rate limit reached. No automatic retry or paid fallback was attempted.",
             GeminiProviderPolicy.userMessageForError(GeminiProviderPolicy.QUOTA_EXCEEDED),

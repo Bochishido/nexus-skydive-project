@@ -57,7 +57,9 @@ class GeminiApiClient(
             throw GeminiApiException(GeminiProviderPolicy.REQUEST_REJECTED)
         }
 
-        val endpoint = URL("https://generativelanguage.googleapis.com/v1beta/interactions")
+        // Google documents alt=sse for REST streaming. Accept alone does not opt the
+        // Interactions endpoint into its SSE response mode.
+        val endpoint = URL("https://generativelanguage.googleapis.com/v1beta/interactions?alt=sse")
         val connectionRef = AtomicReference<HttpURLConnection?>(null)
         // The watcher is a child of this request. Cancellation disconnects the blocking
         // socket from another IO worker instead of waiting for the 90-second read timeout.
