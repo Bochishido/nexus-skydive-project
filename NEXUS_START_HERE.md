@@ -143,3 +143,17 @@ The earlier M1.5 source `92699d224a13f87a3dd0d02db2ecc9ade133ead2` remains a sep
 ### Interactive inspection boundary
 
 The PR evidence artifacts were extracted and screenshots/logs were inspected. The Android 15 instrumentation harness launched and exercised the installed app in CI. A separate interactive cloud-device APK transfer was attempted, but the runner provided a local `curl` upload handoff and the execution environment could not resolve the runner upload host. Therefore no separate hand-driven ApkRunner install is claimed. The exact-head CI emulator run and screenshot artifact remain the acceptance path for these changes. Physical HONOR qualification stays NOT RUN.
+
+
+## 2026-12-23 compliance gate — direct Gemini API NOT SHIPPABLE
+
+Fresh review of Google’s official documents found two blockers for the intended private personal-assistant use:
+
+1. The official [Gemini API / AI Studio available-region list](https://ai.google.dev/gemini-api/docs/available-regions) was checked on 23 December 2026. Myanmar is not listed. Direct Gemini API requests must not be made from Myanmar. No VPN, proxy, alternate egress, spoofed location or other regional workaround is allowed.
+2. The [Gemini API Additional Terms](https://ai.google.dev/gemini-api/terms), effective 23 March 2026, say the API is for developers building with Google AI models for professional/business purposes, not consumer use. The compatibility of a personal AI companion with that restriction is not established. BYOK does not eliminate the API Client's obligations. Obtain authoritative written clarification and compliance review before enabling or distributing this client.
+
+Unpaid Services may use submitted content/responses to improve Google products and human reviewers may read, annotate and process API input/output. The terms say not to submit sensitive, confidential or personal information to unpaid services. `store=false` does not override these terms. This is incompatible with treating unpaid Gemini API use as a private personal assistant channel.
+
+**Disposition:** PR #33/#34 remain unmerged drafts. On-device LiteRT-LM stays the only user-facing provider. No live Gemini request, user API key, billing change, paid fallback or regional workaround is permitted. Track in [issue #45](https://github.com/Bochishido/nexus-skydive-project/issues/45). This is a compliance/product-suitability blocker, not a security-vulnerability finding.
+
+Do not recommend or enable direct Gemini API for this personal-assistant use from Myanmar. See issue #45.
