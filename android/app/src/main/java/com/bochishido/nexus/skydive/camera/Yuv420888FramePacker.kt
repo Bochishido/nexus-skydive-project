@@ -60,16 +60,17 @@ object Yuv420888FramePacker {
 
     private fun validatePlane(plane: LiveVideoPlane) {
         require(plane.rowStride > 0 && plane.pixelStride > 0) { "INVALID_YUV_PLANE_STRIDE" }
-        require(plane.bytes.isNotEmpty()) { "EMPTY_YUV_PLANE" }
+        require(plane.bytes.isNotEmpty() && plane.bufferOffset >= 0) { "EMPTY_OR_INVALID_YUV_PLANE" }
     }
 
     private fun sample(plane: LiveVideoPlane, row: Int, column: Int): Byte {
-        val index = row.toLong() * plane.rowStride.toLong() +
+        val absoluteIndex = row.toLong() * plane.rowStride.toLong() +
             column.toLong() * plane.pixelStride.toLong()
-        require(index >= 0L && index < plane.bytes.size.toLong()) {
+        val relativeIndex = absoluteIndex - plane.bufferOffset.toLong()
+        require(relativeIndex >= 0L && relativeIndex < plane.bytes.size.toLong()) {
             "YUV_PLANE_INDEX_OUT_OF_BOUNDS"
         }
-        return plane.bytes[index.toInt()]
+        return plane.bytes[relativeIndex.toInt()]
     }
 
     private fun alignUpToEven(value: Int): Int = if (value % 2 == 0) value else value + 1
