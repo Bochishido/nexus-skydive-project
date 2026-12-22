@@ -74,7 +74,10 @@ class SkydiveNavigationInstrumentedTest {
             device.waitForIdle()
             when (destination) {
                 "Overview" -> waitForVisibleText(device, "System overview")
-                "Tasks" -> waitForVisibleText(device, "Task proposals")
+                "Tasks" -> {
+                    waitForVisibleText(device, "Task proposals")
+                    assertPageContentBelowHeader(device, "Task proposals")
+                }
                 "Activity" -> waitForVisibleText(device, "EVENT JOURNAL")
                 "Settings" -> waitForVisibleText(device, "DEVICE SELF-TEST")
             }
@@ -474,6 +477,18 @@ private fun scrollContentDown(device: UiDevice) {
     val x = device.displayWidth / 2
     device.swipe(x, (device.displayHeight * 0.70f).toInt(), x, (device.displayHeight * 0.57f).toInt(), 12)
     device.waitForIdle()
+}
+
+private fun assertPageContentBelowHeader(device: UiDevice, pageTitle: String) {
+    val headerBottomText = device.wait(Until.findObject(By.text("Choose her name")), 5_000)
+        ?: error("Persistent AppHeader anchor was not exposed to accessibility. | Visible text: ${uiTextSnapshot(device)}")
+    val pageHeading = device.wait(Until.findObject(By.text(pageTitle)), 5_000)
+        ?: error("Page heading was not exposed to accessibility: $pageTitle")
+    val headerBottom = headerBottomText.visibleBounds.bottom
+    val headingTop = pageHeading.visibleBounds.top
+    check(headingTop > headerBottom) {
+        "Page heading '$pageTitle' overlaps the fixed AppHeader: headingTop=$headingTop, headerBottom=$headerBottom"
+    }
 }
 
 private fun waitForVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
