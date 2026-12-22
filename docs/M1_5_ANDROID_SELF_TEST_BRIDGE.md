@@ -270,3 +270,12 @@ The last local smoke-test result is now tracked explicitly rather than inferred 
 ### 2026-12-22 existing-report integrity
 
 When the report path already exists, the relay now fetches and decodes its base64 content and compares the exact UTF-8 bytes with the report being uploaded. An identical file is idempotently recognized; a mismatching or unverifiable file produces a conflict and is never overwritten. The new mocked regression confirms a different file at the same report path is not reported as a successful upload.
+
+
+## 2026-12-22 — mandatory visual and interaction QA
+
+The required workflow is now documented in [ANDROID_VISUAL_QA_WORKFLOW.md](ANDROID_VISUAL_QA_WORKFLOW.md) and tracked by [issue #40](https://github.com/Bochishido/nexus-skydive-project/issues/40). It requires installing the exact PR-head APK on Android 15, visiting every primary route and Safety/Approvals, exercising safe controls and lifecycle states, capturing screenshots before/after interactions and failures, reviewing screenshots for visual defects, sanitizing app logs, creating issues with exact source SHA/evidence, adding regression tests and rerunning the exact affected scenarios.
+
+The existing M1.5 Android 15 run [51017368593](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51017368593) passed 10/10 instrumentation tests on source SHA `92699d224a13f87a3dd0d02db2ecc9ade133ead2`. Its report schema/digest/privacy checks passed. Visual inspection of artifact `17530691665` found that the diagnostic report preview presents raw JSON rather than a readable summary; this is tracked in [issue #41](https://github.com/Bochishido/nexus-skydive-project/issues/41). The preview is not considered visually accepted until fixed and rechecked with before/after screenshots.
+
+Full route/control visual coverage remains in rollout. Physical HONOR, real-model, live upload and background voice/task qualification remain separate gates. Do not award completion based on the M1.5 emulator pass alone.
