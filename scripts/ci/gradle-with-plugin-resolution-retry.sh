@@ -29,7 +29,7 @@ for attempt in 1 2; do
   fi
 
   if [[ "$attempt" -eq 1 ]] &&
-     grep -Fq "Plugin [id: 'org.jetbrains.kotlin.plugin.compose', version: '2.3.0'" "$log_file"; then
+     grep -Fq "Plugin [id: 'org.jetbrains.kotlin.plugin.compose', version:" "$log_file"; then
     echo "Detected the known Compose plugin marker resolution failure before build configuration."
     echo "Retrying once with --refresh-dependencies; no tasks were executed on the failed attempt."
     command+=(--refresh-dependencies)
