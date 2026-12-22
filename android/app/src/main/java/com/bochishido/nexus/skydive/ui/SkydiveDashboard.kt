@@ -2692,7 +2692,8 @@ private fun SettingsPage(
                 OutlinedButton(
                     onClick = onTestGeminiConnection,
                     modifier = Modifier.weight(1f),
-                    enabled = geminiApiKeySaved && !isTestingGemini,
+                    enabled = GeminiProviderPolicy.isRequestAllowed(geminiProviderEnabled, geminiApiKeySaved) &&
+                        !isTestingGemini,
                 ) { Text(if (isTestingGemini) "Testing…" else "Test connection", fontSize = 11.sp) }
                 OutlinedButton(
                     onClick = onForgetGeminiApiKey,

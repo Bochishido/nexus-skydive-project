@@ -52,6 +52,10 @@ object GeminiProviderPolicy {
 
     fun isSupportedModel(modelId: String): Boolean = modelId == DEFAULT_MODEL_ID
 
+    /** A key alone never authorizes a cloud request; the user must enable the provider. */
+    fun isRequestAllowed(providerEnabled: Boolean, credentialSaved: Boolean): Boolean =
+        providerEnabled && credentialSaved
+
     fun errorCodeForHttpStatus(statusCode: Int): String = when (statusCode) {
         401 -> API_KEY_REJECTED
         403 -> PROJECT_NOT_ALLOWED

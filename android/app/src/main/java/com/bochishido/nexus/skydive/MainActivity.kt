@@ -1096,8 +1096,12 @@ class MainActivity : ComponentActivity() {
 
     private fun testGeminiConnection() {
         if (isTestingGemini || isSendingChat) return
-        if (!geminiApiKeySaved) {
-            geminiProviderStatus = "Save a Gemini API key before testing the provider."
+        if (!GeminiProviderPolicy.isRequestAllowed(geminiProviderEnabled, geminiApiKeySaved)) {
+            geminiProviderStatus = if (geminiApiKeySaved) {
+                "Enable Gemini before testing the connection. No network request was sent."
+            } else {
+                "Save a Gemini API key before testing the provider. No network request was sent."
+            }
             return
         }
         isTestingGemini = true
@@ -2982,7 +2986,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (useGemini) {
-            if (!geminiApiKeySaved) {
+            if (!GeminiProviderPolicy.isRequestAllowed(useGemini, geminiApiKeySaved)) {
                 chatStatus = "Save a Gemini API key in Settings before selecting the cloud provider."
                 return
             }

@@ -22,6 +22,14 @@ class GeminiProviderPolicyTest {
     }
 
     @Test
+    fun cloudRequestsRequireBothExplicitOptInAndSavedCredential() {
+        assertFalse(GeminiProviderPolicy.isRequestAllowed(providerEnabled = false, credentialSaved = false))
+        assertFalse(GeminiProviderPolicy.isRequestAllowed(providerEnabled = false, credentialSaved = true))
+        assertFalse(GeminiProviderPolicy.isRequestAllowed(providerEnabled = true, credentialSaved = false))
+        assertTrue(GeminiProviderPolicy.isRequestAllowed(providerEnabled = true, credentialSaved = true))
+    }
+
+    @Test
     fun allowsOnlyTheReviewedGeminiModel() {
         assertTrue(GeminiProviderPolicy.isSupportedModel("gemini-helium"))
         assertFalse(GeminiProviderPolicy.isSupportedModel("gemini-3.5-flash-lite"))
