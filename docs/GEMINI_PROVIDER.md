@@ -8,7 +8,7 @@
 ## Behavior
 
 - Gemini is a separate text/image chat provider. It does not replace local LiteRT-LM.
-- The provider uses the Interactions API `POST /v1beta/interactions?alt=sse` endpoint with streaming enabled, as required by Google's REST streaming guide.
+- The provider uses the Interactions API `POST /v1beta/interactions` endpoint with `stream=true`, which returns the documented server-sent event stream. The inline-image request includes the documented `Api-Revision: 2026-05-20` header.
 - Each request includes only the current user turn and, when explicitly selected, one bounded image. It never uploads restored chat history or uses a previous interaction ID.
 - Requests set `store=false`, preventing server-side retention of an Interaction object for follow-up chaining. The app keeps the conversation transcript locally.
 - Only the reviewed stable `gemini-helium` model is admitted. The model is available on both Free and Paid Gemini API tiers. This adapter uses `thinking_level=low` and caps generated output at 4,096 tokens to reduce latency and token use; it does not set `temperature`, `top_p`, or `top_k` because Helium's migration guide directs clients to remove sampling controls. There is no model fallback, automatic retry, grounding, web search, tool declaration, or phone-action dispatch in this slice.

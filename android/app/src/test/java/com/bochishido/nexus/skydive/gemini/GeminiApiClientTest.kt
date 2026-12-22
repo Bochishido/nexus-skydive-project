@@ -45,7 +45,7 @@ class GeminiApiClientTest {
         val chunks = client.streamText("current turn only").toList()
         assertEquals(listOf("Hello ", "NEXUS"), chunks)
         assertEquals("/v1beta/interactions", fake.url.path)
-        assertEquals("alt=sse", fake.url.query)
+        assertEquals(null, fake.url.query)
         assertEquals("POST", fake.requestMethod)
         assertEquals(GeminiProviderPolicy.CONNECT_TIMEOUT_MS, fake.connectTimeoutValue)
         assertEquals(GeminiProviderPolicy.READ_TIMEOUT_MS, fake.readTimeoutValue)
