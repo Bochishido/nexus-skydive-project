@@ -1,86 +1,86 @@
 # NEXUS SKYDIVE — CANONICAL CONTINUATION HANDOFF
 
-**Snapshot date:** 2026-12-20  
+**Snapshot:** 2026-12-22  
 **Repository:** `Bochishido/nexus-skydive-project`  
 **Product:** NEXUS Skydive Android  
-**Package:** `com.bochishido.nexus.skydive`  
+**Package:** `com.bochishido.nexus.skydive` (the CI debug candidate uses the side-by-side `.m14test` suffix)  
+**App version:** `0.1.0-alpha.33`  
 **Target:** HONOR ALI-AN00 / Android 15 / ARM64  
-**App version:** `0.1.0-alpha.33` (development/debug; no production release)  
-**Active branch:** `feature/m1-3-durable-task-store`  
-**Draft PR:** [#22 — M1.3 durable Android task snapshots](https://github.com/Bochishido/nexus-skydive-project/pull/22)  
-**PR base:** `feature/m1-2-native-task-graph`  
-**Current code-bearing M1.3 checkpoint:** `b3a22ba6042efd0c293d7abb6ad45d25cfa00cbc`  
-**Original PR head at start of this stabilization:** `daa8324b8aa8e89faf94b6b7931f0ea1118d3442`
+**Active branch:** `feature/m1-5-device-self-test`  
+**Current source checkpoint:** `341d0a07761c7ed18597556ea0e6a4cd6bee4daf`  
+**Draft PR:** [#27 — M1.5 self-test and diagnostic report](https://github.com/Bochishido/nexus-skydive-project/pull/27)  
+**Base PR:** [#26 — Android 15 emulator/evidence pipeline](https://github.com/Bochishido/nexus-skydive-project/pull/26)
 
-## Authority and cost boundaries
+## Authority and boundaries
 
-- NEXUS Core remains authoritative for cloud Agent Runs and is the default connected intelligence route when the user explicitly configures a Workers Free Core endpoint.
-- Android owns local device permissions, task persistence, Activity/process lifecycle, local approval UI, the Android `ExecutionGate`, emergency stop and any device execution.
-- Core plans are proposals. They never become executable Android tasks automatically, and Android local task recovery does not depend on cloud availability.
-- LiteRT-LM 0.20.1 remains the on-device/offline model runtime when a compatible model is installed. Cloud connection is optional for app launch and local operations.
-- No paid API, paid plan, mandatory cloud account or paid fallback is allowed. A source-side or Worker-side Free-plan flag is not independent proof of the account's billing plan; the account owner must verify billing and usage.
+- Android owns local permissions, task state, device-action authorization, emergency stop and local execution.
+- NEXUS Core remains optional for connected intelligence. A Core plan remains a proposal, not a device command.
+- LiteRT-LM remains the local/offline model runtime when a compatible model is installed.
+- Free-first only. No automatic paid model, paid retry or paid fallback.
+- No merges, releases, branch deletion, force pushes or destructive actions were performed during this continuation.
+- The active Android implementation lives in stacked feature branches. Default `main` remains at archive-migration commit `cb2129b51e9f6caab85eb1863753ce156f3e01c4`; active Android PRs have not been merged.
 
-## Implemented source checkpoints
+## Implemented source
 
-- **Alpha.29:** bounded one-item offline Nara SAR completed-chunk backlog; rejects overflow and scrubs PCM buffers.
-- **Alpha.30:** local model startup and first-token performance summaries; CPU-first LiteRT-LM lifecycle.
-- **Alpha.31:** explicit one-shot external-app text observation, bounded traversal and omission of password/editable field values.
-- **Alpha.32:** bounded LiteRT-LM tool proposals with automatic execution disabled; proposal handling requires user decisions, while app launch also requires the armed gate and exact installed-package validation.
-- **Alpha.33:** bounded app-private action journal; interrupted dispatches become unknown and are never replayed.
-- **M1.2:** bounded native task graph policy; policy-derived lifecycle transitions, dependencies, deadlines, tool budgets, per-step approval requirement and verification metadata. It does not dispatch.
-- **M1.3 source implementation:** bounded app-private task snapshots, strict versioned JSON parsing, corruption checksum, atomic replacement (fail closed if unsupported), compare-and-set checkpoint revisions, pristine proposal admission, single-process path synchronization, session-aware read/write gating, and conservative restart reconciliation. The Tasks UI remains read-only.
+- Alpha.29 bounded offline Nara SAR completed-chunk queue and PCM cleanup.
+- Alpha.30 local model runtime lifecycle/performance summaries.
+- Alpha.31 one-shot, user-requested external-app text observation.
+- Alpha.32 bounded local tool proposals; automatic execution disabled.
+- Alpha.33 private action journal and no-replay recovery for uncertain actions.
+- M1/M1.2 policy-derived task execution state, bounded local task graphs and registered tool allowlist.
+- M1.3 app-private durable task snapshots, checksum validation, revision control and process restart reconciliation.
+- M1.4 one-shot approval coordinator, armed ExecutionGate, emergency stop and restricted tools. No generic tap/type/swipe executor.
+- M1.5 in-app device self-test, `nexus-device-self-test/v1` JSON report, strict typed validation, payload SHA-256, app-private persistence, visible preview, explicit Android Sharesheet and optional explicit GitHub upload.
 
-## M1.3 stabilization changes relative to the original PR head
+The direct GitHub upload path stores a user-provided fine-grained token with Android Keystore AES-256-GCM, verifies the repository identity, uploads only the bounded diagnostic JSON to the dedicated `nexus-device-reports` branch, and checks existing file bytes before idempotent success. The repository is public; uploaded reports are publicly readable. No real token or live upload is used in CI.
 
-The original Android report on run `50583396264` contained 211 tests across 33 suites: 209 passed and two failed. Root causes were test-contract defects, not a reason to weaken store admission:
-1. The restart test submitted an already-transitioned graph to a store that only accepts a pristine revision-1 proposal. It now creates a proposal through `create()`, advances through public store transitions, then tests restart reconciliation.
-2. The admission test mixed a non-initial checkpoint revision with an invalid lifecycle state. Revision validation correctly returned `NEW_TASK_REVISION_INVALID`; the regression cases now isolate the lifecycle, revision, cancellation flag, tool-call count, step state, attempt count and verification-evidence invariants separately.
+## Current qualification and known failures
 
-Additional source fixes:
-- `get()` and `list()` now fail closed before process-restart reconciliation, as do writes.
-- Atomic snapshot replacement no longer silently degrades to non-atomic replacement.
-- Same-process Activity recreation tests preserve pending-approval and dispatched snapshots; a different process session cancels an unconsumed approval and marks an uncertain dispatched outcome unknown without replay.
+- **Node CI:** PASS on source SHA `341d0a07761c7ed18597556ea0e6a4cd6bee4daf`, run [51005447499](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51005447499).
+- **Android exact-head CI:** run [51005447471](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51005447471) was in progress at this snapshot. The push event also launched a duplicate Android run [51005442129](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51005442129).
+- **Security:** Gitleaks PASS; CodeQL Actions and JavaScript/TypeScript PASS. Java/Kotlin CodeQL was still running. Dependency Review fails before scanning because repository Dependency Graph is disabled (`GITHUB_DEPENDENCY_GRAPH_ENABLED=false`), tracked in [issue #31](https://github.com/Bochishido/nexus-skydive-project/issues/31). This is not a clean dependency audit.
+- **Previous Android source SHA:** `5771b77556990e7fe517de2c245958f17f996ee0`, run [51003524276](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51003524276). Android JVM/unit tests, lint and ARM64 debug APK build/verification passed. Emulator install/checksum checks passed, but instrumentation ran 10 tests with 4 failures:
+  - Navigation/self-test report preview button was not scrolled into view.
+  - Emergency-stop and process-recovery preparation exceeded the 30-second one-shot approval TTL before the UI assertion.
+  - Process-recovery verifier likewise did not scroll the restored-report preview button into view.
+- **Fixes in current source checkpoint:** the report tests now scroll the review button into view; approval/recovery tests use the fixed bottom navigation rather than six slow swipes. The 30-second TTL, safety gate and app behavior are unchanged. Exact-head Android rerun is pending.
+- **Physical HONOR:** NOT RUN. No emulator result counts as physical device evidence.
+- **Live report upload:** NOT RUN. Mocked HTTP tests and an Android Keystore credential lifecycle test are in source; a real, user-reviewed report upload has not been performed.
 
-The store test class currently contains 21 tests. Overall Android test totals must be taken from the current exact-head XML report, not inferred from earlier runs.
+## Milestone state
 
-## Qualification status at this snapshot
+| Milestone | Source | Evidence / exit state |
+|---|---|---|
+| M1 | Action outcome distinction | Implemented on stacked branch; not release-qualified |
+| M1.2 | Bounded task graph policy | Implemented; policy tests exist; Android qualification partial |
+| M1.3 | Durable task snapshots/restart reconciliation | Implemented with bounded JSON store; not an encrypted Room/SQLite store; qualification incomplete |
+| M1.4 | One-shot approvals, ExecutionGate, restricted tools and emergency stop | Implemented in source; UI/emulator and HONOR qualification incomplete |
+| M1.5 | Self-test/report and evidence bridge | Implemented in source; exact-head Android requalification pending |
 
-- Node push CI: [run 50586705953](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50586705953) — **passed**.
-- Node PR CI: [run 50586709433](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50586709433) — **passed**.
-- Android push CI: [run 50586705952](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50586705952) — was still in `testDebugUnitTest lintDebug assembleDebug` at snapshot time.
-- Android PR CI: [run 50586709434](https://github.com/Bochishido/nexus-skydive-project/actions/runs/50586709434) — was still in `testDebugUnitTest lintDebug assembleDebug` at snapshot time.
-- APK package/version/ABI/manifest/signature/checksum and report archive inspection: **pending**. Do not use an older Alpha.33 artifact as proof for this head.
-- Emulator installation and physical HONOR ALI-AN00 testing: **NOT TESTED**.
-- Device model inference, camera/audio behavior, performance, thermal and battery acceptance: **NOT TESTED**.
-- Android-only product runtime acceptance score: **0/100** until device-level release gates pass. CI-only work does not earn physical runtime points.
-- No published GitHub Release exists; a successful debug artifact is a test build, not a production release.
+M1.5 gate-level PASS/FAIL/BLOCKED/NOT RUN labels and the evidence IDs live in `docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md` and `docs/ENGINEERING_EVIDENCE_LEDGER.md`. Do not award a percentage until the exact acceptance criteria have been independently verified.
 
-## M1.3 implementation boundary and limitations
+## Outstanding blockers and separate work
 
-- Store file: `filesDir/agent/tasks.v1.json`; max 20 tasks; 1 MiB payload; 1.5 MiB envelope.
-- Strict schemas, process-local same-path lock, expected-revision checkpoint writes and SHA-256 corruption detection.
-- SHA-256 is not encryption or a keyed authenticity guarantee. This initial JSON snapshot is not SQLite/Room and is not separately encrypted with Android Keystore.
-- The store assumes a single Android process; it does not claim parent-directory fsync or cross-process locking.
-- The store persists task metadata only. It does not persist screenshots, raw screen text, microphone buffers, credentials or raw model output.
-- Process restart invalidates pending approvals and reconciles uncertain side effects without replay.
-- M1.3 does not provide an executor, background task scheduler, automatic retries or task-driven device dispatch.
+- [Issue #28](https://github.com/Bochishido/nexus-skydive-project/issues/28): live interruptible voice session and durable background task execution are not implemented.
+- [Issue #29](https://github.com/Bochishido/nexus-skydive-project/issues/29): physical HONOR ALI-AN00 / MagicOS 9 qualification is NOT RUN.
+- [Issue #30](https://github.com/Bochishido/nexus-skydive-project/issues/30): duplicate push/PR Android builds still consume extra GitHub Actions minutes.
+- [Issue #31](https://github.com/Bochishido/nexus-skydive-project/issues/31): enable GitHub Dependency Graph to unblock Dependency Review.
+- [Issue #32](https://github.com/Bochishido/nexus-skydive-project/issues/32): optional Gemini provider scope; separate from M1.5.
+- PR #33 is an earlier Gemini implementation draft; PR #34 is the clean candidate but is based on an older M1.5 base SHA and GitHub reports it non-mergeable. Neither is included in this branch.
 
 ## Next gates
 
-1. Finish Android push and PR CI on the exact current branch head; inspect the XML report, lint outputs, APK manifest/identity/ABI/signature/checksum and uploaded artifacts.
-2. Repair any genuine failure and repeat full exact-head Android plus Node push/PR checks.
-3. Keep PR #22 draft and stacked on PR #21. Do not merge or force-push.
-4. Only after M1.3 Android qualification passes, create M1.4 as a separate branch from the qualified M1.3 head and a separate draft PR targeting this branch.
-5. M1.4 must reuse the existing `ExecutionGate`, the native task graph store and only the registered tools `get_skydive_status` and `open_installed_app`. It must not add a parallel authorization service or generic gesture/shell automation.
-6. M1.5 remains responsible for fresh target-bound platform observations and independent verification. Android accepting a launch request is not proof that the requested outcome occurred.
-7. Obtain Android 15 emulator and physical HONOR evidence separately. Measure actual model output, memory, first-token latency, thermal behavior, battery and long-run stability before any hardware performance claim.
+1. Finish exact-head Android build/unit/lint/ARM64 APK checks and inspect their reports.
+2. Finish the Android 15 emulator suite, inspect all ten test results, screenshots and sanitized logs, then repair any remaining genuine failures.
+3. Re-run exact-head security analysis; enable Dependency Graph in repository security settings before treating Dependency Review as PASS.
+4. Verify APK identity, package, ABI, signature and SHA-256 from the same source SHA as the emulator tests.
+5. Keep emulator and physical HONOR results separate. The owner must install/qualify a final candidate on HONOR only after CI and APK integrity gates pass.
+6. Keep PRs #26 and #27 draft until all M1.5 acceptance gates pass. Do not start M1.6 or merge/release without explicit approval.
 
-## Core references
+## Key records
 
 - [Android engineering guide](android/README.md)
-- [Android-only product scope and latest cloud-first amendment](docs/ANDROID_ONLY_SCOPE.md)
 - [Android-only acceptance register](docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md)
-- [M1.2 native task graph](docs/M1_2_NATIVE_TASK_GRAPH.md)
-- [M1.3 durable task store](docs/M1_3_DURABLE_TASK_STORE.md)
-- [ADR-0001 Android runtime architecture](docs/ADR-0001-ANDROID-LOCAL-RUNTIME.md)
-- [Alpha.33 action journal record](docs/AGENT_ACTION_JOURNAL_ALPHA33.md)
+- [Engineering evidence ledger](docs/ENGINEERING_EVIDENCE_LEDGER.md)
+- [M1.5 self-test bridge](docs/M1_5_ANDROID_SELF_TEST_BRIDGE.md)
+- [Android architecture decision](docs/ADR-0001-ANDROID-LOCAL-RUNTIME.md)

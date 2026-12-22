@@ -1,83 +1,69 @@
 # NEXUS Skydive
 
 **Product:** Android-first personal AI companion  
-**Current development checkpoint:** 0.1.0-alpha.33 · M1.3 durable-store qualification  
-**Current working branch:** `feature/m1-3-durable-task-store`  
-**Current draft PR:** [#22 — M1.3 durable Android task snapshots](https://github.com/Bochishido/nexus-skydive-project/pull/22), stacked on PR #21  
-**Latest code-bearing commit:** `b3a22ba6042efd0c293d7abb6ad45d25cfa00cbc`  
-**Package:** `com.bochishido.nexus.skydive`  
+**Current checkpoint:** Alpha.33 · M1.5 device self-test and evidence qualification  
+**Active branch:** `feature/m1-5-device-self-test`  
+**Current PR:** [#27 — M1.5 in-app device self-test and diagnostic report](https://github.com/Bochishido/nexus-skydive-project/pull/27), stacked on [#26 — Android 15 emulator and evidence pipeline](https://github.com/Bochishido/nexus-skydive-project/pull/26)  
 **Target:** HONOR ALI-AN00 · Android 15 · ARM64  
-**Policy:** Android-only, free-first; NEXUS Core Workers Free is the default connected intelligence route when user-configured, while LiteRT-LM is the optional on-device/offline route; no paid fallback
+**Policy:** Android-only, free-first; optional user-configured NEXUS Core for connected intelligence and optional local LiteRT-LM for offline inference; no automatic paid fallback.
 
-NEXUS Skydive is a native Kotlin/Jetpack Compose Android application. NEXUS Core remains authoritative for cloud Agent Runs and connected intelligence; Android owns local permissions, local task snapshots, process lifecycle, the device-action gate and any local device execution. A Core plan is only a proposal and never becomes an executable Android task automatically. The app does not require a PC, ADB host, root or Shizuku for normal operation. The app remains launchable without Core configuration; connected cloud use requires the user-configured Core Worker, and local LiteRT-LM use remains available offline when a compatible model is installed.
+NEXUS Skydive is a native Kotlin/Jetpack Compose Android application. Android owns device permissions, local task state, process lifecycle, the device-action gate, emergency stop and approved local execution. NEXUS Core can provide connected intelligence when the user configures a Worker endpoint, but a cloud plan is only a proposal and never becomes an executable phone task automatically.
 
-## Current implementation
+The active implementation is on a stacked feature-branch chain. The default `main` branch remains at the Project Singularity archive-migration checkpoint; the Android implementation has not been merged to `main`. PRs remain drafts. This README describes the active M1.5 branch, not a released app.
 
-The current Android branch contains:
+## Implemented source capabilities
 
-- **Nocturne Observatory UI:** six destinations (Chat, Overview, Tasks, Approvals, Activity and Settings), five labelled primary navigation items, one-tap Safety access, a Compose-drawn in-app portal companion, responsive chat composer and progressive-disclosure settings.
-- **Local chat:** LiteRT-LM Android 0.20.1 text streaming, stop/cancel handling, bounded bilingual transcript history and process-restart context restoration.
-- **Local photo input:** explicit photo selection, JPEG/PNG/WebP checks, 24 MiB source limit, orientation normalization, 1,280 px / 6 MiB model-input bounds, temporary-file cleanup and local LiteRT-LM image analysis.
-- **Local speech recognition:** user-started 16 kHz mono microphone capture and Nara SAR offline ASR. It processes completed 1–10 second chunks; Alpha.29 introduces a one-item FIFO backlog behind the active decode. This is bounded chunked recognition, **not streaming ASR**.
-- **Optional cloud transcription:** explicitly consented bounded Whisper requests through a configured NEXUS Core Worker. This is request/response, not live streaming. Cloudflare account billing and free-tier eligibility must be verified by the account owner; an application-side attestation is not billing proof.
-- **Offline speech output:** downloadable, checksum-pinned Nara TTS voice packs, manual Speak/Stop and optional automatic reading of completed local replies. This is not low-latency token-streaming TTS.
-- **Camera:** user-started CameraX preview and one-shot still capture into the local model path. No continuous video or audio/video fusion.
-- **Local model management:** bounded SAF import, SHA-256 verification, content-addressed storage, atomic activation, RAM admission guard and serialized CPU-first LiteRT-LM lifecycle.
-- **Safety and local agent tools:** explicit one-shot screen observation, bounded and redacted accessibility extraction, LiteRT-LM tool proposals with automatic execution disabled, per-request approvals, a separately armed app-launch gate, and a bounded private action journal with restart reconciliation.
-- **M1.3 durable task store (source implementation):** up to 20 app-private task graphs, strict versioned JSON envelope, SHA-256 corruption detection, compare-and-set checkpoint revisions, policy-derived transitions, pristine-proposal admission, process-session reconciliation, and no approval/action replay. The M1.3 Tasks view remains read-only; a task-graph executor is not yet enabled.
+- **Android UI:** Nocturne Observatory Compose UI with Chat, Overview, Tasks, Activity and Settings routes, plus the Approvals/Safety flow.
+- **Local chat and multimodal input:** LiteRT-LM Android 0.20.1, streamed text, cancellation, bounded history and explicitly selected image input.
+- **Model management:** SAF import, bounded copies, SHA-256 verification, app-private storage, RAM admission guard and serialized CPU-first runtime initialization.
+- **Audio:** user-started foreground microphone capture, bounded chunk handling, optional local Nara SAR Burmese/English ASR, and explicitly opted-in bounded Core/Whisper transcription. This is chunked recognition, not streaming partial ASR.
+- **Speech output:** downloadable verified Nara TTS voice packs, manual Speak/Stop and optional complete-reply auto-read. This is not low-latency streaming TTS.
+- **Camera:** CameraX foreground preview and explicit one-shot still capture for local image analysis. Continuous video understanding and synchronized A/V are not implemented.
+- **Native task engine:** bounded task graphs, durable app-private snapshots, policy-derived transitions, revision checks, registered tool allowlist, short-lived one-shot approval, emergency stop, process restart reconciliation and no automatic replay of uncertain actions.
+- **M1.5 device self-test:** versioned `nexus-device-self-test/v1` report, strict field validation, SHA-256 payload digest, 32 KiB cap, app-private persistence, visible report preview, Android Sharesheet and optional explicit GitHub report upload.
+- **GitHub report upload:** user-supplied fine-grained token encrypted with Android Keystore AES-256-GCM; HTTPS-only client; fixed repository/path/branch; report validation; duplicate-content comparison. Upload is never automatic. This repository is public, so uploaded device reports are public.
 
-## Alpha.29 change
+## Milestone status
 
-Alpha.29 adds a bounded FIFO queue for completed **offline Nara SAR** chunks:
+| Milestone | Source status | Qualification status |
+|---|---|---|
+| M1 action outcome policy | Implemented on stacked feature branch | Not independently release-qualified |
+| M1.2 bounded native task graph | Implemented with JVM policy tests | Android end-to-end acceptance remains partial |
+| M1.3 durable task store | Implemented as bounded app-private JSON snapshots | Not a Room/SQLite encrypted database; process/device qualification remains incomplete |
+| M1.4 safe execution | One-shot task approval, ExecutionGate, registered tools and emergency stop are present | No generic taps/swipes/typing; live external app outcome verification and physical-device qualification remain incomplete |
+| M1.5 self-test and report bridge | Report, preview/export and optional direct GitHub upload are present in source | Exact-head Android 15 requalification is in progress; physical HONOR and live user-authorized upload are not run |
 
-- At most one chunk is actively decoded and one completed chunk waits in memory.
-- Accepted chunks are processed in order.
-- A newer chunk is rejected and counted when the pending slot is occupied; audio is never allowed to accumulate without bound.
-- PCM bytes are zeroed after processing, rejection, cancellation, disabling offline recognition or cleanup.
-- Cloud transcription remains single-flight with no queue, to prevent unbounded network work or quota consumption.
-
-This is a backpressure improvement, not a claim of continuous speech recognition. See [Alpha.29 QA](docs/ALPHA29_BOUNDED_OFFLINE_ASR_QA.md).
+See [the Android-only acceptance register](docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md) for per-gate evidence and PASS/FAIL/BLOCKED/NOT RUN labels. No completion percentage is awarded from code presence alone.
 
 ## Explicitly unfinished
 
-Do not describe the application as a completed live multimodal assistant or universal Android operator. The following still need engineering and evidence:
+1. A live interruptible voice session with partial ASR, VAD/turn detection, barge-in, echo handling and speech while tasks continue in the background. Tracked in [issue #28](https://github.com/Bochishido/nexus-skydive-project/issues/28).
+2. A durable user-visible background task runtime independent of the Activity lifecycle. The current engine persists task metadata and fails closed on restart; it does not provide the requested live background session.
+3. Physical HONOR ALI-AN00 / MagicOS 9 qualification: real model import/inference, memory/thermal/battery, microphone/speaker, CameraX, OEM background behavior and long-duration task survival. Tracked in [issue #29](https://github.com/Bochishido/nexus-skydive-project/issues/29).
+4. Continuous camera/video analysis, local video-file decoding, synchronized audio/video and MediaProjection screen sharing.
+5. Independent post-action verification for arbitrary app actions. Android accepting an app-launch request is not proof that the requested result occurred.
+6. A production signing/release process and merged, protected default branch.
 
-1. True streaming ASR, partial hypotheses, voice activity detection, turn detection, barge-in, echo handling and natural live voice turn-taking.
-2. Continuous camera/video analysis, local video-file decoding, timestamped audio/video fusion and Android MediaProjection screen sharing.
-3. Real model compatibility/inference and cold-start/first-token/RAM/thermal/battery measurements on HONOR ALI-AN00.
-4. **M1.4 is not yet qualified or enabled:** one-shot task-step approval capabilities and task-graph dispatch through the existing ExecutionGate are still pending. The existing alpha-era app-launch approval/journal path is not a substitute for M1.4 graph execution. General taps, swipes, text entry, screenshot/MediaProjection sharing and independently verified post-action results remain out of scope until separate milestones.
-5. Physical HONOR acceptance, visual review, font scaling, keyboard/insets, frame pacing, memory and long-run stability.
-6. Stable production signing, upgrade preservation and a production release.
+Gemini is a separate optional-provider proposal on draft PR #34. It is not part of the current M1.5 branch, and its branch is not reconciled with the latest M1.5 head. The earlier PR #33 remains open as a duplicate predecessor.
 
-The AccessibilityService supports one user-requested, one-shot external-app text observation; it does not capture screenshots or dispatch generic gestures. The only device action currently allowlisted is an individually approved app launch. Core planning remains proposal-only.
+## Build and evidence
 
-## Model and device constraints
-
-The importer currently rejects model files larger than 3,000,000,000 bytes. LiteRT-LM initialization requires a current Android available-memory snapshot of at least the model file size plus a 1 GiB reserve. That is a conservative preflight guard, not a measured fit guarantee. Do not raise these limits or switch to GPU/NPU without validating an exact model on the target handset.
-
-Model weights are separate from the APK, and model-specific license/access terms must be reviewed. Model size on disk does not predict peak runtime RAM.
-
-## Build and verification
-
-Pinned CI toolchain: JDK 17, AGP 9.4.1, Gradle 9.6.0, compile SDK 36, target SDK 35, minimum API 30, ARM64 only.
+Pinned Android toolchain: JDK 17, AGP 9.3.2, Kotlin/Compose 2.4.21, Gradle 9.6.0, compile SDK 36, target SDK 35, minimum API 30. Normal distribution builds are ARM64-only; a separate CI property enables x86_64 for emulator qualification.
 
 ```bash
 gradle -p android testDebugUnitTest lintDebug assembleDebug --no-daemon
 ```
 
-GitHub Actions runs JVM tests, lint, debug APK assembly, package/version and permission checks, ARM64 verification, APK signature verification, SHA-256 generation and artifact upload. CI success is **not** emulator or physical-device acceptance.
+A CI debug APK is a test artifact, not a production release or proof of HONOR compatibility. Always tie evidence to the exact source SHA. The latest status is recorded in the acceptance register and evidence ledger.
 
-M1.3 source checkpoint `b3a22ba6042efd0c293d7abb6ad45d25cfa00cbc` has passing Node push/PR CI (runs `50586705953` / `50586709433`). Android push/PR runs `50586705952` / `50586709434` were still in the Gradle test/lint/build step at the time of this update; no M1.3 APK is considered qualified until the exact final head passes the remaining APK identity/signature/checksum and report-inspection steps. Debug artifacts are test builds, not production releases.
+## Canonical records
 
-## Canonical project handoff
-
-Start with [NEXUS_START_HERE.md](NEXUS_START_HERE.md). It records the working branch, verified capabilities, current evidence boundaries and next milestones.
-
-Key records:
-- [Android app engineering guide](android/README.md)
+- [Canonical continuation handoff](NEXUS_START_HERE.md)
+- [Android engineering guide](android/README.md)
 - [Android-only acceptance register](docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md)
-- [Alpha.29 bounded offline ASR QA](docs/ALPHA29_BOUNDED_OFFLINE_ASR_QA.md)
-- [Nocturne Observatory design research](docs/NOCTURNE_OBSERVATORY_DESIGN_RESEARCH.md)
+- [Engineering evidence ledger](docs/ENGINEERING_EVIDENCE_LEDGER.md)
+- [M1.5 Android self-test and evidence bridge](docs/M1_5_ANDROID_SELF_TEST_BRIDGE.md)
 - [Android-only product scope](docs/ANDROID_ONLY_SCOPE.md)
+- [Alpha.29 bounded offline ASR QA](docs/ALPHA29_BOUNDED_OFFLINE_ASR_QA.md)
 
-**Release status:** development only. No production release or physical HONOR device acceptance is claimed.
+**Release status:** development/qualification only. No production release or physical HONOR acceptance is claimed.

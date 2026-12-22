@@ -341,3 +341,60 @@ The report now emits stable diagnostic failure codes for selected failed local c
 
 
 M1.5 follow-up: diagnostic outcome mapping now explicitly distinguishes a user-cancelled smoke test from a failed inference. Raw exception text is not included in report JSON; stable failure codes are. The mapping has unit tests, pending exact-head CI.
+
+
+## 2026-12-22 — Current M1.5 branch and qualification reconciliation
+
+**Active source:** `341d0a07761c7ed18597556ea0e6a4cd6bee4daf` on `feature/m1-5-device-self-test`. **PR chain:** #27 (draft) → #26 (draft) → #23 (draft) → #22 (draft) → #21 (draft) → #20 (draft). PR #27 compares 136 commits ahead / 0 behind PR #26. None of these implementation PRs is merged. The default `main` branch remains at archive-migration commit `cb2129b51e9f6caab85eb1863753ce156f3e01c4`; the active Android implementation is not on `main`.
+
+### Latest exact-head runs
+
+| Check | Run / SHA | Status at this snapshot |
+|---|---|---|
+| Node CI | [51005447499](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51005447499), `341d0a07761c7ed18597556ea0e6a4cd6bee4daf` | PASS |
+| Android push | [51005442129](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51005442129), `341d0a07761c7ed18597556ea0e6a4cd6bee4daf` | IN PROGRESS |
+| Android PR | [51005447471](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51005447471), `341d0a07761c7ed18597556ea0e6a4cd6bee4daf` | IN PROGRESS |
+| Security Analysis | [51005447444](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51005447444), `341d0a07761c7ed18597556ea0e6a4cd6bee4daf` | IN PROGRESS; Dependency Review already FAILED before analysis because Dependency Graph is disabled |
+
+The same source SHA currently has duplicate push and pull-request Android workflows. This is still tracked by issue #30.
+
+### Exact previous emulator failure and current repair
+
+Run [51003524276](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51003524276) on `5771b77556990e7fe517de2c245958f17f996ee0`:
+- Android JVM/unit tests, lint and ARM64 debug APK build/identity/signature/checksum: PASS.
+- Emulator bundle checksum verification and installation of app/test APKs: PASS.
+- Emulator instrumentation: 10 tests total, 6 passed / 4 failed / 0 errors / 0 skipped.
+- Failures were test execution issues, not the report serializer: navigation report preview did not scroll into view; Emergency Stop and process-recovery preparation reached the safety screen after the one-shot approval expired; process-recovery verification also did not scroll to the report preview.
+- Report verification still passed: schema `nexus-device-self-test/v1`, 4,219 bytes, payload digest verification PASS, field allowlist PASS and privacy-field validation PASS.
+- The Android Keystore credential instrumentation test passed.
+
+Source repairs are committed on this current head:
+- `SkydiveNavigationInstrumentedTest` and `ProcessRecoveryVerifyInstrumentedTest` scroll the report review control into view before tapping.
+- `EmergencyStopInstrumentedTest` and `ProcessRecoveryInstrumentedTest` use the persistent bottom navigation to reach Safety/Approvals instead of repeated full-screen swipes that consumed the short approval TTL.
+- No production logic, 30-second approval expiry, emergency-stop behavior or authorization policy was relaxed. The exact-head rerun above is still in progress and must decide whether these repairs are sufficient.
+
+### M1.5 gate register
+
+| Gate | Current classification | Evidence boundary |
+|---|---|---|
+| M15-01 PR ancestry | PASS | #27 is 136 ahead / 0 behind #26; no force-push |
+| M15-02 JVM/unit, lint, ARM64 build | PASS on prior SHA; PENDING on current SHA | Prior run 51003524276; current runs 51005442129 / 51005447471 pending |
+| M15-03 emulator install and APK bundle | PASS on prior SHA; PENDING on current SHA | Prior emulator checksums/install passed; latest run pending |
+| M15-04 Android 15 instrumentation | FAIL on prior SHA; FIX COMMITTED, PENDING RERUN | 4/10 failed on 5771b775; current test changes are in 341d0a |
+| M15-05 report schema, digest and app-private persistence | PASS on prior emulator run; PENDING current SHA | Report 4,219 bytes; digest/allowlist/privacy validation PASS |
+| M15-06 diagnostic privacy | PASS on prior emulator run; PENDING current SHA | Allowlisted fields exclude chat, prompt, media, location, credentials and unique identifiers |
+| M15-07 preview and Android Sharesheet | PARTIAL | Source implemented; button scroll locator fixed; current instrumentation pending |
+| M15-08 direct GitHub report upload | SOURCE IMPLEMENTED; LIVE UPLOAD NOT RUN | Mocked HTTP tests and Keystore credential lifecycle; no real token/upload |
+| M15-09 safety/recovery | PARTIAL; FIX COMMITTED, PENDING RERUN | Prior emulator approval/recovery screens failed after approval TTL; JVM policy/journal suites cover expiry, one-shot use and no-replay |
+| M15-10 final ARM64 candidate | PASS on prior SHA; PENDING current SHA | Prior artifact was debug-signed, side-by-side test package, not a production release |
+| M15-11 physical HONOR ALI-AN00 | NOT RUN | No handset evidence; emulator is not physical qualification |
+
+No M1.5 completion percentage is awarded from implementation presence or a prior-SHA run. Recalculate only from complete current exact-head evidence.
+
+### Security and repository blockers
+
+- Gitleaks passed on the current source SHA; CodeQL completion is tracked by run 51005447444.
+- Dependency Review cannot execute because GitHub reports `GITHUB_DEPENDENCY_GRAPH_ENABLED=false`. Issue #31 tracks the required repository setting. This is BLOCKED, not a vulnerability finding and not evidence that dependencies are clean.
+- Repository is public. Any uploaded device report is publicly readable. The app warns about this and requires explicit upload after report preview.
+- Main branch protection is disabled. Active PRs remain open/draft and no merge/release action is authorized.
+- Physical HONOR qualification remains NOT RUN (issue #29). Live background voice/task runtime remains unfinished (issue #28). Duplicate push/PR runs remain open (issue #30). Gemini provider work is separate and not included in M1.5 (issue #32; PR #34 is non-mergeable against an older M1.5 base).
