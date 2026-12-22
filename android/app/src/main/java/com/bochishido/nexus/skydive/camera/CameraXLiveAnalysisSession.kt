@@ -160,7 +160,7 @@ class CameraXLiveAnalysisSession(
                 useCases.add(configuredAnalysis)
 
                 if (closed.get()) {
-                    analysis.clearAnalyzer()
+                    configuredAnalysis.clearAnalyzer()
                     analysisExecutor.shutdown()
                     return@addListener
                 }
@@ -180,9 +180,12 @@ class CameraXLiveAnalysisSession(
                 onReady()
             } catch (_: Exception) {
                 runCatching { analysis?.clearAnalyzer() }
-                if (resolvedProvider != null) {
-                    val useCases = listOfNotNull(preview, analysis).toTypedArray()
-                    if (useCases.isNotEmpty()) runCatching { resolvedProvider.unbind(*useCases) }
+                val cleanupProvider = resolvedProvider
+                if (cleanupProvider != null) {
+                    val cleanupUseCases = listOfNotNull(preview, analysis).toTypedArray()
+                    if (cleanupUseCases.isNotEmpty()) {
+                        runCatching { cleanupProvider.unbind(*cleanupUseCases) }
+                    }
                 }
                 analysisExecutor.shutdown()
                 if (!closed.get()) {
