@@ -22,11 +22,19 @@ class LatestOnlyLiveVideoFrameBufferTest {
         assertTrue(old.yPlane.bytes.all { it == 0.toByte() })
         assertEquals(1L, buffer.replacedFrames)
         assertEquals(1, buffer.depth)
-        assertSame(newest, buffer.takeLatest())
+        val transferred = buffer.takeLatest()
+        assertSame(newest, transferred)
         assertEquals(0, buffer.depth)
+        assertFalse(checkNotNull(transferred).isClosed)
 
+        // The buffer no longer owns the frame after takeLatest(); only the consumer can wipe it.
         buffer.close()
+        assertFalse(newest.isClosed)
         newest.close()
+        assertTrue(newest.isClosed)
+        assertTrue(newest.yPlane.bytes.all { it == 0.toByte() })
+        assertTrue(newest.uPlane.bytes.all { it == 0.toByte() })
+        assertTrue(newest.vPlane.bytes.all { it == 0.toByte() })
     }
 
     @Test
