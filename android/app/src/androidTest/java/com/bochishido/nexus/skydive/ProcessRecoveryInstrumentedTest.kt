@@ -58,7 +58,7 @@ class ProcessRecoveryInstrumentedTest {
         device.waitForIdle()
         // The transition status lives below the creation form in the scrollable Tasks page.
         // Bring it into the viewport before waiting for the Compose accessibility node.
-        scrollUntilVisibleContaining(device, "created as PROPOSED")
+        // The creation status sits immediately below the form. Assert it before any extra scroll.
         waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
         captureEvidence(device, context, "16-local-task-created-as-proposed.jpg")
         scrollUntilVisible(device, "Accept this local task")
@@ -67,6 +67,8 @@ class ProcessRecoveryInstrumentedTest {
         waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
+        // Approval status lives above the task list; return to the top before asserting it.
+        scrollToTop(device)
         waitForVisibleTextContaining(device, "One-shot approval prepared for", 15_000)
         // Use the fixed bottom navigation to avoid spending the short approval TTL
         // on repeated full-screen swipes before the process-restart checkpoint.
