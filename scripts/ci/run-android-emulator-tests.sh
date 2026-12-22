@@ -113,7 +113,7 @@ preserve_app_screenshots() {
   local expected_list="${2:-}"
   local source_dir="/sdcard/Android/data/$app_package/files/pec-m1-5"
   local destination="$evidence_dir/screenshots/$suite_name"
-  local copy_ok=1
+  local pull_ok=1
   local expected_count=0
   local -a expected_files=()
 
@@ -124,12 +124,12 @@ preserve_app_screenshots() {
     if ! adb pull "$source_dir/." "$destination/" >/dev/null 2>&1; then
       echo "SCREENSHOT_EVIDENCE[$suite_name]=COPY_FAILED"
       test_exit=1
-      copy_ok=0
+      pull_ok=0
     fi
   elif [[ -n "$expected_list" ]]; then
     echo "SCREENSHOT_EVIDENCE[$suite_name]=SOURCE_DIRECTORY_MISSING"
     test_exit=1
-    copy_ok=0
+    pull_ok=0
   fi
 
   if [[ -n "$expected_list" ]]; then
@@ -139,7 +139,6 @@ preserve_app_screenshots() {
       if [[ ! -s "$destination/$filename" ]]; then
         echo "SCREENSHOT_EVIDENCE[$suite_name]=MISSING:$filename"
         test_exit=1
-        copy_ok=0
       fi
     done
   fi
@@ -150,9 +149,9 @@ preserve_app_screenshots() {
 
   # Clear only this app's test screenshot files after the copy has been checked.
   # Do not touch reports, task state, preferences or any other app data.
-  if [[ "$copy_ok" -eq 1 ]] && adb shell "rm -f '$source_dir'/*.jpg" >/dev/null 2>&1; then
+  if [[ "$pull_ok" -eq 1 ]] && adb shell "rm -f '$source_dir'/*.jpg" >/dev/null 2>&1; then
     echo "SCREENSHOT_SOURCE_CLEARED[$suite_name]=PASS"
-  elif [[ "$copy_ok" -eq 1 ]]; then
+  elif [[ "$pull_ok" -eq 1 ]]; then
     echo "SCREENSHOT_SOURCE_CLEARED[$suite_name]=FAIL"
     test_exit=1
   fi
