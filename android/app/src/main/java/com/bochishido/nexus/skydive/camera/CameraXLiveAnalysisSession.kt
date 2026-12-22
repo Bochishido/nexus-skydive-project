@@ -4,11 +4,12 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.ImageFormat
-import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.core.UseCase
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -97,6 +98,7 @@ class CameraXLiveAnalysisSession(
         if (lensFacing != CameraSelector.LENS_FACING_BACK &&
             lensFacing != CameraSelector.LENS_FACING_FRONT
         ) {
+            started.set(false)
             mainExecutor.execute {
                 if (!closed.get()) onFailure("Unsupported camera lens selection.")
             }
@@ -121,11 +123,20 @@ class CameraXLiveAnalysisSession(
             try {
                 resolvedProvider = providerFuture.get()
 
+                val resolutionSelector = ResolutionSelector.Builder()
+                    .setResolutionStrategy(
+                        ResolutionStrategy(
+                            android.util.Size(
+                                LiveVideoFramePolicy.TARGET_WIDTH,
+                                LiveVideoFramePolicy.TARGET_HEIGHT,
+                            ),
+                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+                        ),
+                    )
+                    .build()
+
                 analysis = ImageAnalysis.Builder()
-                    .setTargetResolution(Size(
-                        LiveVideoFramePolicy.TARGET_WIDTH,
-                        LiveVideoFramePolicy.TARGET_HEIGHT,
-                    ))
+                    .setResolutionSelector(resolutionSelector)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .setImageQueueDepth(1)
                     .build()
