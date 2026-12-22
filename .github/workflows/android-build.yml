@@ -3,7 +3,9 @@ name: NEXUS Skydive Android — build and verify
 
 on:
   push:
-    branches: [main, "android/**", "feature/**"]
+    # Feature branches are qualified by their pull_request event; avoid a second
+    # identical emulator+APK pipeline on every push to an open PR branch.
+    branches: [main, "android/**"]
     paths:
       - "android/**"
       - ".github/workflows/android-build.yml"
