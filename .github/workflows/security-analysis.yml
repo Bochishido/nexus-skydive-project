@@ -136,8 +136,57 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Scan source and Git history with Gitleaks
-        uses: gitleaks/gitleaks-action@v3
+      - name: Scan full PR commit ancestry with Gitleaks
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.24.3
+        run: |
+          set -euo pipefail
+
+          scan_range="--all"
+          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+            base_sha="$(python3 -c 'import json,os; print(json.load(open(os.environ["GITHUB_EVENT_PATH"]))["pull_request"]["base"]["sha"])')"
+            head_sha="$(python3 -c 'import json,os; print(json.load(open(os.environ["GITHUB_EVENT_PATH"]))["pull_request"]["head"]["sha"])')"
+            git fetch --no-tags origin "$base_sha" "$head_sha"
+            scan_base="$(git merge-base "$base_sha" "$head_sha")"
+            if [[ -z "$scan_base" ]]; then
+              echo "Unable to determine the PR merge base for the secret scan."
+              exit 1
+            fi
+            scan_range="$scan_base..$head_sha"
+          elif [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            before_sha="$(python3 -c 'import json,os; print(json.load(open(os.environ["GITHUB_EVENT_PATH"])).get("before", ""))')"
+            after_sha="${GITHUB_SHA}"
+            if [[ "$before_sha" =~ ^0+$ || -z "$before_sha" ]]; then
+              scan_range="--all"
+            else
+              git fetch --no-tags origin "$before_sha" "$after_sha"
+              scan_base="$(git merge-base "$before_sha" "$after_sha")"
+              if [[ -z "$scan_base" ]]; then
+                echo "Unable to determine the push merge base for the secret scan."
+                exit 1
+              fi
+              scan_range="$scan_base..$after_sha"
+            fi
+          fi
+
+          mkdir -p "$RUNNER_TEMP/gitleaks"
+          echo "GITLEAKS_SCAN_RANGE=$scan_range"
+          docker run --rm \
+            --volume "$GITHUB_WORKSPACE:/repo:ro" \
+            --volume "$RUNNER_TEMP/gitleaks:/reports" \
+            "$GITLEAKS_IMAGE" \
+            git --verbose --redact --exit-code=2 \
+              --report-format=sarif \
+              --report-path=/reports/gitleaks.sarif \
+              --log-opts="$scan_range" \
+              /repo
+
+      - name: Upload Gitleaks SARIF evidence
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: gitleaks-sarif
+          path: ${{ runner.temp }}/gitleaks/gitleaks.sarif
+          if-no-files-found: warn
+          retention-days: 30
