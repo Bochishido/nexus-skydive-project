@@ -578,18 +578,6 @@ private fun scrollToBottomAndAssertLocalTaskState(device: UiDevice) {
 }
 
 
-private fun waitForVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
-    check(device.wait(Until.hasObject(By.text(text)), timeoutMs)) {
-        "Visible UI text did not appear: $text | Visible text: ${uiTextSnapshot(device)}"
-    }
-}
-
-private fun waitForVisibleTextContaining(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
-    check(device.wait(Until.hasObject(By.textContains(text)), timeoutMs)) {
-        "Visible UI text containing '$text' did not appear | Visible text: ${uiTextSnapshot(device)}"
-    }
-}
-
 private fun uiTextSnapshot(device: UiDevice): String =
     device.findObjects(By.clazz("android.widget.TextView"))
         .mapNotNull { it.text?.takeIf(String::isNotBlank) }
