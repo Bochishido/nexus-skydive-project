@@ -24,6 +24,8 @@ class ProcessRecoveryInstrumentedTest {
         SkydiveTestAppLauncher.launch(context, device)
 
         clickVisibleText(device, "Settings")
+        // Settings may restore a previous scroll position after the earlier navigation suite.
+        scrollToTop(device)
         scrollUntilVisible(device, "DEVICE SELF-TEST")
         clickVisibleText(device, "DEVICE SELF-TEST")
         clickVisibleText(device, "Run safe device self-test")
@@ -35,6 +37,8 @@ class ProcessRecoveryInstrumentedTest {
 
         clickVisibleText(device, "Tasks")
         waitForVisibleText(device, "Task proposals", 15_000)
+        // Do not assume another instrumentation method left Tasks at the top.
+        scrollToTop(device)
         scrollUntilVisible(device, "Create local task proposal")
         val createTaskButton = device.wait(
             Until.findObject(By.text("Create local task proposal")),
@@ -203,7 +207,18 @@ private fun clickVisibleTextStartingWith(device: UiDevice, text: String, timeout
         ?: error("Visible UI text starting with '$text' not found")
     val bounds = target.visibleBounds
     check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
-    check(device.click(bounds.centerX(), bounds.centerY())) { "Coordinate tap was rejected: $text" }
+
+    // Prefer the Android accessibility action on the semantic button node.
+    // A coordinate tap can land under the fixed bottom NavigationBar when only
+    // a small part of a long-page button is currently visible.
+    val accessibilityClick = runCatching { target.click() }.isSuccess
+    if (!accessibilityClick) {
+        val refreshed = target.visibleBounds
+        check(refreshed.width() > 0 && refreshed.height() > 0) { "Target is not visible: $text" }
+        check(device.click(refreshed.centerX(), refreshed.centerY())) {
+            "Accessibility and coordinate clicks were rejected: $text"
+        }
+    }
     device.waitForIdle()
 }
 }
