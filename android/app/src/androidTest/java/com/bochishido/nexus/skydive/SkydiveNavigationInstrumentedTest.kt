@@ -97,10 +97,15 @@ class SkydiveNavigationInstrumentedTest {
             )
 
             if (destination == "Tasks") {
-                assertScrolledTasksPageRespectsFixedChrome(device)
+                scrollTaskObjectiveToHeaderAndAssert(device)
                 captureEvidence(
-                    filename = "20-tasks-scrolled-fixed-chrome.jpg",
-                    title = "NEXUS Skydive Tasks page at scrolled top and bottom boundaries with fixed app chrome",
+                    filename = "20-task-objective-below-fixed-header.jpg",
+                    title = "NEXUS Skydive Task objective label positioned near the fixed AppHeader without overlap",
+                )
+                scrollToBottomAndAssertLocalTaskState(device)
+                captureEvidence(
+                    filename = "21-local-task-records-above-navigation.jpg",
+                    title = "NEXUS Skydive final local-task state remaining above the fixed bottom NavigationBar",
                 )
                 scrollToTop(device)
             }
@@ -509,7 +514,7 @@ private fun assertPageContentBelowHeader(device: UiDevice, pageTitle: String) {
     }
 }
 
-private fun assertScrolledTasksPageRespectsFixedChrome(device: UiDevice) {
+private fun scrollTaskObjectiveToHeaderAndAssert(device: UiDevice) {
     val headerBottom = device.wait(Until.findObject(By.text("Choose her name")), 5_000)
         ?.visibleBounds?.bottom
         ?: error("Persistent AppHeader anchor was not exposed while checking the scrolled Tasks page.")
@@ -535,9 +540,11 @@ private fun assertScrolledTasksPageRespectsFixedChrome(device: UiDevice) {
             "labelTop=$objectiveTop labelBottom=$objectiveBottom headerBottom=$headerBottom. " +
             "Visible text: ${uiTextSnapshot(device)}"
     }
+}
 
-    // Scroll to the final local-task section and verify that it remains above
-    // the fixed bottom navigation. The clean test app starts without stored tasks.
+private fun scrollToBottomAndAssertLocalTaskState(device: UiDevice) {
+    // The clean test app starts without stored tasks. Scroll until the final
+    // local-task empty state is visible inside the fixed app viewport.
     repeat(48) { scrollContentDown(device) }
     val emptyState = device.wait(
         Until.findObject(By.textContains("No local task snapshots yet.")),
