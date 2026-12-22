@@ -121,7 +121,8 @@ class CameraXLiveAnalysisSession(
             var preview: Preview? = null
             var analysis: ImageAnalysis? = null
             try {
-                resolvedProvider = providerFuture.get()
+                val cameraProvider = providerFuture.get()
+                resolvedProvider = cameraProvider
 
                 val resolutionSelector = ResolutionSelector.Builder()
                     .setResolutionStrategy(
@@ -135,28 +136,28 @@ class CameraXLiveAnalysisSession(
                     )
                     .build()
 
-                analysis = ImageAnalysis.Builder()
+                val configuredAnalysis = ImageAnalysis.Builder()
                     .setResolutionSelector(resolutionSelector)
                     // KEEP_ONLY_LATEST has its own single pending-image behavior;
                     // setImageQueueDepth only applies to BLOCK_PRODUCER.
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build()
-                    .also { useCase ->
-                        useCase.setAnalyzer(analysisExecutor, ::analyze)
-                    }
+                analysis = configuredAnalysis
+                configuredAnalysis.setAnalyzer(analysisExecutor, ::analyze)
 
-                previewView?.let { view ->
-                    preview = Preview.Builder()
+                val configuredPreview = previewView?.let { view ->
+                    Preview.Builder()
                         .build()
                         .also { it.setSurfaceProvider(view.surfaceProvider) }
                 }
+                preview = configuredPreview
 
                 val selector = CameraSelector.Builder()
                     .requireLensFacing(lensFacing)
                     .build()
                 val useCases = mutableListOf<UseCase>()
-                preview?.let { useCases.add(it) }
-                useCases.add(analysis)
+                configuredPreview?.let { useCases.add(it) }
+                useCases.add(configuredAnalysis)
 
                 if (closed.get()) {
                     analysis.clearAnalyzer()
@@ -164,18 +165,18 @@ class CameraXLiveAnalysisSession(
                     return@addListener
                 }
 
-                resolvedProvider.bindToLifecycle(lifecycleOwner, selector, *useCases.toTypedArray())
+                cameraProvider.bindToLifecycle(lifecycleOwner, selector, *useCases.toTypedArray())
 
                 if (closed.get()) {
-                    resolvedProvider.unbind(*useCases.toTypedArray())
-                    analysis.clearAnalyzer()
+                    cameraProvider.unbind(*useCases.toTypedArray())
+                    configuredAnalysis.clearAnalyzer()
                     analysisExecutor.shutdown()
                     return@addListener
                 }
 
-                provider = resolvedProvider
-                previewUseCase = preview
-                analysisUseCase = analysis
+                provider = cameraProvider
+                previewUseCase = configuredPreview
+                analysisUseCase = configuredAnalysis
                 onReady()
             } catch (_: Exception) {
                 runCatching { analysis?.clearAnalyzer() }
