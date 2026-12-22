@@ -3126,8 +3126,10 @@ class MainActivity : ComponentActivity() {
             .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
             .any { service ->
                 val info = service.resolveInfo?.serviceInfo
-                info?.packageName == packageName &&
-                    info.name == SkydiveAccessibilityService::class.java.name
+                info?.let { serviceInfo ->
+                    serviceInfo.packageName == packageName &&
+                        serviceInfo.name == SkydiveAccessibilityService::class.java.name
+                } == true
             }
 
         ExecutionGate.updateAccessibilityEnabled(isEnabled)
