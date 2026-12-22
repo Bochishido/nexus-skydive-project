@@ -366,3 +366,30 @@ The GitHub relay now byte-compares any existing report file before returning an 
 - Current visual QA fixes: report preview is parsed only after serialized validation and displayed as grouped sections; fixed app chrome is now outside a weighted remaining-height page viewport; navigation regression asserts the four main destinations clear the header, and Tasks tests capture/check top and bottom scroll boundaries. Exact screenshots remain pending the in-progress emulator suites.
 - Exact interactive cloud-device installation was not completed: ApkRunner returned a local upload handoff and the isolated execution environment could not resolve its host. CI Android 15 instrumentation has launched the installed app; physical HONOR remains NOT RUN.
 - Dependency Review is blocked by the repository setting, not an identified vulnerability. No milestone completion, merge, release or HONOR pass is claimed. The GitHub tool set does not expose milestone editing; the register is the current milestone record.
+
+
+### 2026-12-23 exact-head QA checkpoint — current review branches
+
+This is the active status snapshot for the latest branch heads. Earlier green runs on older commits remain historical evidence and are not reused as proof of the current UI changes.
+
+| PR | Current source head | Node CI | Android build / emulator | Security |
+|---|---|---|---|---|
+| #27 M1.5 | `5e628ff4a8606d35dc809cfc642eb8fac368297b` | PASS [51131226350](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131226350) | IN PROGRESS [51131226335](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131226335), still in Gradle unit tests/lint/ARM64 package stage | Gitleaks PASS; CodeQL Actions + JS/TS PASS; Java/Kotlin in progress; Dependency Review blocked [51131226457](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131226457) |
+| #37 CameraX Android 15 test | `3b8ce840c969a416916136292fb2285abd129926` | PASS [51131241341](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131241341) | IN PROGRESS [51131241347](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131241347), still in Gradle unit tests/lint/ARM64 package stage | Gitleaks PASS; CodeQL Actions + JS/TS PASS; Java/Kotlin in progress; Dependency Review blocked [51131241309](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131241309) |
+| #39 YUV/JPEG media bridge | `d492f94f7986cba33d8b07a5bfef02b75c508933` | IN PROGRESS [51131522414](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131522414) | IN PROGRESS [51131522425](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131522425), in Android build/JVM/lint/ARM64 stage | Gitleaks PASS; CodeQL running; Dependency Review blocked [51131522441](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131522441) |
+
+Current guardrails are PASS on #37 [51131241418](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131241418) and #39 [51131522702](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51131522702). The #39 run on older head `5f05c1bd` was cancelled by the newer push and is not counted.
+
+**Source fixes now present, but not yet exact-head verified:**
+- Diagnostic preview: structured App & Build, Device, Capabilities, Check Results and Limitations sections. The parser first validates the original report; Share and upload continue to send the exact saved serialized report. [Issue #41](https://github.com/Bochishido/nexus-skydive-project/issues/41).
+- Fixed chrome: each selected destination is placed in a weighted remaining-height Box between AppHeader and NavigationBar; initial/scrolled geometry assertions and screenshots exist. [Issue #43](https://github.com/Bochishido/nexus-skydive-project/issues/43).
+- Task workflow tests no longer scroll past the visible creation status before asserting; they return to the summary panel before looking for approval status. The earlier failed-run screenshot showed the app had created the task correctly, so this was an automation false negative, not a production task-engine defect.
+- Mandatory screen-by-screen interaction/screenshot/log inspection loop is documented in [ANDROID_VISUAL_QA_WORKFLOW.md](ANDROID_VISUAL_QA_WORKFLOW.md); rollout tracked by [issue #40](https://github.com/Bochishido/nexus-skydive-project/issues/40).
+
+**Still blocked / not run:**
+- Dependency Review cannot run until the repository Dependency Graph is enabled (issue #31). This is not a vulnerability finding.
+- Exact-head Android 15 emulator runs and screenshots for the current fixes are pending.
+- Interactive cloud-device install remains uncompleted; the device runner returned a local upload handoff and the isolated runner upload host was not resolvable from this execution environment. The CI emulator is the current app-execution evidence source.
+- Physical HONOR ALI-AN00 / MagicOS 9 qualification remains NOT RUN. No emulator result is represented as HONOR performance, audio, camera or background-service acceptance.
+- Gemini direct API remains separately blocked by region/terms suitability (issue #45). No request, key or paid fallback is used.
+- M1.5 and all live-AV PRs remain drafts. No merge, release or milestone completion is claimed on these in-progress results.
