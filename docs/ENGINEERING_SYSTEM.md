@@ -1,0 +1,37 @@
+# Reusable engineering system
+
+Audit snapshot: 22 December 2026. Re-check live GitHub evidence before relying on this snapshot.
+
+## Adopted free/open-source checks
+
+- **actionlint 1.7.12 (MIT):** validates GitHub Actions YAML, expression types, action inputs/outputs, reusable workflow contracts and common workflow mistakes. The workflow downloads the Linux x86_64 release asset and verifies its published SHA-256 before running it.
+- **zizmor 1.33.1 (MIT):** audits workflow security patterns. The pinned `zizmor-action` wrapper is commit `53290badfa369cb0bf7ad16342cb62c2fa47ac7b` (v0.8.0). The current gate annotates findings at HIGH severity or above; it does not upload SARIF to GitHub Advanced Security.
+
+## Existing project-specific checks
+
+- Keep Node/Core suites, Android Gradle/JVM/lint/APK checks, Android 15 emulator instrumentation, CodeQL and Gitleaks in their existing workflows.
+- This workflow supplements those tests; it does not prove app behavior, model quality, APK installability on a physical phone, or production readiness.
+- Repository Dependency Review currently reports that Dependency Graph is disabled (issue #31). This is a repository setting blocker, not a vulnerability result. Do not label dependencies clean because that job is blocked.
+- The M1.5 exact-head run on `c6032475ebbbe87fa1a81518c54ebcf61728739b` had passing Node CI and passing Android build/APK integrity, but the Android 15 emulator job failed. The failing cases in run [51010836249](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51010836249) included navigation, permission-denied and process-recovery preparation. CodeQL Java/Kotlin, JavaScript/TypeScript, Actions, and Gitleaks passed in run [51010836221](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51010836221); Dependency Review was blocked by the disabled graph.
+- Treat Gemini provider PR #34 as a separate optional-provider branch, not as M1.5 qualification.
+
+## Engineering protocol
+
+1. Discover: inspect active branch/PR topology, exact base and head SHAs, open issues, source, tests, workflows, and latest exact-head CI.
+2. Define: state user-visible acceptance criteria, security/privacy boundaries, compatibility constraints, and explicit non-goals.
+3. Implement: make the smallest coherent change on an isolated branch; add a regression test before or with the fix.
+4. Verify: run targeted tests, full relevant suites, static analysis, build/package integrity and emulator tests. Save logs/screenshots/reports with source SHA.
+5. Report: mark every gate PASS, FAIL, BLOCKED or NOT RUN. Keep emulator and physical HONOR ALI-AN00 evidence separate.
+6. Close the loop: update issue/PR/milestone/evidence records only with observed results. Never convert an unrun test into a pass.
+
+## Evaluated but not automatically adopted
+
+- **OSV-Scanner:** strong dependency vulnerability scanner and a good later complement to Dependency Review. Add it only after dependency manifests/lockfiles and desired gate semantics are inventoried across `core/`, `skydive/` and Android Gradle. The Skydive Dependency Graph setting remains a separate blocker.
+- **Maestro:** useful open-source device UI automation with MCP, but Skydive already has AndroidX UI Automator instrumentation. Do not introduce a second UI harness until the existing M1.5 emulator tests are stable and a small proof demonstrates added coverage.
+- **OpenHands / Agent Canvas:** potentially useful for self-hosted agent orchestration, but requires a developer runtime/host and model backend; it is not an Android-only, zero-service prerequisite.
+- **GitHub Spec Kit:** MIT spec-driven workflow templates. Its spec/plan/tasks/verification discipline is adopted in this repository's lightweight instructions; installing its full CLI is unnecessary for this monorepo.
+- **Pydantic AI / LangGraph:** not adopted in the Android/Kotlin + Node Core path; adding a Python orchestration stack would duplicate existing task and control-plane abstractions without a demonstrated gap.
+
+## Change safety
+
+No merge, release, deletion, destructive migration, production deployment, account-setting change, or paid service is part of this engineering-system setup.
