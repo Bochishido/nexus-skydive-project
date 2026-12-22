@@ -36,6 +36,10 @@ The product must not depend on Nara SAR. Nara remains an optional way to evaluat
 
 LiteRT-LM source compatibility was checked against the exact pinned v0.20.1 tag. Its Kotlin `Content` type includes both `AudioBytes(ByteArray)` and `AudioFile(absolutePath)`, and `ImageBytes(ByteArray)` / `ImageFile(absolutePath)`. This means a supported audio model can receive bounded WAV bytes without Nara. However, `Conversation.sendMessageAsync` sends a complete message and streams generated model output; it is not a continuously open PCM-ingest API. The exact model must support audio, the expected byte encoding must be validated, and a bounded chunk/rolling-context scheduler is still required.
 
+The new `LiteRtMultimodalRuntime.streamMultimodalBytes()` path now accepts encoded image and complete audio-segment byte arrays in one serialized model request. It enforces a **2 MiB image cap**, **512 KiB audio cap** and **2.5 MiB combined cap**, copies caller media on an IO dispatcher, and zeroes those owned copies on completion, error or cancellation. This avoids temporary media files and avoids a mandatory Nara install.
+
+This is a bounded message interface, not raw continuous PCM ingestion. The camera converter must preserve YUV strides/crop/rotation before producing encoded image bytes; the audio adapter must produce the exact format required by the selected model. An imported model without the relevant modality is not assumed compatible, and a failed local request does not trigger a paid/cloud fallback.
+
 The live pipeline should depend on a provider-neutral audio interface:
 - Accept short timestamped PCM frames.
 - Emit partial text/events during speech where supported and final segments at end-of-turn.

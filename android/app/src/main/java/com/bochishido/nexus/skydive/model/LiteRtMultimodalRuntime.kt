@@ -12,6 +12,7 @@ import com.bochishido.nexus.skydive.agent.NexusAgentToolCatalog
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -105,7 +106,14 @@ class LiteRtMultimodalRuntime(
 
     /** Streams a bounded text-only diagnostic request from the local model. */
     fun streamText(prompt: String): Flow<Message> =
-        streamRequest(prompt, imageFile = null, audioFile = null, requireMediaInput = false)
+        streamRequest(
+            prompt = prompt,
+            imageFile = null,
+            audioFile = null,
+            imageBytes = null,
+            audioBytes = null,
+            requireMediaInput = false,
+        )
 
     /**
      * Streams a request containing at least one local image or audio file.
@@ -119,19 +127,74 @@ class LiteRtMultimodalRuntime(
         prompt = prompt,
         imageFile = imageFile,
         audioFile = audioFile,
+        imageBytes = null,
+        audioBytes = null,
         requireMediaInput = true,
     )
+
+    /**
+     * Streams a bounded in-memory image/audio message without creating media files.
+     *
+     * Inputs are copied on an IO dispatcher when the flow is collected. Keep
+     * caller-owned buffers alive and unchanged until collection completes.
+     * The owned copies are zeroed on normal completion, error or cancellation.
+     * The selected model must actually support the supplied modalities; this
+     * API does not install a recognizer or perform a cloud fallback.
+     */
+    fun streamMultimodalBytes(
+        prompt: String,
+        imageBytes: ByteArray? = null,
+        audioBytes: ByteArray? = null,
+    ): Flow<Message> = flow {
+        require(prompt.isNotBlank()) { "Prompt must not be blank." }
+        require(LiveMultimodalInputPolicy.isWithinBounds(imageBytes?.size, audioBytes?.size)) {
+            "Live multimodal media is empty or exceeds the bounded payload limits."
+        }
+
+        var ownedImageBytes: ByteArray? = null
+        var ownedAudioBytes: ByteArray? = null
+        try {
+            // Allocate inside the cleanup scope: if the second allocation fails,
+            // any first copied media buffer is still zeroed in finally.
+            ownedImageBytes = imageBytes?.copyOf()
+            ownedAudioBytes = audioBytes?.copyOf()
+            streamRequest(
+                prompt = prompt,
+                imageFile = null,
+                audioFile = null,
+                imageBytes = ownedImageBytes,
+                audioBytes = ownedAudioBytes,
+                requireMediaInput = true,
+            ).collect { emit(it) }
+        } finally {
+            ownedImageBytes?.fill(0)
+            ownedAudioBytes?.fill(0)
+        }
+    }.flowOn(Dispatchers.IO)
 
     private fun streamRequest(
         prompt: String,
         imageFile: File?,
         audioFile: File?,
+        imageBytes: ByteArray?,
+        audioBytes: ByteArray?,
         requireMediaInput: Boolean,
     ): Flow<Message> = flow {
         require(prompt.isNotBlank()) { "Prompt must not be blank." }
+        require(imageFile == null || imageBytes == null) {
+            "Choose either an image file or image bytes, not both."
+        }
+        require(audioFile == null || audioBytes == null) {
+            "Choose either an audio file or audio bytes, not both."
+        }
         if (requireMediaInput) {
-            require(imageFile != null || audioFile != null) {
+            require(imageFile != null || audioFile != null || imageBytes != null || audioBytes != null) {
                 "At least one image or audio input is required."
+            }
+        }
+        if (imageBytes != null || audioBytes != null) {
+            require(LiveMultimodalInputPolicy.isWithinBounds(imageBytes?.size, audioBytes?.size)) {
+                "Live multimodal media is empty or exceeds the bounded payload limits."
             }
         }
         imageFile?.let { require(it.isFile) { "Image input is unavailable." } }
@@ -144,7 +207,9 @@ class LiteRtMultimodalRuntime(
             }
             val parts = buildList<Content> {
                 imageFile?.let { add(Content.ImageFile(it.absolutePath)) }
+                imageBytes?.let { add(Content.ImageBytes(it)) }
                 audioFile?.let { add(Content.AudioFile(it.absolutePath)) }
+                audioBytes?.let { add(Content.AudioBytes(it)) }
                 add(Content.Text(prompt))
             }
 
