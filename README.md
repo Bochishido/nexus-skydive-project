@@ -58,6 +58,8 @@ A CI debug APK is a test artifact, not a production release or proof of HONOR co
 
 ## Canonical records
 
+- **Mandatory Android visual QA:** [docs/ANDROID_VISUAL_QA_WORKFLOW.md](docs/ANDROID_VISUAL_QA_WORKFLOW.md) — install, inspect every screen/control, capture and review screenshots, sanitize logs, file reproducible defects and verify fixes. Rollout: [issue #40](https://github.com/Bochishido/nexus-skydive-project/issues/40).
+
 - [Canonical continuation handoff](NEXUS_START_HERE.md)
 - [Android engineering guide](android/README.md)
 - [Android-only acceptance register](docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md)
