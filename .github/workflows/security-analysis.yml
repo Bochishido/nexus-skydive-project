@@ -95,7 +95,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gradle -p android -PskydiveEmulator=true assembleDebug assembleDebugAndroidTest --no-daemon
+          bash scripts/ci/gradle-with-plugin-resolution-retry.sh gradle -p android -PskydiveEmulator=true assembleDebug assembleDebugAndroidTest --no-daemon
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@v4
