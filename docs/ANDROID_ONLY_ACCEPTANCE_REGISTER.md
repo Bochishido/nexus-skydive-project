@@ -1,16 +1,37 @@
 # NEXUS Skydive — Android-only acceptance register
 
-**Register version:** 2.1 (current M1.3 overlay; historical Alpha records retained)  
-**Snapshot:** 20 December 2026  
-**Target:** HONOR ALI-AN00 / Android 15  
-**Current source branch:** `feature/m1-3-durable-task-store`  
-**Current draft:** [PR #22](https://github.com/Bochishido/nexus-skydive-project/pull/22), based on `feature/m1-2-native-task-graph`  
-**Current code-bearing SHA:** `b3a22ba6042efd0c293d7abb6ad45d25cfa00cbc`  
+**Register version:** 3.0 (current M1.5 + live-AV review overlay; historical Alpha/M1.3 records retained)  
+**Snapshot:** 22 December 2026  
+**Target:** HONOR ALI-AN00 / Android 15 / MagicOS 9 / ARM64  
+**Current source branch:** `feature/m1-5-device-self-test`  
+**Current M1.5 draft:** [PR #27](https://github.com/Bochishido/nexus-skydive-project/pull/27), stacked on [PR #26](https://github.com/Bochishido/nexus-skydive-project/pull/26)  
+**Current M1.5 code-bearing SHA:** `7d8e08c2d338ac58c0d6c095191205366a7e7fd9`  
+**Live-AV review chain:** [PR #36](https://github.com/Bochishido/nexus-skydive-project/pull/36) capture foundation → [PR #37](https://github.com/Bochishido/nexus-skydive-project/pull/37) camera instrumentation; [PR #38](https://github.com/Bochishido/nexus-skydive-project/pull/38) bounded model media input → [PR #39](https://github.com/Bochishido/nexus-skydive-project/pull/39) YUV/JPEG bridge  
 **Android-only product runtime score:** **0 / 100**
 
-This register is evidence-gated. Source implementation and JVM/CI results do not establish emulator or physical-device behavior. Historical Alpha records below are preserved as records of their original checkpoints; they are not claims about the current branch head.
+This register is evidence-gated. Implementation presence, a successful build, or a hosted emulator result does not establish physical HONOR behavior. The default `main` branch remains the archive-migration checkpoint; these Android PRs are open drafts and have not been merged. No production release is claimed.
 
-## Current M1.3 milestone overlay
+## Current checkpoint summary — 22 December 2026
+
+| Area | Current state | Evidence / boundary |
+|---|---|---|
+| M1.5 self-test/report source | IMPLEMENTED | In-app safe device self-test, versioned `nexus-device-self-test/v1` report, semantic validation, SHA-256 digest, app-private atomic persistence, preview/export and optional explicit GitHub upload. |
+| M1.5 exact Android 15 verification | PASS on prior head; REQUALIFICATION PENDING on current head | Prior source `92699d224a13f87a3dd0d02db2ecc9ade133ead2`, run [51017368593](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51017368593): Android build/lint/ARM64 APK PASS; emulator **10/10** instrumented tests; report digest/privacy validation PASS. Current head `7d8e08c2d338ac58c0d6c095191205366a7e7fd9` adds mandatory visual-QA documentation, a structured report preview and UI regression assertions; exact-head run [51125219350](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51125219350) is in progress. |
+| Mandatory visual QA | DOCUMENTED; ROLLOUT IN PROGRESS | [docs/ANDROID_VISUAL_QA_WORKFLOW.md](ANDROID_VISUAL_QA_WORKFLOW.md); issue [#40](https://github.com/Bochishido/nexus-skydive-project/issues/40) tracks full route/control and screenshot-inspection coverage. |
+| Diagnostic report preview | FIX COMMITTED; EXACT-HEAD RECHECK PENDING | Raw JSON preview replaced with structured app/device/capability/check sections; [issue #41](https://github.com/Bochishido/nexus-skydive-project/issues/41). UI test asserts the sections and rejects visible raw `schemaVersion` JSON. |
+| Live camera capture | SOURCE IMPLEMENTED; EMULATOR QUALIFICATION IN PROGRESS | PR #36 adds bounded CameraX ImageAnalysis; PR #37 verifies an actual CameraX frame on Android 15. Its previous rerun passed frame delivery but other instrumentation UI cases failed; viewport/scroll fixes are committed and run [51125232731](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51125232731) is in progress. |
+| In-memory multimodal model input | SOURCE IMPLEMENTED; INTEGRATION INCOMPLETE | PR #38 adds bounded image/audio byte input. It is a request interface, not a continuous sensor scheduler. |
+| YUV-to-JPEG model image bridge | SOURCE IMPLEMENTED; EMULATOR QUALIFICATION IN PROGRESS | PR #39 adds stride/crop/rotation-safe YUV packing and bounded JPEG encoding. Encoder instrumentation previously passed; task and recovery UI harness fixes and structured-preview assertions are committed. Latest run [51125230680](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51125230680) is in progress. |
+| Security / dependency audit | PARTIAL; DEPENDENCY REVIEW BLOCKED | Gitleaks and CodeQL analyzers have passed on earlier live-AV heads. Dependency Review cannot run while repository Dependency Graph is disabled; issue [#31](https://github.com/Bochishido/nexus-skydive-project/issues/31). Do not call the dependency audit clean. |
+| Live interruptible voice + background task continuity | NOT IMPLEMENTED | Issue [#28](https://github.com/Bochishido/nexus-skydive-project/issues/28). Current mic/ASR is foreground/chunk based; no fully qualified persistent live session service. |
+| Physical HONOR qualification | NOT RUN | Issue [#29](https://github.com/Bochishido/nexus-skydive-project/issues/29). No hosted emulator result is physical ALI-AN00/MagicOS 9 evidence. |
+| Optional Gemini provider | UNQUALIFIED / NOT INTEGRATED | Issue [#32], PR #34 remains based on a stale M1.5 SHA, non-mergeable and failed Gradle configuration because the Compose compiler plugin version was not pinned. |
+
+**Acceptance rule:** the current M1.5 head and live-AV child heads must pass their own exact-head build, JVM, lint, emulator, artifact-integrity and applicable security checks. Physical HONOR, real model, live GitHub report upload and live background voice gates remain separate. Do not award runtime points until the corresponding on-device acceptance requirements are demonstrated.
+
+---
+
+## Historical M1.3 milestone overlay — 20 December 2026
 
 | Gate | Current state | Evidence / boundary |
 |---|---|---|
