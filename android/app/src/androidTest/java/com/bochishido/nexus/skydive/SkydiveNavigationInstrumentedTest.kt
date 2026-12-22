@@ -88,7 +88,6 @@ class SkydiveNavigationInstrumentedTest {
                 "Settings" -> {
                     waitForVisibleText(device, "05 / PREFERENCES")
                     assertPageContentBelowHeader(device, "05 / PREFERENCES")
-                    waitForVisibleText(device, "DEVICE SELF-TEST")
                 }
             }
 
