@@ -1,8 +1,14 @@
 # NEXUS Skydive Project
 
+> **Repository status — 22 December 2026:** The default `main` branch is still the historical Project Singularity archive-migration baseline. It does **not** yet contain the active native Android implementation. The Android implementation is under review in the open draft stack: [M1.5 emulator pipeline #26](https://github.com/Bochishido/nexus-skydive-project/pull/26), [M1.5 device self-test #27](https://github.com/Bochishido/nexus-skydive-project/pull/27), and live-AV PRs [#36](https://github.com/Bochishido/nexus-skydive-project/pull/36), [#37](https://github.com/Bochishido/nexus-skydive-project/pull/37), [#38](https://github.com/Bochishido/nexus-skydive-project/pull/38) and [#39](https://github.com/Bochishido/nexus-skydive-project/pull/39). None of these PRs is merged. Do not interpret the historical baseline below as the current feature-branch implementation or as a release claim.
+
+**Active Android continuation handoff:** [NEXUS_START_HERE.md on the M1.5 branch](https://github.com/Bochishido/nexus-skydive-project/blob/feature/m1-5-device-self-test/NEXUS_START_HERE.md)  
+**Current Android acceptance register:** [Android-only acceptance register](https://github.com/Bochishido/nexus-skydive-project/blob/feature/m1-5-device-self-test/docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md)  
+**Required screen/screenshot QA workflow:** [Android visual QA workflow](https://github.com/Bochishido/nexus-skydive-project/blob/feature/m1-5-device-self-test/docs/ANDROID_VISUAL_QA_WORKFLOW.md)
+
 **Primary product:** NEXUS Skydive for Android phones  
 **Integrated component:** NEXUS Core  
-**Current source checkpoint:** Core 0.33.2 + Skydive 0.1.0-alpha.12  
+**Default-main source checkpoint:** Core 0.33.2 + Skydive 0.1.0-alpha.12 (historical; active Android implementation is in draft PRs)  
 **Current product scope:** Android-only, free-first, local-first
 
 > **Product direction (16 December 2026):** The required runtime is the Android phone itself. The user does not need a PC, desktop agent, USB/ADB host, remote desktop, Linux/X11 machine, paid API, paid subscription, or TinyFish. PC/Desktop/X11 functionality in the alpha.12 history is retained as optional legacy work and is not part of the new product acceptance target.
