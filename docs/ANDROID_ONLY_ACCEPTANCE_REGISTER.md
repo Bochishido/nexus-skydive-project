@@ -398,3 +398,16 @@ No M1.5 completion percentage is awarded from implementation presence or a prior
 - Repository is public. Any uploaded device report is publicly readable. The app warns about this and requires explicit upload after report preview.
 - Main branch protection is disabled. Active PRs remain open/draft and no merge/release action is authorized.
 - Physical HONOR qualification remains NOT RUN (issue #29). Live background voice/task runtime remains unfinished (issue #28). Duplicate push/PR runs remain open (issue #30). Gemini provider work is separate and not included in M1.5 (issue #32; PR #34 is non-mergeable against an older M1.5 base).
+
+
+## 2026-12-22 mandatory Android visual QA overlay
+
+| Gate | Current classification | Evidence / boundary |
+|---|---|---|
+| VQA-01 Visual QA workflow definition | DOCUMENTED; rollout incomplete | [docs/ANDROID_VISUAL_QA_WORKFLOW.md](ANDROID_VISUAL_QA_WORKFLOW.md); tracking issue [#40](https://github.com/Bochishido/nexus-skydive-project/issues/40). |
+| VQA-02 M1.5 Android 15 deterministic instrumentation | PASS on source SHA `92699d224a13f87a3dd0d02db2ecc9ade133ead2` | [Run 51017368593](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51017368593): 10/10 tests, 0 failures/errors/skips; report digest/schema/privacy validation PASS. |
+| VQA-03 Screenshot artifact visual inspection | PARTIAL; defect found | Artifact `17530691665` inspected. The report preview is a dense raw JSON block; [issue #41](https://github.com/Bochishido/nexus-skydive-project/issues/41) tracks the fix. Do not claim all routes/controls have a completed visual review. |
+| VQA-04 Full route/control screenshot coverage | IN PROGRESS | Existing M1.5 tests cover navigation, safety, task proposal/approval and report flows; issue #40 tracks full screen, interaction, scroll, keyboard and failure-state coverage. |
+| VQA-05 Physical HONOR visual/runtime review | NOT RUN | Issue #29; emulator evidence does not qualify HONOR ALI-AN00 / MagicOS 9. |
+
+No additional Android runtime acceptance points are awarded by writing the workflow or passing the emulator suite. Update this overlay only with exact-head artifacts and actual screenshot review evidence.
