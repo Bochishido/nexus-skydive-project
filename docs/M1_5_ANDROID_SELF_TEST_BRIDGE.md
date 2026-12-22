@@ -251,3 +251,12 @@ The local device self-test remains non-networked and produces the same bounded `
 - The relay is implemented but has not yet passed exact-head build, unit, Android 15 instrumentation, secret-scan and APK checks at this checkpoint. No report upload from a physical HONOR device is claimed. A live upload will require the user to configure the token in-app and explicitly approve a reviewed report.
 
 Acceptance remains pending until the exact branch-head CI and emulator evidence pass. Physical HONOR qualification is separate.
+
+
+## Structured failure evidence and validator hardening — 2026-12-22
+
+The report now attaches bounded machine-readable failure codes to local identity, memory/storage and failed local inference checks. It intentionally excludes raw exception messages, file paths and Logcat so uploads remain useful without leaking private runtime data.
+
+The export/upload validator now reconstructs the complete report object and re-runs all creation-time semantic rules: report ID/timestamp, app/source identity, device resource ranges, allowed thermal state, capability consistency, check IDs/statuses/summary lengths/duration/failure-code format, and limitation bounds. It also requires the expected `in_app` source, exact allowlisted JSON keys, SHA-256 integrity and the 32 KiB bound. Recomputed digests do not make semantically malformed content valid.
+
+Regression tests mutate the failure code and app metadata, recompute the digest, and verify rejection before upload.

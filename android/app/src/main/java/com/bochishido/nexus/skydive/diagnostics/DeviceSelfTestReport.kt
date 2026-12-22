@@ -150,38 +150,96 @@ object DeviceSelfTestReportSerializer {
             "app", "device", "capabilities", "checks", "limitations",
         ))
         require(payload.getString("schemaVersion") == SCHEMA_VERSION)
-        val app = payload.getJSONObject("app")
-        require(app.keys().asSequence().toSet() == setOf(
+        require(payload.getString("source") == "in_app")
+
+        val appJson = payload.getJSONObject("app")
+        require(appJson.keys().asSequence().toSet() == setOf(
             "versionName", "versionCode", "packageName", "sourceCommit",
             "sourceBranch", "buildType", "supportedAbis",
         ))
-        val device = payload.getJSONObject("device")
-        require(device.keys().asSequence().toSet() == setOf(
+        val abiArray = appJson.getJSONArray("supportedAbis")
+        val app = DeviceSelfTestAppInfo(
+            versionName = appJson.getString("versionName"),
+            versionCode = appJson.getInt("versionCode"),
+            packageName = appJson.getString("packageName"),
+            sourceCommit = appJson.getString("sourceCommit"),
+            sourceBranch = appJson.getString("sourceBranch"),
+            buildType = appJson.getString("buildType"),
+            supportedAbis = (0 until abiArray.length()).map { abiArray.getString(it) },
+        )
+
+        val deviceJson = payload.getJSONObject("device")
+        require(deviceJson.keys().asSequence().toSet() == setOf(
             "manufacturer", "model", "androidApiLevel", "totalMemoryBytes",
             "availableMemoryBytes", "availableStorageBytes", "thermalStatus",
         ))
-        val capabilities = payload.getJSONObject("capabilities")
-        require(capabilities.keys().asSequence().toSet() == setOf(
+        val device = DeviceSelfTestDeviceInfo(
+            manufacturer = deviceJson.getString("manufacturer"),
+            model = deviceJson.getString("model"),
+            androidApiLevel = deviceJson.getInt("androidApiLevel"),
+            totalMemoryBytes = deviceJson.getLong("totalMemoryBytes"),
+            availableMemoryBytes = deviceJson.getLong("availableMemoryBytes"),
+            availableStorageBytes = deviceJson.getLong("availableStorageBytes"),
+            thermalStatus = deviceJson.getString("thermalStatus"),
+        )
+
+        val capabilityJson = payload.getJSONObject("capabilities")
+        require(capabilityJson.keys().asSequence().toSet() == setOf(
             "androidKeystoreAvailable", "coreConfigured", "coreConnectionReady",
             "localModelImported", "localModelIntegrityVerified", "localModelEngineReady",
             "cameraPermissionGranted", "microphonePermissionGranted",
             "accessibilityEnabled", "accessibilityServiceConnected",
             "offlineAsrPackInstalled", "offlineVoicePackInstalled",
         ))
+        val capabilities = DeviceSelfTestCapabilities(
+            androidKeystoreAvailable = capabilityJson.getBoolean("androidKeystoreAvailable"),
+            coreConfigured = capabilityJson.getBoolean("coreConfigured"),
+            coreConnectionReady = capabilityJson.getBoolean("coreConnectionReady"),
+            localModelImported = capabilityJson.getBoolean("localModelImported"),
+            localModelIntegrityVerified = capabilityJson.getBoolean("localModelIntegrityVerified"),
+            localModelEngineReady = capabilityJson.getBoolean("localModelEngineReady"),
+            cameraPermissionGranted = capabilityJson.getBoolean("cameraPermissionGranted"),
+            microphonePermissionGranted = capabilityJson.getBoolean("microphonePermissionGranted"),
+            accessibilityEnabled = capabilityJson.getBoolean("accessibilityEnabled"),
+            accessibilityServiceConnected = capabilityJson.getBoolean("accessibilityServiceConnected"),
+            offlineAsrPackInstalled = capabilityJson.getBoolean("offlineAsrPackInstalled"),
+            offlineVoicePackInstalled = capabilityJson.getBoolean("offlineVoicePackInstalled"),
+        )
+
         val checkArray = payload.getJSONArray("checks")
         require(checkArray.length() in 1..MAX_CHECKS)
-        val timingChecks = (0 until checkArray.length()).map { index ->
+        val checks = (0 until checkArray.length()).map { index ->
             val item = checkArray.getJSONObject(index)
+            val itemKeys = item.keys().asSequence().toSet()
+            require(
+                itemKeys == setOf("testId", "status", "summary", "durationMs") ||
+                    itemKeys == setOf("testId", "status", "summary", "durationMs", "failureCode"),
+            )
             DeviceSelfTestCheck(
                 testId = item.getString("testId"),
                 status = DeviceSelfTestStatus.valueOf(item.getString("status")),
                 summary = item.getString("summary"),
                 durationMs = item.getLong("durationMs"),
-                failureCode = item.optString("failureCode").takeIf { it.isNotBlank() },
+                failureCode = if (item.has("failureCode")) item.getString("failureCode") else null,
             )
         }
-        validateInferenceTimingChecks(timingChecks)
-        require(payload.getJSONArray("limitations").length() <= MAX_LIMITATIONS)
+
+        val limitationArray = payload.getJSONArray("limitations")
+        require(limitationArray.length() <= MAX_LIMITATIONS)
+        val limitations = (0 until limitationArray.length()).map { limitationArray.getString(it) }
+
+        val report = DeviceSelfTestReport(
+            reportId = payload.getString("reportId"),
+            createdAtEpochMs = payload.getLong("createdAtEpochMs"),
+            app = app,
+            device = device,
+            capabilities = capabilities,
+            checks = checks,
+            limitations = limitations,
+        )
+        // Re-run every creation-time semantic constraint before an export or upload.
+        validate(report)
+
         val digest = root.getString("payloadSha256")
         require(digest.matches(Regex("^[a-f0-9]{64}$")))
         require(digest == sha256(payload.toString()))

@@ -333,3 +333,8 @@ This entry supersedes the M15-08 source status in the 2026-12-21 snapshot; it do
 **Public-repository disclosure:** GitHub API reports this repository as public. Any report successfully uploaded to its report branch is publicly readable. The in-app UI warns about this and requires both a configured fine-grained token and an explicit upload tap after preview. The report includes app/source identity, device model/manufacturer, Android API, bounded memory/storage/thermal information, capabilities and diagnostic status only. No actual physical report has been uploaded.
 
 No M1.5 completion percentage is awarded from source presence. The relay's source implementation is not a PASS until exact-head CI, emulator, APK integrity and a configured, user-approved live upload have independently completed. Physical HONOR acceptance remains separate.
+
+
+### 2026-12-22 M1.5 self-test report integrity follow-up
+
+The report now emits stable diagnostic failure codes for selected failed local checks, and the persisted/exported report validator re-applies the complete typed semantic constraints, not only shape/digest checks. Tampered failure codes and app metadata with recomputed digests are now explicitly rejected in JVM tests. Exact-head CI/emulator qualification is pending.

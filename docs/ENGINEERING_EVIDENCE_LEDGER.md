@@ -307,3 +307,10 @@ An Android 15 cloud test device could be started. The APK Runner accepted the lo
 - The repository is currently public. The app now warns that uploaded reports are publicly readable, including device model/manufacturer, Android version, memory/storage snapshot, thermal state, build/source identity and diagnostic results.
 - **Qualification at record time:** implementation source blobs are prepared but not yet committed to the M1.5 branch. Exact-head workflows, test results, APK integrity and emulator results are therefore NOT RUN for the relay implementation. Physical HONOR device qualification is NOT RUN. No remote device report has been uploaded.
 - The Compose plugin resolution rule is being corrected to fall back to the exact root-pinned Kotlin/Compose version `2.4.21` when Gradle omits the version from the app subproject plugin request. The previous run `50996115354` at SHA `bd92f1941e0526197df71e076eaf80a343c8b6f2` failed during configuration before application compilation; its emulator job was skipped.
+
+
+### 2026-12-22 — self-test failure-code and semantic-integrity hardening
+
+- Added stable, bounded failure codes for app identity, memory snapshot, storage snapshot and a previously attempted local inference failure. Raw exception text and device file paths are not exported.
+- Strengthened `DeviceSelfTestReportSerializer.isValidSerialized` to rebuild the typed report and rerun all semantic validation constraints before export/upload. Exact keys, source, IDs, timestamps, device ranges, capability consistency, test status/failure code formats, field lengths, limitations, 32 KiB size and payload digest are checked.
+- Added tamper regressions for invalid failure-code and app metadata content even when the payload SHA-256 is recomputed. Exact-head CI has not yet run for this follow-up commit.

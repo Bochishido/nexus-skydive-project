@@ -47,6 +47,9 @@ class DeviceSelfTestRunner(private val context: Context) {
                 DeviceSelfTestStatus.PASS
             } else DeviceSelfTestStatus.FAIL,
             summary = "App package and build version metadata are readable.",
+            failureCode = if (BuildConfig.VERSION_NAME.isNotBlank() && context.packageName.isNotBlank()) {
+                null
+            } else "APP_IDENTITY_METADATA_UNAVAILABLE",
         )
         checks += storageRoundTripCheck()
         checks += keystoreProviderCheck()
@@ -63,11 +66,15 @@ class DeviceSelfTestRunner(private val context: Context) {
                 DeviceSelfTestStatus.PASS
             } else DeviceSelfTestStatus.FAIL,
             summary = "Android memory totals were read without inspecting other apps or their data.",
+            failureCode = if (memory.totalMem > 0L && memory.availMem in 0L..memory.totalMem) {
+                null
+            } else "DEVICE_MEMORY_SNAPSHOT_INVALID",
         )
         checks += DeviceSelfTestCheck(
             testId = "device.storage_snapshot",
             status = if (availableStorage > 0L) DeviceSelfTestStatus.PASS else DeviceSelfTestStatus.FAIL,
             summary = "Available app-volume storage was measured; no user files were opened.",
+            failureCode = if (availableStorage > 0L) null else "DEVICE_STORAGE_SNAPSHOT_UNAVAILABLE",
         )
 
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -149,6 +156,9 @@ class DeviceSelfTestRunner(private val context: Context) {
                 else -> "No model generation was started by the safe diagnostic."
             },
             durationMs = inferenceDurationMs ?: 0L,
+            failureCode = if (inputs.localInferenceSmokeTestAttempted &&
+                !inputs.localInferenceSmokeTestPassed && !inputs.localInferenceSmokeTestRunning
+            ) "LOCAL_INFERENCE_FAILED" else null,
         )
         checks += DeviceSelfTestCheck(
             testId = "model.first_token_latency",

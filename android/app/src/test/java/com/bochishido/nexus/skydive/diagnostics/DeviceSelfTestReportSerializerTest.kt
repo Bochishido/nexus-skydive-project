@@ -139,6 +139,41 @@ class DeviceSelfTestReportSerializerTest {
     }
 
     @Test
+    fun persistedValidationRejectsInvalidFailureCodeEvenWhenDigestMatches() {
+        val report = sampleReport(
+            listOf(
+                DeviceSelfTestCheck(
+                    testId = "app.identity",
+                    status = DeviceSelfTestStatus.FAIL,
+                    summary = "App identity validation failed.",
+                    failureCode = "APP_IDENTITY_INVALID",
+                ),
+                DeviceSelfTestCheck(
+                    testId = "model.inference",
+                    status = DeviceSelfTestStatus.NOT_RUN,
+                    summary = "No model inference was requested.",
+                ),
+            ),
+        )
+        val root = JSONObject(DeviceSelfTestReportSerializer.serialize(report))
+        val payload = root.getJSONObject("payload")
+        payload.getJSONArray("checks").getJSONObject(0).put("failureCode", "private/path=secret")
+        root.put("payloadSha256", sha256(payload.toString()))
+
+        assertFalse(DeviceSelfTestReportSerializer.isValidSerialized(root.toString()))
+    }
+
+    @Test
+    fun persistedValidationRejectsInvalidAppMetadataEvenWhenDigestMatches() {
+        val root = JSONObject(DeviceSelfTestReportSerializer.serialize(sampleReport()))
+        val payload = root.getJSONObject("payload")
+        payload.getJSONObject("app").put("sourceBranch", "branch\nwith-control")
+        root.put("payloadSha256", sha256(payload.toString()))
+
+        assertFalse(DeviceSelfTestReportSerializer.isValidSerialized(root.toString()))
+    }
+
+    @Test
     fun persistedValidationRejectsImpossibleLatencyEvenWhenDigestMatches() {
         val report = sampleReport(
             listOf(

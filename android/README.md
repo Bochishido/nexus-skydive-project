@@ -120,3 +120,6 @@ Configure a fine-grained GitHub personal access token for this repository only. 
 **Privacy warning:** this repository is currently public. Reports uploaded here are publicly readable. Each report contains app version/source commit/branch, manufacturer/model, Android API level, RAM/storage snapshot, thermal status, capability flags and bounded diagnostic statuses. It excludes chats, prompts, generated model text, media, location, clipboard, contacts, notifications and unique device identifiers. Do not upload unless that metadata is acceptable to publish.
 
 A successful token check confirms repository identity and authentication only; Contents write permission is confirmed by the upload operation. A report is not marked uploaded until the GitHub Contents API returns success. If GitHub is unavailable, the locally saved report remains available for manual sharing.
+
+
+The self-test upload validator reconstructs the typed report and re-runs all semantic constraints before an export/upload, including failure-code format and device/app/capability bounds. Selected failing checks now carry stable error codes rather than raw exception text. New tamper tests ensure recomputing the payload digest cannot make invalid report content pass validation.
