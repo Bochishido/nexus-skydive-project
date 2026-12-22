@@ -24,6 +24,13 @@ Audit snapshot: 22 December 2026. Re-check live GitHub evidence before relying o
 5. Report: mark every gate PASS, FAIL, BLOCKED or NOT RUN. Keep emulator and physical HONOR ALI-AN00 evidence separate.
 6. Close the loop: update issue/PR/milestone/evidence records only with observed results. Never convert an unrun test into a pass.
 
+## Dependency update automation
+
+- Dependabot is configured for weekly GitHub Actions update PRs and monthly Android Gradle dependency update PRs. Minor/patch updates are grouped to limit noise; major updates remain individual PRs for explicit review.
+- The root/Core/Skydive npm manifests currently declare no direct npm dependencies and no package lockfiles were found, so no redundant npm update schedule was added.
+- Dependabot creates review PRs only. There is no auto-merge or auto-release.
+- The Gradle schedule omits a day selector because Dependabot's `day` option applies to weekly intervals; monthly checks already occur on the first day of the month. See [GitHub's Dependabot schedule reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#schedule).
+
 ## Evaluated but not automatically adopted
 
 - **OSV-Scanner:** strong dependency vulnerability scanner and a good later complement to Dependency Review. Add it only after dependency manifests/lockfiles and desired gate semantics are inventoried across `core/`, `skydive/` and Android Gradle. The Skydive Dependency Graph setting remains a separate blocker.
