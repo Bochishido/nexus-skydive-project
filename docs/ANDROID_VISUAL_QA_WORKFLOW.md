@@ -125,3 +125,33 @@ M1.5 Android 15 run [51017368593](https://github.com/Bochishido/nexus-skydive-pr
 The screenshots and app log were inspected. No app fatal-exception or ANR marker was found in the inspected app log. A few UiAutomator empty-node warnings were observed; they were not sufficient evidence of an application failure. The report preview screenshot showed raw serialized JSON, which is tracked in [issue #41](https://github.com/Bochishido/nexus-skydive-project/issues/41). The remaining full-screen/interaction coverage rollout is tracked in [issue #40](https://github.com/Bochishido/nexus-skydive-project/issues/40).
 
 Physical HONOR qualification, real model inference, live report upload with a user-configured credential and full live voice/background-session behavior remain separate or unfinished gates.
+
+
+## 2026-12-22 visual QA findings and current verification checkpoint
+
+The prior Android 15 screenshots were manually inspected and revealed two real UI defects:
+
+1. **Diagnostic report preview readability** — the review dialog rendered the full serialized JSON as a dense text block. The UI now parses only after `DeviceSelfTestReportSerializer.isValidSerialized` succeeds and renders grouped App & Build, Device, Capabilities, Check Results and Limitations sections. The original serialized report remains the exact payload used by Share/GitHub upload; the display model is never reserialized for export. Implementation: [`5326d216`](https://github.com/Bochishido/nexus-skydive-project/commit/5326d216472254de991c8a6cc360ff29126c0977). The M1.5 navigation test now asserts these sections and rejects raw `schemaVersion` rendering: [`d4b3ccc8`](https://github.com/Bochishido/nexus-skydive-project/commit/d4b3ccc8697fa6f2fef96487cb2e9400e6058987). Tracked in [issue #41](https://github.com/Bochishido/nexus-skydive-project/issues/41).
+2. **Fixed chrome overlapping scroll pages** — screenshots from PR #37/#39 showed Tasks and Overview content clipped behind the persistent AppHeader and bottom navigation. The selected destination is now hosted in a `Box(Modifier.weight(1f).fillMaxWidth())`, constraining each page to the remaining viewport. Regression assertions compare the Tasks heading's screen coordinate with the persistent header anchor. Tracked in [issue #43](https://github.com/Bochishido/nexus-skydive-project/issues/43).
+
+The visual-QA workflow is mandatory and documented in [`docs/ANDROID_VISUAL_QA_WORKFLOW.md`](ANDROID_VISUAL_QA_WORKFLOW.md); rollout tracking is [issue #40](https://github.com/Bochishido/nexus-skydive-project/issues/40).
+
+### Exact source commits and current workflow results
+
+As of 22 December 2026, the latest commits with the report/viewport UI fixes and geometry/report preview regression checks are:
+
+| PR | Exact source head | Node CI | Android build/emulator | Security |
+|---|---|---|---|---|
+| #27 M1.5 | `d4b3ccc8697fa6f2fef96487cb2e9400e6058987` | PASS — [51126018647](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126018647) | PENDING — [51126018642](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126018642) | CodeQL / Gitleaks running; Dependency Review blocked — [51126018665](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126018665) |
+| #36 CameraX foundation | `e27f0285d5ea83ffa76d46df2430d9e4ddd88bef` | PASS — [51125819227](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51125819227) | PENDING — [51125819216](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51125819216) | Partial — [51125819195](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51125819195) |
+| #37 CameraX emulator test | `04878495d453084f953a1314f9e9af10b4008d78` | PASS — [51126032289](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126032289) | PENDING — [51126032340](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126032340) | CodeQL / Gitleaks running; Dependency Review blocked — [51126032317](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126032317) |
+| #38 Bounded multimodal bytes | `66ba52f035f78af000cf2702bbc24f9e606943b2` | PASS — [51125836906](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51125836906) | PENDING — [51125837057](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51125837057) | In progress — [51125836974](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51125836974) |
+| #39 YUV/JPEG bridge | `f2edce3253b24da1e8bd544f46c0dc561531c1ef` | PASS — [51126025988](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126025988) | PENDING — [51126025816](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126025816) | CodeQL / Gitleaks running; Dependency Review blocked — [51126025751](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126025751) |
+
+Repository engineering guardrails completed PASS on current #27/#37/#39 update paths. Dependency Review continues to fail at repository configuration because Dependency Graph is disabled; this is not a vulnerability finding and does not establish dependency cleanliness ([issue #31](https://github.com/Bochishido/nexus-skydive-project/issues/31)). Do not classify any latest Android run as PASS until the exact source-head build and emulator jobs complete.
+
+The earlier M1.5 source `92699d224a13f87a3dd0d02db2ecc9ade133ead2` remains a separately verified baseline: 10/10 Android 15 instrumentation tests passed and the diagnostic report integrity/privacy checks passed. It is not evidence for the newer report-preview or viewport fixes.
+
+### Interactive inspection boundary
+
+The PR evidence artifacts were extracted and screenshots/logs were inspected. The Android 15 instrumentation harness launched and exercised the installed app in CI. A separate interactive cloud-device APK transfer was attempted, but the runner provided a local `curl` upload handoff and the execution environment could not resolve the runner upload host. Therefore no separate hand-driven ApkRunner install is claimed. The exact-head CI emulator run and screenshot artifact remain the acceptance path for these changes. Physical HONOR qualification stays NOT RUN.
