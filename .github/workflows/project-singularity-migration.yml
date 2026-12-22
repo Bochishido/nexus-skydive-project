@@ -1,11 +1,12 @@
 name: One-time Project Singularity archive migration
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/project-singularity-migration.yml"
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type RUN_PROJECT_SINGULARITY_MIGRATION to run the one-time copy"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -20,6 +21,15 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+
+      - name: Require explicit confirmation and refuse a repeat migration
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRMATION" == "RUN_PROJECT_SINGULARITY_MIGRATION" ]] || { echo "Explicit migration confirmation is missing." >&2; exit 1; }
+          test ! -f provenance/project-singularity/legacy-repository/MIGRATION_RECORD.md || { echo "The canonical migration record already exists; refusing to replay the one-time migration." >&2; exit 1; }
 
       - name: Copy both legacy branch snapshots and preserve Git history
         shell: bash
