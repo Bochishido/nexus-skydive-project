@@ -37,6 +37,9 @@
 - CI run(s):
 - Artifact(s) and checksums:
 
+
+- [ ] Live multimodal changes include capture permission/foreground-session boundaries, bounded audio/video queues, timestamp alignment, interruption/cancellation, raw-media privacy and exact-model capability proof.
+
 ## Security and privacy
 
 - [ ] No credentials or secrets were added to source, tests, reports, logs, artifacts, or APKs.
