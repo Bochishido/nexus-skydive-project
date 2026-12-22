@@ -293,6 +293,7 @@ fun SkydiveDashboard(
     cameraStatus: String,
     cameraFacingLabel: String,
     isCameraActive: Boolean,
+    hasLatestCameraFrame: Boolean,
     isCapturingCameraImage: Boolean,
     isAnalyzingCameraImage: Boolean,
     cameraAnalysisStatus: String,
@@ -604,6 +605,7 @@ fun SkydiveDashboard(
                         cameraStatus = cameraStatus,
                         cameraFacingLabel = cameraFacingLabel,
                         isCameraActive = isCameraActive,
+                        hasLatestCameraFrame = hasLatestCameraFrame,
                         isCapturingCameraImage = isCapturingCameraImage,
                         isAnalyzingCameraImage = isAnalyzingCameraImage,
                         cameraAnalysisStatus = cameraAnalysisStatus,
@@ -1696,7 +1698,7 @@ private fun DashboardPage(
             }
         }
 
-        SectionHeading("VISUAL INPUT", "CameraX still capture · local model only")
+        SectionHeading("VISUAL INPUT", "CameraX latest-frame analysis · local model only")
         PanelCard {
             Row(
                 Modifier.fillMaxWidth(),
@@ -1705,12 +1707,12 @@ private fun DashboardPage(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Camera", color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Single still image · no continuous video", color = Muted, fontSize = 10.sp)
+                    Text("One sampled frame at a time · memory only", color = Muted, fontSize = 10.sp)
                 }
                 StatusPill(if (isCameraActive) "$cameraFacingLabel ACTIVE" else "OFF", if (isCameraActive) SeaGlass else Muted)
             }
             Text(
-                "The camera opens only after your action. Captured images are analyzed by the initialized local model and temporary files are deleted.",
+                "The camera opens only after your action and keeps at most one sampled frame in memory. Nothing is sent to the model until you tap Analyze latest frame. No recording or cloud request is made.",
                 color = Muted,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
@@ -1752,14 +1754,15 @@ private fun DashboardPage(
             Button(
                 onClick = onCaptureAndAnalyzeCameraImage,
                 modifier = Modifier.fillMaxWidth(),
-                enabled = isCameraActive && localModel.engineReady && !isCapturingCameraImage && !isAnalyzingCameraImage,
+                enabled = isCameraActive && hasLatestCameraFrame && localModel.engineReady && !isCapturingCameraImage && !isAnalyzingCameraImage,
                 colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
             ) {
                 Text(
                     when {
-                        isCapturingCameraImage -> "Capturing…"
+                        isCapturingCameraImage -> "Encoding frame…"
                         isAnalyzingCameraImage -> "Analyzing locally…"
-                        else -> "Capture one still and analyze"
+                        !hasLatestCameraFrame -> "Waiting for fresh frame…"
+                        else -> "Analyze latest frame"
                     },
                     fontSize = 12.sp,
                 )
