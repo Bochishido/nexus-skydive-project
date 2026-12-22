@@ -1,9 +1,9 @@
 # Gemini provider for NEXUS Skydive
 
-**Status:** implementation candidate on `feature/gemini-provider-android-clean`  
+**Status:** BLOCKED / NOT SHIPPABLE — see [issue #45](https://github.com/Bochishido/nexus-skydive-project/issues/45).  
 **Provider:** Google Gemini Developer API, Interactions API  
 **Model:** `gemini-helium`  
-**Default provider:** on-device LiteRT-LM; Gemini is explicitly opt-in.
+**Default provider:** on-device LiteRT-LM. Direct Gemini API must remain disabled for NEXUS's personal-companion use until Google region and permitted-use requirements are cleared.
 
 ## Behavior
 
@@ -25,9 +25,19 @@ Live interruptible microphone sessions and durable background tasks are a separa
 
 ## Credential and cost limits
 
-Google recommends keeping production API keys server-side. Keystore encryption protects a saved key at rest, but a compromised device/runtime can still expose a key while the app uses it. This direct Android key entry is intended for private personal use only. A server-side NEXUS Core relay is the preferred production architecture for shared/distributed use.
+Google recommends keeping production API keys server-side. Keystore encryption protects a saved key at rest, but a compromised device/runtime can still expose a key while the app uses it.
 
-Google's current Gemini Helium pricing page lists Free-tier input and output tokens as free of charge, subject to eligible-project quotas and service limits. The page lists Paid standard usage at $1.50 per 1M input tokens and $7.50 per 1M output tokens (including thinking tokens). Every processed token is counted; the selected `low` thinking level and 4,096-token output cap reduce but do not guarantee a maximum monetary cost. Free-tier prompts may be used by Google to improve products; never send sensitive or confidential information through Free-tier access. NEXUS cannot inspect a project's billing tier, change it, disable billing, or guarantee zero cost. The user should verify the active project's tier and quota in Google AI Studio before selecting Gemini. NEXUS does not enable billing, add credits, use paid add-ons, retry quota failures, or silently fall back to another model.
+**This direct BYOK design is not approved for NEXUS's personal-companion use.** Google's Gemini API Additional Terms, effective 23 March 2026, say the API/AI Studio is for developers building with Google AI models for professional or business purposes, not consumer use. Whether a third-party personal-assistant application with a user's own API key satisfies the restriction is not established. BYOK does not remove API Client obligations. Do not enable, merge or ship this integration for the personal NEXUS companion without authoritative written clarification from Google and a compliance review.
+
+**Region gate:** Google's official [Available regions](https://ai.google.dev/gemini-api/docs/available-regions) list was checked on 23 December 2026. Myanmar is not listed. The direct Gemini API must not be called from Myanmar. Do not use a VPN, proxy, alternate egress, spoofed location or other workaround to evade the restriction. Re-check the official list before any future reconsideration.
+
+**Data-use gate:** Unpaid Gemini API quota is an Unpaid Service. Google's terms say submitted content and responses may be used to improve Google products, and human reviewers may read, annotate and process inputs/outputs. The terms explicitly say not to submit sensitive, confidential or personal information to Unpaid Services. `store=false` does not override these terms or change the unpaid-service data-use rules. This is incompatible with treating the service as a private personal assistant backend.
+
+Model pricing pages may show no charge for some Free-tier tokens, but project eligibility, quota, regional access and model availability are not guaranteed. Paid service requires an associated active Cloud Billing account for Gemini API use; usage can incur fees. NEXUS must not activate billing, add credits, silently switch tiers/models, retry quota failures or fall back to paid services. The current feature branch is isolated and unmerged; CI must use mocks/synthetic data only.
+
+## Compliance gate — BLOCKED
+
+Do not merge or expose the Gemini provider in the NEXUS personal companion until [issue #45](https://github.com/Bochishido/nexus-skydive-project/issues/45) is resolved. The issue records the current regional and intended-use restrictions. Keep the provider off; no live API request, user key, personal prompt, image, chat history or diagnostic is allowed in CI or app testing. This branch may be used for offline/mock engineering review only.
 
 ## Verification
 
@@ -43,6 +53,8 @@ Google's current Gemini Helium pricing page lists Free-tier input and output tok
 - [Interactions API overview and stateless `store=false`](https://ai.google.dev/gemini-api/docs/interactions)
 - [Gemini Developer API pricing](https://ai.google.dev/gemini-api/docs/pricing)
 - [API key best practices](https://ai.google.dev/gemini-api/docs/api-key)
+- [Gemini API / AI Studio available regions](https://ai.google.dev/gemini-api/docs/available-regions)
+- [Gemini API Additional Terms of Service](https://ai.google.dev/gemini-api/terms)
 ## Secret-scan history note
 
 The branch history contains one synthetic API-key-shaped unit-test fixture in commit `8bfef1155b32aa182391f3291a3b2ee40824024c`. The current test constructs the same non-credential value at runtime. `.gitleaks.toml` permits only that exact commit + test path + exact fixture line under an AND allowlist; all other rules and findings remain enabled. This is a historical false positive, not an exposed user credential.
