@@ -42,7 +42,7 @@ User explicitly starts a live session while the app is visible
   |     - echo suppression / audio focus / barge-in coordination
   |
   +-- Video input (CameraX ImageAnalysis)
-  |     - sampled frames + monotonic capture timestamps
+  |     - sampled frames + camera timestamps and validated clock-domain metadata
   |     - STRATEGY_KEEP_ONLY_LATEST / bounded backpressure
   |     - adaptive resize and sampling interval
   |     - always close ImageProxy; never retain camera-owned buffers
@@ -78,7 +78,7 @@ Add a CameraX `ImageAnalysis` use case separate from the current one-shot still-
 Keep the existing PCM framing foundation, then add voice activity detection, partial transcription, final segment events, end-of-turn detection and cancellation. The current completed-chunk Nara runtime must not be represented as streaming. Benchmark first partial transcript and final transcript latency on the actual ARM64 target. Bilingual Burmese/English accuracy must be measured rather than inferred from a model card.
 
 ### AV4 — audiovisual alignment and event context
-Use a shared monotonic timebase (elapsed realtime) and sequence numbers to align audio chunks, partial transcripts, sampled frames and model events. Maintain a small rolling timeline and summaries. The model should be able to answer questions such as "what just happened?" or "what did the person say when that appeared?" without requiring a screenshot loop or retaining the entire raw stream.
+Use audio frame timestamps from `elapsedRealtimeNanos()` and CameraX frame timestamps from `ImageProxy.imageInfo.timestamp`, but do not assume their clocks are comparable. Inspect the active camera's `CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE`: `REALTIME` means camera sensor timestamps share the `elapsedRealtimeNanos()` timebase; `UNKNOWN` means they are monotonic only within that camera source and cannot safely be compared directly with other system clocks. For `UNKNOWN`, establish and validate a per-session offset/drift mapping (or a suitable capture synchronization mechanism) before AV fusion. Keep sequence numbers and measure alignment error. The same clock-domain check is required on the physical HONOR camera. See [CameraCharacteristics timestamp source](https://developer.android.com/reference/android/hardware/camera2/CameraCharacteristics#SENSOR_INFO_TIMESTAMP_SOURCE), [CaptureResult.SENSOR_TIMESTAMP](https://developer.android.com/reference/android/hardware/camera2/CaptureResult#SENSOR_TIMESTAMP) and [CameraMetadata timestamp constants](https://developer.android.com/reference/android/hardware/camera2/CameraMetadata#SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME).
 
 ### AV5 — interruption and task concurrency
 The user must be able to speak while an existing task is running. The system should immediately surface the partial instruction, acknowledge it, and either safely fold it into the task or ask whether to pause/replace it. Stop and safety interrupts outrank inference. Never let concurrent model requests mutate one conversation/model state. A pending side-effect approval is invalidated by the existing safety rules; a model response is never execution authority.
