@@ -152,8 +152,8 @@ run_instrumentation_suite live-video-analysis "com.bochishido.nexus.skydive.came
 echo "=== Restore camera permission after live-video-analysis ==="
 adb shell am force-stop "$app_package"
 adb shell pm revoke "$app_package" android.permission.CAMERA >/dev/null 2>&1 || true
-camera_permission_state="$(adb shell dumpsys package "$app_package" | grep -A8 'runtime permissions:' | grep -E 'android.permission.CAMERA: granted=' | head -1 || true)"
-if [[ "$camera_permission_state" == *"granted=false"* ]]; then
+camera_permission_state="$(adb shell pm check-permission "$app_package" android.permission.CAMERA | tr -d '\r')"
+if [[ "$camera_permission_state" == "denied" ]]; then
   echo "CAMERA_PERMISSION_RESTORE=PASS"
 else
   echo "CAMERA_PERMISSION_RESTORE=FAIL: $camera_permission_state"
