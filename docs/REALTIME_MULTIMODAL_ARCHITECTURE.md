@@ -34,6 +34,8 @@ The source still exposes this as a reusable foreground/lifecycle-bound capture c
 
 The product must not depend on Nara SAR. Nara remains an optional way to evaluate Burmese speech coverage because language quality matters, but its model size, installation, memory and latency are not justified as a mandatory runtime.
 
+LiteRT-LM source compatibility was checked against the exact pinned v0.20.1 tag. Its Kotlin `Content` type includes both `AudioBytes(ByteArray)` and `AudioFile(absolutePath)`, and `ImageBytes(ByteArray)` / `ImageFile(absolutePath)`. This means a supported audio model can receive bounded WAV bytes without Nara. However, `Conversation.sendMessageAsync` sends a complete message and streams generated model output; it is not a continuously open PCM-ingest API. The exact model must support audio, the expected byte encoding must be validated, and a bounded chunk/rolling-context scheduler is still required.
+
 The live pipeline should depend on a provider-neutral audio interface:
 - Accept short timestamped PCM frames.
 - Emit partial text/events during speech where supported and final segments at end-of-turn.
