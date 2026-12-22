@@ -28,6 +28,7 @@ class ProcessRecoveryVerifyInstrumentedTest {
         waitForVisibleText(device, "Saved report ready", 20_000)
         val reportFile = File(context.filesDir, "diagnostics/latest-device-self-test.json")
         check(reportFile.isFile && reportFile.length() in 1L..(32L * 1024L))
+        scrollUntilVisible(device, "Review and share report")
         clickVisibleText(device, "Review and share report")
         waitForVisibleText(device, "Review diagnostic report")
         waitForVisibleTextContaining(device, "schemaVersion")
