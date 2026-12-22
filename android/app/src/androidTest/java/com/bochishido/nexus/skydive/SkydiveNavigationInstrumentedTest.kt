@@ -522,27 +522,47 @@ private fun scrollTaskObjectiveToHeaderAndAssert(device: UiDevice) {
         ?: error("Persistent AppHeader anchor was not exposed while checking the scrolled Tasks page.")
 
     // Use the static section heading rather than the OutlinedTextField label.
-    // Compose exposes the static heading as its own accessibility node, while
-    // the floating TextField label may be merged into the editable control.
+    // Compose exposes this as its own node. Large swipes can move it too far and
+    // clip it against the viewport edge, so finish with small downward nudges.
     var sectionTop = -1
     var sectionBottom = -1
-    for (attempt in 0 until 32) {
+    for (attempt in 0 until 48) {
         val section = device.findObject(By.text("NEW LOCAL TASK"))
-        if (section != null) {
-            val bounds = section.visibleBounds
-            if (bounds.height() > 0 && bounds.top <= headerBottom + 44) {
+        if (section == null) {
+            scrollContentDown(device)
+            continue
+        }
+
+        val bounds = section.visibleBounds
+        if (bounds.height() <= 0) {
+            scrollContentDown(device)
+            continue
+        }
+
+        when {
+            bounds.top < headerBottom + 10 -> nudgeContentDown(device)
+            bounds.top <= headerBottom + 64 -> {
                 sectionTop = bounds.top
                 sectionBottom = bounds.bottom
                 break
             }
+            else -> scrollContentDown(device)
         }
-        scrollContentDown(device)
     }
-    check(sectionTop >= headerBottom + 4 && sectionBottom > sectionTop) {
+
+    check(sectionTop >= headerBottom + 8 && sectionBottom > sectionTop) {
         "Scrolled NEW LOCAL TASK section overlaps or is clipped by the fixed AppHeader: " +
             "sectionTop=$sectionTop sectionBottom=$sectionBottom headerBottom=$headerBottom. " +
             "Visible text: ${uiTextSnapshot(device)}"
     }
+}
+
+private fun nudgeContentDown(device: UiDevice) {
+    val x = device.displayWidth / 2
+    val startY = (device.displayHeight * 0.48f).toInt()
+    val endY = (device.displayHeight * 0.50f).toInt()
+    device.swipe(x, startY, x, endY, 18)
+    device.waitForIdle()
 }
 
 private fun scrollToBottomAndAssertLocalTaskState(device: UiDevice) {
