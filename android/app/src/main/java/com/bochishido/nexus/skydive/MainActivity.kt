@@ -131,6 +131,10 @@ import com.bochishido.nexus.skydive.diagnostics.DeviceSelfTestInputs
 import com.bochishido.nexus.skydive.diagnostics.DeviceSelfTestReportSerializer
 import com.bochishido.nexus.skydive.diagnostics.DeviceSelfTestRunner
 import com.bochishido.nexus.skydive.diagnostics.DeviceSelfTestStatus
+import com.bochishido.nexus.skydive.diagnostics.GitHubDeviceReportClient
+import com.bochishido.nexus.skydive.diagnostics.GitHubDeviceReportException
+import com.bochishido.nexus.skydive.diagnostics.GitHubReportCredentialStore
+import com.bochishido.nexus.skydive.diagnostics.GitHubReportPolicy
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -225,6 +229,13 @@ class MainActivity : ComponentActivity() {
     private var deviceSelfTestSummary by mutableStateOf("Check app identity, private storage, Keystore and device resource state. No media or network access is performed.")
     private var deviceSelfTestReportText by mutableStateOf("")
     private var isRunningDeviceSelfTest by mutableStateOf(false)
+    private var githubReportTokenInput by mutableStateOf("")
+    private var hasSavedGitHubReportToken by mutableStateOf(false)
+    private var githubReportCredentialStatus by mutableStateOf("No upload token saved. Reports remain private on this phone.")
+    private var githubReportUploadStatus by mutableStateOf("Not uploaded")
+    private var githubReportUploadUrl by mutableStateOf("")
+    private var isSavingGitHubReportToken by mutableStateOf(false)
+    private var isUploadingGitHubReport by mutableStateOf(false)
     private var coreConnectionReady by mutableStateOf(false)
     private var isTestingCoreConnection by mutableStateOf(false)
     private var planObjective by mutableStateOf("")
@@ -259,6 +270,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var modelStore: LocalModelStore
     private lateinit var runtimeViewModel: SkydiveRuntimeViewModel
     private lateinit var coreCredentialStore: NexusCoreCredentialStore
+    private lateinit var githubReportCredentialStore: GitHubReportCredentialStore
     private lateinit var agentActionJournal: AgentActionJournal
     private lateinit var agentTaskGraphStore: AgentTaskGraphStore
     private lateinit var agentTaskExecutionCoordinator: AgentTaskExecutionCoordinator
@@ -420,7 +432,19 @@ class MainActivity : ComponentActivity() {
             chatStatus = "Previous chat restored. The local model will use recent transcript context for this session."
         }
         coreCredentialStore = NexusCoreCredentialStore(applicationContext)
+        githubReportCredentialStore = GitHubReportCredentialStore(applicationContext)
         restoreCoreCredentials()
+        activityScope.launch {
+            val restored = withContext(Dispatchers.IO) {
+                githubReportCredentialStore.load() != null
+            }
+            hasSavedGitHubReportToken = restored
+            githubReportCredentialStatus = if (restored) {
+                "Fine-grained token encrypted with Android Keystore. Repository identity can be checked before upload."
+            } else {
+                "No upload token saved. Reports remain private on this phone."
+            }
+        }
         modelStore = LocalModelStore(
             modelDirectory = File(filesDir, "models"),
             inputProvider = ModelInputProvider { sourceUri ->
@@ -578,6 +602,17 @@ class MainActivity : ComponentActivity() {
                 hasDeviceSelfTestReport = deviceSelfTestReportText.isNotBlank(),
                 onRunDeviceSelfTest = ::runDeviceSelfTest,
                 onShareDeviceSelfTestReport = ::shareDeviceSelfTestReport,
+                githubReportTokenInput = githubReportTokenInput,
+                hasSavedGitHubReportToken = hasSavedGitHubReportToken,
+                githubReportCredentialStatus = githubReportCredentialStatus,
+                githubReportUploadStatus = githubReportUploadStatus,
+                githubReportUploadUrl = githubReportUploadUrl,
+                isSavingGitHubReportToken = isSavingGitHubReportToken,
+                isUploadingGitHubReport = isUploadingGitHubReport,
+                onGitHubReportTokenChange = { githubReportTokenInput = it.take(GitHubReportPolicy.MAX_TOKEN_CHARACTERS) },
+                onSaveGitHubReportToken = ::saveGitHubReportToken,
+                onForgetGitHubReportToken = ::forgetGitHubReportToken,
+                onUploadDeviceSelfTestReport = ::uploadDeviceSelfTestReport,
             )
         }
     }
@@ -1803,6 +1838,8 @@ class MainActivity : ComponentActivity() {
                 }
                 val encoded = DeviceSelfTestReportSerializer.serialize(report)
                 deviceSelfTestReportText = encoded
+                githubReportUploadStatus = "Not uploaded · review the report before sending it to GitHub."
+                githubReportUploadUrl = ""
                 val saved = withContext(Dispatchers.IO) { persistDeviceSelfTestReport(encoded) }
                 val totals = report.checks.groupingBy { it.status }.eachCount()
                 val pass = totals[DeviceSelfTestStatus.PASS] ?: 0
@@ -1821,7 +1858,7 @@ class MainActivity : ComponentActivity() {
                 deviceSelfTestStatus = "Report ready"
                 deviceSelfTestSummary = "$pass PASS · $fail FAIL · $blocked BLOCKED · $notRun NOT RUN · $timingSummary. " +
                     if (saved) {
-                        "Saved privately on this phone. Share it to PEC when you're ready."
+                        "Saved privately on this phone. Review it before choosing GitHub upload or Android sharing."
                     } else {
                         "Report is ready to share, but private local storage could not save a copy."
                     }
@@ -1876,6 +1913,115 @@ class MainActivity : ComponentActivity() {
             deviceSelfTestStatus = "Share unavailable"
             deviceSelfTestSummary = "Android did not provide a compatible share destination. The report remains saved privately on this phone."
         }
+    }
+
+    private fun saveGitHubReportToken() {
+        if (isSavingGitHubReportToken || isUploadingGitHubReport) return
+        val token = GitHubReportPolicy.normalizeFineGrainedToken(githubReportTokenInput)
+        if (token == null) {
+            githubReportCredentialStatus =
+                "Enter a valid GitHub fine-grained token beginning with github_pat_."
+            return
+        }
+        isSavingGitHubReportToken = true
+        githubReportCredentialStatus = "Checking repository access before encrypting the token…"
+        activityScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    GitHubDeviceReportClient(token).verifyRepositoryAccess()
+                    githubReportCredentialStore.save(token)
+                }
+                githubReportTokenInput = ""
+                hasSavedGitHubReportToken = true
+                githubReportCredentialStatus =
+                    "Token encrypted with Android Keystore. Contents: write permission is checked when you upload."
+            } catch (failure: GitHubDeviceReportException) {
+                githubReportCredentialStatus = githubReportUserMessage(failure.code)
+            } catch (_: Exception) {
+                githubReportCredentialStatus =
+                    "GitHub token could not be verified or saved. No plaintext fallback was used."
+            } finally {
+                isSavingGitHubReportToken = false
+            }
+        }
+    }
+
+    private fun forgetGitHubReportToken() {
+        if (isSavingGitHubReportToken || isUploadingGitHubReport) return
+        activityScope.launch {
+            try {
+                withContext(Dispatchers.IO) { githubReportCredentialStore.clear() }
+                githubReportTokenInput = ""
+                hasSavedGitHubReportToken = false
+                githubReportCredentialStatus = "GitHub report token removed from this phone."
+                githubReportUploadStatus = "Not uploaded · no GitHub token is saved."
+                githubReportUploadUrl = ""
+            } catch (_: Exception) {
+                githubReportCredentialStatus = "GitHub report token could not be completely removed."
+            }
+        }
+    }
+
+    private fun uploadDeviceSelfTestReport() {
+        if (isUploadingGitHubReport || isRunningDeviceSelfTest || isSavingGitHubReportToken) return
+        val report = deviceSelfTestReportText
+        if (!DeviceSelfTestReportSerializer.isValidSerialized(report)) {
+            githubReportUploadStatus = "Upload blocked · no valid self-test report is available."
+            return
+        }
+        if (!hasSavedGitHubReportToken) {
+            githubReportUploadStatus = "Upload blocked · configure a fine-grained GitHub token first."
+            return
+        }
+
+        isUploadingGitHubReport = true
+        githubReportUploadStatus = "Uploading the reviewed diagnostic report to the report branch…"
+        activityScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val token = githubReportCredentialStore.load()
+                        ?: throw GitHubDeviceReportException("GITHUB_REPORT_TOKEN_INVALID")
+                    GitHubDeviceReportClient(token).uploadReport(report)
+                }
+                githubReportUploadUrl = result.fileUrl
+                val commitLabel = result.commitSha?.take(7) ?: "created"
+                githubReportUploadStatus = if (result.alreadyPresent) {
+                    "Already uploaded · no duplicate commit was created."
+                } else {
+                    "Uploaded · commit $commitLabel."
+                }
+                deviceSelfTestSummary =
+                    "Device self-test report is stored locally and available on GitHub. " +
+                    "The upload contains only the reviewed diagnostic JSON."
+            } catch (cancelled: CancellationException) {
+                githubReportUploadStatus = "Upload cancelled. The local report remains saved on this phone."
+                throw cancelled
+            } catch (failure: GitHubDeviceReportException) {
+                githubReportUploadStatus = githubReportUserMessage(failure.code) +
+                    " The local diagnostic report remains saved on this phone."
+            } catch (_: Exception) {
+                githubReportUploadStatus =
+                    "GitHub upload failed. No alternate destination was tried; the local report remains saved."
+            } finally {
+                isUploadingGitHubReport = false
+            }
+        }
+    }
+
+    private fun githubReportUserMessage(code: String): String = when (code) {
+        "GITHUB_REPORT_TOKEN_INVALID", "GITHUB_REPORT_TOKEN_REJECTED" ->
+            "GitHub rejected the token. Replace it with a valid fine-grained token."
+        "GITHUB_REPORT_PERMISSION_OR_RATE_LIMIT" ->
+            "GitHub denied the request or rate-limited it. Confirm repository Contents: write permission."
+        "GITHUB_REPORT_REPOSITORY_OR_REF_NOT_FOUND", "GITHUB_REPORT_REPOSITORY_MISMATCH" ->
+            "The configured GitHub repository or report branch could not be verified."
+        "GITHUB_REPORT_NETWORK_UNAVAILABLE", "GITHUB_REPORT_TIMEOUT" ->
+            "GitHub could not be reached. Check the network and retry manually."
+        "GITHUB_REPORT_SERVICE_UNAVAILABLE" ->
+            "GitHub is temporarily unavailable. The report is still stored locally."
+        "GITHUB_REPORT_RESPONSE_TOO_LARGE" ->
+            "GitHub returned an unexpected oversized response. The report was not marked uploaded."
+        else -> "GitHub report operation failed ($code). The local report remains available."
     }
 
     private fun clearCoreSettings() {

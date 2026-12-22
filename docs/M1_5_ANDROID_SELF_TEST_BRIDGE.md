@@ -122,7 +122,7 @@ Remaining implementation/qualification work:
 | G3 Android 15 emulator | Install both APKs, start instrumentation, XML, screenshots and sanitized logs | PENDING exact-head Android run; previous failure was before instrumentation |
 | G4 Expanded functional coverage | Instrumentation plus deterministic task/safety/recovery fixtures | PARTIAL; JVM policy/journal suites exist, broader UI coverage remains |
 | G5 In-app self-test and local report | Serializer tests, report persistence/digest, preview and Sharesheet availability | IMPLEMENTED; exact-head execution pending |
-| G6 Direct GitHub relay | Authenticated server-side GitHub publisher | BLOCKED / NOT CONFIGURED; Android Sharesheet is the honest fallback |
+| G6 Direct GitHub relay | Fine-grained token encrypted with Android Keystore; exact report preview; user-confirmed upload to dedicated branch; no default-branch writes | IMPLEMENTED IN SOURCE; exact-head tests, APK and emulator qualification PENDING; no real token or physical upload used |
 | G7 HONOR physical qualification | Real device report, version and app logs | NOT VERIFIED ON DEVICE |
 | G8 Final ARM64 candidate | Package, version, ABI, signature, checksum, provenance and uploaded artifact | NOT RUN for final M1.5 head |
 | G9 PEC triage loop | Failure → fix branch/PR → exact-head re-test evidence | PARTIAL; emulator failure diagnosed and source fix committed, final rerun pending |
@@ -152,7 +152,7 @@ The dependent `feature/m1-5-device-self-test` branch adds a visible Settings dia
 
 The report uses schema `nexus-device-self-test/v1`, an allowlisted JSON structure, bounded strings/check counts/report size, and an integrity digest. It includes non-unique device class metadata only. It excludes chat content, raw media, clipboard, contacts, notifications, location, credentials, Core URL and unique device identifiers. The app saves the report in its private diagnostics directory and offers an explicit Android Sharesheet action to send it to PEC. No background upload is performed.
 
-The safe diagnostic makes no network request. Direct GitHub delivery from the physical phone is not configured because the APK must not contain a GitHub PAT or app private key. The report can be shared to PEC from the Android Sharesheet; emulator reports and screenshots are uploaded automatically by GitHub Actions. A server-side GitHub relay remains a separate deployment/configuration task, not something this APK pretends is enabled.
+The safe diagnostic itself makes no network request. A separate optional GitHub report relay is now present in source: it accepts a user-provided fine-grained token in Settings, stores it with Android Keystore AES-256-GCM, verifies the exact repository, and uploads only the reviewed schema-validated report after an explicit user tap. It writes to the isolated `nexus-device-reports` branch, never to the default branch. The Android Sharesheet remains available as a separate explicit export path. Exact-head CI, emulator and physical HONOR qualification are still required before this relay is accepted.
 
 
 ## Current continuation record — 2026-12-21
@@ -227,7 +227,7 @@ The corrective implementation replaces DSL matcher/click handling with AndroidX 
 
 The existing 278 passing JVM tests include deterministic coverage for approval expiry, one-time/duplicate approval consumption, emergency stop, permission loss and process-death/interrupted-action recovery. The Android instrumentation currently exercises app navigation, report generation/preview and the deny/emergency-stop/process-restart flow when those tests pass. Do not conflate JVM policy tests with actual Android runtime UI coverage.
 
-No secure server-side GitHub diagnostic relay is configured. The app does not contain a GitHub credential and does not claim automatic upload. Users can review the diagnostic report and explicitly choose an Android Sharesheet destination. Physical HONOR evidence remains a separate gate.
+At the earlier 2026-12-21 checkpoint, no direct GitHub relay was configured; that statement was superseded by the 2026-12-22 source implementation recorded below. The app still contains no hard-coded GitHub credential and never uploads automatically. Users must configure an encrypted fine-grained token, review a report and explicitly upload it or choose an Android Sharesheet destination. Physical HONOR evidence remains a separate gate.
 
 
 ## Emulator test isolation repair — 2026-12-22
@@ -237,3 +237,17 @@ The first isolation repair was incorrect: it called `pm clear` from inside Andro
 The corrected approach moves app-data reset into `scripts/ci/run-android-emulator-tests.sh`, which runs outside AndroidJUnitRunner. It clears the isolated test package only **between completed suites**, immediately before the emergency-stop and process-recovery preparation scenarios. No reset is performed from instrumented code. The process-recovery verifier deliberately retains the report and approval state produced by its preparation scenario across the runner's explicit force-stop/relaunch boundary.
 
 The navigation and permission-denial suites keep their existing clean-emulator flow. App runtime code, approval semantics, device permissions, action dispatch rules and release settings are unchanged. Acceptance remains exact-head Android 15 instrumentation with all nine cases passing, plus inspectable evidence artifacts. Physical HONOR qualification remains separate.
+
+
+## Optional authenticated GitHub evidence relay — implementation checkpoint
+
+The local device self-test remains non-networked and produces the same bounded `nexus-device-self-test/v1` report. An optional, separate upload path is implemented on this branch:
+
+- User enters a fine-grained GitHub token in Settings. The app verifies that it can read the exact target repository and stores it with Android Keystore AES-256-GCM. No token is embedded in source, BuildConfig, resources, diagnostics, logs or APK constants.
+- Upload is never automatic. The user first reviews the exact serialized report, then explicitly taps **Upload to GitHub**.
+- Only the schema-validated JSON report is uploaded through HTTPS to `Bochishido/nexus-skydive-project`, on isolated branch `nexus-device-reports`, path `qa/device-self-tests/<timestamp>-<report-id>.json`. It does not write to the default branch. Existing report paths are treated idempotently.
+- CI uses mocked HTTP responses and a synthetic credential fixture. CI never receives a real GitHub token and makes no GitHub write request through the app.
+- The current target repository is public. Uploaded diagnostic reports are therefore publicly readable and contain the app/source identity, device model/manufacturer, Android API, bounded RAM/storage and thermal metadata, capabilities and diagnostic statuses. They exclude chats, prompts, model output, media, location, clipboard, contacts, notifications and unique device IDs. The app shows this warning next to token setup and upload actions.
+- The relay is implemented but has not yet passed exact-head build, unit, Android 15 instrumentation, secret-scan and APK checks at this checkpoint. No report upload from a physical HONOR device is claimed. A live upload will require the user to configure the token in-app and explicitly approve a reviewed report.
+
+Acceptance remains pending until the exact branch-head CI and emulator evidence pass. Physical HONOR qualification is separate.

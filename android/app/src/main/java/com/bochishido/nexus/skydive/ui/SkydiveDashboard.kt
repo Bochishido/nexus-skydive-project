@@ -257,6 +257,17 @@ fun SkydiveDashboard(
     hasDeviceSelfTestReport: Boolean,
     onRunDeviceSelfTest: () -> Unit,
     onShareDeviceSelfTestReport: () -> Unit,
+    githubReportTokenInput: String,
+    hasSavedGitHubReportToken: Boolean,
+    githubReportCredentialStatus: String,
+    githubReportUploadStatus: String,
+    githubReportUploadUrl: String,
+    isSavingGitHubReportToken: Boolean,
+    isUploadingGitHubReport: Boolean,
+    onGitHubReportTokenChange: (String) -> Unit,
+    onSaveGitHubReportToken: () -> Unit,
+    onForgetGitHubReportToken: () -> Unit,
+    onUploadDeviceSelfTestReport: () -> Unit,
 ) {
     var destination by rememberSaveable { mutableStateOf(SkydiveDestination.CHAT) }
     var companionMinimal by rememberSaveable { mutableStateOf(false) }
@@ -597,6 +608,17 @@ fun SkydiveDashboard(
                         hasDeviceSelfTestReport = hasDeviceSelfTestReport,
                         onRunDeviceSelfTest = onRunDeviceSelfTest,
                         onShareDeviceSelfTestReport = onShareDeviceSelfTestReport,
+                        githubReportTokenInput = githubReportTokenInput,
+                        hasSavedGitHubReportToken = hasSavedGitHubReportToken,
+                        githubReportCredentialStatus = githubReportCredentialStatus,
+                        githubReportUploadStatus = githubReportUploadStatus,
+                        githubReportUploadUrl = githubReportUploadUrl,
+                        isSavingGitHubReportToken = isSavingGitHubReportToken,
+                        isUploadingGitHubReport = isUploadingGitHubReport,
+                        onGitHubReportTokenChange = onGitHubReportTokenChange,
+                        onSaveGitHubReportToken = onSaveGitHubReportToken,
+                        onForgetGitHubReportToken = onForgetGitHubReportToken,
+                        onUploadDeviceSelfTestReport = onUploadDeviceSelfTestReport,
                         inferenceStatus = inferenceStatus,
                         onRunInferenceSmokeTest = onRunInferenceSmokeTest,
                         onCancelInference = onCancelInference,
@@ -2452,12 +2474,24 @@ private fun SettingsPage(
     hasDeviceSelfTestReport: Boolean,
     onRunDeviceSelfTest: () -> Unit,
     onShareDeviceSelfTestReport: () -> Unit,
+    githubReportTokenInput: String,
+    hasSavedGitHubReportToken: Boolean,
+    githubReportCredentialStatus: String,
+    githubReportUploadStatus: String,
+    githubReportUploadUrl: String,
+    isSavingGitHubReportToken: Boolean,
+    isUploadingGitHubReport: Boolean,
+    onGitHubReportTokenChange: (String) -> Unit,
+    onSaveGitHubReportToken: () -> Unit,
+    onForgetGitHubReportToken: () -> Unit,
+    onUploadDeviceSelfTestReport: () -> Unit,
     inferenceStatus: String,
     onRunInferenceSmokeTest: () -> Unit,
     onCancelInference: () -> Unit,
 ) {
     var selfTestExpanded by rememberSaveable { mutableStateOf(false) }
     var showDeviceSelfTestReportPreview by rememberSaveable { mutableStateOf(false) }
+    var githubReportExpanded by rememberSaveable { mutableStateOf(false) }
     var coreExpanded by rememberSaveable { mutableStateOf(false) }
     var modelExpanded by rememberSaveable { mutableStateOf(true) }
     var voiceExpanded by rememberSaveable { mutableStateOf(false) }
@@ -2509,6 +2543,10 @@ private fun SettingsPage(
             )
             StateLine("Result", deviceSelfTestStatus)
             Text(deviceSelfTestSummary, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            StateLine("GitHub upload", githubReportUploadStatus)
+            if (githubReportUploadUrl.isNotBlank()) {
+                Text(githubReportUploadUrl, color = Blue, fontSize = 9.sp, lineHeight = 12.sp)
+            }
             Button(
                 onClick = onRunDeviceSelfTest,
                 modifier = Modifier.fillMaxWidth(),
@@ -2532,7 +2570,7 @@ private fun SettingsPage(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
-                                "Inspect the complete report below. Nothing is uploaded. Choosing a share destination is the next explicit step.",
+                                "Review the app/device metadata and check statuses. The report excludes chats, prompts, media, location and unique device IDs. GitHub upload is a separate explicit action.",
                                 color = Muted,
                                 fontSize = 11.sp,
                             )
@@ -2545,10 +2583,23 @@ private fun SettingsPage(
                         }
                     },
                     confirmButton = {
-                        TextButton(onClick = {
-                            showDeviceSelfTestReportPreview = false
-                            onShareDeviceSelfTestReport()
-                        }) { Text("Choose share destination") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (hasSavedGitHubReportToken) {
+                                TextButton(
+                                    onClick = {
+                                        showDeviceSelfTestReportPreview = false
+                                        onUploadDeviceSelfTestReport()
+                                    },
+                                    enabled = !isUploadingGitHubReport && !isSavingGitHubReportToken,
+                                ) {
+                                    Text(if (isUploadingGitHubReport) "Uploading…" else "Upload to GitHub")
+                                }
+                            }
+                            TextButton(onClick = {
+                                showDeviceSelfTestReportPreview = false
+                                onShareDeviceSelfTestReport()
+                            }) { Text("Share report") }
+                        }
                     },
                     dismissButton = {
                         TextButton(onClick = { showDeviceSelfTestReportPreview = false }) {
@@ -2576,6 +2627,57 @@ private fun SettingsPage(
                 enabled = isRunningInference,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
             ) { Text("Cancel local inference", fontSize = 11.sp) }
+        }
+
+        SettingGroup(
+            title = "GITHUB REPORT RELAY",
+            summary = when {
+                isUploadingGitHubReport -> "Uploading reviewed diagnostic"
+                hasSavedGitHubReportToken -> "Encrypted token · nexus-device-reports"
+                else -> "Optional · not configured"
+            },
+            expanded = githubReportExpanded,
+            onToggle = { githubReportExpanded = !githubReportExpanded },
+        ) {
+            Text(
+                "Optional direct report relay for this repository. This repository is currently PUBLIC, so uploaded reports are publicly readable. Use a fine-grained token restricted to this repository with Contents: read and write. NEXUS stores it encrypted with Android Keystore; the token is never included in reports or logs.",
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
+            OutlinedTextField(
+                value = githubReportTokenInput,
+                onValueChange = onGitHubReportTokenChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(if (hasSavedGitHubReportToken) "Replace GitHub token" else "GitHub fine-grained token") },
+                placeholder = { Text(if (hasSavedGitHubReportToken) "A token is already encrypted on this phone" else "github_pat_…") },
+                visualTransformation = PasswordVisualTransformation(),
+                enabled = !isSavingGitHubReportToken && !isUploadingGitHubReport,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onSaveGitHubReportToken,
+                    modifier = Modifier.weight(1f),
+                    enabled = githubReportTokenInput.isNotBlank() &&
+                        !isSavingGitHubReportToken && !isUploadingGitHubReport,
+                ) {
+                    Text(if (isSavingGitHubReportToken) "Verifying…" else "Encrypt & verify")
+                }
+                OutlinedButton(
+                    onClick = onForgetGitHubReportToken,
+                    modifier = Modifier.weight(1f),
+                    enabled = hasSavedGitHubReportToken &&
+                        !isSavingGitHubReportToken && !isUploadingGitHubReport,
+                ) { Text("Forget token") }
+            }
+            StateLine("Credential", githubReportCredentialStatus)
+            Text(
+                "Uploads are never automatic. After reviewing a self-test report, you must tap Upload to GitHub. Files go only to the isolated nexus-device-reports branch under qa/device-self-tests; the default branch is not changed. Do not upload reports if you do not agree to publish the included device model, Android version, memory snapshot and diagnostic statuses.",
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
+            )
         }
 
         SettingGroup(

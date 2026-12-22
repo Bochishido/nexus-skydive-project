@@ -310,3 +310,26 @@ The single-process emulator runner passed workspace resolution, APK checksum ver
 | Physical HONOR ALI-AN00 | No device run | NOT VERIFIED ON DEVICE |
 
 The prior emulator evidence is retained at artifact 17449692725. Do not treat its initial screenshot as proof of navigation or self-test. Unit tests cover approval expiry, duplicate consumption, emergency stop, process-death recovery and privacy serializer rules; those are JVM-level deterministic tests, not Android runtime interaction evidence.
+
+
+## M1.5 overlay continuation — self-test GitHub reporting source (2026-12-22)
+
+This entry supersedes the M15-08 source status in the 2026-12-21 snapshot; it does not supersede the exact-head CI/device gates.
+
+| M1.5 gate | Required evidence | Status at this record |
+|---|---|---|
+| M15-01 Branch ancestry | PR #27 descends from PR #26 without force-push | Existing ancestry retained; current PR heads to be refreshed after relay commit |
+| M15-02 Android build/unit/lint | Exact-head Android build, JVM XML and lint | BLOCKED on prior head by Gradle Compose plugin version propagation; fallback pinned to Kotlin 2.4.21 in source, exact-head rerun pending |
+| M15-03 Emulator installation | Install both checksum-verified APKs | NOT RUN for relay source head |
+| M15-04 Android 15 instrumentation | Existing nine M1.5 scenarios plus GitHub Keystore credential lifecycle | Ten instrumentation tests are configured in source; exact-head emulator run pending |
+| M15-05 Diagnostic report integrity | Bounded schema, payload digest, persistence and preview | Existing implementation plus CI validation; exact-head verification pending |
+| M15-06 Privacy | Allowlisted report excludes chat, prompt, media, location, credential and unique identifiers | Source design and public-repository disclosure in UI/docs; exact-head tests pending |
+| M15-07 Report export | Android Sharesheet remains an explicit local export option | Implemented in source; exact-head emulator test pending |
+| M15-08 Direct GitHub report relay | Keystore token store, exact repository check, fixed HTTPS client, dedicated branch and explicit per-report upload | IMPLEMENTED IN SOURCE; mocked tests and emulator credential test added, exact-head CI pending; no live token/upload |
+| M15-09 Safety/recovery | Approval, denial, emergency stop, duplicate protection and process recovery | Existing JVM and emulator source; exact-head requalification pending |
+| M15-10 ARM64 candidate | Exact-head package/version/ABI/signature/checksum/artifact | NOT RUN for relay source head |
+| M15-11 Physical HONOR | Real handset install and report | NOT RUN |
+
+**Public-repository disclosure:** GitHub API reports this repository as public. Any report successfully uploaded to its report branch is publicly readable. The in-app UI warns about this and requires both a configured fine-grained token and an explicit upload tap after preview. The report includes app/source identity, device model/manufacturer, Android API, bounded memory/storage/thermal information, capabilities and diagnostic status only. No actual physical report has been uploaded.
+
+No M1.5 completion percentage is awarded from source presence. The relay's source implementation is not a PASS until exact-head CI, emulator, APK integrity and a configured, user-approved live upload have independently completed. Physical HONOR acceptance remains separate.
