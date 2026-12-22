@@ -22,7 +22,6 @@ updates:
     directory: "/android"
     schedule:
       interval: "monthly"
-      day: "first"
       time: "04:45"
       timezone: "Asia/Yangon"
     open-pull-requests-limit: 3
