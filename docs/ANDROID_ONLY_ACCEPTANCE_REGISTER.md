@@ -432,3 +432,17 @@ No M1.5 completion percentage is awarded from implementation presence or a prior
 | VQA-05 Physical HONOR visual/runtime review | NOT RUN | Issue #29; emulator evidence does not qualify HONOR ALI-AN00 / MagicOS 9. |
 
 No additional Android runtime acceptance points are awarded by writing the workflow or passing the emulator suite. Update this overlay only with exact-head artifacts and actual screenshot review evidence.
+
+
+## 2026-12-22 — visual QA / post-screenshot repair overlay
+
+| Gate | Current classification | Evidence / boundary |
+|---|---|---|
+| VQA-01 Mandatory workflow | DOCUMENTED; rollout in progress | [Workflow](ANDROID_VISUAL_QA_WORKFLOW.md), [issue #40](https://github.com/Bochishido/nexus-skydive-project/issues/40). |
+| VQA-02 Report preview rendering | IMPLEMENTED; exact-head UI verification PENDING | Structured validated report renderer commit `5326d216`; regression assertion on M1.5 head `d4b3ccc8`; [issue #41](https://github.com/Bochishido/nexus-skydive-project/issues/41). |
+| VQA-03 Fixed-header/page viewport | IMPLEMENTED; exact-head UI verification PENDING | Weighted destination viewport committed to M1.5 and live AV branches; Tasks title/header geometry assertion added; [issue #43](https://github.com/Bochishido/nexus-skydive-project/issues/43). |
+| VQA-04 Exact-head build/emulator | PENDING | M1.5 run [51126018642](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126018642); PR #37 run [51126032340](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126032340); PR #39 run [51126025816](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51126025816). |
+| VQA-05 Complete screen/control coverage | IN PROGRESS | Issue #40; current screenshots cover only part of the safe flow matrix. |
+| VQA-06 Physical HONOR | NOT RUN | [Issue #29](https://github.com/Bochishido/nexus-skydive-project/issues/29); no hosted result is a physical device pass. |
+
+Historical baseline M1.5 source `92699d224a13f87a3dd0d02db2ecc9ade133ead2` passed 10/10 Android 15 instrumentation tests. This does not qualify the newer UI fixes. Latest exact-head Android jobs remain pending and no current M1.5/live-AV PR is UI-qualified until before/after screenshots are reviewed.
