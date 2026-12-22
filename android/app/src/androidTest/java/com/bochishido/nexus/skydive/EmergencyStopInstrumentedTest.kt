@@ -21,8 +21,13 @@ class EmergencyStopInstrumentedTest {
         SkydiveTestAppLauncher.launch(instrumentation.targetContext, device)
         clickVisibleText(device, "Tasks")
         waitForVisibleText(device, "Task proposals")
+        // A prior test may have left this remember-saveable scroll page mid-list.
+        // Normalize to the top before looking for the proposal form.
+        scrollToTop(device)
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal", 15_000)
+        // Capture the actual post-action state before waiting on its accessibility text.
+        captureEvidence(device, instrumentation, "10-local-task-create-result.jpg")
         // Wait for each durable task transition before interacting with its next control.
         // The same sequence is covered by the passing navigation approval scenario.
         scrollUntilVisibleContaining(device, "created as PROPOSED")
