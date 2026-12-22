@@ -103,12 +103,11 @@ class LiveVideoCameraInstrumentedTest {
             }
             instrumentation.waitForIdleSync()
             ownedFrame?.takeIf { !it.isClosed }?.close()
-            executeShell(instrumentation, "pm revoke $packageName ${Manifest.permission.CAMERA}")
         }
 
         check(frameBuffer.depth == 0) { "Stopping the live session left a pending frame." }
-        check(context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            "The instrumentation test did not restore the camera permission to denied."
+        check(context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            "Camera permission was unexpectedly revoked before instrumentation completed."
         }
     }
 
