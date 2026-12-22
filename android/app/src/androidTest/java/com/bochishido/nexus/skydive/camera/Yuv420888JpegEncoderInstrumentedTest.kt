@@ -11,28 +11,32 @@ import org.junit.runner.RunWith
 class Yuv420888JpegEncoderInstrumentedTest {
     @Test
     fun encodesRotatedFrameToBoundedJpegAndWipesOwnedSourcePlanesOnClose() {
-        val y = ByteArray(16 * 8) { index -> (72 + index % 96).toByte() }
-        val u = ByteArray(8 * 4) { index -> (96 + index % 32).toByte() }
-        val v = ByteArray(8 * 4) { index -> (144 + index % 32).toByte() }
+        // Use realistic dimensions so the encoder is tested with its production
+        // minimum maxDimension rather than bypassing its constructor contract.
+        val width = 160
+        val height = 80
+        val y = ByteArray(width * height) { index -> (72 + index % 96).toByte() }
+        val u = ByteArray((width / 2) * (height / 2)) { index -> (96 + index % 32).toByte() }
+        val v = ByteArray((width / 2) * (height / 2)) { index -> (144 + index % 32).toByte() }
         val frame = LiveVideoFrame(
             sequenceNumber = 1L,
             timestampNs = 1_000_000_000L,
-            width = 16,
-            height = 8,
+            width = width,
+            height = height,
             rotationDegrees = 90,
             cropLeft = 0,
             cropTop = 0,
-            cropRight = 16,
-            cropBottom = 8,
-            yPlane = LiveVideoPlane(y, rowStride = 16, pixelStride = 1),
-            uPlane = LiveVideoPlane(u, rowStride = 8, pixelStride = 1),
-            vPlane = LiveVideoPlane(v, rowStride = 8, pixelStride = 1),
+            cropRight = width,
+            cropBottom = height,
+            yPlane = LiveVideoPlane(y, rowStride = width, pixelStride = 1),
+            uPlane = LiveVideoPlane(u, rowStride = width / 2, pixelStride = 1),
+            vPlane = LiveVideoPlane(v, rowStride = width / 2, pixelStride = 1),
         )
 
         var jpeg: ByteArray? = null
         try {
             jpeg = Yuv420888JpegEncoder(
-                maxDimension = 12,
+                maxDimension = 64,
                 jpegQuality = 85,
             ).encode(frame)
 
@@ -43,8 +47,9 @@ class Yuv420888JpegEncoderInstrumentedTest {
 
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(jpeg!!, 0, jpeg!!.size, bounds)
-            assertEquals(6, bounds.outWidth)
-            assertEquals(12, bounds.outHeight)
+            // The source scales to 64x32, then the 90-degree transform swaps axes.
+            assertEquals(32, bounds.outWidth)
+            assertEquals(64, bounds.outHeight)
         } finally {
             jpeg?.fill(0)
             frame.close()
