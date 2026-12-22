@@ -66,7 +66,10 @@ import com.google.ai.edge.litertlm.ToolCall
 import kotlinx.coroutines.flow.Flow
 import com.bochishido.nexus.skydive.character.CompanionIdentity
 import com.bochishido.nexus.skydive.camera.CameraCapturePolicy
-import com.bochishido.nexus.skydive.camera.CameraXStillCaptureSession
+import com.bochishido.nexus.skydive.camera.CameraXLiveAnalysisSession
+import com.bochishido.nexus.skydive.camera.LatestOnlyLiveVideoFrameBuffer
+import com.bochishido.nexus.skydive.camera.LiveVideoFrame
+import com.bochishido.nexus.skydive.camera.Yuv420888JpegEncoder
 import com.bochishido.nexus.skydive.chat.ChatHistoryPolicy
 import com.bochishido.nexus.skydive.chat.ChatImageAttachmentPolicy
 import com.bochishido.nexus.skydive.chat.SkydiveChatHistoryStore
@@ -119,7 +122,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -138,8 +140,6 @@ import com.bochishido.nexus.skydive.diagnostics.GitHubDeviceReportException
 import com.bochishido.nexus.skydive.diagnostics.GitHubReportCredentialStore
 import com.bochishido.nexus.skydive.diagnostics.GitHubReportPolicy
 import java.util.Locale
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 class MainActivity : ComponentActivity() {
     private var gateState by mutableStateOf(ExecutionGate.snapshot())
@@ -218,7 +218,9 @@ class MainActivity : ComponentActivity() {
     private var cameraAnalysisStatus by mutableStateOf("Local camera analysis is idle.")
     private var cameraAnalysisOutput by mutableStateOf("")
     private var cameraPreviewView: PreviewView? = null
-    private var cameraSession: CameraXStillCaptureSession? = null
+    private var cameraFrameBuffer: LatestOnlyLiveVideoFrameBuffer? = null
+    private var hasLatestCameraFrame by mutableStateOf(false)
+    private var cameraSession: CameraXLiveAnalysisSession? = null
     private var cameraImageJob: Job? = null
     private var chatJob: Job? = null
     private lateinit var chatHistoryStore: SkydiveChatHistoryStore
@@ -533,6 +535,7 @@ class MainActivity : ComponentActivity() {
                 cameraStatus = cameraStatus,
                 cameraFacingLabel = if (cameraLensFacing == CameraSelector.LENS_FACING_FRONT) "FRONT" else "BACK",
                 isCameraActive = isCameraActive,
+                hasLatestCameraFrame = hasLatestCameraFrame,
                 isCapturingCameraImage = isCapturingCameraImage,
                 isAnalyzingCameraImage = isAnalyzingCameraImage,
                 cameraAnalysisStatus = cameraAnalysisStatus,
@@ -1539,7 +1542,8 @@ class MainActivity : ComponentActivity() {
             return
         }
         isCameraActive = true
-        cameraStatus = "Opening the ${cameraFacingName()} camera preview…"
+        hasLatestCameraFrame = false
+        cameraStatus = "Opening the ${cameraFacingName()} camera preview and memory-only frame analyzer…"
         bindCameraPreviewIfReady()
     }
 
@@ -1559,6 +1563,7 @@ class MainActivity : ComponentActivity() {
         if (!isCameraActive || cameraSession != null) return
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             isCameraActive = false
+            hasLatestCameraFrame = false
             cameraStatus = "Camera permission is unavailable. Camera remains off."
             return
         }
@@ -1568,28 +1573,41 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        lateinit var session: CameraXStillCaptureSession
-        session = CameraXStillCaptureSession(
+        val frameBuffer = LatestOnlyLiveVideoFrameBuffer()
+        lateinit var session: CameraXLiveAnalysisSession
+        session = CameraXLiveAnalysisSession(
             context = applicationContext,
             lifecycleOwner = this,
+            frameBuffer = frameBuffer,
             previewView = view,
             lensFacing = cameraLensFacing,
             onReady = {
                 if (cameraSession === session && isCameraActive) {
-                    cameraStatus = "${cameraFacingName()} camera active. Capture a still image only when you press Capture & analyze."
+                    cameraStatus = "${cameraFacingName()} camera active · one sampled frame maximum · memory only. Nothing reaches the model until you tap Analyze latest frame."
                 } else {
                     session.close()
+                }
+            },
+            onFrameAvailable = {
+                runOnUiThread {
+                    if (cameraSession === session && isCameraActive) {
+                        hasLatestCameraFrame = frameBuffer.depth > 0
+                        cameraStatus = "${cameraFacingName()} camera active · newest bounded frame ready in memory."
+                    }
                 }
             },
             onFailure = { message ->
                 if (cameraSession === session) {
                     cameraSession = null
+                    cameraFrameBuffer = null
                     isCameraActive = false
+                    hasLatestCameraFrame = false
                     cameraStatus = message
                     session.close()
                 }
             },
         )
+        cameraFrameBuffer = frameBuffer
         cameraSession = session
         session.start()
     }
@@ -1615,6 +1633,8 @@ class MainActivity : ComponentActivity() {
         }
         val previousSession = cameraSession
         cameraSession = null
+        cameraFrameBuffer = null
+        hasLatestCameraFrame = false
         previousSession?.close()
         cameraLensFacing = nextFacing
         cameraStatus = "Switching to the ${cameraFacingName()} camera…"
@@ -1629,6 +1649,8 @@ class MainActivity : ComponentActivity() {
     ) {
         val previous = cameraSession
         cameraSession = null
+        cameraFrameBuffer = null
+        hasLatestCameraFrame = false
         isCameraActive = false
         previous?.close()
         cameraImageJob?.cancel()
@@ -1636,9 +1658,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun captureAndAnalyzeCameraImage() {
-        val session = cameraSession
-        if (!isCameraActive || session == null) {
-            cameraAnalysisStatus = "Start the camera preview before capturing an image."
+        val frameBuffer = cameraFrameBuffer
+        if (!isCameraActive || cameraSession == null || frameBuffer == null) {
+            cameraAnalysisStatus = "Start the camera preview before analyzing a frame."
+            return
+        }
+        if (!hasLatestCameraFrame || frameBuffer.depth == 0) {
+            cameraAnalysisStatus = "Waiting for a fresh sampled frame. Keep the camera preview open and try again."
             return
         }
         val runtime = modelRuntime
@@ -1648,45 +1674,41 @@ class MainActivity : ComponentActivity() {
         }
         if (!canStartLocalModelOperation()) {
             cameraAnalysisStatus =
-                "Finish the active chat, resolve its tool approval, or stop the current model operation before analyzing a camera image."
+                "Finish the active chat, resolve its tool approval, or stop the current model operation before analyzing a camera frame."
             return
         }
 
-        val capturedFile = File(cacheDir, "nexus-camera-source-${UUID.randomUUID()}.jpg")
-        val modelInputFile = File(cacheDir, "nexus-camera-input-${UUID.randomUUID()}.jpg")
         cameraAnalysisOutput = ""
         isCapturingCameraImage = true
         isAnalyzingCameraImage = false
-        cameraAnalysisStatus = "Capturing one camera still. No video is recorded and no image is sent to the cloud."
+        cameraAnalysisStatus = "Taking the newest sampled frame from the one-frame memory buffer. Nothing is submitted automatically."
 
         cameraImageJob = activityScope.launch {
+            var frame: LiveVideoFrame? = null
+            var modelInputBytes: ByteArray? = null
             try {
-                suspendCancellableCoroutine<File> { continuation ->
-                    session.captureStill(
-                        targetFile = capturedFile,
-                        onSaved = { file ->
-                            if (continuation.isActive) continuation.resume(file) else file.delete()
-                        },
-                        onError = { message ->
-                            capturedFile.delete()
-                            if (continuation.isActive) {
-                                continuation.resumeWithException(IllegalStateException(message))
-                            }
-                        },
-                    )
+                frame = frameBuffer.takeLatest()
+                    ?: error("No fresh camera frame was available. Wait for the next sample and try again.")
+                hasLatestCameraFrame = frameBuffer.depth > 0
+                val ownedFrame = checkNotNull(frame)
+                cameraAnalysisStatus = "Encoding one bounded camera frame in memory…"
+                modelInputBytes = withContext(NonCancellable + Dispatchers.IO) {
+                    try {
+                        Yuv420888JpegEncoder().encode(ownedFrame)
+                    } finally {
+                        ownedFrame.close()
+                    }
                 }
-
+                currentCoroutineContext().ensureActive()
                 isCapturingCameraImage = false
-                cameraAnalysisStatus = "Preparing a bounded 1,280-pixel local image input…"
-                val inputBytes = withContext(Dispatchers.IO) {
-                    prepareCameraImageForLocalModel(capturedFile, modelInputFile)
-                }
                 isAnalyzingCameraImage = true
-                cameraAnalysisStatus = "Analyzing the captured still with the local LiteRT-LM model. No network request is made."
+                cameraAnalysisStatus = "Analyzing the requested frame with local LiteRT-LM. No network request is made."
+                val encoded = checkNotNull(modelInputBytes)
+                val inputBytes = encoded.size
                 val accumulator = LocalInferenceResponseAccumulator()
-                runtime.streamMultimodal(
+                runtime.streamMultimodalBytes(
                     prompt = CAMERA_IMAGE_PROMPT,
-                    imageFile = modelInputFile,
+                    imageBytes = encoded,
                 ).collect { message ->
                     accumulator.accept(message)
                     cameraAnalysisOutput = accumulator.text.takeLast(MAX_CAMERA_OUTPUT_CHARS)
@@ -1694,19 +1716,19 @@ class MainActivity : ComponentActivity() {
 
                 cameraAnalysisStatus = when (accumulator.outcomeAfterNormalCompletion()) {
                     LocalInferenceResponseOutcome.COMPLETE ->
-                        "Local image analysis completed · ${inputBytes} bytes · temporary image deleted."
+                        "Local frame analysis completed · $inputBytes bytes · frame and JPEG buffers wiped."
                     LocalInferenceResponseOutcome.DISPLAY_TRUNCATED ->
-                        "Local image analysis completed; displayed text was capped. Temporary image deleted."
+                        "Local frame analysis completed; displayed text was capped · $inputBytes bytes · buffers wiped."
                     LocalInferenceResponseOutcome.EMPTY_RESPONSE ->
-                        "The local model returned no text for this image. This is not counted as a successful analysis."
+                        "The local model returned no text for this frame. This is not counted as a successful analysis."
                     LocalInferenceResponseOutcome.INTERRUPTED ->
-                        "Local image analysis was interrupted."
+                        "Local frame analysis was interrupted."
                 }
             } catch (cancelled: CancellationException) {
-                cameraAnalysisStatus = "Local camera analysis cancelled. Temporary image will be deleted."
+                cameraAnalysisStatus = "Local camera analysis cancelled. In-memory frame and JPEG buffers will be wiped."
                 throw cancelled
             } catch (failure: OutOfMemoryError) {
-                cameraAnalysisStatus = "Android ran out of memory while preparing or analyzing this image. The temporary image will be deleted."
+                cameraAnalysisStatus = "Android ran out of memory while encoding or analyzing this frame. The request was stopped."
             } catch (failure: Exception) {
                 cameraAnalysisStatus =
                     "Local camera analysis failed: ${failure.message ?: failure.javaClass.simpleName}. No cloud fallback was attempted."
@@ -1714,9 +1736,10 @@ class MainActivity : ComponentActivity() {
                 isCapturingCameraImage = false
                 isAnalyzingCameraImage = false
                 withContext(NonCancellable + Dispatchers.IO) {
-                    capturedFile.delete()
-                    modelInputFile.delete()
+                    frame?.close()
+                    modelInputBytes?.fill(0)
                 }
+                hasLatestCameraFrame = isCameraActive && cameraFrameBuffer?.depth == 1
                 cameraImageJob = null
             }
         }

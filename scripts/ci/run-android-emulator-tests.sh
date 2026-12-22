@@ -187,6 +187,20 @@ run_instrumentation_suite navigation "com.bochishido.nexus.skydive.SkydiveNaviga
 run_instrumentation_suite permission-denied "com.bochishido.nexus.skydive.PermissionDeniedInstrumentedTest" "15-microphone-permission-denied.jpg,16-camera-permission-denied.jpg,17-self-test-records-denied-permissions.jpg"
 run_instrumentation_suite yuv-jpeg-encoding "com.bochishido.nexus.skydive.camera.Yuv420888JpegEncoderInstrumentedTest"
 
+# CameraX-to-model handoff is user-triggered in the product. This instrumentation
+# grants the emulator test permission only, verifies a bounded sampled frame and
+# its in-memory JPEG conversion, then restores the denied permission state.
+run_instrumentation_suite live-video-model-bridge "com.bochishido.nexus.skydive.camera.LiveVideoCameraInstrumentedTest"
+adb shell am force-stop "$app_package"
+adb shell pm revoke "$app_package" android.permission.CAMERA >/dev/null 2>&1 || true
+camera_permission_state="$(adb shell pm check-permission "$app_package" android.permission.CAMERA | tr -d '\r')"
+if [[ "$camera_permission_state" == "denied" ]]; then
+  echo "CAMERA_PERMISSION_RESTORE_AFTER_BRIDGE=PASS"
+else
+  echo "CAMERA_PERMISSION_RESTORE_AFTER_BRIDGE=FAIL: $camera_permission_state"
+  test_exit=1
+fi
+
 # Do not invoke pm clear from inside AndroidJUnitRunner: its process is hosted
 # in the target app, so clearing that package kills the test process.
 # Clear between completed suites from this external CI shell instead.
@@ -230,7 +244,7 @@ suite = ET.Element("testsuite", {
     "errors": "0",
     "skipped": "0",
 })
-for name in ("navigation", "permission-denied", "yuv-jpeg-encoding", "emergency-stop", "process-recovery-prepare", "process-recovery-verify", "github-report-credentials"):
+for name in ("navigation", "permission-denied", "yuv-jpeg-encoding", "live-video-model-bridge", "emergency-stop", "process-recovery-prepare", "process-recovery-verify", "github-report-credentials"):
     path = root_dir / f"instrumentation-{name}-results.xml"
     if not path.is_file():
         continue
@@ -251,8 +265,8 @@ print(
     f"tests={suite.get('tests')} failures={suite.get('failures')} "
     f"errors={suite.get('errors')} skipped={suite.get('skipped')}"
 )
-if int(suite.get("tests", "0")) != 11:
-    raise SystemExit("Expected exactly eleven Android instrumentation tests")
+if int(suite.get("tests", "0")) != 12:
+    raise SystemExit("Expected exactly twelve Android instrumentation tests")
 if any(int(suite.get(field, "0")) for field in ("failures", "errors")):
     raise SystemExit("Android instrumentation failures or errors remain")
 PY
