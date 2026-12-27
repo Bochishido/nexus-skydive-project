@@ -118,9 +118,9 @@ The current follow-up changes only the receiver registration and documentation. 
 A code review found an ordering hazard: `ScreenCaptureService.startMicrophoneForeground()` returns when a MediaProjection is already active, while `MainActivity.beginMicrophoneCapture()` could otherwise start AudioRecord after screen sharing had begun. In that order the foreground service might not hold the microphone FGS type even though Activity lifecycle logic intentionally allows capture to continue while screen sharing is active.
 
 The follow-up now:
-- Records whether the projection service actually enabled the microphone foreground-service type and includes that fact in its status broadcast.
-- Uses `ScreenCapturePolicy.canStartMicrophoneDuringScreenShare` to reject a late microphone start when the microphone type was not established.
+- Records whether the screen-share session was started with microphone capture requested and permission granted; the same request flag is passed to the service that chooses its foreground-service types.
+- Uses `ScreenCapturePolicy.canStartMicrophoneDuringScreenShare` to reject a late microphone start when the microphone foreground-service type was not requested at session start.
 - Requires the user to start Listen first, then start Share screen, for concurrent background-capable screen + microphone operation.
 - Adds a pure policy regression test for this ordering rule.
 
-This is a fail-closed safety correction, not full dynamic promotion of an already-running MediaProjection service. Exact-head Android CI and emulator verification remain pending; physical HONOR qualification remains NOT RUN.
+This is a fail-closed safety correction, not full dynamic promotion of an already-running MediaProjection service. Permission revocation resets the remembered session admission flag. Exact-head Android CI and emulator verification remain pending; physical HONOR qualification remains NOT RUN.
