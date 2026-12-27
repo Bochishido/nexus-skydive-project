@@ -18,6 +18,8 @@
 - Treat it as the proposed operating contract, not evidence that every stage is already automated. Report automation gaps honestly.
 - Keep the human in control of intent and consequential approvals; let agents execute reversible, testable work autonomously inside the documented boundaries.
 - Use exact-source evidence, bounded repair attempts, real UI/device inspection when applicable, and PASS / FAIL / BLOCKED / NOT RUN statuses.
+- Read [the long-term NEXUS roadmap](docs/NEXUS_LONG_TERM_ROADMAP.md) when proposing strategic work, and [Research Engine v0](docs/NEXUS_RESEARCH_ENGINE_V0.md) for source-backed investigation and reproducible digital experiments.
+- For matter, materials, food, or manufacturing research, follow [the Matter Engine Research Charter](docs/MATTER_ENGINE_RESEARCH_CHARTER.md): preserve mass/energy accounting, distinguish current capability from frontier research, and do not initiate physical experiments or machine control without separate approval.
 
 ## Real-time audio/video
 - Capture audio and video as separate bounded streams, align only after validating their clock domains, and fuse through a timestamped rolling session timeline.
