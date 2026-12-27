@@ -218,6 +218,7 @@ class MainActivity : ComponentActivity() {
 
     private var screenShareStatus by mutableStateOf("Screen sharing is off. Android will ask before every capture session.")
     private var isScreenSharing by mutableStateOf(false)
+    private var isScreenShareConsentPending = false
     private var hasLatestScreenFrame by mutableStateOf(false)
     private var screenAnalysisStatus by mutableStateOf("No shared screen frame has been analyzed.")
     private var screenAnalysisOutput by mutableStateOf("")
@@ -301,6 +302,7 @@ class MainActivity : ComponentActivity() {
 
     private val screenCaptureLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            isScreenShareConsentPending = false
             val resultData = result.data
             if (result.resultCode == RESULT_OK && resultData != null) {
                 try {
@@ -1682,6 +1684,7 @@ class MainActivity : ComponentActivity() {
         if (isScreenSharing) return
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         screenShareStatus = "Waiting for Android's screen-sharing approval…"
+        isScreenShareConsentPending = true
         screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
     }
 
@@ -2613,7 +2616,7 @@ class MainActivity : ComponentActivity() {
         // Screen sharing is an explicit MediaProjection foreground-service session.
         // Its optional microphone remains active only when the service also holds
         // the microphone foreground-service type.
-        if (!isScreenSharing) {
+        if (!isScreenSharing && !isScreenShareConsentPending) {
             stopMicrophoneCapture(flushPartial = false)
             stopTtsPlayback()
             audioTranscriptionJob?.cancel()
@@ -2656,6 +2659,7 @@ class MainActivity : ComponentActivity() {
         cameraSession?.close()
         cameraSession = null
         cameraPreviewView = null
+        isScreenShareConsentPending = false
         if (isScreenSharing) stopScreenSharing()
         screenFrameCollectorJob?.cancel()
         screenAnalysisJob?.cancel()
