@@ -26,14 +26,14 @@ class LatestOnlyScreenFrameBufferTest {
         assertEquals(1, buffer.depth)
         assertTrue(buffer.offer(second))
         assertTrue(first.isClosed)
-        assertEquals(1, first.byteCount)
+        assertEquals(0, first.byteCount)
         assertEquals(1, buffer.depth)
 
-        val received = buffer.takeLatest()
+        val received = checkNotNull(buffer.takeLatest())
         assertTrue(received === second)
         assertEquals(0, buffer.depth)
-        assertArrayEquals(byteArrayOf(4, 2, 3), received?.copyJpegBytes())
-        received?.close()
+        assertArrayEquals(byteArrayOf(4, 2, 3), received.copyJpegBytes())
+        received.close()
         assertTrue(second.isClosed)
         buffer.close()
     }
