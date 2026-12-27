@@ -194,7 +194,10 @@ class ScreenCaptureService : Service() {
             val bitmap = Bitmap.createBitmap(pixels, target.width, target.height, Bitmap.Config.ARGB_8888)
             try {
                 val output = WipingByteArrayOutputStream()
-                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 72, output)) return null
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 72, output)) {
+                    output.close()
+                    return null
+                }
                 return output.takeAndWipe()
             } finally {
                 bitmap.eraseColor(0)
@@ -241,7 +244,7 @@ class ScreenCaptureService : Service() {
             .setOngoing(true)
             .addAction(
                 Notification.Action.Builder(
-                    null,
+                    android.R.drawable.ic_media_pause,
                     "Stop sharing",
                     stopPendingIntent,
                 ).build(),
