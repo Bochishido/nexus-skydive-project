@@ -8,7 +8,7 @@
 
 ## Executive finding
 
-The default `main` branch is a historical archive-migration baseline, not the current Android application. Android work is maintained in stacked draft pull requests. The current inspected PR #52 branch contains native screen-sharing and microphone-session work, while its PR title/body still describe connecting CameraX frames to local multimodal inference. The changed-file list and source do not match that description. Correct the PR metadata before review; do not infer the implementation from its title.
+The default `main` branch is a historical archive-migration baseline, not the current Android application. Android work is maintained in stacked draft pull requests. The current inspected PR #52 branch contains native screen-sharing and microphone-session work. Its original PR title/body incorrectly described connecting CameraX frames to local multimodal inference; the mismatch was identified during this audit and the PR metadata was corrected on 2026-12-28 to describe MediaProjection screen sharing and explicit local frame analysis.
 
 The product is a native Android app with Android as the authority for permissions, session lifecycle, task state, approvals, emergency stop, and local device execution. NEXUS Core is optional connected intelligence; LiteRT-LM is the local/offline model route. Model output remains untrusted and cannot approve or execute itself.
 
@@ -53,7 +53,7 @@ The product is a native Android app with Android as the authority for permission
 
 ## Highest-risk gaps
 
-1. **Scope and metadata drift (high).** PR #52 is titled/described as a CameraX-to-model integration, but its changed files are principally MediaProjection screen sharing, screen-frame transport, screen-share requirements, and microphone foreground-service coordination. This creates review and acceptance ambiguity.
+1. **Scope and metadata drift (mitigated, evidence recorded).** PR #52's original title/body did not match its MediaProjection/screen-share changed files. The PR title and description were corrected on 2026-12-28. The remaining gate is exact-head verification, not scope ambiguity.
 2. **No unified AV timeline (critical for the product goal).** Screen frames have a monotonic capture timestamp. The current microphone chunk/ASR flow does not yet expose a verified common timestamped segment contract or synchronized rolling context. A common clock must be demonstrated, not assumed.
 3. **Manual frame analysis is not continuous understanding (high).** Screen frames are sampled and the latest frame is made available, but model analysis requires an explicit Analyze action. This is a safe first slice, not the final live assistant experience.
 4. **Foreground-service/lifecycle qualification (high).** The service has projection revocation and resource cleanup paths, but grant/deny/revoke/resize, microphone concurrency, repeated sessions, process death, and HONOR MagicOS behavior need exact-head tests.
@@ -97,3 +97,17 @@ Never overwrite failed evidence with a newer green run. Never call a historical 
 ## Approval boundary
 
 This audit branch is review-only. No merge, release, tag, branch deletion, force push, paid service, credential change, or live external upload is authorized by this document.
+
+
+## Exact baseline failure and corrective follow-up — 2026-12-28
+
+- PR #52 source head: `854590a78b82b22641bf12e4f73a1b0b1c85e4d9`.
+- Android workflow [52150064465](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52150064465): **FAIL** in `lintDebug`. The exact error was `UnspecifiedRegisterReceiverFlag` at `MainActivity.kt:1613` for the app-private screen-share status receiver. The Android 15 emulator job was skipped because the build/lint job failed.
+- Node CI [52150064442](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52150064442): PASS.
+- Security [52150064492](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52150064492): PASS.
+- Repository engineering guardrails [52150064506](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52150064506): PASS.
+- Corrective source commit: `162c6c3b1fc28e66e42f3628caee4e98f36643bd`. It replaces the split API-level registration with `ContextCompat.registerReceiver(..., ContextCompat.RECEIVER_NOT_EXPORTED)`, preserving the private-broadcast boundary without suppressing lint.
+- Follow-up draft PR: [#57](https://github.com/Bochishido/nexus-skydive-project/pull/57), based on #52 source head `854590a...`; GitHub compare confirms 5 commits ahead / 0 behind, with no history rewrite.
+- PR #57 exact source head: `162c6c3b1fc28e66e42f3628caee4e98f36643bd`. Fresh Android/Node/security/guardrail results have not yet been observed at the time of this audit update. Do not mark the fix verified until those checks complete.
+
+The current follow-up changes only the receiver registration and documentation. The source fix is plausible from API contract and addresses the observed lint diagnostic, but its successful compile/lint and emulator behavior remain **PENDING exact-head CI**.
