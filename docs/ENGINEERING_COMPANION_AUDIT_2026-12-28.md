@@ -47,7 +47,7 @@ The product is a native Android app with Android as the authority for permission
 | Background task continuity | Durable tasks independent of Activity; user-visible notifications; no replay after process death | Metadata/recovery exists; full durable background execution session NOT IMPLEMENTED |
 | Safety | Fresh action-bound approval, expiry/replay prevention, emergency stop, takeover precedence, no model self-authorization | Source implementation present; exact-head emulator and physical acceptance remain required |
 | Physical target | HONOR ALI-AN00, Android 15/MagicOS 9: install, real model, screen share, mic concurrency, RAM, latency, heat, battery, OEM lifecycle | NOT RUN |
-| Security | Gitleaks, CodeQL, Dependency Review | Dependency Review BLOCKED while repository Dependency Graph is disabled |
+| Security | Gitleaks, CodeQL, Dependency Review | Dependency Review PASS on `d590cb2ecf5b4bbba32bc850e72f4ec47075000c` (run `52153551467`): no vulnerable packages at low-or-higher severity and no denied packages. Gitleaks/CodeQL were still running at audit time; fresh exact-head security run `52153720036` is pending. |
 | Visual QA | Every primary route and safety workflow screenshot inspected on exact APK; defects fixed and retested | Mandatory workflow exists; current exact-head coverage/inspection remains open |
 | Release | Production signing, branch protections, all release hard gates and owner approval | NOT AUTHORIZED; no release claim |
 
@@ -59,7 +59,7 @@ The product is a native Android app with Android as the authority for permission
 4. **Foreground-service/lifecycle qualification (high).** The service has projection revocation and resource cleanup paths. Microphone concurrency depends on starting Listen before Share screen so the microphone FGS type is included at service start; a late microphone start is rejected rather than silently continuing without the required type. Grant/deny/revoke/resize, repeated sessions, process death, and HONOR MagicOS behavior still need exact-head tests.
 5. **Device inference and resource uncertainty (critical).** No source or emulator result proves the selected model runs acceptably on the target HONOR handset. RAM, latency, thermal throttling, battery, camera/screen capture overhead and model compatibility remain unknown.
 6. **Task durability is not full background autonomy (high).** Persisted task metadata and no-replay recovery do not equal a durable task worker that continues independently of Activity lifecycle.
-7. **Security dependency coverage (medium-high).** CodeQL/Gitleaks do not substitute for Dependency Review; Dependency Graph must be enabled and the scan rerun.
+7. **Security exact-head coverage (medium-high).** Dependency Review passed on `d590cb2ecf5b4bbba32bc850e72f4ec47075000c` with no vulnerable or denied packages, but that run does not qualify the later README-only commit. Gitleaks and CodeQL results must also be read from the exact candidate SHA.
 8. **Historical acceptance register drift (high).** The acceptance register contains older Alpha/M1.3 snapshots. The newest evidence-gated overlay must explicitly supersede old snapshots without deleting history.
 
 ## Safe improvement plan
@@ -67,7 +67,7 @@ The product is a native Android app with Android as the authority for permission
 ### Immediate (documentation and review integrity)
 - Correct PR #52 title/body to describe the actual MediaProjection + bounded screen-frame + microphone-session changes.
 - Keep this audit as a dated overlay. Preserve historical acceptance records and link the overlay from the current handoff/README.
-- Record explicit NOT IMPLEMENTED / NOT RUN boundaries for AV synchronization, partial streaming ASR, continuous inference, physical HONOR qualification, and Dependency Review.
+- Record explicit NOT IMPLEMENTED / NOT RUN boundaries for AV synchronization, partial streaming ASR, continuous inference, and physical HONOR qualification; record security results only against their exact source SHA.
 
 ### Next code qualification (no policy weakening)
 - Add Android 15 instrumentation for projection grant/deny/revoke, repeated session consent, resize/app-window termination, Stop during active frame delivery, and screen+mic concurrency.
