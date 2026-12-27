@@ -24,6 +24,7 @@ import android.view.accessibility.AccessibilityManager
 import android.accessibilityservice.AccessibilityServiceInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.activity.compose.setContent
 import androidx.camera.core.CameraSelector
@@ -242,7 +243,9 @@ class MainActivity : ComponentActivity() {
                 latestScreenFrame = null
                 hasLatestScreenFrame = false
                 ScreenFrameDelivery.clearPending()
-                if (isCapturingAudio) stopMicrophoneCapture(flushPartial = false)
+                if (isCapturingAudio && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    stopMicrophoneCapture(flushPartial = false)
+                }
             }
         }
     }
