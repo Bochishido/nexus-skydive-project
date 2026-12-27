@@ -31,6 +31,8 @@ class ProcessRecoveryVerifyInstrumentedTest {
         clickVisibleText(device, "Review and share report")
         waitForVisibleText(device, "Review diagnostic report")
         waitForVisibleText(device, "APP & BUILD")
+        // The preview is vertically scrollable; DEVICE is below the first card on API 35.
+        scrollUntilVisible(device, "DEVICE")
         waitForVisibleText(device, "DEVICE")
         captureEvidence(device, context, "13-device-self-test-report-restored-after-process-restart.jpg")
         scrollUntilVisible(device, "CAPABILITIES")
