@@ -1,5 +1,6 @@
 package com.bochishido.nexus.skydive.screen
 
+import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -98,7 +99,7 @@ class ScreenCaptureService : Service() {
             @Suppress("DEPRECATION")
             intent.getParcelableExtra(EXTRA_RESULT_DATA)
         }
-        if (resultCode != RESULT_OK || resultData == null) {
+        if (resultCode != Activity.RESULT_OK || resultData == null) {
             stopSelf()
             return
         }
