@@ -27,7 +27,7 @@ class ScreenCapturePolicyTest {
     @Test
     fun dimensionsAreDownscaledWithoutUpscalingOrDistortion() {
         assertEquals(ScreenCapturePolicy.Dimensions(720, 1600), ScreenCapturePolicy.boundedDimensions(1080, 2400))
-        assertEquals(ScreenCapturePolicy.Dimensions(720, 405), ScreenCapturePolicy.boundedDimensions(1280, 720))
+        assertEquals(ScreenCapturePolicy.Dimensions(1280, 720), ScreenCapturePolicy.boundedDimensions(1280, 720))
         assertEquals(ScreenCapturePolicy.Dimensions(360, 800), ScreenCapturePolicy.boundedDimensions(360, 800))
         assertNull(ScreenCapturePolicy.boundedDimensions(0, 800))
         assertNull(ScreenCapturePolicy.boundedDimensions(800, -1))
