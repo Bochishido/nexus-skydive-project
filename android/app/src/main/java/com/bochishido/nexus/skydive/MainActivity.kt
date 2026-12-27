@@ -220,6 +220,7 @@ class MainActivity : ComponentActivity() {
 
     private var screenShareStatus by mutableStateOf("Screen sharing is off. Android will ask before every capture session.")
     private var isScreenSharing by mutableStateOf(false)
+    private var screenShareMicrophoneForegroundTypeActive = false
     private var isScreenShareConsentPending = false
     private var hasLatestScreenFrame by mutableStateOf(false)
     private var screenAnalysisStatus by mutableStateOf("No shared screen frame has been analyzed.")
@@ -233,6 +234,12 @@ class MainActivity : ComponentActivity() {
             if (intent?.action != ScreenCaptureService.ACTION_STATUS_CHANGED) return
             val active = intent.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false)
             isScreenSharing = active
+            screenShareMicrophoneForegroundTypeActive = active &&
+                intent.getBooleanExtra(ScreenCaptureService.EXTRA_MICROPHONE_ACTIVE, false)
+            if (active && isCapturingAudio && !screenShareMicrophoneForegroundTypeActive) {
+                stopMicrophoneCapture(flushPartial = false)
+                audioCaptureStatus = "Screen sharing started without the microphone foreground-service type. Restart sharing after starting Listen to use voice in the background."
+            }
             screenShareStatus = intent.getStringExtra(ScreenCaptureService.EXTRA_STATUS)
                 ?: if (active) "Screen sharing active." else "Screen sharing stopped."
             if (active) {
@@ -311,16 +318,19 @@ class MainActivity : ComponentActivity() {
             if (result.resultCode == RESULT_OK && resultData != null) {
                 try {
                     isScreenSharing = true
+                    screenShareMicrophoneForegroundTypeActive = isCapturingAudio
                     startForegroundService(
                         ScreenCaptureService.startIntent(this, result.resultCode, resultData, microphoneActive = isCapturingAudio),
                     )
                     screenShareStatus = "Starting Android screen sharing…"
                 } catch (failure: Exception) {
                     isScreenSharing = false
+                    screenShareMicrophoneForegroundTypeActive = false
                     screenShareStatus = "Could not start screen sharing: ${failure.message ?: failure.javaClass.simpleName}"
                 }
             } else {
                 isScreenSharing = false
+                screenShareMicrophoneForegroundTypeActive = false
                 startService(ScreenCaptureService.stopIntent(this))
                 screenShareStatus = "Screen sharing was not approved. Nothing is being captured."
             }
@@ -1295,6 +1305,14 @@ class MainActivity : ComponentActivity() {
 
     private fun beginMicrophoneCapture() {
         if (audioCaptureJob?.isActive == true || isCapturingAudio) return
+        if (!ScreenCapturePolicy.canStartMicrophoneDuringScreenShare(
+                screenSharingActive = isScreenSharing,
+                microphoneForegroundTypeActive = screenShareMicrophoneForegroundTypeActive,
+            )
+        ) {
+            audioCaptureStatus = "To use voice while sharing, stop screen sharing, start Listen, then start screen sharing again. Android requires the microphone foreground-service type when the share session starts."
+            return
+        }
         val granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (!AudioCapturePolicy.canStart(granted, alreadyCapturing = false)) {
             audioCaptureStatus = "Microphone permission is not available. Capture remains stopped."
@@ -1704,6 +1722,7 @@ class MainActivity : ComponentActivity() {
         if (!isScreenSharing) return
         startService(ScreenCaptureService.stopIntent(this))
         isScreenSharing = false
+        screenShareMicrophoneForegroundTypeActive = false
         screenFrameCollectorJob?.cancel()
         screenFrameCollectorJob = null
         latestScreenFrame?.close()
