@@ -3,7 +3,9 @@ name: NEXUS Skydive Android — build and verify
 
 on:
   push:
-    branches: [main, "android/**", "feature/**"]
+    # Feature branches are qualified by their pull_request event; avoid a second
+    # identical emulator+APK pipeline on every push to an open PR branch.
+    branches: [main, "android/**"]
     paths:
       - "android/**"
       - ".github/workflows/android-build.yml"
@@ -12,6 +14,7 @@ on:
       - "docs/M1_4_SAFE_EXECUTION.md"
       - "docs/ENGINEERING_EVIDENCE_LEDGER.md"
       - "docs/M1_5_ANDROID_SELF_TEST_BRIDGE.md"
+      - "scripts/ci/**"
   pull_request:
     branches: [main, "feature/**"]
     paths:
@@ -22,10 +25,15 @@ on:
       - "docs/M1_4_SAFE_EXECUTION.md"
       - "docs/ENGINEERING_EVIDENCE_LEDGER.md"
       - "docs/M1_5_ANDROID_SELF_TEST_BRIDGE.md"
+      - "scripts/ci/**"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  # PR builds execute the synthetic merge tree, but reports must identify the actual source-branch head.
+  NEXUS_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
 
 concurrency:
   group: nexus-skydive-android-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
@@ -66,7 +74,7 @@ jobs:
 
       - name: Run JVM unit tests, lint, and assemble production-targeted ARM64 debug APK
         run: |
-          gradle -p android testDebugUnitTest lintDebug assembleDebug --no-daemon
+          bash scripts/ci/gradle-with-plugin-resolution-retry.sh gradle -p android testDebugUnitTest lintDebug assembleDebug --no-daemon
 
       - name: Verify APK identity, permissions, signature and checksum
         shell: bash
@@ -100,19 +108,21 @@ jobs:
           fi
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
           mkdir -p android/app/build/outputs/pec-arm64-distribution
-          cp "$apk" android/app/build/outputs/pec-arm64-distribution/NEXUS_Skydive_M14_Test_Alpha33_debug.apk
+          cp "$apk" android/app/build/outputs/pec-arm64-distribution/NEXUS_Skydive_M1_5_Alpha33_ARM64_debug.apk
           cd android/app/build/outputs/pec-arm64-distribution
-          sha256sum NEXUS_Skydive_M14_Test_Alpha33_debug.apk > SHA256SUMS.txt
+          sha256sum NEXUS_Skydive_M1_5_Alpha33_ARM64_debug.apk > SHA256SUMS.txt
           {
             echo "Project: NEXUS Skydive"
             echo "Version: 0.1.0-alpha.33"
             echo "Package: com.bochishido.nexus.skydive.m14test"
-            echo "Variant: debug (test-only; side-by-side M1.4 test app)"
-            echo "Commit: $GITHUB_SHA"
+            echo "Variant: debug (M1.5 qualification candidate; side-by-side test package)"
+            echo "Source commit: ${NEXUS_SOURCE_COMMIT:-$GITHUB_SHA}"
+            echo "Workflow checkout commit: $GITHUB_SHA"
             echo "Min SDK: 30"
             echo "Target SDK: 35"
             echo "Compile SDK: 36"
-            echo "AGP: 9.4.1"
+            echo "AGP: 9.3.2"
+            echo "Kotlin/Compose: 2.4.21"
             echo "Gradle: 9.6.0"
             echo "Signing: Gradle-generated debug certificate (ephemeral CI identity)"
             echo "Native ABI: arm64-v8a only"
@@ -125,7 +135,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gradle -p android -PskydiveEmulator=true assembleDebug assembleDebugAndroidTest --no-daemon
+          bash scripts/ci/gradle-with-plugin-resolution-retry.sh gradle -p android -PskydiveEmulator=true assembleDebug assembleDebugAndroidTest --no-daemon
           app_apk="android/app/build/outputs/apk/debug/app-debug.apk"
           test_apk="android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
           test -s "$app_apk"
@@ -152,7 +162,7 @@ jobs:
       - name: Upload installable ARM64 debug APK
         uses: actions/upload-artifact@v5
         with:
-          name: nexus-skydive-m14-test-alpha-33-debug
+          name: nexus-skydive-m1-5-arm64-debug-candidate
           path: android/app/build/outputs/pec-arm64-distribution/
           if-no-files-found: error
           retention-days: 30
@@ -203,7 +213,7 @@ jobs:
           disable-animations: true
           working-directory: ${{ github.workspace }}
           script: |
-            bash "${{ github.workspace }}/scripts/ci/run-android-emulator-tests.sh" "${{ github.workspace }}" 0
+            bash "${{ github.workspace }}/scripts/ci/run-android-emulator-tests.sh" "${{ github.workspace }}" 1
 
       - name: Upload Android 15 emulator evidence
         if: always()

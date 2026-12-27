@@ -1,0 +1,192 @@
+name: NEXUS Skydive Security Analysis
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "core/**"
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/**"
+      - ".gitleaks*"
+  pull_request:
+    branches: [main, "feature/**"]
+    paths:
+      - "android/**"
+      - "core/**"
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/**"
+      - ".gitleaks*"
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexus-skydive-security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: actions
+            build_mode: none
+          - language: javascript-typescript
+            build_mode: none
+          - language: java-kotlin
+            build_mode: manual
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build_mode }}
+          queries: security-and-quality
+
+      - name: Set up Java 17
+        if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        if: matrix.language == 'java-kotlin'
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ""
+
+      - name: Install Android SDK 36
+        if: matrix.language == 'java-kotlin'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up pinned Gradle
+        if: matrix.language == 'java-kotlin'
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.6.0"
+          cache-provider: basic
+
+      - name: Compile Android app and instrumentation for CodeQL extraction
+        if: matrix.language == 'java-kotlin'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/ci/gradle-with-plugin-resolution-retry.sh gradle -p android -PskydiveEmulator=true assembleDebug assembleDebugAndroidTest --no-daemon
+
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
+
+      - name: Upload CodeQL SARIF for PEC triage
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: nexus-codeql-${{ matrix.language }}-sarif
+          path: results/*.sarif
+          if-no-files-found: warn
+          retention-days: 30
+
+  dependency-review:
+    name: Dependency vulnerability review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Review dependency changes for known vulnerabilities
+        uses: actions/dependency-review-action@v4
+
+  gitleaks:
+    name: Git history and source secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check out full history for secret scanning
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Scan full PR commit ancestry with Gitleaks
+        shell: bash
+        env:
+          GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.24.3
+        run: |
+          set -euo pipefail
+
+          scan_range="--all"
+          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+            base_sha="$(python3 -c 'import json,os; print(json.load(open(os.environ["GITHUB_EVENT_PATH"]))["pull_request"]["base"]["sha"])')"
+            head_sha="$(python3 -c 'import json,os; print(json.load(open(os.environ["GITHUB_EVENT_PATH"]))["pull_request"]["head"]["sha"])')"
+            git fetch --no-tags origin "$base_sha" "$head_sha"
+            scan_base="$(git merge-base "$base_sha" "$head_sha")"
+            if [[ -z "$scan_base" ]]; then
+              echo "Unable to determine the PR merge base for the secret scan."
+              exit 1
+            fi
+            scan_range="$scan_base..$head_sha"
+          elif [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            before_sha="$(python3 -c 'import json,os; print(json.load(open(os.environ["GITHUB_EVENT_PATH"])).get("before", ""))')"
+            after_sha="${GITHUB_SHA}"
+            if [[ "$before_sha" =~ ^0+$ || -z "$before_sha" ]]; then
+              scan_range="--all"
+            else
+              git fetch --no-tags origin "$before_sha" "$after_sha"
+              scan_base="$(git merge-base "$before_sha" "$after_sha")"
+              if [[ -z "$scan_base" ]]; then
+                echo "Unable to determine the push merge base for the secret scan."
+                exit 1
+              fi
+              scan_range="$scan_base..$after_sha"
+            fi
+          fi
+
+          mkdir -p "$RUNNER_TEMP/gitleaks"
+          echo "GITLEAKS_SCAN_RANGE=$scan_range"
+          docker run --rm \
+            --volume "$GITHUB_WORKSPACE:/repo:ro" \
+            --volume "$RUNNER_TEMP/gitleaks:/reports" \
+            "$GITLEAKS_IMAGE" \
+            git --verbose --redact --exit-code=2 \
+              --report-format=sarif \
+              --report-path=/reports/gitleaks.sarif \
+              --log-opts="$scan_range" \
+              /repo
+
+      - name: Upload Gitleaks SARIF evidence
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: gitleaks-sarif
+          path: ${{ runner.temp }}/gitleaks/gitleaks.sarif
+          if-no-files-found: warn
+          retention-days: 30
