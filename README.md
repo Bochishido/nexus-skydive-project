@@ -3,7 +3,7 @@
 **Product:** Android-first personal AI companion  
 **Current checkpoint:** Alpha.33 · MediaProjection screen-share and concurrent live-voice source integration (qualification pending)  
 **Inspected active branch:** `feature/live-camera-local-model-inspection`  
-**Current screen-share work:** [PR #52](https://github.com/Bochishido/nexus-skydive-project/pull/52), stacked on the live-AV workstream. PR metadata still needs reconciliation with its changed-file scope.  
+**Current screen-share work:** [PR #52](https://github.com/Bochishido/nexus-skydive-project/pull/52), stacked on the live-AV workstream. PR #52 metadata was corrected on 2026-12-28; the receiver lint fix and audit are in draft follow-up [PR #57](https://github.com/Bochishido/nexus-skydive-project/pull/57).  
 **Target:** HONOR ALI-AN00 · Android 15 · ARM64  
 **Policy:** Android-only, free-first; optional user-configured NEXUS Core for connected intelligence and optional local LiteRT-LM for offline inference; no automatic paid fallback.
 
