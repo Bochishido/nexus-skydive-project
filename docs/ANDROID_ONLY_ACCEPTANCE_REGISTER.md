@@ -1,11 +1,11 @@
 # NEXUS Skydive — Android-only acceptance register
 
 **Register version:** 3.0 (current M1.5 + live-AV review overlay; historical Alpha/M1.3 records retained)  
-**Snapshot:** 23 December 2026  
+**Snapshot:** 28 December 2026  
 **Target:** HONOR ALI-AN00 / Android 15 / MagicOS 9 / ARM64  
 **Current source branch:** `feature/m1-5-device-self-test`  
 **Current M1.5 draft:** [PR #27](https://github.com/Bochishido/nexus-skydive-project/pull/27), stacked on [PR #26](https://github.com/Bochishido/nexus-skydive-project/pull/26)  
-**Current M1.5 code-bearing SHA:** 5831f39469b7ad13556116a13a3878d4f0f59c0e  
+**Current M1.5 code-bearing SHA:** ee5ac7637005d634299100b7834a88e88bde1532 (test-harness-only changes; exact-head CI NOT RUN)  
 **Live-AV review chain:** [PR #36](https://github.com/Bochishido/nexus-skydive-project/pull/36) capture foundation → [PR #37](https://github.com/Bochishido/nexus-skydive-project/pull/37) camera instrumentation; [PR #38](https://github.com/Bochishido/nexus-skydive-project/pull/38) bounded model media input → [PR #39](https://github.com/Bochishido/nexus-skydive-project/pull/39) YUV/JPEG bridge  
 **Android-only product runtime score:** **0 / 100**
 
@@ -565,3 +565,35 @@ This checkpoint supersedes the older `51132...` run table above. Every status be
 ### Milestone status
 
 M1.5 remains OPEN / DRAFT pending completed Android 15 emulator tests, complete screenshot artifacts, security completion including Dependency Review, and physical HONOR qualification. Live AV camera foundation, bounded byte-input runtime and YUV/JPEG bridge are implemented on stacked draft branches but are not yet integrated into `main` or product-accepted. No milestone is reported complete.
+
+
+---
+
+## 2026-12-28 exact-head continuation update
+
+**M1.5 branch:** `feature/m1-5-device-self-test`  
+**Latest source head:** `ee5ac7637005d634299100b7834a88e88bde1532`  
+**PR:** [#27](https://github.com/Bochishido/nexus-skydive-project/pull/27)
+
+The latest source changes are Android instrumentation-test corrections only. They do not modify production app behavior. Commits:
+- `9696270a0f6b310d1e09ebc9d3b91338dfaf91c2` — scroll to the structured report DEVICE card.
+- `143d8743b514e6b1173d94baa486bf401902d3f7` — scroll the expanded self-test card to its action.
+- `6a78bc6a9194804ebcb27f3dc0e8dab9fe19a273` — remove brittle narrow-band task-heading alignment.
+- `90751246bad5b3190deac9b93947683798fec287` — assert the actual task form title.
+- `4d06235f0c2b1ec679d3c40d14a295969dedb3b0` and `ee5ac7637005d634299100b7834a88e88bde1532` — use enabled-state checks and semantic clicks for task proposal creation.
+
+### Evidence and exact limitations
+
+- M1.5 run [51139980775](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51139980775): Android unit/lint/ARM64 build PASS; Android 15 instrumentation FAIL. The process-recovery report preview test could not find `DEVICE` because it had not scrolled the dialog. Report digest, field allowlist and privacy validation PASS.
+- Camera emulator run [51127857177](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51127857177): CameraX live-frame instrumentation PASS; shared UI tests FAIL.
+- Image bridge run [51127854972](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51127854972): Android build stage PASS; shared UI tests FAIL. Latest bridge run [51139359779](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51139359779) also failed in emergency-stop/process-recovery UI paths.
+- Security run [51139980742](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51139980742): CodeQL Actions/Java-Kotlin/JavaScript-TypeScript and Gitleaks PASS; Dependency Review BLOCKED because repository Dependency Graph is disabled (issue #31).
+- The new head `ee5ac7637005d634299100b7834a88e88bde1532` had no visible GitHub Actions run or commit status at the time of this update. Its fixes are therefore NOT VERIFIED.
+
+### Three major upgrade gates
+
+1. **M1.5/M1.4 reliability:** exact-head emulator, report preview/integrity/privacy, task approval/revocation/restart recovery, visual screenshot review and APK integrity.
+2. **Live camera-to-local-model:** foreground CameraX capture → bounded frame queue → stride/crop/rotation-safe JPEG → LiteRT-LM byte input → bounded cancellable inference; real model output and buffer cleanup required.
+3. **Interruptible bilingual live A/V:** partial/streaming ASR, VAD/turn detection, barge-in, timestamped audio/video fusion, TTS, and durable background-task continuity with explicit consent and Stop/takeover.
+
+The runtime acceptance score remains **0/100**. Source implementation and hosted test evidence do not award physical-device acceptance points. HONOR qualification is NOT RUN; real local multimodal inference is NOT demonstrated; live duplex voice/background continuity is NOT implemented. No merge or release is claimed.
