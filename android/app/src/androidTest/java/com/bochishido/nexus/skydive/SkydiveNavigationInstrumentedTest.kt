@@ -189,8 +189,14 @@ class SkydiveNavigationInstrumentedTest {
                 clickVisibleText(device, "Review and share report")
                 waitForVisibleText(device, "Review diagnostic report")
                 waitForVisibleText(device, "APP & BUILD")
+                // The report is intentionally a bounded, internally scrollable dialog.
+                // Verify each section as it is brought into the visible viewport instead
+                // of requiring off-screen text to appear in UiAutomator's visible tree.
+                scrollUntilVisible(device, "DEVICE")
                 waitForVisibleText(device, "DEVICE")
+                scrollUntilVisible(device, "CAPABILITIES")
                 waitForVisibleText(device, "CAPABILITIES")
+                scrollUntilVisible(device, "CHECK RESULTS")
                 waitForVisibleText(device, "CHECK RESULTS")
                 waitForVisibleTextContaining(device, "BLOCKED")
                 check(device.findObject(By.textContains("schemaVersion")) == null) {
@@ -256,8 +262,9 @@ class SkydiveNavigationInstrumentedTest {
         waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
-        // Approval status is in the summary panel above the task list.
-        scrollToTop(device)
+        // The operation result is rendered in LOCAL EXECUTION STATUS below the task form.
+        // Scroll to that live status rather than returning to the top of the Tasks page.
+        scrollUntilVisibleContaining(device, "One-shot approval prepared for", attempts = 24)
         waitForVisibleTextContaining(device, "One-shot approval prepared for", 15_000)
         clickVisibleTextContaining(device, "SAFETY")
         waitForVisibleText(device, "Approvals")
@@ -296,8 +303,9 @@ class SkydiveNavigationInstrumentedTest {
         waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
-        // Approval status is in the summary panel above the task list.
-        scrollToTop(device)
+        // The operation result is rendered in LOCAL EXECUTION STATUS below the task form.
+        // Scroll to that live status rather than returning to the top of the Tasks page.
+        scrollUntilVisibleContaining(device, "One-shot approval prepared for", attempts = 24)
         waitForVisibleTextContaining(device, "One-shot approval prepared for", 15_000)
         clickVisibleTextContaining(device, "SAFETY")
         scrollUntilVisible(device, "Approve once")
