@@ -4,11 +4,14 @@ import android.Manifest
 import android.app.ActivityManager
 import android.content.pm.PackageManager
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
+import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.os.SystemClock
 import android.os.Handler
@@ -21,6 +24,7 @@ import android.view.accessibility.AccessibilityManager
 import android.accessibilityservice.AccessibilityServiceInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.activity.compose.setContent
 import androidx.camera.core.CameraSelector
@@ -66,7 +70,13 @@ import com.google.ai.edge.litertlm.ToolCall
 import kotlinx.coroutines.flow.Flow
 import com.bochishido.nexus.skydive.character.CompanionIdentity
 import com.bochishido.nexus.skydive.camera.CameraCapturePolicy
-import com.bochishido.nexus.skydive.camera.CameraXStillCaptureSession
+import com.bochishido.nexus.skydive.camera.CameraXLiveAnalysisSession
+import com.bochishido.nexus.skydive.camera.LatestOnlyLiveVideoFrameBuffer
+import com.bochishido.nexus.skydive.camera.LiveVideoFrame
+import com.bochishido.nexus.skydive.camera.Yuv420888JpegEncoder
+import com.bochishido.nexus.skydive.screen.ScreenCaptureService
+import com.bochishido.nexus.skydive.screen.ScreenFrame
+import com.bochishido.nexus.skydive.screen.ScreenFrameDelivery
 import com.bochishido.nexus.skydive.chat.ChatHistoryPolicy
 import com.bochishido.nexus.skydive.chat.ChatImageAttachmentPolicy
 import com.bochishido.nexus.skydive.chat.SkydiveChatHistoryStore
@@ -119,7 +129,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -138,8 +147,6 @@ import com.bochishido.nexus.skydive.diagnostics.GitHubDeviceReportException
 import com.bochishido.nexus.skydive.diagnostics.GitHubReportCredentialStore
 import com.bochishido.nexus.skydive.diagnostics.GitHubReportPolicy
 import java.util.Locale
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 class MainActivity : ComponentActivity() {
     private var gateState by mutableStateOf(ExecutionGate.snapshot())
@@ -210,6 +217,39 @@ class MainActivity : ComponentActivity() {
     private var naraSarRuntime: NaraSarAsrRuntime? = null
     private var naraSarDownloadJob: Job? = null
 
+    private var screenShareStatus by mutableStateOf("Screen sharing is off. Android will ask before every capture session.")
+    private var isScreenSharing by mutableStateOf(false)
+    private var isScreenShareConsentPending = false
+    private var hasLatestScreenFrame by mutableStateOf(false)
+    private var screenAnalysisStatus by mutableStateOf("No shared screen frame has been analyzed.")
+    private var screenAnalysisOutput by mutableStateOf("")
+    private var latestScreenFrame: ScreenFrame? = null
+    private var screenFrameCollectorJob: Job? = null
+    private var screenAnalysisJob: Job? = null
+    private var screenShareReceiverRegistered = false
+    private val screenShareStatusReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (intent?.action != ScreenCaptureService.ACTION_STATUS_CHANGED) return
+            val active = intent.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false)
+            isScreenSharing = active
+            screenShareStatus = intent.getStringExtra(ScreenCaptureService.EXTRA_STATUS)
+                ?: if (active) "Screen sharing active." else "Screen sharing stopped."
+            if (active) {
+                startScreenFrameCollector()
+            } else {
+                screenFrameCollectorJob?.cancel()
+                screenFrameCollectorJob = null
+                latestScreenFrame?.close()
+                latestScreenFrame = null
+                hasLatestScreenFrame = false
+                ScreenFrameDelivery.clearPending()
+                if (isCapturingAudio && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    stopMicrophoneCapture(flushPartial = false)
+                }
+            }
+        }
+    }
+
     private var cameraStatus by mutableStateOf("Camera is off. No image is captured unless you explicitly start the camera.")
     private var cameraLensFacing by mutableStateOf(CameraSelector.LENS_FACING_BACK)
     private var isCameraActive by mutableStateOf(false)
@@ -218,7 +258,9 @@ class MainActivity : ComponentActivity() {
     private var cameraAnalysisStatus by mutableStateOf("Local camera analysis is idle.")
     private var cameraAnalysisOutput by mutableStateOf("")
     private var cameraPreviewView: PreviewView? = null
-    private var cameraSession: CameraXStillCaptureSession? = null
+    private var cameraFrameBuffer: LatestOnlyLiveVideoFrameBuffer? = null
+    private var hasLatestCameraFrame by mutableStateOf(false)
+    private var cameraSession: CameraXLiveAnalysisSession? = null
     private var cameraImageJob: Job? = null
     private var chatJob: Job? = null
     private lateinit var chatHistoryStore: SkydiveChatHistoryStore
@@ -261,6 +303,28 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    private val screenCaptureLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            isScreenShareConsentPending = false
+            val resultData = result.data
+            if (result.resultCode == RESULT_OK && resultData != null) {
+                try {
+                    isScreenSharing = true
+                    startForegroundService(
+                        ScreenCaptureService.startIntent(this, result.resultCode, resultData, microphoneActive = isCapturingAudio),
+                    )
+                    screenShareStatus = "Starting Android screen sharing…"
+                } catch (failure: Exception) {
+                    isScreenSharing = false
+                    screenShareStatus = "Could not start screen sharing: ${failure.message ?: failure.javaClass.simpleName}"
+                }
+            } else {
+                isScreenSharing = false
+                startService(ScreenCaptureService.stopIntent(this))
+                screenShareStatus = "Screen sharing was not approved. Nothing is being captured."
+            }
+        }
+
     private val cameraPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
@@ -297,6 +361,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        registerScreenShareStatusReceiver()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         runtimeViewModel = ViewModelProvider(this)[SkydiveRuntimeViewModel::class.java]
         modelRuntime = runtimeViewModel.runtime
@@ -530,9 +595,18 @@ class MainActivity : ComponentActivity() {
                 onSetCloudAudioTranscriptionEnabled = ::updateCloudAudioTranscriptionEnabled,
                 onStartMicrophoneCapture = ::startMicrophoneCapture,
                 onStopMicrophoneCapture = ::stopMicrophoneCapture,
+                screenShareStatus = screenShareStatus,
+                isScreenSharing = isScreenSharing,
+                onStartScreenSharing = ::startScreenSharing,
+                onStopScreenSharing = ::stopScreenSharing,
+                hasLatestScreenFrame = hasLatestScreenFrame,
+                screenAnalysisStatus = screenAnalysisStatus,
+                screenAnalysisOutput = screenAnalysisOutput,
+                onAnalyzeLatestScreen = ::analyzeLatestScreenFrame,
                 cameraStatus = cameraStatus,
                 cameraFacingLabel = if (cameraLensFacing == CameraSelector.LENS_FACING_FRONT) "FRONT" else "BACK",
                 isCameraActive = isCameraActive,
+                hasLatestCameraFrame = hasLatestCameraFrame,
                 isCapturingCameraImage = isCapturingCameraImage,
                 isAnalyzingCameraImage = isAnalyzingCameraImage,
                 cameraAnalysisStatus = cameraAnalysisStatus,
@@ -1529,6 +1603,114 @@ class MainActivity : ComponentActivity() {
         job.cancel()
     }
 
+    private fun registerScreenShareStatusReceiver() {
+        if (screenShareReceiverRegistered) return
+        val filter = IntentFilter(ScreenCaptureService.ACTION_STATUS_CHANGED)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(screenShareStatusReceiver, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(screenShareStatusReceiver, filter)
+        }
+        screenShareReceiverRegistered = true
+    }
+
+    private fun startScreenFrameCollector() {
+        if (screenFrameCollectorJob?.isActive == true) return
+        screenFrameCollectorJob = activityScope.launch {
+            try {
+                while (isScreenSharing) {
+                    val frame = ScreenFrameDelivery.receive()
+                    val previous = latestScreenFrame
+                    latestScreenFrame = frame
+                    previous?.close()
+                    hasLatestScreenFrame = true
+                    screenShareStatus = "Screen sharing active · latest bounded frame ready for local analysis."
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } finally {
+                if (!isScreenSharing) screenFrameCollectorJob = null
+            }
+        }
+    }
+
+    private fun analyzeLatestScreenFrame() {
+        val frame = latestScreenFrame
+        if (!isScreenSharing || frame == null || frame.isClosed) {
+            screenAnalysisStatus = "Start screen sharing and wait for a fresh frame before analysis."
+            return
+        }
+        val runtime = modelRuntime
+        if (!localModelState.canStartLiveSession || runtime?.isReady != true) {
+            screenAnalysisStatus = "Import and initialize a compatible local LiteRT-LM model first. No screen content was uploaded."
+            return
+        }
+        if (!canStartLocalModelOperation()) {
+            screenAnalysisStatus = "Finish or stop the current model operation before analyzing the shared screen."
+            return
+        }
+        val inputBytes = frame.copyJpegBytes()
+        screenAnalysisOutput = ""
+        screenAnalysisStatus = "Analyzing the newest shared-screen frame locally…"
+        screenAnalysisJob = activityScope.launch {
+            val accumulator = LocalInferenceResponseAccumulator()
+            try {
+                runtime.streamMultimodalBytes(
+                    prompt = "Describe the current Android screen. Identify the active app, visible interface, important text and controls, and what appears to be happening. Be precise; distinguish readable text from inference.",
+                    imageBytes = inputBytes,
+                ).collect { message ->
+                    accumulator.accept(message)
+                    screenAnalysisOutput = accumulator.text.takeLast(MAX_CAMERA_OUTPUT_CHARS)
+                }
+                screenAnalysisStatus = when (accumulator.outcomeAfterNormalCompletion()) {
+                    LocalInferenceResponseOutcome.COMPLETE -> "Shared-screen frame analyzed locally. Temporary image bytes wiped."
+                    LocalInferenceResponseOutcome.DISPLAY_TRUNCATED -> "Analysis completed; displayed response was capped. Temporary image bytes wiped."
+                    LocalInferenceResponseOutcome.EMPTY_RESPONSE -> "The local model returned no readable screen analysis."
+                    LocalInferenceResponseOutcome.INTERRUPTED -> "Screen analysis was interrupted."
+                }
+            } catch (cancelled: CancellationException) {
+                screenAnalysisStatus = "Screen analysis cancelled."
+                throw cancelled
+            } catch (failure: OutOfMemoryError) {
+                screenAnalysisStatus = "Android ran out of memory during screen analysis. The request was stopped."
+            } catch (failure: Exception) {
+                screenAnalysisStatus = "Local screen analysis failed: ${failure.message ?: failure.javaClass.simpleName}"
+            } finally {
+                inputBytes.fill(0)
+                screenAnalysisJob = null
+            }
+        }
+    }
+
+    private fun startScreenSharing() {
+        if (isScreenSharing) return
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        screenShareStatus = "Waiting for Android's screen-sharing approval…"
+        isScreenShareConsentPending = true
+        if (isCapturingAudio) {
+            // Start a microphone-only foreground service while the Activity is
+            // still visible. After Android grants projection, the same service
+            // is promoted to the combined microphone + mediaProjection types.
+            startForegroundService(ScreenCaptureService.microphoneOnlyIntent(this))
+        }
+        screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
+    }
+
+    private fun stopScreenSharing() {
+        if (!isScreenSharing) return
+        startService(ScreenCaptureService.stopIntent(this))
+        isScreenSharing = false
+        screenFrameCollectorJob?.cancel()
+        screenFrameCollectorJob = null
+        latestScreenFrame?.close()
+        latestScreenFrame = null
+        hasLatestScreenFrame = false
+        screenAnalysisJob?.cancel()
+        ScreenFrameDelivery.clearPending()
+        screenShareStatus = "Stopping screen sharing…"
+    }
+
     private fun startCameraCapture() {
         if (isCameraActive || cameraSession != null) return
         val permissionGranted =
@@ -1539,7 +1721,8 @@ class MainActivity : ComponentActivity() {
             return
         }
         isCameraActive = true
-        cameraStatus = "Opening the ${cameraFacingName()} camera preview…"
+        hasLatestCameraFrame = false
+        cameraStatus = "Opening the ${cameraFacingName()} camera preview and memory-only frame analyzer…"
         bindCameraPreviewIfReady()
     }
 
@@ -1559,6 +1742,7 @@ class MainActivity : ComponentActivity() {
         if (!isCameraActive || cameraSession != null) return
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             isCameraActive = false
+            hasLatestCameraFrame = false
             cameraStatus = "Camera permission is unavailable. Camera remains off."
             return
         }
@@ -1568,28 +1752,41 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        lateinit var session: CameraXStillCaptureSession
-        session = CameraXStillCaptureSession(
+        val frameBuffer = LatestOnlyLiveVideoFrameBuffer()
+        lateinit var session: CameraXLiveAnalysisSession
+        session = CameraXLiveAnalysisSession(
             context = applicationContext,
             lifecycleOwner = this,
+            frameBuffer = frameBuffer,
             previewView = view,
             lensFacing = cameraLensFacing,
             onReady = {
                 if (cameraSession === session && isCameraActive) {
-                    cameraStatus = "${cameraFacingName()} camera active. Capture a still image only when you press Capture & analyze."
+                    cameraStatus = "${cameraFacingName()} camera active · one sampled frame maximum · memory only. Nothing reaches the model until you tap Analyze latest frame."
                 } else {
                     session.close()
+                }
+            },
+            onFrameAvailable = {
+                runOnUiThread {
+                    if (cameraSession === session && isCameraActive) {
+                        hasLatestCameraFrame = frameBuffer.depth > 0
+                        cameraStatus = "${cameraFacingName()} camera active · newest bounded frame ready in memory."
+                    }
                 }
             },
             onFailure = { message ->
                 if (cameraSession === session) {
                     cameraSession = null
+                    cameraFrameBuffer = null
                     isCameraActive = false
+                    hasLatestCameraFrame = false
                     cameraStatus = message
                     session.close()
                 }
             },
         )
+        cameraFrameBuffer = frameBuffer
         cameraSession = session
         session.start()
     }
@@ -1615,6 +1812,8 @@ class MainActivity : ComponentActivity() {
         }
         val previousSession = cameraSession
         cameraSession = null
+        cameraFrameBuffer = null
+        hasLatestCameraFrame = false
         previousSession?.close()
         cameraLensFacing = nextFacing
         cameraStatus = "Switching to the ${cameraFacingName()} camera…"
@@ -1629,6 +1828,8 @@ class MainActivity : ComponentActivity() {
     ) {
         val previous = cameraSession
         cameraSession = null
+        cameraFrameBuffer = null
+        hasLatestCameraFrame = false
         isCameraActive = false
         previous?.close()
         cameraImageJob?.cancel()
@@ -1636,9 +1837,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun captureAndAnalyzeCameraImage() {
-        val session = cameraSession
-        if (!isCameraActive || session == null) {
-            cameraAnalysisStatus = "Start the camera preview before capturing an image."
+        val frameBuffer = cameraFrameBuffer
+        if (!isCameraActive || cameraSession == null || frameBuffer == null) {
+            cameraAnalysisStatus = "Start the camera preview before analyzing a frame."
+            return
+        }
+        if (!hasLatestCameraFrame || frameBuffer.depth == 0) {
+            cameraAnalysisStatus = "Waiting for a fresh sampled frame. Keep the camera preview open and try again."
             return
         }
         val runtime = modelRuntime
@@ -1648,45 +1853,41 @@ class MainActivity : ComponentActivity() {
         }
         if (!canStartLocalModelOperation()) {
             cameraAnalysisStatus =
-                "Finish the active chat, resolve its tool approval, or stop the current model operation before analyzing a camera image."
+                "Finish the active chat, resolve its tool approval, or stop the current model operation before analyzing a camera frame."
             return
         }
 
-        val capturedFile = File(cacheDir, "nexus-camera-source-${UUID.randomUUID()}.jpg")
-        val modelInputFile = File(cacheDir, "nexus-camera-input-${UUID.randomUUID()}.jpg")
         cameraAnalysisOutput = ""
         isCapturingCameraImage = true
         isAnalyzingCameraImage = false
-        cameraAnalysisStatus = "Capturing one camera still. No video is recorded and no image is sent to the cloud."
+        cameraAnalysisStatus = "Taking the newest sampled frame from the one-frame memory buffer. Nothing is submitted automatically."
 
         cameraImageJob = activityScope.launch {
+            var frame: LiveVideoFrame? = null
+            var modelInputBytes: ByteArray? = null
             try {
-                suspendCancellableCoroutine<File> { continuation ->
-                    session.captureStill(
-                        targetFile = capturedFile,
-                        onSaved = { file ->
-                            if (continuation.isActive) continuation.resume(file) else file.delete()
-                        },
-                        onError = { message ->
-                            capturedFile.delete()
-                            if (continuation.isActive) {
-                                continuation.resumeWithException(IllegalStateException(message))
-                            }
-                        },
-                    )
+                frame = frameBuffer.takeLatest()
+                    ?: error("No fresh camera frame was available. Wait for the next sample and try again.")
+                hasLatestCameraFrame = frameBuffer.depth > 0
+                val ownedFrame = checkNotNull(frame)
+                cameraAnalysisStatus = "Encoding one bounded camera frame in memory…"
+                modelInputBytes = withContext(NonCancellable + Dispatchers.IO) {
+                    try {
+                        Yuv420888JpegEncoder().encode(ownedFrame)
+                    } finally {
+                        ownedFrame.close()
+                    }
                 }
-
+                currentCoroutineContext().ensureActive()
                 isCapturingCameraImage = false
-                cameraAnalysisStatus = "Preparing a bounded 1,280-pixel local image input…"
-                val inputBytes = withContext(Dispatchers.IO) {
-                    prepareCameraImageForLocalModel(capturedFile, modelInputFile)
-                }
                 isAnalyzingCameraImage = true
-                cameraAnalysisStatus = "Analyzing the captured still with the local LiteRT-LM model. No network request is made."
+                cameraAnalysisStatus = "Analyzing the requested frame with local LiteRT-LM. No network request is made."
+                val encoded = checkNotNull(modelInputBytes)
+                val inputBytes = encoded.size
                 val accumulator = LocalInferenceResponseAccumulator()
-                runtime.streamMultimodal(
+                runtime.streamMultimodalBytes(
                     prompt = CAMERA_IMAGE_PROMPT,
-                    imageFile = modelInputFile,
+                    imageBytes = encoded,
                 ).collect { message ->
                     accumulator.accept(message)
                     cameraAnalysisOutput = accumulator.text.takeLast(MAX_CAMERA_OUTPUT_CHARS)
@@ -1694,19 +1895,19 @@ class MainActivity : ComponentActivity() {
 
                 cameraAnalysisStatus = when (accumulator.outcomeAfterNormalCompletion()) {
                     LocalInferenceResponseOutcome.COMPLETE ->
-                        "Local image analysis completed · ${inputBytes} bytes · temporary image deleted."
+                        "Local frame analysis completed · $inputBytes bytes · frame and JPEG buffers wiped."
                     LocalInferenceResponseOutcome.DISPLAY_TRUNCATED ->
-                        "Local image analysis completed; displayed text was capped. Temporary image deleted."
+                        "Local frame analysis completed; displayed text was capped · $inputBytes bytes · buffers wiped."
                     LocalInferenceResponseOutcome.EMPTY_RESPONSE ->
-                        "The local model returned no text for this image. This is not counted as a successful analysis."
+                        "The local model returned no text for this frame. This is not counted as a successful analysis."
                     LocalInferenceResponseOutcome.INTERRUPTED ->
-                        "Local image analysis was interrupted."
+                        "Local frame analysis was interrupted."
                 }
             } catch (cancelled: CancellationException) {
-                cameraAnalysisStatus = "Local camera analysis cancelled. Temporary image will be deleted."
+                cameraAnalysisStatus = "Local camera analysis cancelled. In-memory frame and JPEG buffers will be wiped."
                 throw cancelled
             } catch (failure: OutOfMemoryError) {
-                cameraAnalysisStatus = "Android ran out of memory while preparing or analyzing this image. The temporary image will be deleted."
+                cameraAnalysisStatus = "Android ran out of memory while encoding or analyzing this frame. The request was stopped."
             } catch (failure: Exception) {
                 cameraAnalysisStatus =
                     "Local camera analysis failed: ${failure.message ?: failure.javaClass.simpleName}. No cloud fallback was attempted."
@@ -1714,9 +1915,10 @@ class MainActivity : ComponentActivity() {
                 isCapturingCameraImage = false
                 isAnalyzingCameraImage = false
                 withContext(NonCancellable + Dispatchers.IO) {
-                    capturedFile.delete()
-                    modelInputFile.delete()
+                    frame?.close()
+                    modelInputBytes?.fill(0)
                 }
+                hasLatestCameraFrame = isCameraActive && cameraFrameBuffer?.depth == 1
                 cameraImageJob = null
             }
         }
@@ -2420,20 +2622,24 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        // Live capture never continues after the app leaves the foreground.
-        stopMicrophoneCapture(flushPartial = false)
-        stopTtsPlayback()
-        audioTranscriptionJob?.cancel()
-        clearPendingOfflineAudioChunks()
-        audioTranscriptionCheckJob?.cancel()
-        naraSarDownloadJob?.cancel()
-        val activeNaraSarRuntime = naraSarRuntime
-        naraSarRuntime = null
-        if (activeNaraSarRuntime != null) {
-            val activeAsrJob = audioTranscriptionJob
-            naraSarCleanupJob = nativeCleanupScope.launch {
-                activeAsrJob?.cancelAndJoin()
-                activeNaraSarRuntime.close()
+        // Screen sharing is an explicit MediaProjection foreground-service session.
+        // Its optional microphone remains active only when the service also holds
+        // the microphone foreground-service type.
+        if (!isScreenSharing && !isScreenShareConsentPending) {
+            stopMicrophoneCapture(flushPartial = false)
+            stopTtsPlayback()
+            audioTranscriptionJob?.cancel()
+            clearPendingOfflineAudioChunks()
+            audioTranscriptionCheckJob?.cancel()
+            naraSarDownloadJob?.cancel()
+            val activeNaraSarRuntime = naraSarRuntime
+            naraSarRuntime = null
+            if (activeNaraSarRuntime != null) {
+                val activeAsrJob = audioTranscriptionJob
+                naraSarCleanupJob = nativeCleanupScope.launch {
+                    activeAsrJob?.cancelAndJoin()
+                    activeNaraSarRuntime.close()
+                }
             }
         }
         stopCameraCapture("Camera stopped because NEXUS left the foreground.")
@@ -2462,6 +2668,17 @@ class MainActivity : ComponentActivity() {
         cameraSession?.close()
         cameraSession = null
         cameraPreviewView = null
+        isScreenShareConsentPending = false
+        if (isScreenSharing) stopScreenSharing()
+        screenFrameCollectorJob?.cancel()
+        screenAnalysisJob?.cancel()
+        latestScreenFrame?.close()
+        latestScreenFrame = null
+        if (screenShareReceiverRegistered) {
+            unregisterReceiver(screenShareStatusReceiver)
+            screenShareReceiverRegistered = false
+        }
+        ScreenFrameDelivery.clearPending()
         audioTranscriptionJob?.cancel()
         clearPendingOfflineAudioChunks()
         audioTranscriptionCheckJob?.cancel()
@@ -2526,7 +2743,7 @@ class MainActivity : ComponentActivity() {
                 chatOrApprovalActive = isSendingChat || chatJob?.isActive == true || isResolvingAgentTool,
                 pendingToolApproval = runtimeViewModel.pendingAgentToolProposal != null,
                 cameraAnalysisActive = isCapturingCameraImage || isAnalyzingCameraImage ||
-                    cameraImageJob?.isActive == true,
+                    cameraImageJob?.isActive == true || screenAnalysisJob?.isActive == true,
             ),
         )
 

@@ -106,6 +106,14 @@ jobs:
             echo "Missing CAMERA permission for the user-initiated CameraX still-image path."
             exit 1
           fi
+          if ! echo "$permissions" | grep -q "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"; then
+            echo "Missing FOREGROUND_SERVICE_MEDIA_PROJECTION permission for Android screen sharing."
+            exit 1
+          fi
+          if ! echo "$permissions" | grep -q "android.permission.FOREGROUND_SERVICE_MICROPHONE"; then
+            echo "Missing FOREGROUND_SERVICE_MICROPHONE permission for concurrent background live voice."
+            exit 1
+          fi
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
           mkdir -p android/app/build/outputs/pec-arm64-distribution
           cp "$apk" android/app/build/outputs/pec-arm64-distribution/NEXUS_Skydive_M1_5_Alpha33_ARM64_debug.apk

@@ -290,9 +290,18 @@ fun SkydiveDashboard(
     onSetCloudAudioTranscriptionEnabled: (Boolean) -> Unit,
     onStartMicrophoneCapture: () -> Unit,
     onStopMicrophoneCapture: () -> Unit,
+    screenShareStatus: String,
+    isScreenSharing: Boolean,
+    onStartScreenSharing: () -> Unit,
+    onStopScreenSharing: () -> Unit,
+    hasLatestScreenFrame: Boolean,
+    screenAnalysisStatus: String,
+    screenAnalysisOutput: String,
+    onAnalyzeLatestScreen: () -> Unit,
     cameraStatus: String,
     cameraFacingLabel: String,
     isCameraActive: Boolean,
+    hasLatestCameraFrame: Boolean,
     isCapturingCameraImage: Boolean,
     isAnalyzingCameraImage: Boolean,
     cameraAnalysisStatus: String,
@@ -572,6 +581,14 @@ fun SkydiveDashboard(
                         isCapturingAudio = isCapturingAudio,
                         onStartMicrophoneCapture = onStartMicrophoneCapture,
                         onStopMicrophoneCapture = onStopMicrophoneCapture,
+                        screenShareStatus = screenShareStatus,
+                        isScreenSharing = isScreenSharing,
+                        onStartScreenSharing = onStartScreenSharing,
+                        onStopScreenSharing = onStopScreenSharing,
+                        hasLatestScreenFrame = hasLatestScreenFrame,
+                        screenAnalysisStatus = screenAnalysisStatus,
+                        screenAnalysisOutput = screenAnalysisOutput,
+                        onAnalyzeLatestScreen = onAnalyzeLatestScreen,
                         onOpenCamera = {
                             destination = SkydiveDestination.DASHBOARD
                             onStartCamera()
@@ -604,6 +621,7 @@ fun SkydiveDashboard(
                         cameraStatus = cameraStatus,
                         cameraFacingLabel = cameraFacingLabel,
                         isCameraActive = isCameraActive,
+                        hasLatestCameraFrame = hasLatestCameraFrame,
                         isCapturingCameraImage = isCapturingCameraImage,
                         isAnalyzingCameraImage = isAnalyzingCameraImage,
                         cameraAnalysisStatus = cameraAnalysisStatus,
@@ -615,7 +633,8 @@ fun SkydiveDashboard(
                         onCaptureAndAnalyzeCameraImage = onCaptureAndAnalyzeCameraImage,
                         onCancelCameraAnalysis = onCancelCameraAnalysis,
                         onOpenSettings = { destination = SkydiveDestination.SETTINGS },
-                        onRunInferenceSmokeTest, onCancelInference,
+                        onRunInferenceSmokeTest = onRunInferenceSmokeTest,
+                        onCancelInference = onCancelInference,
                     )
                     SkydiveDestination.TASKS -> TasksPage(
                         gate = gate,
@@ -1118,6 +1137,14 @@ private fun ChatPage(
     isCapturingAudio: Boolean,
     onStartMicrophoneCapture: () -> Unit,
     onStopMicrophoneCapture: () -> Unit,
+    screenShareStatus: String,
+    isScreenSharing: Boolean,
+    onStartScreenSharing: () -> Unit,
+    onStopScreenSharing: () -> Unit,
+    hasLatestScreenFrame: Boolean,
+    screenAnalysisStatus: String,
+    screenAnalysisOutput: String,
+    onAnalyzeLatestScreen: () -> Unit,
     onOpenCamera: () -> Unit,
     ttsVoiceId: String,
     ttsVoiceInstalled: Boolean,
@@ -1340,6 +1367,32 @@ private fun ChatPage(
                     Text("Camera", fontSize = 10.sp, maxLines = 1)
                 }
                 OutlinedButton(
+                    onClick = if (isScreenSharing) onStopScreenSharing else onStartScreenSharing,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = if (isScreenSharing) Copper else SeaGlass,
+                    ),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        if (isScreenSharing) Copper.copy(alpha = 0.7f) else SeaGlass.copy(alpha = 0.45f),
+                    ),
+                ) {
+                    Text(if (isScreenSharing) "Stop share" else "Share", fontSize = 10.sp, maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onAnalyzeLatestScreen,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    enabled = hasLatestScreenFrame && !isSending,
+                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = if (hasLatestScreenFrame) SeaGlass else Muted,
+                    ),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+                ) {
+                    Text("Analyze", fontSize = 10.sp, maxLines = 1)
+                }
+                OutlinedButton(
                     onClick = onOpenTtsSetup,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
@@ -1347,6 +1400,19 @@ private fun ChatPage(
                     border = androidx.compose.foundation.BorderStroke(1.dp, Line),
                 ) {
                     Text("Voice", fontSize = 10.sp, maxLines = 1)
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    screenShareStatus,
+                    color = if (isScreenSharing) SeaGlass else Muted,
+                    fontSize = 10.sp,
+                    maxLines = 2,
+                )
+                Text(screenAnalysisStatus, color = Muted, fontSize = 10.sp, maxLines = 2)
+                if (screenAnalysisOutput.isNotBlank()) {
+                    Text(screenAnalysisOutput, color = Paper, fontSize = 12.sp, maxLines = 5)
                 }
             }
 
@@ -1532,6 +1598,7 @@ private fun DashboardPage(
     cameraStatus: String,
     cameraFacingLabel: String,
     isCameraActive: Boolean,
+    hasLatestCameraFrame: Boolean,
     isCapturingCameraImage: Boolean,
     isAnalyzingCameraImage: Boolean,
     cameraAnalysisStatus: String,
@@ -1696,7 +1763,7 @@ private fun DashboardPage(
             }
         }
 
-        SectionHeading("VISUAL INPUT", "CameraX still capture · local model only")
+        SectionHeading("VISUAL INPUT", "CameraX latest-frame analysis · local model only")
         PanelCard {
             Row(
                 Modifier.fillMaxWidth(),
@@ -1705,12 +1772,12 @@ private fun DashboardPage(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Camera", color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Single still image · no continuous video", color = Muted, fontSize = 10.sp)
+                    Text("One sampled frame at a time · memory only", color = Muted, fontSize = 10.sp)
                 }
                 StatusPill(if (isCameraActive) "$cameraFacingLabel ACTIVE" else "OFF", if (isCameraActive) SeaGlass else Muted)
             }
             Text(
-                "The camera opens only after your action. Captured images are analyzed by the initialized local model and temporary files are deleted.",
+                "The camera opens only after your action and keeps at most one sampled frame in memory. Nothing is sent to the model until you tap Analyze latest frame. No recording or cloud request is made.",
                 color = Muted,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
@@ -1752,14 +1819,15 @@ private fun DashboardPage(
             Button(
                 onClick = onCaptureAndAnalyzeCameraImage,
                 modifier = Modifier.fillMaxWidth(),
-                enabled = isCameraActive && localModel.engineReady && !isCapturingCameraImage && !isAnalyzingCameraImage,
+                enabled = isCameraActive && hasLatestCameraFrame && localModel.engineReady && !isCapturingCameraImage && !isAnalyzingCameraImage,
                 colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
             ) {
                 Text(
                     when {
-                        isCapturingCameraImage -> "Capturing…"
+                        isCapturingCameraImage -> "Encoding frame…"
                         isAnalyzingCameraImage -> "Analyzing locally…"
-                        else -> "Capture one still and analyze"
+                        !hasLatestCameraFrame -> "Waiting for fresh frame…"
+                        else -> "Analyze latest frame"
                     },
                     fontSize = 12.sp,
                 )
