@@ -14,7 +14,7 @@ NEXUS Core already contains a bounded research pipeline in `core/src/research/en
 
 Core documentation also describes a user-reviewed local memory workflow and a deterministic GridWorld Simulation Lab. The latter tests bounded planning and reproducibility using hand-written policies; it is not a materials simulator or a scientific discovery result.
 
-Research Engine v0 remains digital-only.Research Engine v0 is digital-only. It can search and read approved sources, inspect code and datasets, formulate hypotheses, run bounded computational work in an isolated environment, and prepare evidence-backed reports. It cannot conduct physical experiments or operate laboratory/factory equipment.
+Research Engine v0 remains digital-only. The current Core implementation retrieves only explicitly supplied HTTPS sources from a fixed allowlist and bounded Project Vault excerpts, then produces a structured, source-constrained brief. The first extension is an integrity-checkable research-run manifest. Controlled search, semantic citation evaluation, reproducible computational experiments, and broader report generation are later stages, not current capabilities. No physical experiment or laboratory/factory equipment operation is included.
 
 The objective is to make NEXUS better at answering:
 
