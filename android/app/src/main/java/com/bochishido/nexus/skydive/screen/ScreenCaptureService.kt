@@ -1,0 +1,299 @@
+package com.bochishido.nexus.skydive.screen
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.Image
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.os.SystemClock
+import android.view.WindowManager
+import android.content.pm.ServiceInfo
+import java.io.ByteArrayOutputStream
+import kotlin.math.roundToInt
+
+/**
+ * User-consented Android screen capture. This service owns the one-use
+ * MediaProjection token and all resources created from it.
+ */
+class ScreenCaptureService : Service() {
+    private var projection: MediaProjection? = null
+    private var projectionCallback: MediaProjection.Callback? = null
+    private var virtualDisplay: VirtualDisplay? = null
+    private var imageReader: ImageReader? = null
+    private var captureThread: HandlerThread? = null
+    private var captureHandler: Handler? = null
+    private var lastAcceptedFrameAtNs: Long? = null
+    @Volatile
+    private var stopping = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopCapture(stopProjection = true)
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
+            ACTION_START -> startCapture(intent)
+            else -> stopSelf(startId)
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startCapture(intent: Intent) {
+        if (projection != null || stopping) return
+        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+        val resultData = if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(EXTRA_RESULT_DATA)
+        }
+        if (resultCode != RESULT_OK || resultData == null) {
+            stopSelf()
+            return
+        }
+
+        createNotificationChannel()
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+
+        try {
+            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            val activeProjection = manager.getMediaProjection(resultCode, resultData)
+                ?: error("Android did not provide a screen-capture session.")
+            projection = activeProjection
+            val callback = object : MediaProjection.Callback() {
+                override fun onStop() {
+                    stopCapture(stopProjection = false)
+                    stopSelf()
+                }
+            }
+            projectionCallback = callback
+            activeProjection.registerCallback(callback, Handler(mainLooper))
+            createCaptureDisplay(activeProjection)
+        } catch (failure: Exception) {
+            stopCapture(stopProjection = true)
+            stopSelf()
+        }
+    }
+
+    private fun createCaptureDisplay(activeProjection: MediaProjection) {
+        val windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val bounds = windowManager.currentWindowMetrics.bounds
+        val sourceWidth = bounds.width()
+        val sourceHeight = bounds.height()
+        require(sourceWidth > 0 && sourceHeight > 0) { "Android returned invalid screen dimensions." }
+
+        val bounded = ScreenCapturePolicy.boundedDimensions(sourceWidth, sourceHeight)
+            ?: error("Could not determine bounded screen dimensions.")
+        val densityDpi = resources.displayMetrics.densityDpi
+        val thread = HandlerThread("SkydiveScreenCapture").also { it.start() }
+        captureThread = thread
+        val handler = Handler(thread.looper)
+        captureHandler = handler
+        val reader = ImageReader.newInstance(
+            bounded.width,
+            bounded.height,
+            PixelFormat.RGBA_8888,
+            2,
+        )
+        imageReader = reader
+        reader.setOnImageAvailableListener(::onImageAvailable, handler)
+        virtualDisplay = activeProjection.createVirtualDisplay(
+            "NEXUS Skydive screen share",
+            bounded.width,
+            bounded.height,
+            densityDpi,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+            reader.surface,
+            null,
+            handler,
+        ) ?: error("Android could not create the screen-share display.")
+    }
+
+    private fun onImageAvailable(reader: ImageReader) {
+        var image: Image? = null
+        try {
+            image = reader.acquireLatestImage() ?: return
+            val nowNs = SystemClock.elapsedRealtimeNanos()
+            if (!ScreenCapturePolicy.shouldAcceptFrame(lastAcceptedFrameAtNs, nowNs)) return
+            lastAcceptedFrameAtNs = nowNs
+            val frameBytes = encodeBoundedJpeg(image) ?: return
+            if (!ScreenCapturePolicy.isFramePayloadAllowed(frameBytes.size)) {
+                frameBytes.fill(0)
+                return
+            }
+            val frame = ScreenFrame(
+                width = image.width,
+                height = image.height,
+                capturedAtNs = nowNs,
+                jpegBytes = frameBytes,
+            )
+            frameBytes.fill(0)
+            ScreenFrameDelivery.offer(frame)
+        } catch (_: Exception) {
+            // A malformed or temporarily unavailable frame is dropped. The
+            // session remains active and the next bounded sample can recover.
+        } finally {
+            image?.close()
+        }
+    }
+
+    private fun encodeBoundedJpeg(image: Image): ByteArray? {
+        if (image.format != PixelFormat.RGBA_8888) return null
+        val plane = image.planes.firstOrNull() ?: return null
+        val sourceWidth = image.width
+        val sourceHeight = image.height
+        val target = ScreenCapturePolicy.boundedDimensions(sourceWidth, sourceHeight) ?: return null
+        val pixelStride = plane.pixelStride
+        val rowStride = plane.rowStride
+        if (pixelStride < 4 || rowStride < sourceWidth * pixelStride) return null
+        val source = plane.buffer
+        val pixels = IntArray(target.width * target.height)
+        val xScale = sourceWidth.toDouble() / target.width.toDouble()
+        val yScale = sourceHeight.toDouble() / target.height.toDouble()
+        try {
+            for (y in 0 until target.height) {
+                val sourceY = (y * yScale).toInt().coerceIn(0, sourceHeight - 1)
+                for (x in 0 until target.width) {
+                    val sourceX = (x * xScale).toInt().coerceIn(0, sourceWidth - 1)
+                    val offset = sourceY * rowStride + sourceX * pixelStride
+                    if (offset < 0 || offset + 3 >= source.limit()) return null
+                    val red = source.get(offset).toInt() and 0xff
+                    val green = source.get(offset + 1).toInt() and 0xff
+                    val blue = source.get(offset + 2).toInt() and 0xff
+                    val alpha = source.get(offset + 3).toInt() and 0xff
+                    pixels[y * target.width + x] =
+                        (alpha shl 24) or (red shl 16) or (green shl 8) or blue
+                }
+            }
+            val bitmap = Bitmap.createBitmap(pixels, target.width, target.height, Bitmap.Config.ARGB_8888)
+            try {
+                val output = ByteArrayOutputStream()
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 72, output)) return null
+                return output.toByteArray()
+            } finally {
+                bitmap.eraseColor(0)
+                bitmap.recycle()
+            }
+        } finally {
+            pixels.fill(0)
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val stopIntent = Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP)
+        val stopPendingIntent = PendingIntent.getService(
+            this,
+            STOP_REQUEST_CODE,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        return builder
+            .setSmallIcon(android.R.drawable.presence_video_online)
+            .setContentTitle("NEXUS Skydive is sharing your screen")
+            .setContentText("Screen frames are sampled locally. Tap Stop to end sharing.")
+            .setOngoing(true)
+            .addAction(
+                Notification.Action.Builder(
+                    null,
+                    "Stop sharing",
+                    stopPendingIntent,
+                ).build(),
+            )
+            .build()
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT < 26) return
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "Screen sharing",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = "Visible status while NEXUS Skydive shares the Android screen."
+            setShowBadge(false)
+        }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    private fun stopCapture(stopProjection: Boolean) {
+        if (stopping) return
+        stopping = true
+        val activeProjection = projection
+        projection = null
+        val callback = projectionCallback
+        projectionCallback = null
+        if (activeProjection != null && callback != null) {
+            runCatching { activeProjection.unregisterCallback(callback) }
+        }
+        virtualDisplay?.release()
+        virtualDisplay = null
+        imageReader?.setOnImageAvailableListener(null, null)
+        imageReader?.close()
+        imageReader = null
+        captureHandler = null
+        captureThread?.quitSafely()
+        captureThread = null
+        ScreenFrameDelivery.clearPending()
+        lastAcceptedFrameAtNs = null
+        if (stopProjection) runCatching { activeProjection?.stop() }
+        stopping = false
+    }
+
+    override fun onDestroy() {
+        stopCapture(stopProjection = true)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_START = "com.bochishido.nexus.skydive.screen.START"
+        const val ACTION_STOP = "com.bochishido.nexus.skydive.screen.STOP"
+        const val EXTRA_RESULT_CODE = "screen_capture_result_code"
+        const val EXTRA_RESULT_DATA = "screen_capture_result_data"
+        private const val CHANNEL_ID = "nexus_screen_sharing"
+        private const val NOTIFICATION_ID = 2401
+        private const val STOP_REQUEST_CODE = 2402
+
+        fun startIntent(context: Context, resultCode: Int, resultData: Intent): Intent =
+            Intent(context, ScreenCaptureService::class.java).apply {
+                action = ACTION_START
+                putExtra(EXTRA_RESULT_CODE, resultCode)
+                putExtra(EXTRA_RESULT_DATA, resultData)
+            }
+
+        fun stopIntent(context: Context): Intent =
+            Intent(context, ScreenCaptureService::class.java).setAction(ACTION_STOP)
+    }
+}
