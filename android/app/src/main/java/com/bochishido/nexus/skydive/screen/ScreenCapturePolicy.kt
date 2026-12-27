@@ -31,8 +31,8 @@ object ScreenCapturePolicy {
      */
     fun canStartMicrophoneDuringScreenShare(
         screenSharingActive: Boolean,
-        microphoneForegroundTypeActive: Boolean,
-    ): Boolean = !screenSharingActive || microphoneForegroundTypeActive
+        microphoneForegroundTypeRequested: Boolean,
+    ): Boolean = !screenSharingActive || microphoneForegroundTypeRequested
 
     /** Preserves aspect ratio and never enlarges a small source. */
     fun boundedDimensions(
