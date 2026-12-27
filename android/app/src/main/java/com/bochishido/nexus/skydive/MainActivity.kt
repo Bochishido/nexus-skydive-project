@@ -1650,7 +1650,6 @@ class MainActivity : ComponentActivity() {
             screenAnalysisStatus = "Finish or stop the current model operation before analyzing the shared screen."
             return
         }
-        screenAnalysisJob?.cancel()
         val inputBytes = frame.copyJpegBytes()
         screenAnalysisOutput = ""
         screenAnalysisStatus = "Analyzing the newest shared-screen frame locally…"
@@ -2744,7 +2743,7 @@ class MainActivity : ComponentActivity() {
                 chatOrApprovalActive = isSendingChat || chatJob?.isActive == true || isResolvingAgentTool,
                 pendingToolApproval = runtimeViewModel.pendingAgentToolProposal != null,
                 cameraAnalysisActive = isCapturingCameraImage || isAnalyzingCameraImage ||
-                    cameraImageJob?.isActive == true,
+                    cameraImageJob?.isActive == true || screenAnalysisJob?.isActive == true,
             ),
         )
 
