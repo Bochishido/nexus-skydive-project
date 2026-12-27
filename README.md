@@ -18,7 +18,9 @@ The active implementation is on a stacked feature-branch chain. The default `mai
 - **Model management:** SAF import, bounded copies, SHA-256 verification, app-private storage, RAM admission guard and serialized CPU-first runtime initialization.
 - **Audio:** user-started foreground microphone capture, bounded chunk handling, optional local Nara SAR Burmese/English ASR, and explicitly opted-in bounded Core/Whisper transcription. This is chunked recognition, not streaming partial ASR.
 - **Speech output:** downloadable verified Nara TTS voice packs, manual Speak/Stop and optional complete-reply auto-read. This is not low-latency streaming TTS.
-- **Camera:** CameraX foreground preview and bounded frame analysis remain a separate physical-camera path.\n- **Screen sharing:** MediaProjection foreground service, fresh Android consent, bounded downscaled JPEG sampling and latest-frame transport are present in the inspected PR #52 source. The user explicitly taps Analyze latest frame for local inference; this is not continuous model reasoning.\n- **Live voice:** user-started microphone capture can coexist with screen sharing when Listen is started before Share screen, so the microphone foreground-service type is active from session start. A late microphone start is rejected safely; recognition remains completed-chunk ASR, not partial streaming or synchronized AV fusion.
+- **Camera:** CameraX foreground preview and bounded frame analysis remain a separate physical-camera path.
+- **Screen sharing:** MediaProjection foreground service, fresh Android consent, bounded downscaled JPEG sampling and latest-frame transport are present in the inspected PR #52 source. The user explicitly taps Analyze latest frame for local inference; this is not continuous model reasoning.
+- **Live voice:** user-started microphone capture can coexist with screen sharing when Listen is started before Share screen, so the microphone foreground-service type is active from session start. A late microphone start is rejected safely; recognition remains completed-chunk ASR, not partial streaming or synchronized AV fusion.
 - **Native task engine:** bounded task graphs, durable app-private snapshots, policy-derived transitions, revision checks, registered tool allowlist, short-lived one-shot approval, emergency stop, process restart reconciliation and no automatic replay of uncertain actions.
 - **M1.5 device self-test:** versioned `nexus-device-self-test/v1` report, strict field validation, SHA-256 payload digest, 32 KiB cap, app-private persistence, visible report preview, Android Sharesheet and optional explicit GitHub report upload.
 - **GitHub report upload:** user-supplied fine-grained token encrypted with Android Keystore AES-256-GCM; HTTPS-only client; fixed repository/path/branch; report validation; duplicate-content comparison. Upload is never automatic. This repository is public, so uploaded device reports are public.
@@ -58,7 +60,9 @@ A CI debug APK is a test artifact, not a production release or proof of HONOR co
 
 ## Canonical records
 
-- [Engineering Companion audit — 28 Dec 2026](docs/ENGINEERING_COMPANION_AUDIT_2026-12-28.md)\n- [Screen sharing + live voice requirements](docs/ANDROID_SCREEN_SHARE_LIVE_VOICE_REQUIREMENTS.md)\n- [Canonical continuation handoff](NEXUS_START_HERE.md)
+- [Engineering Companion audit — 28 Dec 2026](docs/ENGINEERING_COMPANION_AUDIT_2026-12-28.md)
+- [Screen sharing + live voice requirements](docs/ANDROID_SCREEN_SHARE_LIVE_VOICE_REQUIREMENTS.md)
+- [Canonical continuation handoff](NEXUS_START_HERE.md)
 - [Android engineering guide](android/README.md)
 - [Android-only acceptance register](docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md)
 - [Engineering evidence ledger](docs/ENGINEERING_EVIDENCE_LEDGER.md)
