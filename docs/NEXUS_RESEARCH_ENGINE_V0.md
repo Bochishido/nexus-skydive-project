@@ -8,9 +8,13 @@
 
 ## 1. Purpose
 
-The first major intelligence capability to build is not an autonomous laboratory or a universal machine controller. It is a Research Engine that can investigate how difficult technologies might be built and produce conclusions that another person can inspect and reproduce.
+The first major intelligence capability to strengthen is not an autonomous laboratory or a universal machine controller. It is a Research Engine that can investigate how difficult technologies might be built and produce conclusions that another person can inspect and reproduce.
 
-Research Engine v0 is digital-only. It can search and read approved sources, inspect code and datasets, formulate hypotheses, run bounded computational work in an isolated environment, and prepare evidence-backed reports. It cannot conduct physical experiments or operate laboratory/factory equipment.
+NEXUS Core already contains a bounded research pipeline in `core/src/research/engine.mjs` and `core/worker/index.js`, with coverage in `core/tests/research-engine.test.mjs` and `core/tests/research-worker.test.mjs`. It retrieves user-selected HTTPS sources from a fixed allowlist, extracts bounded text, records title/publication/retrieval/hash metadata, generates a structured brief, and validates source IDs, exact references, and the presence of quoted text. It also accepts bounded Project Vault excerpts with file/index provenance. This is a useful starting point, not a complete autonomous research system: quote presence does not prove semantic entailment, the source list is curated, PDFs and general crawling are not supported, and live account deployment is a separate qualification gate.
+
+Core documentation also describes a user-reviewed local memory workflow and a deterministic GridWorld Simulation Lab. The latter tests bounded planning and reproducibility using hand-written policies; it is not a materials simulator or a scientific discovery result.
+
+Research Engine v0 remains digital-only.Research Engine v0 is digital-only. It can search and read approved sources, inspect code and datasets, formulate hypotheses, run bounded computational work in an isolated environment, and prepare evidence-backed reports. It cannot conduct physical experiments or operate laboratory/factory equipment.
 
 The objective is to make NEXUS better at answering:
 
@@ -163,26 +167,38 @@ All inputs and outputs must have size limits, schema validation, safe serializat
 
 ## 5. Initial implementation boundary
 
-Build on existing NEXUS repository and Core capabilities where they are suitable. Avoid adding a new runtime, paid provider, or large service dependency before a measured need exists.
+Build on existing NEXUS Core research, memory, task, and simulation components. Do not replace the bounded retrieval path or duplicate working functionality without evidence.
 
-Start with:
+**First implementation slice: add a versioned Research Run Manifest to the existing research response.** It should preserve the current response contract and add:
 
-1. A machine-readable Research Task schema.
-2. A bounded Evidence Artifact schema.
-3. A source/provenance collector using already available research and repository tools.
-4. Claim/evidence mapping and contradiction reporting.
-5. A reproducible report generator.
-6. A small sandboxed experiment adapter after the previous steps have tests.
+- Stable run ID and schema version.
+- Start/completion timestamps and elapsed time.
+- Explicit execution mode and `executed: false`.
+- Provider/model identifier when available.
+- Safe source records: ID, type, approved reference, publication/retrieval timestamps, and source hash.
+- Validation states: structural output, source-reference, and quote-presence checks; semantic entailment and independent replication as `NOT_RUN`; human review as `REQUIRED`.
+- Bounded usage metadata and explicit limitations.
+- A SHA-256 digest over a deterministic serialization of the manifest.
 
-Storage should be replaceable and exportable. A Git-backed artifact is acceptable for the first reviewable prototype; later storage may use an existing NEXUS Core persistence capability after its consistency, retention, access-control, and privacy behavior are tested.
+The manifest must not include raw source text, prompts, credentials, provider secrets, or unnecessary Project Vault file paths and identifiers. For Project Vault sources, use a redacted reference and a one-way reference hash. Keep existing top-level response fields for backward compatibility.
 
-The existing Android application remains the phone-first human interface and local authority boundary. Research compute must not be assumed to fit on the target phone. Heavy simulation can be an optional, explicitly selected, resource-budgeted execution target; it must not become a hidden paid dependency.
+**After this manifest is verified, expand in this order:**
+
+1. Human-reviewed citation-entailment and source-quality evaluation.
+2. Claim/evidence relationships, contradictions, and independent-source tracking.
+3. Controlled search-provider adapters only after terms, freshness, quotas, safety, and cost are specified.
+4. Reproducible experiment metadata for sandboxed scripts and simulations.
+5. Exportable research reports and carefully reviewed knowledge promotion.
+
+Storage must remain replaceable and exportable. Reuse existing Core persistence only after consistency, retention, access-control, and privacy behavior are tested.
+
+The Android application remains the phone-first human interface and local authority boundary. Research compute must not be assumed to fit on the target phone. Heavy simulation can be an optional, explicitly selected, resource-budgeted execution target; it must not become a hidden paid dependency.
 
 ## 6. First validation sequence
 
-### Benchmark A — NEXUS engineering task
+### Benchmark A — Existing research pipeline and NEXUS engineering task
 
-Use a bounded software problem with:
+First rerun the current Core research-engine and research-worker tests on the exact source head. Then use a bounded software problem with:
 
 - A clear baseline.
 - A source revision.
