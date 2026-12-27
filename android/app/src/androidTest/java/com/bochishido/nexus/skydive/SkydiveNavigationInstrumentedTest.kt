@@ -532,7 +532,9 @@ private fun scrollTaskObjectiveToHeaderAndAssert(device: UiDevice) {
         val section = device.findObject(By.text("NEW LOCAL TASK"))
         if (section != null) {
             val bounds = section.visibleBounds
-            if (bounds.height() > 0 && bounds.top <= headerBottom + 44) {
+            // Stop as soon as the section is visible below the fixed header. Trying
+            // to align it within 44 px can skip past it on the compact API 35 viewport.
+            if (bounds.height() > 0 && bounds.top >= headerBottom) {
                 sectionTop = bounds.top
                 sectionBottom = bounds.bottom
                 break
