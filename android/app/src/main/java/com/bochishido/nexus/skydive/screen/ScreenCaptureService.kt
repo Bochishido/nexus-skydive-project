@@ -164,7 +164,7 @@ class ScreenCaptureService : Service() {
         val display = virtualDisplay ?: return
         val handler = captureHandler ?: return
         val oldReader = imageReader
-        if (oldReader?.width == bounded.width && oldReader.height == bounded.height) return
+        if (oldReader != null && oldReader.width == bounded.width && oldReader.height == bounded.height) return
 
         val replacement = ImageReader.newInstance(
             bounded.width,
