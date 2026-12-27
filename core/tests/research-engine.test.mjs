@@ -128,6 +128,7 @@ test('research run manifest hashes a stable payload and redacts sensitive Projec
   });
 
   assert.equal(manifest.schemaVersion, 'nexus-research-run/v1');
+  assert.equal(manifest.manifestCanonicalization, 'nexus-json-key-sort-v1');
   assert.equal(manifest.runId, 'research-run-123');
   assert.equal(manifest.status, 'REVIEW_REQUIRED');
   assert.equal(manifest.elapsedMs, 321);
@@ -147,9 +148,14 @@ test('research run manifest hashes a stable payload and redacts sensitive Projec
   assert.deepEqual(manifest.usage, { promptTokens: 410, completionTokens: 190, totalTokens: 600 });
 
   const { manifestSha256, ...unsignedManifest } = manifest;
+  const stableJson = value => {
+    if (value === null || typeof value !== 'object') return JSON.stringify(value);
+    if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
+    return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableJson(value[key])}`).join(',')}}`;
+  };
   const digest = await crypto.subtle.digest(
     'SHA-256',
-    new TextEncoder().encode(JSON.stringify(unsignedManifest))
+    new TextEncoder().encode(stableJson(unsignedManifest))
   );
   const actualDigest = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
   assert.equal(manifestSha256, actualDigest);
