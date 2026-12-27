@@ -10,7 +10,9 @@
 
 The Matter Engine is a long-term NEXUS research program for turning a human description into a physically realized object, material, or food product.
 
-The user-facing goal is simple: describe what should exist; NEXUS determines whether and how it can be made, obtains or identifies the necessary feedstocks, designs the process, coordinates suitable machines, and verifies the result.
+The current NEXUS foundation already includes bounded source-based research, provenance capture, user-reviewed memory, and a deterministic GridWorld simulator. These can support research workflow development and controlled planning tests, but they are not a materials-science simulator, a molecular assembler, or a manufacturing controller. The Matter Engine must advance through separately tested scientific and hardware milestones.
+
+The user-facing goal is simple:The user-facing goal is simple: describe what should exist; NEXUS determines whether and how it can be made, obtains or identifies the necessary feedstocks, designs the process, coordinates suitable machines, and verifies the result.
 
 The internal system will not be one magical physical mechanism. A single household appliance could eventually hide several process modules, material cartridges, robotic stages, energy systems, sensors, and safety controls behind one interface. Industrial production may use a network of specialized machines instead of one device.
 
@@ -137,7 +139,7 @@ These are interfaces and standards to evaluate, not proof that every machine can
 
 ### Workstream 1 — Feedstock and food pathways
 
-Map which products or ingredients can be produced from air, water, minerals, recovered matter, and external feedstocks. Start with literature, process data, and mass/energy balances. Separate food, non-food materials, and hazardous chemical routes.
+Map which products or ingredients can be produced from air, water, minerals, recovered matter, and external feedstocks. Start with literature, process data, and mass/energy balances. Reuse the existing bounded Core research pipeline as the source-grounding baseline, then improve its provenance and claim verification before expanding. Separate food, non-food materials, and hazardous chemical routes.Separate food, non-food materials, and hazardous chemical routes.
 
 ### Workstream 2 — Material discovery and simulation
 
