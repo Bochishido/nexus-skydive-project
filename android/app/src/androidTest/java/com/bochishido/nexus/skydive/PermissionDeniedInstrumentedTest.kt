@@ -52,6 +52,8 @@ class PermissionDeniedInstrumentedTest {
         clickVisibleText(device, "Settings")
         scrollUntilVisible(device, "DEVICE SELF-TEST")
         clickVisibleText(device, "DEVICE SELF-TEST")
+        // The expanded settings card may extend below the viewport on API 35.
+        scrollUntilVisible(device, "Run safe device self-test")
         clickVisibleText(device, "Run safe device self-test")
         waitForVisibleText(device, "Report ready", 20_000)
 
