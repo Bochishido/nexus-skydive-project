@@ -90,9 +90,11 @@ These horizons are ordered by dependency and technical maturity, not promised ca
 
 **Exit gate:** NEXUS can complete a bounded software task on an isolated branch, run the relevant checks, identify failures, repair them with regression tests, and report exact evidence without claiming unrun checks passed.
 
-### Horizon 1 — Research Engine v0: digital-only scientific and technical work
+### Horizon 1 — Research Engine v0: extend the existing research foundation
 
-**Purpose:** build the intelligence that can investigate how to build the Matter Engine.
+**Purpose:** build on the intelligence and research work already present in NEXUS Core, then extend it into a reproducible scientific and technical investigation system.
+
+**Existing repository baseline:** NEXUS Core already contains a bounded source-retrieval and synthesis prototype under `core/src/research/engine.mjs`, with tests in `core/tests/research-engine.test.mjs` and `core/tests/research-worker.test.mjs`. It supports user-supplied HTTPS URLs on a fixed allowlist, metadata and SHA-256 provenance, structured findings, source-ID validation, and verbatim quote-presence checks. It also accepts bounded Project Vault excerpts with file/index provenance. The current design does not provide general search/crawling, PDF parsing, semantic citation entailment, or autonomous physical experiments. Core documentation also describes a user-reviewed local memory vault and a deterministic grid-world Simulation Lab. These are useful starting components, not a complete autonomous research platform. Source presence and tests do not prove that a live Cloudflare Worker is deployed or qualified for the user's account.
 
 Initial capabilities:
 
@@ -105,7 +107,7 @@ Initial capabilities:
 - Sandboxed computational experiments, code prototypes, tests, and reproducible reports.
 - Reusable knowledge capture with provenance; uncertain claims must not silently become facts.
 
-**First evaluation:** use a bounded NEXUS engineering task with a measurable baseline and exact-source tests. Then evaluate the same research workflow against one materials/manufacturing question using public literature and computational work only.
+**First evaluation:** rerun and inspect the existing research-engine, research-worker, memory, and Simulation Lab tests on the exact source head. Use a bounded NEXUS engineering task with a measurable baseline, then evaluate the same workflow against one materials/manufacturing question using public literature and computational work only.
 
 **Exit gate:** another reviewer can reproduce the research path, inspect the supporting and contradicting evidence, rerun the computational result, and distinguish what is known from what remains unknown.
 
@@ -185,13 +187,14 @@ Compatibility should be stable and useful, not coercive. People should be able t
 
 Do not start by designing a universal physical machine. Start by building the intelligence that can reliably discover and validate how such a machine could be built.
 
-1. Finalize the Agent Engineering Loop and this roadmap as reviewable documents.
-2. Specify a versioned Research Task and Evidence Artifact schema.
-3. Implement the smallest Research Engine slice: gather sources, preserve provenance, map claims, identify contradictions, and produce a reproducible report.
-4. Validate it on one bounded NEXUS software task and one materials/manufacturing literature question.
-5. Add one isolated computational experiment adapter only after the research and evidence workflow is reliable.
-6. Select the first Matter Compiler benchmark and define its geometry, materials, process, inspection, and acceptance criteria.
-7. Expand only after each stage passes its exit gate.
+1. Preserve the Agent Engineering Loop, roadmap, and Matter Engine research charter as reviewable documents.
+2. Audit the existing Core research endpoint, Project Vault source checks, local memory workflow, and Simulation Lab; rerun their tests on the exact source head.
+3. Add a versioned research-run manifest to the existing endpoint so each result carries source, model, timing, validation, and limitation metadata without exposing raw source text or credentials.
+4. Establish human-reviewed citation-entailment and reproducibility benchmarks; the current quote-presence validator must not be mistaken for semantic verification.
+5. Add a controlled search-provider adapter only after source terms, freshness, quotas, safety, and cost policies are defined.
+6. Run one narrow materials/manufacturing literature study and one reproducible digital experiment.
+7. Select the first Matter Compiler benchmark and define its geometry, materials, process, inspection, and acceptance criteria.
+8. Expand only after each stage passes its exit gate.
 
 ## 9. Measures of progress
 
