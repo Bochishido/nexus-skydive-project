@@ -74,6 +74,7 @@ import com.bochishido.nexus.skydive.camera.LatestOnlyLiveVideoFrameBuffer
 import com.bochishido.nexus.skydive.camera.LiveVideoFrame
 import com.bochishido.nexus.skydive.camera.Yuv420888JpegEncoder
 import com.bochishido.nexus.skydive.screen.ScreenCaptureService
+import com.bochishido.nexus.skydive.screen.ScreenFrame
 import com.bochishido.nexus.skydive.screen.ScreenFrameDelivery
 import com.bochishido.nexus.skydive.chat.ChatHistoryPolicy
 import com.bochishido.nexus.skydive.chat.ChatImageAttachmentPolicy
@@ -217,6 +218,12 @@ class MainActivity : ComponentActivity() {
 
     private var screenShareStatus by mutableStateOf("Screen sharing is off. Android will ask before every capture session.")
     private var isScreenSharing by mutableStateOf(false)
+    private var hasLatestScreenFrame by mutableStateOf(false)
+    private var screenAnalysisStatus by mutableStateOf("No shared screen frame has been analyzed.")
+    private var screenAnalysisOutput by mutableStateOf("")
+    private var latestScreenFrame: ScreenFrame? = null
+    private var screenFrameCollectorJob: Job? = null
+    private var screenAnalysisJob: Job? = null
     private var screenShareReceiverRegistered = false
     private val screenShareStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
@@ -225,7 +232,14 @@ class MainActivity : ComponentActivity() {
             isScreenSharing = active
             screenShareStatus = intent.getStringExtra(ScreenCaptureService.EXTRA_STATUS)
                 ?: if (active) "Screen sharing active." else "Screen sharing stopped."
-            if (!active) {
+            if (active) {
+                startScreenFrameCollector()
+            } else {
+                screenFrameCollectorJob?.cancel()
+                screenFrameCollectorJob = null
+                latestScreenFrame?.close()
+                latestScreenFrame = null
+                hasLatestScreenFrame = false
                 ScreenFrameDelivery.clearPending()
                 if (isCapturingAudio) stopMicrophoneCapture(flushPartial = false)
             }
@@ -579,6 +593,10 @@ class MainActivity : ComponentActivity() {
                 isScreenSharing = isScreenSharing,
                 onStartScreenSharing = ::startScreenSharing,
                 onStopScreenSharing = ::stopScreenSharing,
+                hasLatestScreenFrame = hasLatestScreenFrame,
+                screenAnalysisStatus = screenAnalysisStatus,
+                screenAnalysisOutput = screenAnalysisOutput,
+                onAnalyzeLatestScreen = ::analyzeLatestScreenFrame,
                 cameraStatus = cameraStatus,
                 cameraFacingLabel = if (cameraLensFacing == CameraSelector.LENS_FACING_FRONT) "FRONT" else "BACK",
                 isCameraActive = isCameraActive,
@@ -1591,6 +1609,75 @@ class MainActivity : ComponentActivity() {
         screenShareReceiverRegistered = true
     }
 
+    private fun startScreenFrameCollector() {
+        if (screenFrameCollectorJob?.isActive == true) return
+        screenFrameCollectorJob = activityScope.launch {
+            try {
+                while (isScreenSharing) {
+                    val frame = ScreenFrameDelivery.receive()
+                    val previous = latestScreenFrame
+                    latestScreenFrame = frame
+                    previous?.close()
+                    hasLatestScreenFrame = true
+                    screenShareStatus = "Screen sharing active · latest bounded frame ready for local analysis."
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } finally {
+                if (!isScreenSharing) screenFrameCollectorJob = null
+            }
+        }
+    }
+
+    private fun analyzeLatestScreenFrame() {
+        val frame = latestScreenFrame
+        if (!isScreenSharing || frame == null || frame.isClosed) {
+            screenAnalysisStatus = "Start screen sharing and wait for a fresh frame before analysis."
+            return
+        }
+        val runtime = modelRuntime
+        if (!localModelState.canStartLiveSession || runtime?.isReady != true) {
+            screenAnalysisStatus = "Import and initialize a compatible local LiteRT-LM model first. No screen content was uploaded."
+            return
+        }
+        if (!canStartLocalModelOperation()) {
+            screenAnalysisStatus = "Finish or stop the current model operation before analyzing the shared screen."
+            return
+        }
+        screenAnalysisJob?.cancel()
+        val inputBytes = frame.copyJpegBytes()
+        screenAnalysisOutput = ""
+        screenAnalysisStatus = "Analyzing the newest shared-screen frame locally…"
+        screenAnalysisJob = activityScope.launch {
+            val accumulator = LocalInferenceResponseAccumulator()
+            try {
+                runtime.streamMultimodalBytes(
+                    prompt = "Describe the current Android screen. Identify the active app, visible interface, important text and controls, and what appears to be happening. Be precise; distinguish readable text from inference.",
+                    imageBytes = inputBytes,
+                ).collect { message ->
+                    accumulator.accept(message)
+                    screenAnalysisOutput = accumulator.text.takeLast(MAX_CAMERA_OUTPUT_CHARS)
+                }
+                screenAnalysisStatus = when (accumulator.outcomeAfterNormalCompletion()) {
+                    LocalInferenceResponseOutcome.COMPLETE -> "Shared-screen frame analyzed locally. Temporary image bytes wiped."
+                    LocalInferenceResponseOutcome.DISPLAY_TRUNCATED -> "Analysis completed; displayed response was capped. Temporary image bytes wiped."
+                    LocalInferenceResponseOutcome.EMPTY_RESPONSE -> "The local model returned no readable screen analysis."
+                    LocalInferenceResponseOutcome.INTERRUPTED -> "Screen analysis was interrupted."
+                }
+            } catch (cancelled: CancellationException) {
+                screenAnalysisStatus = "Screen analysis cancelled."
+                throw cancelled
+            } catch (failure: OutOfMemoryError) {
+                screenAnalysisStatus = "Android ran out of memory during screen analysis. The request was stopped."
+            } catch (failure: Exception) {
+                screenAnalysisStatus = "Local screen analysis failed: ${failure.message ?: failure.javaClass.simpleName}"
+            } finally {
+                inputBytes.fill(0)
+                screenAnalysisJob = null
+            }
+        }
+    }
+
     private fun startScreenSharing() {
         if (isScreenSharing) return
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -1602,6 +1689,13 @@ class MainActivity : ComponentActivity() {
         if (!isScreenSharing) return
         startService(ScreenCaptureService.stopIntent(this))
         isScreenSharing = false
+        screenFrameCollectorJob?.cancel()
+        screenFrameCollectorJob = null
+        latestScreenFrame?.close()
+        latestScreenFrame = null
+        hasLatestScreenFrame = false
+        screenAnalysisJob?.cancel()
+        ScreenFrameDelivery.clearPending()
         screenShareStatus = "Stopping screen sharing…"
     }
 
@@ -2563,6 +2657,10 @@ class MainActivity : ComponentActivity() {
         cameraSession = null
         cameraPreviewView = null
         if (isScreenSharing) stopScreenSharing()
+        screenFrameCollectorJob?.cancel()
+        screenAnalysisJob?.cancel()
+        latestScreenFrame?.close()
+        latestScreenFrame = null
         if (screenShareReceiverRegistered) {
             unregisterReceiver(screenShareStatusReceiver)
             screenShareReceiverRegistered = false
