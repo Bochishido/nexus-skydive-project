@@ -60,6 +60,9 @@ class ScreenCaptureService : Service() {
     private fun startCapture(intent: Intent) {
         if (projection != null || stopping) return
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+        val microphoneRequested = intent.getBooleanExtra(EXTRA_MICROPHONE_ACTIVE, false)
+        val microphoneAllowed = microphoneRequested &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val resultData = if (Build.VERSION.SDK_INT >= 33) {
             intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
         } else {
@@ -78,7 +81,7 @@ class ScreenCaptureService : Service() {
                 NOTIFICATION_ID,
                 notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
-                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    if (microphoneAllowed) {
                         ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
                     } else {
                         0
@@ -104,7 +107,7 @@ class ScreenCaptureService : Service() {
             createCaptureDisplay(activeProjection)
             sendCaptureStatus(
                 active = true,
-                message = if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                message = if (microphoneAllowed) {
                     "Screen sharing active. The microphone can continue if Listen was started."
                 } else {
                     "Screen sharing active. Microphone permission is not granted."
@@ -328,15 +331,22 @@ class ScreenCaptureService : Service() {
         const val EXTRA_STATUS = "screen_capture_status"
         const val EXTRA_RESULT_CODE = "screen_capture_result_code"
         const val EXTRA_RESULT_DATA = "screen_capture_result_data"
+        const val EXTRA_MICROPHONE_ACTIVE = "screen_capture_microphone_active"
         private const val CHANNEL_ID = "nexus_screen_sharing"
         private const val NOTIFICATION_ID = 2401
         private const val STOP_REQUEST_CODE = 2402
 
-        fun startIntent(context: Context, resultCode: Int, resultData: Intent): Intent =
+        fun startIntent(
+            context: Context,
+            resultCode: Int,
+            resultData: Intent,
+            microphoneActive: Boolean,
+        ): Intent =
             Intent(context, ScreenCaptureService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_RESULT_CODE, resultCode)
                 putExtra(EXTRA_RESULT_DATA, resultData)
+                putExtra(EXTRA_MICROPHONE_ACTIVE, microphoneActive)
             }
 
         fun stopIntent(context: Context): Intent =
