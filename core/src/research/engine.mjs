@@ -151,12 +151,19 @@ async function sha256Hex(text) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
+function stableResearchJsonStringify(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(stableResearchJsonStringify).join(',')}]`;
+  const keys = Object.keys(value).sort();
+  return `{${keys.map(key => `${JSON.stringify(key)}:${stableResearchJsonStringify(value[key])}`).join(',')}}`;
+}
+
 /**
  * Create a privacy-bounded, integrity-checkable record for one accepted research run.
  *
- * The digest covers the JSON serialization of the manifest before the
- * manifestSha256 property is added. Consumers can verify it by removing that
- * property and hashing JSON.stringify(the remaining object).
+ * The digest covers the manifest before manifestSha256 is added, using
+ * recursively sorted object keys and JSON array order (nexus-json-key-sort-v1).
+ * Consumers remove manifestSha256, apply that canonicalization, then hash it.
  */
 export async function createResearchRunManifest({
   runId,
@@ -226,6 +233,7 @@ export async function createResearchRunManifest({
 
   const manifest = {
     schemaVersion: 'nexus-research-run/v1',
+    manifestCanonicalization: 'nexus-json-key-sort-v1',
     runId: runId.trim(),
     status: 'REVIEW_REQUIRED',
     startedAt: new Date(startedAt).toISOString(),
@@ -263,7 +271,7 @@ export async function createResearchRunManifest({
 
   return {
     ...manifest,
-    manifestSha256: await sha256Hex(JSON.stringify(manifest))
+    manifestSha256: await sha256Hex(stableResearchJsonStringify(manifest))
   };
 }
 
