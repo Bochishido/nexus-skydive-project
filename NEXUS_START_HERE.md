@@ -1,13 +1,13 @@
 # NEXUS SKYDIVE — CANONICAL CONTINUATION HANDOFF
 
-**Snapshot:** 23 December 2026  
+**Snapshot:** 28 December 2026  
 **Repository:** `Bochishido/nexus-skydive-project`  
 **Product:** NEXUS Skydive Android  
 **Package:** `com.bochishido.nexus.skydive` (CI qualification package uses side-by-side suffix `.m14test`)  
 **App version:** `0.1.0-alpha.33`  
 **Target:** HONOR ALI-AN00 / Android 15 / MagicOS 9 / ARM64  
 **Active M1.5 branch:** `feature/m1-5-device-self-test`  
-**Latest M1.5 branch head:** `5831f39469b7ad13556116a13a3878d4f0f59c0e`  
+**Latest M1.5 branch head:** `ee5ac7637005d634299100b7834a88e88bde1532` (test-harness-only corrections; exact-head CI not yet observed)  
 **M1.5 UI report-preview fix:** `5326d216472254de991c8a6cc360ff29126c0977`  
 **M1.5 report-preview regression test:** `7d8e08c2d338ac58c0d6c095191205366a7e7fd9`  
 **M1.5 page-layout fix:** `20d97995185abd86acea2701de6ac28ae2bf207e`  
@@ -196,3 +196,39 @@ Older runs on heads `5e628ff`, `5f05c1b`, `d492f94`, `3b8ce84`, and `8cb5757` we
 ### GitHub milestone-object boundary
 
 The connected GitHub action set does not expose GitHub milestone-object create/update operations. The acceptance register, evidence ledger and this handoff are the canonical milestone-status record for this session. No GitHub milestone object is claimed updated. M1.5 remains draft/pending exact-head Android evidence; no milestone completion or release is claimed.
+
+
+## 2026-12-28 continuation checkpoint — exact-head failures and repairs
+
+**Observed branch head:** `ee5ac7637005d634299100b7834a88e88bde1532` on `feature/m1-5-device-self-test`, PR #27. The three commits below change Android instrumentation tests only; production app/runtime behavior was not changed.
+
+### Exact failure diagnosis from retained CI logs
+
+- M1.5 PR #27 emulator run [51139980775](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51139980775): Android unit tests/lint/ARM64 APK stage PASS; emulator UI suite FAIL. Process-recovery verification could not find the `DEVICE` section because the structured report preview is vertically scrollable and the test waited without scrolling. The report digest, field allowlist and privacy validation still PASS.
+- Live camera emulator run [51127857177](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51127857177): CameraX frame-delivery instrumentation PASS; shared navigation/permission/emergency-stop/process-recovery UI scenarios failed. The captured logs show stale assumptions about visible text, scroll geometry and task creation. This is not evidence that the camera frame pipeline itself failed.
+- Live image-bridge emulator run [51127854972](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51127854972): Android unit/build stage PASS; YUV/JPEG instrumentation passed in prior runs, but the shared UI suite failed. Latest exact-head Android run [51139359779](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51139359779) also failed on the shared emergency-stop/process-recovery UI paths.
+- Security runs [51139980742](https://github.com/Bochishido/nexus-skydive-project/actions/runs/51139980742) and related AV runs: CodeQL Actions, Java/Kotlin, JavaScript/TypeScript and Gitleaks PASS; Dependency Review FAIL/BLOCKED because GitHub Dependency Graph is disabled (issue #31). This is a repository setting blocker, not a vulnerability finding.
+
+### Test-harness corrections committed
+
+- `9696270a0f6b310d1e09ebc9d3b91338dfaf91c2`: scroll the structured report preview to the DEVICE card before asserting it.
+- `143d8743b514e6b1173d94baa486bf401902d3f7`: scroll the expanded self-test settings card to the action before attempting the safe self-test.
+- `6a78bc6a9194804ebcb27f3dc0e8dab9fe19a273`: stop requiring the task heading to align within a narrow 44 px band; assert visible geometry below the fixed header instead.
+- `90751246bad5b3190deac9b93947683798fec287`: assert the actual visible task form title rather than an inaccessible decorative section label.
+- `4d06235f0c2b1ec679d3c40d14a295969dedb3b0` and `ee5ac7637005d634299100b7834a88e88bde1532`: require the task-creation control to be enabled and use its semantic accessibility click in emergency-stop and process-recovery preparation tests.
+
+**Verification status after these commits:** NOT RUN / NOT VERIFIED. The GitHub connector exposed no new workflow runs or commit checks for the new head when inspected. Do not claim these repairs passed until the exact new head completes Android 15 instrumentation and its screenshots are inspected. The last verified build-only stages belong to older SHAs.
+
+### Three major upgrade gates (the intended delivery sequence)
+
+1. **Reliable diagnostics and safe task foundation (M1.5 + M1.4 qualification):** exact-head Android 15 suite, structured report preview, report privacy/integrity, task approval/revocation, process-restart recovery, complete screenshot review and APK integrity.
+2. **Live camera-to-local-model pipeline:** integrate the bounded CameraX frame queue, stride/crop/rotation-safe YUV/JPEG bridge and LiteRT-LM byte-input API into a foreground session with bounded inference scheduling, cancellation, buffer wiping and visible user controls. Prove actual model image input, not just frame capture or JPEG conversion.
+3. **Interruptible bilingual live A/V and task continuity:** streaming/partial ASR, VAD/end-of-turn, barge-in, aligned timestamped audio/video, speech output and durable background-task handoff, all with explicit permissions, foreground visibility, Stop/takeover and free/local defaults. Current chunk-based ASR/TTS does not satisfy this gate.
+
+### Hard boundaries and remaining blockers
+
+- Physical HONOR ALI-AN00 / Android 15 / MagicOS 9 qualification remains NOT RUN (issue #29).
+- No compatible model's real image/audio inference has been demonstrated on the HONOR handset.
+- No live interruptible voice/background-task session is implemented (issue #28).
+- The optional Gemini API path remains blocked by the previously recorded region/terms assessment; do not add regional workarounds or paid fallback.
+- Keep PRs draft. Do not merge, release, expose reports publicly without user consent, or ask for an intermediate phone installation.
