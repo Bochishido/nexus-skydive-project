@@ -125,3 +125,16 @@ Measure on ARM64 and on HONOR ALI-AN00: first partial speech update, first usefu
 | Physical device | Direct HONOR ALI-AN00 / Android 15 evidence distinct from emulator |
 
 No video, AV, model, memory, performance or physical-device gate is claimed passed by adding source code alone.
+
+
+## 2026-12-28 screen-sharing implementation update
+
+The original sections above document the earlier CameraX live-analysis branch and remain as historical design/implementation context. The inspected PR #52 source adds the primary Android screen-sharing path separately:
+
+- Android MediaProjection is owned by `ScreenCaptureService`; it requests foreground-service types for mediaProjection and, when requested, microphone.
+- The service samples ImageReader output using a latest-image policy, bounds the longest edge to 1600 px, samples no faster than 2 FPS, and emits JPEG payloads no larger than 2 MiB.
+- `ScreenFrameDelivery` and `ScreenFrame` provide a capacity-one handoff with explicit byte ownership and wiping.
+- The UI retains the newest screen frame and only calls local LiteRT-LM after the user presses Analyze latest frame. This is one-frame-at-a-time analysis, not continuous AV reasoning.
+- Microphone capture can coexist with the screen-share foreground service, but current Nara SAR processing remains completed-chunk transcription. No synchronized rolling AV context, partial streaming ASR, or barge-in is established.
+
+**Acceptance boundary:** source presence does not qualify Android 15 grant/deny/revoke/resize/repeated-session behavior, simultaneous mic/screen lifecycle, real local model inference, or HONOR ALI-AN00/MagicOS 9 performance. These remain exact-head emulator and physical-device gates. See [ENGINEERING_COMPANION_AUDIT_2026-12-28.md](ENGINEERING_COMPANION_AUDIT_2026-12-28.md) and [ANDROID_SCREEN_SHARE_LIVE_VOICE_REQUIREMENTS.md](ANDROID_SCREEN_SHARE_LIVE_VOICE_REQUIREMENTS.md).
