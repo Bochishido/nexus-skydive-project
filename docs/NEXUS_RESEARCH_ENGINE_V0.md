@@ -178,7 +178,7 @@ Build on existing NEXUS Core research, memory, task, and simulation components. 
 - Safe source records: ID, type, approved reference, publication/retrieval timestamps, and source hash.
 - Validation states: structural output, source-reference, and quote-presence checks; semantic entailment and independent replication as `NOT_RUN`; human review as `REQUIRED`.
 - Bounded usage metadata and explicit limitations.
-- A SHA-256 digest over a deterministic serialization of the manifest.
+- A SHA-256 digest over a deterministic serialization of the manifest. The v1 contract uses recursively sorted object keys, preserves array order, declares `manifestCanonicalization: "nexus-json-key-sort-v1"`, and excludes the `manifestSha256` field itself from the digest.
 
 The manifest must not include raw source text, prompts, credentials, provider secrets, or unnecessary Project Vault file paths and identifiers. For Project Vault sources, use a redacted reference and a one-way reference hash. Keep existing top-level response fields for backward compatibility.
 
