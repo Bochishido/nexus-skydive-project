@@ -97,3 +97,22 @@ The product must progress beyond one-frame-at-a-time demonstrations.
 - Android capture of video and audio playback: https://developer.android.com/media/platform/av-capture
 - Android 14 MediaProjection behavior changes: https://developer.android.com/about/versions/14/behavior-changes-14
 
+
+
+## 2026-12-28 implementation snapshot (supersedes the generic "not yet implemented" summary above)
+
+The inspected PR #52 source now contains a **partial MediaProjection implementation**. This snapshot distinguishes source presence from acceptance; it does not claim exact-head CI or device qualification.
+
+| Requirement | Source observation | Acceptance state |
+|---|---|---|
+| Fresh Android consent | Activity Result launches Android's MediaProjection system consent flow; token is passed to the service | Source present; grant/deny/repeat-session instrumentation required |
+| Foreground projection service | `ScreenCaptureService` declares mediaProjection and optional microphone service types; visible ongoing notification has Stop action | Source present; Android 15 lifecycle qualification required |
+| Bounded screen sampling | ImageReader uses acquireLatestImage; dimensions capped at 1600 px; sample interval at least 500 ms; JPEG cap 2 MiB | Policy/unit tests present; real-device memory/cadence not measured |
+| Frame handoff | Capacity-one channel, latest-frame semantics, transient ScreenFrame and wipe on replacement/clear | Source present; stress/cancellation instrumentation required |
+| Local screen analysis | Latest frame is sent to LiteRT-LM only after explicit Analyze action and runtime readiness checks | One-frame analysis source present; no automatic continuous inference |
+| Concurrent microphone | Activity capture can be paired with microphone foreground-service type while screen projection runs | Source present; simultaneous mic/screen and background transitions need Android 15 instrumentation and HONOR tests |
+| Timestamped audiovisual context | Screen frame has elapsed-realtime timestamp; microphone chunk flow is not yet unified through a verified common timeline | NOT IMPLEMENTED |
+| Incremental voice | Current ASR consumes completed chunks | NOT IMPLEMENTED: partial ASR, VAD, barge-in and echo handling |
+| Physical HONOR | No handset evidence attached to this source snapshot | NOT RUN |
+
+The current implementation is a safe capture-and-explicit-analysis foundation, not yet the final live audiovisual companion. Keep the original acceptance criteria above as the target. The current architecture/risk overlay is [ENGINEERING_COMPANION_AUDIT_2026-12-28.md](ENGINEERING_COMPANION_AUDIT_2026-12-28.md).
