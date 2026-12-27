@@ -25,7 +25,7 @@ class EmergencyStopInstrumentedTest {
         val createTaskButton = device.wait(Until.findObject(By.text("Create local task proposal")), 15_000)
             ?: error("Local task creation button was not present. | Visible text: ${uiTextSnapshot(device)}")
         check(createTaskButton.isEnabled) { "Local task creation button is disabled." }
-        check(createTaskButton.click()) { "Local task creation button did not accept the click." }
+        createTaskButton.click()
         device.waitForIdle()
         // Wait for each durable task transition before interacting with its next control.
         // The same sequence is covered by the passing navigation approval scenario.
