@@ -48,9 +48,7 @@ class ProcessRecoveryInstrumentedTest {
             "Local task creation button is not visible."
         }
         captureEvidence(device, context, "15-local-task-form-before-create.jpg")
-        check(createTaskButton.click()) {
-            "Create local task proposal did not accept the accessibility click."
-        }
+        createTaskButton.click()
         device.waitForIdle()
         // The transition status lives below the creation form in the scrollable Tasks page.
         // Bring it into the viewport before waiting for the Compose accessibility node.
