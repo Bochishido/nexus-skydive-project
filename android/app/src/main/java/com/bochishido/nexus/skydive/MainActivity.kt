@@ -292,7 +292,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     isScreenSharing = true
                     startForegroundService(
-                        ScreenCaptureService.startIntent(this, result.resultCode, resultData),
+                        ScreenCaptureService.startIntent(this, result.resultCode, resultData, microphoneActive = isCapturingAudio),
                     )
                     screenShareStatus = "Starting Android screen sharing…"
                 } catch (failure: Exception) {
