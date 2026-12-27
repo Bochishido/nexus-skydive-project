@@ -4,11 +4,14 @@ import android.Manifest
 import android.app.ActivityManager
 import android.content.pm.PackageManager
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
+import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.os.SystemClock
 import android.os.Handler
@@ -70,6 +73,8 @@ import com.bochishido.nexus.skydive.camera.CameraXLiveAnalysisSession
 import com.bochishido.nexus.skydive.camera.LatestOnlyLiveVideoFrameBuffer
 import com.bochishido.nexus.skydive.camera.LiveVideoFrame
 import com.bochishido.nexus.skydive.camera.Yuv420888JpegEncoder
+import com.bochishido.nexus.skydive.screen.ScreenCaptureService
+import com.bochishido.nexus.skydive.screen.ScreenFrameDelivery
 import com.bochishido.nexus.skydive.chat.ChatHistoryPolicy
 import com.bochishido.nexus.skydive.chat.ChatImageAttachmentPolicy
 import com.bochishido.nexus.skydive.chat.SkydiveChatHistoryStore
@@ -210,6 +215,23 @@ class MainActivity : ComponentActivity() {
     private var naraSarRuntime: NaraSarAsrRuntime? = null
     private var naraSarDownloadJob: Job? = null
 
+    private var screenShareStatus by mutableStateOf("Screen sharing is off. Android will ask before every capture session.")
+    private var isScreenSharing by mutableStateOf(false)
+    private var screenShareReceiverRegistered = false
+    private val screenShareStatusReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (intent?.action != ScreenCaptureService.ACTION_STATUS_CHANGED) return
+            val active = intent.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false)
+            isScreenSharing = active
+            screenShareStatus = intent.getStringExtra(ScreenCaptureService.EXTRA_STATUS)
+                ?: if (active) "Screen sharing active." else "Screen sharing stopped."
+            if (!active) {
+                ScreenFrameDelivery.clearPending()
+                if (isCapturingAudio) stopMicrophoneCapture(flushPartial = false)
+            }
+        }
+    }
+
     private var cameraStatus by mutableStateOf("Camera is off. No image is captured unless you explicitly start the camera.")
     private var cameraLensFacing by mutableStateOf(CameraSelector.LENS_FACING_BACK)
     private var isCameraActive by mutableStateOf(false)
@@ -263,6 +285,25 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    private val screenCaptureLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val resultData = result.data
+            if (result.resultCode == RESULT_OK && resultData != null) {
+                try {
+                    startForegroundService(
+                        ScreenCaptureService.startIntent(this, result.resultCode, resultData),
+                    )
+                    screenShareStatus = "Starting Android screen sharing…"
+                } catch (failure: Exception) {
+                    isScreenSharing = false
+                    screenShareStatus = "Could not start screen sharing: ${failure.message ?: failure.javaClass.simpleName}"
+                }
+            } else {
+                isScreenSharing = false
+                screenShareStatus = "Screen sharing was not approved. Nothing is being captured."
+            }
+        }
+
     private val cameraPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
@@ -299,6 +340,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        registerScreenShareStatusReceiver()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         runtimeViewModel = ViewModelProvider(this)[SkydiveRuntimeViewModel::class.java]
         modelRuntime = runtimeViewModel.runtime
@@ -1532,6 +1574,32 @@ class MainActivity : ComponentActivity() {
         job.cancel()
     }
 
+    private fun registerScreenShareStatusReceiver() {
+        if (screenShareReceiverRegistered) return
+        val filter = IntentFilter(ScreenCaptureService.ACTION_STATUS_CHANGED)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(screenShareStatusReceiver, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(screenShareStatusReceiver, filter)
+        }
+        screenShareReceiverRegistered = true
+    }
+
+    private fun startScreenSharing() {
+        if (isScreenSharing) return
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        screenShareStatus = "Waiting for Android's screen-sharing approval…"
+        screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
+    }
+
+    private fun stopScreenSharing() {
+        if (!isScreenSharing) return
+        startService(ScreenCaptureService.stopIntent(this))
+        isScreenSharing = false
+        screenShareStatus = "Stopping screen sharing…"
+    }
+
     private fun startCameraCapture() {
         if (isCameraActive || cameraSession != null) return
         val permissionGranted =
@@ -2443,20 +2511,24 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        // Live capture never continues after the app leaves the foreground.
-        stopMicrophoneCapture(flushPartial = false)
-        stopTtsPlayback()
-        audioTranscriptionJob?.cancel()
-        clearPendingOfflineAudioChunks()
-        audioTranscriptionCheckJob?.cancel()
-        naraSarDownloadJob?.cancel()
-        val activeNaraSarRuntime = naraSarRuntime
-        naraSarRuntime = null
-        if (activeNaraSarRuntime != null) {
-            val activeAsrJob = audioTranscriptionJob
-            naraSarCleanupJob = nativeCleanupScope.launch {
-                activeAsrJob?.cancelAndJoin()
-                activeNaraSarRuntime.close()
+        // Screen sharing is an explicit MediaProjection foreground-service session.
+        // Its optional microphone remains active only when the service also holds
+        // the microphone foreground-service type.
+        if (!isScreenSharing) {
+            stopMicrophoneCapture(flushPartial = false)
+            stopTtsPlayback()
+            audioTranscriptionJob?.cancel()
+            clearPendingOfflineAudioChunks()
+            audioTranscriptionCheckJob?.cancel()
+            naraSarDownloadJob?.cancel()
+            val activeNaraSarRuntime = naraSarRuntime
+            naraSarRuntime = null
+            if (activeNaraSarRuntime != null) {
+                val activeAsrJob = audioTranscriptionJob
+                naraSarCleanupJob = nativeCleanupScope.launch {
+                    activeAsrJob?.cancelAndJoin()
+                    activeNaraSarRuntime.close()
+                }
             }
         }
         stopCameraCapture("Camera stopped because NEXUS left the foreground.")
@@ -2485,6 +2557,12 @@ class MainActivity : ComponentActivity() {
         cameraSession?.close()
         cameraSession = null
         cameraPreviewView = null
+        if (isScreenSharing) stopScreenSharing()
+        if (screenShareReceiverRegistered) {
+            unregisterReceiver(screenShareStatusReceiver)
+            screenShareReceiverRegistered = false
+        }
+        ScreenFrameDelivery.clearPending()
         audioTranscriptionJob?.cancel()
         clearPendingOfflineAudioChunks()
         audioTranscriptionCheckJob?.cancel()
