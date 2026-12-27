@@ -290,6 +290,10 @@ fun SkydiveDashboard(
     onSetCloudAudioTranscriptionEnabled: (Boolean) -> Unit,
     onStartMicrophoneCapture: () -> Unit,
     onStopMicrophoneCapture: () -> Unit,
+    screenShareStatus: String,
+    isScreenSharing: Boolean,
+    onStartScreenSharing: () -> Unit,
+    onStopScreenSharing: () -> Unit,
     cameraStatus: String,
     cameraFacingLabel: String,
     isCameraActive: Boolean,
@@ -573,6 +577,10 @@ fun SkydiveDashboard(
                         isCapturingAudio = isCapturingAudio,
                         onStartMicrophoneCapture = onStartMicrophoneCapture,
                         onStopMicrophoneCapture = onStopMicrophoneCapture,
+                        screenShareStatus = screenShareStatus,
+                        isScreenSharing = isScreenSharing,
+                        onStartScreenSharing = onStartScreenSharing,
+                        onStopScreenSharing = onStopScreenSharing,
                         onOpenCamera = {
                             destination = SkydiveDestination.DASHBOARD
                             onStartCamera()
@@ -1121,6 +1129,10 @@ private fun ChatPage(
     isCapturingAudio: Boolean,
     onStartMicrophoneCapture: () -> Unit,
     onStopMicrophoneCapture: () -> Unit,
+    screenShareStatus: String,
+    isScreenSharing: Boolean,
+    onStartScreenSharing: () -> Unit,
+    onStopScreenSharing: () -> Unit,
     onOpenCamera: () -> Unit,
     ttsVoiceId: String,
     ttsVoiceInstalled: Boolean,
@@ -1343,6 +1355,20 @@ private fun ChatPage(
                     Text("Camera", fontSize = 10.sp, maxLines = 1)
                 }
                 OutlinedButton(
+                    onClick = if (isScreenSharing) onStopScreenSharing else onStartScreenSharing,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 5.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = if (isScreenSharing) Copper else SeaGlass,
+                    ),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        if (isScreenSharing) Copper.copy(alpha = 0.7f) else SeaGlass.copy(alpha = 0.45f),
+                    ),
+                ) {
+                    Text(if (isScreenSharing) "Stop share" else "Share", fontSize = 10.sp, maxLines = 1)
+                }
+                OutlinedButton(
                     onClick = onOpenTtsSetup,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
@@ -1352,6 +1378,13 @@ private fun ChatPage(
                     Text("Voice", fontSize = 10.sp, maxLines = 1)
                 }
             }
+
+            Text(
+                screenShareStatus,
+                color = if (isScreenSharing) SeaGlass else Muted,
+                fontSize = 10.sp,
+                maxLines = 2,
+            )
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
