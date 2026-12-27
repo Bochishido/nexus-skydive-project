@@ -48,8 +48,8 @@ class ProcessRecoveryInstrumentedTest {
             "Local task creation button is not visible."
         }
         captureEvidence(device, context, "15-local-task-form-before-create.jpg")
-        check(device.click(createTaskBounds.centerX(), createTaskBounds.centerY())) {
-            "Coordinate tap was rejected: Create local task proposal"
+        check(createTaskButton.click()) {
+            "Create local task proposal did not accept the accessibility click."
         }
         device.waitForIdle()
         // The transition status lives below the creation form in the scrollable Tasks page.
