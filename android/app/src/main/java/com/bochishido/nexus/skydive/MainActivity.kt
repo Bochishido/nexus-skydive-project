@@ -1314,7 +1314,7 @@ class MainActivity : ComponentActivity() {
         if (audioCaptureJob?.isActive == true || isCapturingAudio) return
         if (!ScreenCapturePolicy.canStartMicrophoneDuringScreenShare(
                 screenSharingActive = isScreenSharing,
-                microphoneForegroundTypeActive = screenShareStartedWithMicrophone,
+                microphoneForegroundTypeRequested = screenShareStartedWithMicrophone,
             )
         ) {
             audioCaptureStatus = "To use voice while sharing, stop screen sharing, start Listen, then start screen sharing again. Android requires the microphone foreground-service type when the share session starts."
