@@ -3,7 +3,7 @@ import { getWorkersAiFreePolicyFailure, runModelWithControls, runResearchFetchWi
 import { executeManagedRequest, controlPlaneErrorResponse } from '../src/runtime/nexus-api-execution.mjs';
 import {
   fetchResearchSource, validateResearchRequest, RESEARCH_SCHEMA,
-  extractResearch, validateResearchBrief, ALLOWED_RESEARCH_HOSTS
+  extractResearch, validateResearchBrief, createResearchRunManifest, ALLOWED_RESEARCH_HOSTS
 } from '../src/research/engine.mjs';
 
 /**
@@ -334,6 +334,20 @@ async function handleResearchCore(request, env, fetchImpl = fetch, execution = {
       }, 502);
     }
     const safeSources = sources.map(({ modelText, ...safe }) => safe);
+    const completedAt = Date.now();
+    const usage = {
+      promptTokens: result?.usage?.prompt_tokens ?? null,
+      completionTokens: result?.usage?.completion_tokens ?? null,
+      totalTokens: result?.usage?.total_tokens ?? null
+    };
+    const runManifest = await createResearchRunManifest({
+      runId: requestId,
+      startedAt,
+      completedAt,
+      modelId: result.model,
+      sources,
+      usage
+    });
     return json({
       ok: true,
       requestId,
@@ -341,15 +355,12 @@ async function handleResearchCore(request, env, fetchImpl = fetch, execution = {
       model: result.model,
       brief,
       sources: safeSources,
+      runManifest,
       sourcePolicy: 'URLs: fixed HTTPS host allowlist, redirects blocked, HTML/text/JSON only. Project Vault: source metadata and excerpt references supplied by the authenticated local client are structurally checked; the server cannot independently reopen browser OPFS.',
       citationStatus: 'Every finding must cite a supplied source ID, its exact URL or Project Vault chunkId, and a matching verbatim quote found in the supplied source text. This validates reference linkage and quote presence, not semantic entailment; human review remains required.',
       retrievedSourceCount: safeSources.length,
-      latencyMs: Date.now() - startedAt,
-      usage: {
-        promptTokens: result?.usage?.prompt_tokens ?? null,
-        completionTokens: result?.usage?.completion_tokens ?? null,
-        totalTokens: result?.usage?.total_tokens ?? null
-      },
+      latencyMs: runManifest.elapsedMs,
+      usage,
       executed: false
     });
   } catch (error) {

@@ -87,6 +87,17 @@ test('research route fetches supplied sources, sends evidence to model, validate
   assert.ok(modelRequest.input.messages[1].content.includes('UNTRUSTED SOURCE TEXT START'));
   assert.equal(data.citationStatus.includes('human review'), true);
   assert.equal(data.usage.totalTokens, 600);
+  assert.equal(data.runManifest.schemaVersion, 'nexus-research-run/v1');
+  assert.equal(data.runManifest.runId, data.requestId);
+  assert.equal(data.runManifest.execution.executed, false);
+  assert.equal(data.runManifest.validation.structuralOutput, 'PASS');
+  assert.equal(data.runManifest.validation.quotePresence, 'PASS');
+  assert.equal(data.runManifest.validation.semanticEntailment, 'NOT_RUN');
+  assert.equal(data.runManifest.validation.humanReview, 'REQUIRED');
+  assert.equal(data.runManifest.sources[0].id, 'S1');
+  assert.equal(data.runManifest.sources[0].reference, 'https://developers.openai.com/research/memory');
+  assert.match(data.runManifest.manifestSha256, /^[a-f0-9]{64}$/);
+  assert.equal(JSON.stringify(data.runManifest).includes(sourceHtml), false);
 });
 
 test('research route blocks source redirects and does not invoke model', async () => {
