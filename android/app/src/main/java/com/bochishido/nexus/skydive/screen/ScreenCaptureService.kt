@@ -39,6 +39,7 @@ class ScreenCaptureService : Service() {
     private var captureThread: HandlerThread? = null
     private var captureHandler: Handler? = null
     private var lastAcceptedFrameAtNs: Long? = null
+    private var captureDensityDpi: Int = 0
     @Volatile
     private var stopping = false
 
@@ -96,6 +97,10 @@ class ScreenCaptureService : Service() {
                     stopCapture(stopProjection = false)
                     stopSelf()
                 }
+
+                override fun onCapturedContentResize(width: Int, height: Int) {
+                    resizeCaptureDisplay(width, height)
+                }
             }
             projectionCallback = callback
             activeProjection.registerCallback(callback, Handler(mainLooper))
@@ -128,6 +133,7 @@ class ScreenCaptureService : Service() {
         val bounded = ScreenCapturePolicy.boundedDimensions(sourceWidth, sourceHeight)
             ?: error("Could not determine bounded screen dimensions.")
         val densityDpi = resources.displayMetrics.densityDpi
+        captureDensityDpi = densityDpi
         val thread = HandlerThread("SkydiveScreenCapture").also { it.start() }
         captureThread = thread
         val handler = Handler(thread.looper)
@@ -150,6 +156,34 @@ class ScreenCaptureService : Service() {
             null,
             handler,
         ) ?: error("Android could not create the screen-share display.")
+    }
+
+    private fun resizeCaptureDisplay(sourceWidth: Int, sourceHeight: Int) {
+        if (sourceWidth <= 0 || sourceHeight <= 0) return
+        val bounded = ScreenCapturePolicy.boundedDimensions(sourceWidth, sourceHeight) ?: return
+        val display = virtualDisplay ?: return
+        val handler = captureHandler ?: return
+        val oldReader = imageReader
+        if (oldReader?.width == bounded.width && oldReader.height == bounded.height) return
+
+        val replacement = ImageReader.newInstance(
+            bounded.width,
+            bounded.height,
+            PixelFormat.RGBA_8888,
+            2,
+        )
+        replacement.setOnImageAvailableListener(::onImageAvailable, handler)
+        try {
+            display.resize(bounded.width, bounded.height, captureDensityDpi)
+            display.setSurface(replacement.surface)
+            imageReader = replacement
+            oldReader?.setOnImageAvailableListener(null, null)
+            oldReader?.close()
+            lastAcceptedFrameAtNs = null
+        } catch (failure: Exception) {
+            replacement.setOnImageAvailableListener(null, null)
+            replacement.close()
+        }
     }
 
     private fun onImageAvailable(reader: ImageReader) {
@@ -311,6 +345,7 @@ class ScreenCaptureService : Service() {
         captureThread = null
         ScreenFrameDelivery.clearPending()
         lastAcceptedFrameAtNs = null
+        captureDensityDpi = 0
         if (stopProjection) runCatching { activeProjection?.stop() }
         sendCaptureStatus(active = false, message = "Screen sharing stopped. Capture resources were released.")
         stopping = false
