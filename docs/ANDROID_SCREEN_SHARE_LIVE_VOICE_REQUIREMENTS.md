@@ -1,0 +1,99 @@
+# Android Screen Sharing + Live Voice Requirements
+
+Status: accepted product direction; implementation and device qualification are not yet complete.
+Target: NEXUS Skydive Android, package `com.bochishido.nexus.skydive`, Android 15 / HONOR ALI-AN00.
+
+## Product priority
+
+The primary visual input is **live Android screen sharing**. The physical CameraX camera remains a secondary visual input for looking at the outside world. The product must not describe a CameraX preview or a one-off screenshot as screen sharing.
+
+The primary interaction is a user-started, ongoing multimodal session:
+
+1. The user taps **Share screen** in Skydive.
+2. Android's system capture sheet asks the user to approve the screen or app-window capture session.
+3. Skydive captures a bounded, downscaled stream of screen frames while the user moves to other apps.
+4. The user can speak naturally through the phone microphone during the same session.
+5. Skydive associates screen frames, audio segments, timestamps, and conversation context so the model can reason about what is happening over time.
+6. Skydive can answer by text and, when a verified offline voice pack is installed, local speech synthesis.
+7. A persistent status and an always-available Stop action make capture state obvious. Stopping or Android revoking projection ends capture and releases resources immediately.
+
+## Required input modes
+
+### A. Screen video (primary)
+
+- Implement with Android `MediaProjection`, not CameraX.
+- Support Android's full-device and app-window capture choices where the OS offers them.
+- Use a foreground service with the `mediaProjection` foreground-service type and required manifest permissions.
+- Request fresh user consent for every new projection session. A projection token is single-use for creating a virtual display; never cache/reuse a prior token to restart capture.
+- Register `MediaProjection.Callback.onStop`; handle user revocation, app-window closure, lock/screen transitions, orientation/size changes, and service shutdown.
+- Use a bounded frame pipeline: latest-frame-wins or another explicitly bounded policy, adaptive sampling/downscaling, strict maximum dimensions/bytes, and short-lived in-memory buffers.
+- No continuous video recording or persistent frame history by default. Frames are supplied to inference only under an explicit, visible live-session policy.
+- Do not silently capture secure/DRM-protected content; honor Android's blacked-out or unavailable capture output.
+- Do not claim that all screen content is readable. Banking, DRM, secure windows, overlays, and app-specific protections can limit capture.
+
+### B. Live voice (primary companion input)
+
+- Use the phone microphone as the default live voice source.
+- Allow microphone capture and screen projection to run concurrently in one clearly visible user-started session.
+- Request `RECORD_AUDIO` while the activity is visible. If microphone capture must continue after the user leaves Skydive, use a correctly declared microphone foreground-service type and satisfy Android's while-in-use permission rules.
+- Bound PCM duration, queue depth, sample rate, and memory. Drop stale chunks rather than allowing unbounded latency or memory growth.
+- Local ASR is the default privacy-preserving route when the required model is installed and device memory admission succeeds. Cloud transcription remains a separately configured and explicitly consented option; never silently fall back to cloud.
+- Distinguish live microphone input from audio playing inside other apps. Capturing other apps' playback is a separate optional feature, subject to Android AudioPlaybackCapture restrictions and the source app's capture policy. It must not be implied by microphone permission or screen sharing permission.
+
+### C. Physical camera (secondary)
+
+- Keep the existing CameraX front/back camera path as a separate, explicitly user-started source.
+- Share a common bounded visual-frame contract with screen capture where practical, but retain source identity (screen vs front camera vs back camera), timestamps, rotation, and dimensions.
+- Do not require camera permission to use screen sharing.
+
+## Multimodal understanding contract
+
+The product must progress beyond one-frame-at-a-time demonstrations.
+
+- Maintain a bounded rolling context of timestamped visual samples and audio segments/transcripts for one active session.
+- Associate each sample with monotonic capture time and source metadata.
+- Support temporal questions such as "what changed?", "what happened after I tapped that?", and "explain what I'm looking at while I speak."
+- Use adaptive sampling and resolution to respect the HONOR device's thermal, memory, and inference limits.
+- If the local model cannot process live video/audio natively, Skydive may use a bounded on-device frame sampler plus local ASR and temporal prompt assembly as an interim bridge. It must label that accurately and must not claim native continuous AV inference until the runtime/model actually supports it.
+- Do not run concurrent inference requests without explicit scheduling/backpressure. Keep only bounded pending input and cancel stale work.
+- Keep capture, transcription, inference, and speech-output states distinct in the UI.
+
+## Privacy and safety
+
+- Show persistent, truthful screen-share and microphone indicators while active.
+- Provide a prominent Stop button in Skydive and stop automatically on projection revocation.
+- Ask for Android's consent on every screen-capture session. Never bypass or obscure the system consent flow.
+- Never upload screen frames or microphone audio by default. Any cloud route requires explicit opt-in, clear destination/status, bounded payloads, and a way to disable it.
+- Do not store raw screen frames or microphone audio by default. Wipe transient buffers after use, cancellation, error, or stop.
+- Treat on-screen content and speech as untrusted input. Content seen in another app must not grant tools, permissions, or actions. Existing approval and emergency-stop gates remain mandatory.
+- Exclude screen contents, transcripts, audio, and media from diagnostics and GitHub self-test reports.
+
+## Android implementation gates
+
+1. Add the MediaProjection capture service and manifest permissions/types.
+2. Add an activity-owned consent flow and one-use projection-token handoff to the service.
+3. Add a bounded screen-frame producer and encoder with deterministic unit tests.
+4. Add a unified session coordinator for screen frames + microphone chunks + cancellation/backpressure.
+5. Add UI controls: Share screen, Stop sharing, microphone state, source indicator, model readiness, and live-session status.
+6. Add Android instrumentation for consent denial, grant, projection revocation, service cleanup, screen rotation/resizing, app-window stop, simultaneous mic + screen session, and emergency stop.
+7. Run Android 15 emulator tests and inspect screenshots/logs.
+8. Qualify on the actual HONOR ALI-AN00 / Android 15 / MagicOS 9 for stability, memory, heat, latency, screen-share behavior, mic concurrency, and stop/revoke handling.
+
+## Acceptance criteria
+
+- Screen sharing works while the user is outside Skydive, subject to Android's system-selected capture scope.
+- Microphone voice input works concurrently and is correctly timestamped with visual samples.
+- Stop/revoke releases the projection, virtual display, image reader/surface, executors, audio recorder, buffers, and foreground service.
+- Repeated sessions require fresh consent and do not reuse a MediaProjection token.
+- Frame/audio queues remain bounded under slow inference and model stalls.
+- No camera permission is required for screen sharing.
+- No network transmission occurs unless the user separately enabled a clearly identified cloud feature.
+- Emulator tests pass, followed by physical HONOR qualification.
+
+## Platform references
+
+- Android MediaProjection guide: https://developer.android.com/media/grow/media-projection
+- Android foreground-service types: https://developer.android.com/develop/background-work/services/fgs/service-types
+- Android capture of video and audio playback: https://developer.android.com/media/platform/av-capture
+- Android 14 MediaProjection behavior changes: https://developer.android.com/about/versions/14/behavior-changes-14
+
