@@ -187,9 +187,10 @@ run_instrumentation_suite navigation "com.bochishido.nexus.skydive.SkydiveNaviga
 run_instrumentation_suite permission-denied "com.bochishido.nexus.skydive.PermissionDeniedInstrumentedTest" "15-microphone-permission-denied.jpg,16-camera-permission-denied.jpg,17-self-test-records-denied-permissions.jpg"
 run_instrumentation_suite yuv-jpeg-encoding "com.bochishido.nexus.skydive.camera.Yuv420888JpegEncoderInstrumentedTest"
 
-# CameraX-to-model handoff is user-triggered in the product. This instrumentation
-# grants the emulator test permission only, verifies a bounded sampled frame and
-# its in-memory JPEG conversion, then restores the denied permission state.
+# CameraX-to-model handoff is user-triggered in the product. The host runner
+# allows the instrumentation target to finish first, then revokes CAMERA from
+# outside AndroidJUnitRunner and verifies the clean emulator is back in denied state.
+# Revoking it inside instrumentation would kill the target process before test exit.
 run_instrumentation_suite live-video-model-bridge "com.bochishido.nexus.skydive.camera.LiveVideoCameraInstrumentedTest"
 adb shell am force-stop "$app_package"
 adb shell pm revoke "$app_package" android.permission.CAMERA >/dev/null 2>&1 || true
