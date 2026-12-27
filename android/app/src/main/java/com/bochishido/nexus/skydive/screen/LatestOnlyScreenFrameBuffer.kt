@@ -13,11 +13,18 @@ class LatestOnlyScreenFrameBuffer : AutoCloseable {
         get() = synchronized(lock) { if (latest == null) 0 else 1 }
 
     fun offer(frame: ScreenFrame): Boolean {
-        val displaced = synchronized(lock) {
-            if (closed) return false
-            latest.also { latest = frame }
+        val result = synchronized(lock) {
+            if (closed) {
+                false to null
+            } else {
+                true to latest.also { latest = frame }
+            }
         }
-        displaced?.close()
+        if (!result.first) {
+            frame.close()
+            return false
+        }
+        result.second?.close()
         return true
     }
 
