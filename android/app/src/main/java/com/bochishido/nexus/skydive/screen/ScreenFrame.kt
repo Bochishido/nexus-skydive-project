@@ -10,6 +10,14 @@ class ScreenFrame(
     val capturedAtNs: Long,
     jpegBytes: ByteArray,
 ) : AutoCloseable {
+    init {
+        require(width > 0 && height > 0) { "Screen frame dimensions must be positive." }
+        require(capturedAtNs >= 0L) { "Screen frame timestamp must be monotonic and non-negative." }
+        require(ScreenCapturePolicy.isFramePayloadAllowed(jpegBytes.size)) {
+            "Screen frame payload is empty or exceeds the configured bound."
+        }
+    }
+
     private val payload = jpegBytes.copyOf()
     @Volatile
     private var closed = false
@@ -17,9 +25,9 @@ class ScreenFrame(
     val byteCount: Int
         get() = if (closed) 0 else payload.size
 
-    fun copyJpegBytes(): ByteArray {
+    fun copyJpegBytes(): ByteArray = synchronized(this) {
         check(!closed) { "Screen frame is already closed." }
-        return payload.copyOf()
+        payload.copyOf()
     }
 
     val isClosed: Boolean
