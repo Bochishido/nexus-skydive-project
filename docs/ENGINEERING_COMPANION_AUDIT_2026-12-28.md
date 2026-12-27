@@ -124,3 +124,15 @@ The follow-up now:
 - Adds a pure policy regression test for this ordering rule.
 
 This is a fail-closed safety correction, not full dynamic promotion of an already-running MediaProjection service. Permission revocation resets the remembered session admission flag. Exact-head Android CI and emulator verification remain pending; physical HONOR qualification remains NOT RUN.
+
+
+## Repository write-scope incident — 2026-12-28
+
+A GitHub contents-API update intended for `audit/engineering-companion-2026-12-28` unexpectedly created `android/app/src/main/java/com/bochishido/nexus/skydive/screen/ScreenCaptureService.kt` on the default `main` branch instead. The file was not present on `main` before the write. The mistake was detected immediately and the file was deleted from `main` in the follow-up commit.
+
+- Accidental add commit: `5b48539e04904a34e47ac2734053bdf1ffd8132b`.
+- Revert/delete commit: `8eeee652353fddd40f0501b4b426e6a703d7990b`.
+- Verification: fetching the same path from `main` now returns 404; the Android app/source paths and audit documentation remain absent from `main`; the main README contains none of this audit's edits.
+- Result: the file tree on `main` is restored for this path, but the add/delete pair remains in commit history. No force push or history rewrite was used.
+
+This was an operational error. Future edits to files absent from the default branch must use a verified Git-tree/commit/ref workflow, not the contents update wrapper.
