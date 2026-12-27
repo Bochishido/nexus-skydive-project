@@ -151,6 +151,122 @@ async function sha256Hex(text) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
+/**
+ * Create a privacy-bounded, integrity-checkable record for one accepted research run.
+ *
+ * The digest covers the JSON serialization of the manifest before the
+ * manifestSha256 property is added. Consumers can verify it by removing that
+ * property and hashing JSON.stringify(the remaining object).
+ */
+export async function createResearchRunManifest({
+  runId,
+  startedAt,
+  completedAt,
+  modelId = null,
+  sources = [],
+  usage = {}
+} = {}) {
+  if (typeof runId !== 'string' || !runId.trim() || runId.length > 128) {
+    throw new TypeError('INVALID_RESEARCH_RUN_ID');
+  }
+  if (!Number.isSafeInteger(startedAt) || startedAt < 0 ||
+      !Number.isSafeInteger(completedAt) || completedAt < startedAt) {
+    throw new TypeError('INVALID_RESEARCH_RUN_TIMES');
+  }
+  if (!Array.isArray(sources) || sources.length < 1 || sources.length > 8) {
+    throw new TypeError('INVALID_RESEARCH_RUN_SOURCES');
+  }
+
+  const boundedString = (value, max = 240) =>
+    typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : null;
+  const safeCount = value =>
+    Number.isSafeInteger(value) && value >= 0 ? value : null;
+
+  const manifestSources = [];
+  for (const source of sources) {
+    if (!source || typeof source !== 'object' || typeof source.id !== 'string') {
+      throw new TypeError('INVALID_RESEARCH_RUN_SOURCE');
+    }
+
+    if (source.type === 'project_vault') {
+      // Do not persist Project Vault paths, project/file IDs, or raw chunk IDs
+      // in the run manifest. A one-way digest still binds the record to the
+      // exact source locator supplied to this run.
+      manifestSources.push({
+        id: source.id,
+        type: 'project_vault',
+        reference: 'project-vault://redacted',
+        referenceSha256: await sha256Hex(String(source.chunkId || '')),
+        contentSha256: boundedString(source.contentDigest, 64)
+      });
+      continue;
+    }
+
+    let reference = null;
+    let referenceSha256 = null;
+    if (typeof source.url === 'string') {
+      const url = new URL(source.url);
+      // Keep a usable base reference while excluding query parameters that
+      // may contain user tokens or other sensitive values.
+      reference = `${url.origin}${url.pathname}`;
+      referenceSha256 = await sha256Hex(source.url);
+    }
+    manifestSources.push({
+      id: source.id,
+      type: 'web',
+      reference,
+      referenceSha256,
+      host: boundedString(source.host, 253),
+      title: boundedString(source.title, 240),
+      pagePublishedAt: boundedString(source.publishedAt, 80),
+      retrievedAt: boundedString(source.retrievedAt, 80),
+      contentSha256: boundedString(source.contentHash, 64)
+    });
+  }
+
+  const manifest = {
+    schemaVersion: 'nexus-research-run/v1',
+    runId: runId.trim(),
+    status: 'REVIEW_REQUIRED',
+    startedAt: new Date(startedAt).toISOString(),
+    completedAt: new Date(completedAt).toISOString(),
+    elapsedMs: completedAt - startedAt,
+    execution: {
+      mode: 'source-constrained-synthesis',
+      executed: false
+    },
+    model: {
+      provider: 'cloudflare-workers-ai',
+      id: boundedString(modelId, 160)
+    },
+    sources: manifestSources,
+    validation: {
+      structuralOutput: 'PASS',
+      sourceReference: 'PASS',
+      quotePresence: 'PASS',
+      semanticEntailment: 'NOT_RUN',
+      independentReplication: 'NOT_RUN',
+      humanReview: 'REQUIRED'
+    },
+    usage: {
+      promptTokens: safeCount(usage.promptTokens),
+      completionTokens: safeCount(usage.completionTokens),
+      totalTokens: safeCount(usage.totalTokens)
+    },
+    limitations: [
+      'Quote presence and exact source-reference checks do not establish semantic claim entailment.',
+      'Page publication metadata may be absent or inaccurate.',
+      'Independent replication was not performed by this run.',
+      'The run generated a research brief only; no external or physical action was executed.'
+    ]
+  };
+
+  return {
+    ...manifest,
+    manifestSha256: await sha256Hex(JSON.stringify(manifest))
+  };
+}
+
 export async function fetchResearchSource(rawUrl, {
   fetchImpl = fetch,
   now = () => new Date(),
