@@ -1670,6 +1670,13 @@ class MainActivity : ComponentActivity() {
             screenAnalysisStatus = "Start screen sharing and wait for a fresh frame before analysis."
             return
         }
+        if (!ScreenCapturePolicy.isFrameFresh(frame.capturedAtNs, SystemClock.elapsedRealtimeNanos())) {
+            frame.close()
+            if (latestScreenFrame === frame) latestScreenFrame = null
+            hasLatestScreenFrame = false
+            screenAnalysisStatus = "The latest shared-screen frame is stale. Wait for a fresh frame before analyzing."
+            return
+        }
         val runtime = modelRuntime
         if (!localModelState.canStartLiveSession || runtime?.isReady != true) {
             screenAnalysisStatus = "Import and initialize a compatible local LiteRT-LM model first. No screen content was uploaded."
