@@ -22,6 +22,8 @@ import android.os.IBinder
 import android.os.SystemClock
 import android.view.WindowManager
 import android.content.pm.ServiceInfo
+import android.Manifest
+import android.content.pm.PackageManager
 import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
 
@@ -75,7 +77,12 @@ class ScreenCaptureService : Service() {
             startForeground(
                 NOTIFICATION_ID,
                 notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                    } else {
+                        0
+                    },
             )
         } else {
             startForeground(NOTIFICATION_ID, notification)
@@ -95,6 +102,14 @@ class ScreenCaptureService : Service() {
             projectionCallback = callback
             activeProjection.registerCallback(callback, Handler(mainLooper))
             createCaptureDisplay(activeProjection)
+            sendCaptureStatus(
+                active = true,
+                message = if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    "Screen sharing active. The microphone can continue if Listen was started."
+                } else {
+                    "Screen sharing active. Microphone permission is not granted."
+                },
+            )
         } catch (failure: Exception) {
             stopCapture(stopProjection = true)
             stopSelf()
@@ -252,6 +267,15 @@ class ScreenCaptureService : Service() {
             .build()
     }
 
+    private fun sendCaptureStatus(active: Boolean, message: String) {
+        sendBroadcast(
+            Intent(ACTION_STATUS_CHANGED)
+                .setPackage(packageName)
+                .putExtra(EXTRA_ACTIVE, active)
+                .putExtra(EXTRA_STATUS, message),
+        )
+    }
+
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT < 26) return
         val channel = NotificationChannel(
@@ -286,6 +310,7 @@ class ScreenCaptureService : Service() {
         ScreenFrameDelivery.clearPending()
         lastAcceptedFrameAtNs = null
         if (stopProjection) runCatching { activeProjection?.stop() }
+        sendCaptureStatus(active = false, message = "Screen sharing stopped. Capture resources were released.")
         stopping = false
     }
 
@@ -298,6 +323,9 @@ class ScreenCaptureService : Service() {
     companion object {
         const val ACTION_START = "com.bochishido.nexus.skydive.screen.START"
         const val ACTION_STOP = "com.bochishido.nexus.skydive.screen.STOP"
+        const val ACTION_STATUS_CHANGED = "com.bochishido.nexus.skydive.screen.STATUS_CHANGED"
+        const val EXTRA_ACTIVE = "screen_capture_active"
+        const val EXTRA_STATUS = "screen_capture_status"
         const val EXTRA_RESULT_CODE = "screen_capture_result_code"
         const val EXTRA_RESULT_DATA = "screen_capture_result_data"
         private const val CHANNEL_ID = "nexus_screen_sharing"
