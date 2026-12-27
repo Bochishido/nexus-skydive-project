@@ -529,7 +529,7 @@ private fun scrollTaskObjectiveToHeaderAndAssert(device: UiDevice) {
     var sectionTop = -1
     var sectionBottom = -1
     for (attempt in 0 until 32) {
-        val section = device.findObject(By.text("NEW LOCAL TASK"))
+        val section = device.findObject(By.text("Create an explicit on-device task"))
         if (section != null) {
             val bounds = section.visibleBounds
             // Stop as soon as the section is visible below the fixed header. Trying
@@ -544,7 +544,7 @@ private fun scrollTaskObjectiveToHeaderAndAssert(device: UiDevice) {
     }
     // Bounds are top-inclusive/bottom-exclusive: equality means the section starts directly below the header, not underneath it.
     check(sectionTop >= headerBottom && sectionBottom > sectionTop) {
-        "Scrolled NEW LOCAL TASK section overlaps or is clipped by the fixed AppHeader: " +
+        "Scrolled local-task form heading overlaps or is clipped by the fixed AppHeader: " +
             "sectionTop=$sectionTop sectionBottom=$sectionBottom headerBottom=$headerBottom. " +
             "Visible text: ${uiTextSnapshot(device)}"
     }
