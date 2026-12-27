@@ -31,6 +31,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.view.PreviewView
 import androidx.exifinterface.media.ExifInterface
 import androidx.core.net.toUri
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -1606,12 +1607,14 @@ class MainActivity : ComponentActivity() {
     private fun registerScreenShareStatusReceiver() {
         if (screenShareReceiverRegistered) return
         val filter = IntentFilter(ScreenCaptureService.ACTION_STATUS_CHANGED)
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(screenShareStatusReceiver, filter, RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(screenShareStatusReceiver, filter)
-        }
+        // Use the AndroidX compatibility API on every supported API level so
+        // this app-private status broadcast is never exported to other apps.
+        ContextCompat.registerReceiver(
+            this,
+            screenShareStatusReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         screenShareReceiverRegistered = true
     }
 
