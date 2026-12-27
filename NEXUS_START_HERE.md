@@ -1,5 +1,38 @@
 # NEXUS SKYDIVE — CANONICAL CONTINUATION HANDOFF
 
+## Current continuation overlay — 2026-12-28
+
+This dated overlay supersedes the 22 Dec snapshot below for current branch, architecture and qualification status. The older record is retained as historical evidence.
+
+- **Active workstream:** draft PR [#57](https://github.com/Bochishido/nexus-skydive-project/pull/57), branch `audit/engineering-companion-2026-12-28`, stacked on [PR #52](https://github.com/Bochishido/nexus-skydive-project/pull/52) and source branch `feature/live-camera-local-model-inspection`.
+- **Audited source baseline:** `5f50fff8296e356c9fe5530cfbafa6991e3baad2`. This snapshot records evidence for that exact SHA; any later SHA needs its own check results.
+- **Architecture and risk register:** [Engineering Companion audit — 28 Dec 2026](docs/ENGINEERING_COMPANION_AUDIT_2026-12-28.md).
+- **Screen-share and voice contract:** [Android Screen Sharing + Live Voice Requirements](docs/ANDROID_SCREEN_SHARE_LIVE_VOICE_REQUIREMENTS.md).
+
+### Current acceptance snapshot (source SHA `5f50fff8296e356c9fe5530cfbafa6991e3baad2`)
+
+| Gate | Evidence | State |
+|---|---|---|
+| Workflow syntax/security guardrails | Run [52153794246](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52153794246) | PASS |
+| Node/Core CI | Run [52153794284](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52153794284) | IN PROGRESS at last inspection |
+| Android JVM/lint/ARM64 package and emulator | Run [52153794297](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52153794297) | IN PROGRESS at last inspection; emulator is gated on build completion |
+| Security | Run [52153794304](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52153794304) | Dependency Review PASS; Gitleaks and CodeQL IN PROGRESS |
+| Physical HONOR ALI-AN00 / Android 15 / MagicOS 9 | No device evidence for this SHA | NOT RUN |
+| Production signing, merge and release | No owner approval | NOT AUTHORIZED |
+
+### Product acceptance boundaries
+
+- MediaProjection screen capture is the primary visual input; CameraX remains secondary.
+- Screen capture is bounded and user-consented. Current model analysis is an explicit one-frame action, not continuous video reasoning.
+- Concurrent microphone capture requires Listen before Share screen so the microphone foreground-service type is requested at service start. A late microphone start is rejected.
+- Timestamp-aligned audiovisual context, partial streaming ASR/VAD/barge-in, continuous temporal reasoning, and durable background task execution remain NOT IMPLEMENTED.
+- Real local model compatibility, memory, latency, thermal/battery behavior, OEM lifecycle, and long-duration stability on the HONOR device remain NOT RUN.
+- Never treat an emulator result as physical-device qualification. Preserve failures and exact source SHAs.
+
+PRs remain drafts. Do not merge, release, tag, force-push, delete branches, or enable paid services without explicit owner approval.
+
+---
+
 **Snapshot:** 2026-12-22  
 **Repository:** `Bochishido/nexus-skydive-project`  
 **Product:** NEXUS Skydive Android  

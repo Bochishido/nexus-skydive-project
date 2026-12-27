@@ -60,7 +60,7 @@ The product is a native Android app with Android as the authority for permission
 5. **Device inference and resource uncertainty (critical).** No source or emulator result proves the selected model runs acceptably on the target HONOR handset. RAM, latency, thermal throttling, battery, camera/screen capture overhead and model compatibility remain unknown.
 6. **Task durability is not full background autonomy (high).** Persisted task metadata and no-replay recovery do not equal a durable task worker that continues independently of Activity lifecycle.
 7. **Security exact-head coverage (medium-high).** Dependency Review passed on `d590cb2ecf5b4bbba32bc850e72f4ec47075000c` with no vulnerable or denied packages, but that run does not qualify the later README-only commit. Gitleaks and CodeQL results must also be read from the exact candidate SHA.
-8. **Historical acceptance register drift (high).** The acceptance register contains older Alpha/M1.3 snapshots. The newest evidence-gated overlay must explicitly supersede old snapshots without deleting history.
+8. **Historical acceptance register drift (high, partially mitigated).** A dated 28 Dec overlay now supersedes the old M1.3 snapshot in both the canonical handoff and acceptance register while retaining all historical records. Future work must continue updating the overlay rather than silently treating old snapshots as current.
 
 ## Safe improvement plan
 

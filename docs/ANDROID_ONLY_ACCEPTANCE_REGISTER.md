@@ -1,5 +1,30 @@
 # NEXUS Skydive — Android-only acceptance register
 
+## Current acceptance overlay — 2026-12-28
+
+This dated overlay supersedes the older M1.3 snapshot below for current project status. All earlier Alpha/M1.3 records remain historical and are not deleted.
+
+**Active draft:** [PR #57](https://github.com/Bochishido/nexus-skydive-project/pull/57), stacked on [PR #52](https://github.com/Bochishido/nexus-skydive-project/pull/52).  
+**Audited source baseline:** `5f50fff8296e356c9fe5530cfbafa6991e3baad2`.  
+**Architecture and detailed requirements:** [Engineering Companion audit](ENGINEERING_COMPANION_AUDIT_2026-12-28.md) · [Screen-share/live-voice acceptance](ANDROID_SCREEN_SHARE_LIVE_VOICE_REQUIREMENTS.md).
+
+| Acceptance area | Required evidence | State on audited baseline |
+|---|---|---|
+| Native Android build, lint, JVM tests, ARM64 APK identity/signature/checksum | Exact-SHA Android workflow [52153794297](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52153794297) | IN PROGRESS at last inspection |
+| Android 15 emulator screen-share lifecycle and visual QA | Exact-SHA emulator job, screenshots, logs and JUnit | PENDING build job |
+| Node/Core regression suites | Exact-SHA Node workflow [52153794284](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52153794284) | IN PROGRESS at last inspection |
+| Workflow guardrails | Run [52153794246](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52153794246) | PASS |
+| Gitleaks and CodeQL | Security workflow [52153794304](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52153794304) | IN PROGRESS at last inspection |
+| Dependency Review | Same security workflow | PASS; no vulnerable packages at low-or-higher severity and no denied packages |
+| HONOR ALI-AN00 / Android 15 / MagicOS 9 | Physical installation, model inference, mic/screen concurrency, memory/thermal/battery and lifecycle measurements | NOT RUN |
+| Continuous AV reasoning and partial streaming voice | Timestamp-aligned bounded context, partial ASR/VAD, barge-in and temporal-task tests | NOT IMPLEMENTED |
+| Background task continuity | Activity-independent worker/session and process-death evidence | NOT IMPLEMENTED |
+| Production release | Production signer, protected branch, all acceptance gates and owner approval | NOT AUTHORIZED |
+
+**Scoring rule:** no percentage or PASS is awarded from source presence, historical runs, or an in-progress workflow. Results from a different commit do not qualify this baseline. The current workflow snapshot is historical evidence for the SHA above; any later commit must be requalified independently.
+
+---
+
 **Register version:** 2.1 (current M1.3 overlay; historical Alpha records retained)  
 **Snapshot:** 20 December 2026  
 **Target:** HONOR ALI-AN00 / Android 15  
