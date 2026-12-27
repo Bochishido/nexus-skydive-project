@@ -10,7 +10,7 @@ import kotlin.math.roundToInt
  * resources; those are managed by the foreground capture service.
  */
 object ScreenCapturePolicy {
-    const val MAX_FRAME_DIMENSION = 720
+    const val MAX_FRAME_DIMENSION = 1_600
     const val MAX_FRAME_JPEG_BYTES = 2 * 1024 * 1024
     const val MIN_FRAME_INTERVAL_NS = 500_000_000L
     const val MAX_FRAME_AGE_NS = 1_500_000_000L
