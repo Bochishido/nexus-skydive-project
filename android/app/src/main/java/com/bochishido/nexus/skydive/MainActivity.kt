@@ -290,6 +290,7 @@ class MainActivity : ComponentActivity() {
             val resultData = result.data
             if (result.resultCode == RESULT_OK && resultData != null) {
                 try {
+                    isScreenSharing = true
                     startForegroundService(
                         ScreenCaptureService.startIntent(this, result.resultCode, resultData),
                     )
@@ -574,6 +575,10 @@ class MainActivity : ComponentActivity() {
                 onSetCloudAudioTranscriptionEnabled = ::updateCloudAudioTranscriptionEnabled,
                 onStartMicrophoneCapture = ::startMicrophoneCapture,
                 onStopMicrophoneCapture = ::stopMicrophoneCapture,
+                screenShareStatus = screenShareStatus,
+                isScreenSharing = isScreenSharing,
+                onStartScreenSharing = ::startScreenSharing,
+                onStopScreenSharing = ::stopScreenSharing,
                 cameraStatus = cameraStatus,
                 cameraFacingLabel = if (cameraLensFacing == CameraSelector.LENS_FACING_FRONT) "FRONT" else "BACK",
                 isCameraActive = isCameraActive,
