@@ -193,15 +193,30 @@ class ScreenCaptureService : Service() {
             }
             val bitmap = Bitmap.createBitmap(pixels, target.width, target.height, Bitmap.Config.ARGB_8888)
             try {
-                val output = ByteArrayOutputStream()
+                val output = WipingByteArrayOutputStream()
                 if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 72, output)) return null
-                return output.toByteArray()
+                return output.takeAndWipe()
             } finally {
                 bitmap.eraseColor(0)
                 bitmap.recycle()
             }
         } finally {
             pixels.fill(0)
+        }
+    }
+
+    private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
+        fun takeAndWipe(): ByteArray {
+            val result = toByteArray()
+            buf.fill(0)
+            reset()
+            return result
+        }
+
+        override fun close() {
+            buf.fill(0)
+            reset()
+            super.close()
         }
     }
 
