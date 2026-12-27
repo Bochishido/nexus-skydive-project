@@ -116,3 +116,8 @@ The inspected PR #52 source now contains a **partial MediaProjection implementat
 | Physical HONOR | No handset evidence attached to this source snapshot | NOT RUN |
 
 The current implementation is a safe capture-and-explicit-analysis foundation, not yet the final live audiovisual companion. Keep the original acceptance criteria above as the target. The current architecture/risk overlay is [ENGINEERING_COMPANION_AUDIT_2026-12-28.md](ENGINEERING_COMPANION_AUDIT_2026-12-28.md).
+
+
+### Session start ordering limitation
+
+In the current source snapshot, start **Listen** before **Share screen** when both inputs are required. The microphone foreground-service type is established when the screen-share service starts. If screen sharing is already active without that type, the app now rejects a late microphone start and explains the required restart order rather than attempting background microphone capture without the correct service type. Dynamic promotion of an existing projection service is not yet implemented.
