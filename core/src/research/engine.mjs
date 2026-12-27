@@ -275,6 +275,46 @@ export async function createResearchRunManifest({
   };
 }
 
+
+/**
+ * Verify the schema and integrity digest of a stored research-run manifest.
+ * This detects accidental or unsophisticated tampering; a plain SHA-256 digest
+ * is not a digital signature and does not establish who created the manifest.
+ */
+export async function verifyResearchRunManifest(manifest) {
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+    return { ok: false, code: 'INVALID_RESEARCH_RUN_MANIFEST' };
+  }
+  if (manifest.schemaVersion !== 'nexus-research-run/v1' ||
+      manifest.manifestCanonicalization !== 'nexus-json-key-sort-v1') {
+    return { ok: false, code: 'UNSUPPORTED_RESEARCH_RUN_MANIFEST_VERSION' };
+  }
+  if (typeof manifest.runId !== 'string' || !manifest.runId.trim() ||
+      !Number.isFinite(Date.parse(manifest.startedAt)) ||
+      !Number.isFinite(Date.parse(manifest.completedAt)) ||
+      !Number.isSafeInteger(manifest.elapsedMs) || manifest.elapsedMs < 0 ||
+      !Array.isArray(manifest.sources) || manifest.sources.length < 1 ||
+      manifest.sources.length > 8 ||
+      manifest.execution?.executed !== false ||
+      manifest.status !== 'REVIEW_REQUIRED' ||
+      !manifest.validation || typeof manifest.validation !== 'object' ||
+      !/^[a-f0-9]{64}$/.test(manifest.manifestSha256 || '')) {
+    return { ok: false, code: 'INVALID_RESEARCH_RUN_MANIFEST' };
+  }
+
+  const { manifestSha256, ...payload } = manifest;
+  const actualDigest = await sha256Hex(stableResearchJsonStringify(payload));
+  if (actualDigest !== manifestSha256) {
+    return { ok: false, code: 'RESEARCH_RUN_MANIFEST_HASH_MISMATCH' };
+  }
+  return {
+    ok: true,
+    integrity: 'PASS',
+    schemaVersion: manifest.schemaVersion,
+    runId: manifest.runId
+  };
+}
+
 export async function fetchResearchSource(rawUrl, {
   fetchImpl = fetch,
   now = () => new Date(),
