@@ -20,8 +20,12 @@ class LiveVideoCameraInstrumentedTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val packageName = context.packageName
+        val hadCameraPermission =
+            context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
-        executeShell(instrumentation, "pm grant $packageName ${Manifest.permission.CAMERA}")
+        if (!hadCameraPermission) {
+            executeShell(instrumentation, "pm grant $packageName ${Manifest.permission.CAMERA}")
+        }
         check(context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             "Android 15 emulator did not grant the test-only camera permission."
         }
@@ -110,11 +114,17 @@ class LiveVideoCameraInstrumentedTest {
             }
             instrumentation.waitForIdleSync()
             ownedFrame?.takeIf { !it.isClosed }?.close()
+            if (!hadCameraPermission) {
+                executeShell(instrumentation, "pm revoke $packageName ${Manifest.permission.CAMERA}")
+            }
         }
 
         check(frameBuffer.depth == 0) { "Stopping the live session left a pending frame." }
-        check(context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-            "Camera permission was unexpectedly revoked before instrumentation completed."
+        val permissionRestored =
+            (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) ==
+                hadCameraPermission
+        check(permissionRestored) {
+            "Camera permission was not restored to its original state after instrumentation."
         }
     }
 
