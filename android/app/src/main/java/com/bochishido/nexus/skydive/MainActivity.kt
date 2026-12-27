@@ -317,6 +317,7 @@ class MainActivity : ComponentActivity() {
                 }
             } else {
                 isScreenSharing = false
+                startService(ScreenCaptureService.stopIntent(this))
                 screenShareStatus = "Screen sharing was not approved. Nothing is being captured."
             }
         }
@@ -1685,6 +1686,12 @@ class MainActivity : ComponentActivity() {
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         screenShareStatus = "Waiting for Android's screen-sharing approval…"
         isScreenShareConsentPending = true
+        if (isCapturingAudio) {
+            // Start a microphone-only foreground service while the Activity is
+            // still visible. After Android grants projection, the same service
+            // is promoted to the combined microphone + mediaProjection types.
+            startForegroundService(ScreenCaptureService.microphoneOnlyIntent(this))
+        }
         screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
     }
 
