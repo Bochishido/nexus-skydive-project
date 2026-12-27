@@ -16,6 +16,8 @@ The goal is not "maximum autonomy at any cost." The goal is **maximum useful aut
 
 The human remains the owner of goals and authorization. The AI becomes the operator of the work.
 
+The long-term direction is defined in [NEXUS Long-Term Vision and Technology Roadmap](NEXUS_LONG_TERM_ROADMAP.md). The first strategic capability to develop is [Research Engine v0](NEXUS_RESEARCH_ENGINE_V0.md): source-backed research, explicit uncertainty, hypothesis testing, and reproducible digital experiments. The physical manufacturing ambition is governed separately by the [Matter Engine Research Charter](MATTER_ENGINE_RESEARCH_CHARTER.md). These are strategic specifications, not claims that the described capabilities already exist.
+
 ## 2. Core operating principles
 
 1. **Outcome before activity.** Start with the result the user needs, not a favorite tool, language, framework, or fashionable architecture.
@@ -289,12 +291,24 @@ Build the operating system in stages. Do not attempt an uncontrolled "fully auto
 - Allow explicit sharing/upload only after the user reviews the exact report.
 - Map returned failures to a reproducible fix and exact-head CI rerun.
 
-### E6 — Creative research and experiment workbench
+### E6 — Research Engine v0
 
-- Maintain an idea backlog linked to user problems and evidence.
-- Run low-cost prototypes and benchmarks before architecture adoption.
-- Track why ideas were accepted, rejected, or deferred.
-- Make proven improvements reusable across NEXUS and future projects.
+- Define versioned Research Task, Source Record, Claim, Evidence Link, Hypothesis, Experiment Run, and Research Report objects.
+- Preserve source, publication, retrieval, version, and content-hash provenance where available.
+- Separate verified facts, source-reported results, assumptions, inferences, hypotheses, and unknowns.
+- Seek contradictory evidence and independent confirmation for consequential claims.
+- Run bounded digital experiments in isolated environments and retain reproducibility metadata.
+- Validate the workflow on one internal engineering task and one narrow scientific/technical research task.
+- Do not treat generated hypotheses or simulations as physical discoveries.
+
+### E7 — Matter Compiler digital benchmark
+
+- Select one non-load-bearing, non-safety-critical object and define measurable functional and dimensional requirements.
+- Generate a parametric design and a traceable material/process dossier using existing, qualified materials.
+- Validate geometry and downstream file compatibility before proposing physical fabrication.
+- Keep real machine operation, food processing, wet-lab work, and hazardous processes outside this stage.
+- Define a minimal Material IR only after the benchmark exposes the fields genuinely required.
+- Promote physical execution only after machine qualification, safety review, human approval, and inspection criteria exist.
 
 ## 9. Definition of a completed task
 
