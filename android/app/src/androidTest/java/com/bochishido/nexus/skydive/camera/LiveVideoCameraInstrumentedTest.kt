@@ -114,18 +114,14 @@ class LiveVideoCameraInstrumentedTest {
             }
             instrumentation.waitForIdleSync()
             ownedFrame?.takeIf { !it.isClosed }?.close()
-            if (!hadCameraPermission) {
-                executeShell(instrumentation, "pm revoke $packageName ${Manifest.permission.CAMERA}")
-            }
+            // Do not revoke CAMERA from inside AndroidJUnitRunner. Android kills
+            // the target app process when its runtime permission is revoked, which
+            // also kills this instrumentation process before it can report success.
+            // The host-side emulator runner revokes CAMERA after this suite exits
+            // and independently verifies that the original denied state is restored.
         }
 
         check(frameBuffer.depth == 0) { "Stopping the live session left a pending frame." }
-        val permissionRestored =
-            (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) ==
-                hadCameraPermission
-        check(permissionRestored) {
-            "Camera permission was not restored to its original state after instrumentation."
-        }
     }
 
     private fun executeShell(
