@@ -398,3 +398,14 @@ No M1.5 completion percentage is awarded from implementation presence or a prior
 - Repository is public. Any uploaded device report is publicly readable. The app warns about this and requires explicit upload after report preview.
 - Main branch protection is disabled. Active PRs remain open/draft and no merge/release action is authorized.
 - Physical HONOR qualification remains NOT RUN (issue #29). Live background voice/task runtime remains unfinished (issue #28). Duplicate push/PR runs remain open (issue #30). Gemini provider work is separate and not included in M1.5 (issue #32; PR #34 is non-mergeable against an older M1.5 base).
+
+
+## 2026-12-28 — Primary screen sharing and concurrent live voice requirement
+
+The product owner clarified that Skydive's primary visual input is sharing the Android phone screen so NEXUS can understand the app and activity currently on the device. Live microphone voice must operate concurrently with screen capture so the user can speak naturally while Skydive observes the screen. CameraX front/back capture is secondary, not the primary screen-sharing implementation.
+
+The detailed requirements and acceptance gates are recorded in `docs/ANDROID_SCREEN_SHARE_LIVE_VOICE_REQUIREMENTS.md`.
+
+Current source audit: the active PR #52 branch contains CameraX live analysis and bounded microphone chunk/ASR paths, but `MainActivity.kt` and `AndroidManifest.xml` contain no MediaProjection implementation, no mediaProjection foreground service, and no screen-frame capture pipeline. The existing camera image analysis is a one-shot local model request, not continuous native video understanding. Existing microphone capture is bounded chunked transcription, not yet a unified timestamped audiovisual model session.
+
+Implementation status for this requirement: **NOT IMPLEMENTED**. Android platform constraints, permission flow, service lifecycle, bounded AV synchronization, and physical HONOR qualification remain mandatory gates. No native continuous AV understanding claim is accepted until the local model/runtime actually supports it and the device demonstrates it.
