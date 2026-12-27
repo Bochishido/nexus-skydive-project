@@ -41,7 +41,7 @@ The product is a native Android app with Android as the authority for permission
 | Projection lifecycle | Grant, revoke, stop, app-window close, resize/rotation, repeated sessions, cleanup of projection/display/reader/thread | Source callbacks/cleanup present; full instrumentation and HONOR evidence required |
 | Frame bounds | Max 1600 px dimension, max 2 MiB JPEG, sample interval at least 500 ms, latest-only handoff, wipe on replace/stop | Policy and JVM tests present; device memory behavior still unmeasured |
 | Local screen analysis | Explicit user action, fresh frame, initialized compatible local model, serialized operation, cancellation and buffer wipe | Source path present; real model output on HONOR NOT RUN |
-| Concurrent screen + voice | Mic permission, microphone FGS eligibility, visible notification, screen and mic remain independently stoppable | Source orchestration present; concurrency/lifecycle instrumentation and HONOR qualification required |
+| Concurrent screen + voice | Mic permission, microphone FGS eligibility, visible notification, screen and mic remain independently stoppable | Source supports concurrency when Listen starts before Share screen; late microphone start is now rejected unless the microphone FGS type was already active. Exact-head instrumentation and HONOR qualification required |
 | Audio/video temporal reasoning | Shared monotonic timeline, measured clock relationship, bounded rolling context, useful temporal answers | NOT IMPLEMENTED as a unified model/session contract |
 | Incremental voice | Partial ASR/VAD/turn detection/barge-in/echo control and responsive speech | NOT IMPLEMENTED; current ASR is completed-chunk transcription |
 | Background task continuity | Durable tasks independent of Activity; user-visible notifications; no replay after process death | Metadata/recovery exists; full durable background execution session NOT IMPLEMENTED |
@@ -56,7 +56,7 @@ The product is a native Android app with Android as the authority for permission
 1. **Scope and metadata drift (mitigated, evidence recorded).** PR #52's original title/body did not match its MediaProjection/screen-share changed files. The PR title and description were corrected on 2026-12-28. The remaining gate is exact-head verification, not scope ambiguity.
 2. **No unified AV timeline (critical for the product goal).** Screen frames have a monotonic capture timestamp. The current microphone chunk/ASR flow does not yet expose a verified common timestamped segment contract or synchronized rolling context. A common clock must be demonstrated, not assumed.
 3. **Manual frame analysis is not continuous understanding (high).** Screen frames are sampled and the latest frame is made available, but model analysis requires an explicit Analyze action. This is a safe first slice, not the final live assistant experience.
-4. **Foreground-service/lifecycle qualification (high).** The service has projection revocation and resource cleanup paths, but grant/deny/revoke/resize, microphone concurrency, repeated sessions, process death, and HONOR MagicOS behavior need exact-head tests.
+4. **Foreground-service/lifecycle qualification (high).** The service has projection revocation and resource cleanup paths. Microphone concurrency depends on starting Listen before Share screen so the microphone FGS type is included at service start; a late microphone start is rejected rather than silently continuing without the required type. Grant/deny/revoke/resize, repeated sessions, process death, and HONOR MagicOS behavior still need exact-head tests.
 5. **Device inference and resource uncertainty (critical).** No source or emulator result proves the selected model runs acceptably on the target HONOR handset. RAM, latency, thermal throttling, battery, camera/screen capture overhead and model compatibility remain unknown.
 6. **Task durability is not full background autonomy (high).** Persisted task metadata and no-replay recovery do not equal a durable task worker that continues independently of Activity lifecycle.
 7. **Security dependency coverage (medium-high).** CodeQL/Gitleaks do not substitute for Dependency Review; Dependency Graph must be enabled and the scan rerun.
@@ -111,3 +111,16 @@ This audit branch is review-only. No merge, release, tag, branch deletion, force
 - PR #57 exact source head: `162c6c3b1fc28e66e42f3628caee4e98f36643bd`. Fresh Android/Node/security/guardrail results have not yet been observed at the time of this audit update. Do not mark the fix verified until those checks complete.
 
 The current follow-up changes only the receiver registration and documentation. The source fix is plausible from API contract and addresses the observed lint diagnostic, but its successful compile/lint and emulator behavior remain **PENDING exact-head CI**.
+
+
+### Additional source-level lifecycle safeguard — 2026-12-28
+
+A code review found an ordering hazard: `ScreenCaptureService.startMicrophoneForeground()` returns when a MediaProjection is already active, while `MainActivity.beginMicrophoneCapture()` could otherwise start AudioRecord after screen sharing had begun. In that order the foreground service might not hold the microphone FGS type even though Activity lifecycle logic intentionally allows capture to continue while screen sharing is active.
+
+The follow-up now:
+- Records whether the projection service actually enabled the microphone foreground-service type and includes that fact in its status broadcast.
+- Uses `ScreenCapturePolicy.canStartMicrophoneDuringScreenShare` to reject a late microphone start when the microphone type was not established.
+- Requires the user to start Listen first, then start Share screen, for concurrent background-capable screen + microphone operation.
+- Adds a pure policy regression test for this ordering rule.
+
+This is a fail-closed safety correction, not full dynamic promotion of an already-running MediaProjection service. Exact-head Android CI and emulator verification remain pending; physical HONOR qualification remains NOT RUN.
