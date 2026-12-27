@@ -78,7 +78,8 @@ class ScreenCaptureService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
-            sendCaptureStatus(false, "Microphone foreground service is ready. Waiting for Android screen-share approval.")
+            // The Activity already owns the microphone state; do not emit a
+            // false screen-session status while only the microphone FGS is active.
         } catch (failure: Exception) {
             sendCaptureStatus(false, "Could not keep the microphone active: ${failure.message ?: failure.javaClass.simpleName}")
             stopSelf()
