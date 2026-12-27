@@ -617,7 +617,8 @@ fun SkydiveDashboard(
                         onCaptureAndAnalyzeCameraImage = onCaptureAndAnalyzeCameraImage,
                         onCancelCameraAnalysis = onCancelCameraAnalysis,
                         onOpenSettings = { destination = SkydiveDestination.SETTINGS },
-                        onRunInferenceSmokeTest, onCancelInference,
+                        onRunInferenceSmokeTest = onRunInferenceSmokeTest,
+                        onCancelInference = onCancelInference,
                     )
                     SkydiveDestination.TASKS -> TasksPage(
                         gate = gate,
@@ -1534,6 +1535,7 @@ private fun DashboardPage(
     cameraStatus: String,
     cameraFacingLabel: String,
     isCameraActive: Boolean,
+    hasLatestCameraFrame: Boolean,
     isCapturingCameraImage: Boolean,
     isAnalyzingCameraImage: Boolean,
     cameraAnalysisStatus: String,
