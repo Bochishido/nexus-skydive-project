@@ -47,6 +47,7 @@ class ScreenCaptureService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
+            ACTION_MICROPHONE_ONLY -> startMicrophoneForeground()
             ACTION_STOP -> {
                 stopCapture(stopProjection = true)
                 stopSelf(startId)
@@ -56,6 +57,32 @@ class ScreenCaptureService : Service() {
             else -> stopSelf(startId)
         }
         return START_NOT_STICKY
+    }
+
+    private fun startMicrophoneForeground() {
+        if (projection != null || stopping) return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            sendCaptureStatus(false, "Microphone permission is required before live voice can continue in the background.")
+            stopSelf()
+            return
+        }
+        try {
+            createNotificationChannel()
+            val notification = buildMicrophoneNotification()
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            sendCaptureStatus(false, "Microphone foreground service is ready. Waiting for Android screen-share approval.")
+        } catch (failure: Exception) {
+            sendCaptureStatus(false, "Could not keep the microphone active: ${failure.message ?: failure.javaClass.simpleName}")
+            stopSelf()
+        }
     }
 
     private fun startCapture(intent: Intent) {
@@ -259,6 +286,31 @@ class ScreenCaptureService : Service() {
         }
     }
 
+    private fun buildMicrophoneNotification(): Notification {
+        val stopIntent = Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP)
+        val stopPendingIntent = PendingIntent.getService(
+            this,
+            STOP_REQUEST_CODE,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        return builder
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setContentTitle("NEXUS Skydive microphone is active")
+            .setContentText("Live voice capture is active. Tap Stop to end it.")
+            .setOngoing(true)
+            .addAction(
+                Notification.Action.Builder(android.R.drawable.ic_media_pause, "Stop", stopPendingIntent).build(),
+            )
+            .build()
+    }
+
     private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
         fun takeAndWipe(): ByteArray {
             val result = toByteArray()
@@ -289,7 +341,7 @@ class ScreenCaptureService : Service() {
             Notification.Builder(this)
         }
         return builder
-            .setSmallIcon(android.R.drawable.presence_video_online)
+            .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentTitle("NEXUS Skydive is sharing your screen")
             .setContentText("Screen frames are sampled locally. Tap Stop to end sharing.")
             .setOngoing(true)
@@ -359,6 +411,7 @@ class ScreenCaptureService : Service() {
 
     companion object {
         const val ACTION_START = "com.bochishido.nexus.skydive.screen.START"
+        const val ACTION_MICROPHONE_ONLY = "com.bochishido.nexus.skydive.screen.MICROPHONE_ONLY"
         const val ACTION_STOP = "com.bochishido.nexus.skydive.screen.STOP"
         const val ACTION_STATUS_CHANGED = "com.bochishido.nexus.skydive.screen.STATUS_CHANGED"
         const val EXTRA_ACTIVE = "screen_capture_active"
@@ -382,6 +435,9 @@ class ScreenCaptureService : Service() {
                 putExtra(EXTRA_RESULT_DATA, resultData)
                 putExtra(EXTRA_MICROPHONE_ACTIVE, microphoneActive)
             }
+
+        fun microphoneOnlyIntent(context: Context): Intent =
+            Intent(context, ScreenCaptureService::class.java).setAction(ACTION_MICROPHONE_ONLY)
 
         fun stopIntent(context: Context): Intent =
             Intent(context, ScreenCaptureService::class.java).setAction(ACTION_STOP)
