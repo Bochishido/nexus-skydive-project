@@ -74,24 +74,19 @@ class ScreenCaptureService : Service() {
             return
         }
 
-        createNotificationChannel()
-        val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
-                    if (microphoneAllowed) {
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-                    } else {
-                        0
-                    },
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
-
         try {
+            createNotificationChannel()
+            val notification = buildNotification()
+            if (Build.VERSION.SDK_INT >= 29) {
+                val serviceTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
+                    (if (microphoneAllowed) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
+                startForeground(NOTIFICATION_ID, notification, serviceTypes)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+
+            // Android 14+ requires the foreground mediaProjection service to
+            // exist before the one-use result token is converted into a projection.
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val activeProjection = manager.getMediaProjection(resultCode, resultData)
                 ?: error("Android did not provide a screen-capture session.")
@@ -110,11 +105,15 @@ class ScreenCaptureService : Service() {
                 message = if (microphoneAllowed) {
                     "Screen sharing active. The microphone can continue if Listen was started."
                 } else {
-                    "Screen sharing active. Microphone permission is not granted."
+                    "Screen sharing active. Start Listen before sharing if you also want live voice."
                 },
             )
         } catch (failure: Exception) {
             stopCapture(stopProjection = true)
+            sendCaptureStatus(
+                active = false,
+                message = "Screen sharing could not start: ${failure.message ?: failure.javaClass.simpleName}",
+            )
             stopSelf()
         }
     }
