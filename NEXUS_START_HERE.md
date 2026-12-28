@@ -117,3 +117,17 @@ M1.5 gate-level PASS/FAIL/BLOCKED/NOT RUN labels and the evidence IDs live in `d
 - [Engineering evidence ledger](docs/ENGINEERING_EVIDENCE_LEDGER.md)
 - [M1.5 self-test bridge](docs/M1_5_ANDROID_SELF_TEST_BRIDGE.md)
 - [Android architecture decision](docs/ADR-0001-ANDROID-LOCAL-RUNTIME.md)
+
+---
+
+## Voice Access-inspired Android Intelligence — continuation overlay (2026-12-28)
+
+The owner approved a hybrid Android-control architecture, high safety-bounded autonomy, full useful Voice Access-inspired feature scope, English launch language, fused accessibility/screen/camera perception, persistent availability subject to Android/OEM restrictions, adaptive local/cloud intelligence, and compatibility goals for all accessible apps.
+
+**Read first:**
+- [Voice Access-inspired architecture specification](docs/voice-access-intelligence/ARCHITECTURE_SPEC.md)
+- [PEC milestone-update prompt](docs/voice-access-intelligence/PEC_MILESTONE_UPDATE_PROMPT.md)
+- [Document index](docs/voice-access-intelligence/README.md)
+
+This is a proposed architecture, not implementation evidence. VAI-M0 must inspect the live active branch, source, permissions, dependencies, existing task engine, tests and exact SHA before implementation. VAI-M1+ implementation requires separate owner approval. "Persistent" never means unrestricted background recording; Android 15 and HONOR lifecycle limits apply. Do not copy proprietary Voice Access source/assets or rely on private APIs.
+
