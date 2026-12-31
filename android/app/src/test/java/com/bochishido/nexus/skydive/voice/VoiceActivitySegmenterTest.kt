@@ -128,6 +128,34 @@ class VoiceActivitySegmenterTest {
     }
 
     @Test
+    fun endSilenceAndSpeechDurationSurviveMaximumSegmentBoundary() {
+        val segmenter = VoiceActivitySegmenter()
+        repeat(5) { index ->
+            segmenter.process(window(0), 0.01f, timestamp(index))
+        }
+        segmenter.process(window(1_000), 0.95f, timestamp(5))
+        repeat(305) { index ->
+            segmenter.process(window(1_100), 0.92f, timestamp(6 + index))
+        }
+
+        val maximumBoundary = segmenter.process(window(0), 0.02f, timestamp(311))
+        val firstSegment = assertNotNullAndReturn(maximumBoundary.completedSegment)
+        assertEquals(SpeechSegmentEndReason.MAX_DURATION, firstSegment.endReason)
+        assertTrue(segmenter.isSpeechActive)
+
+        var endUpdate: VoiceActivityUpdate? = null
+        repeat(18) { index ->
+            endUpdate = segmenter.process(window(0), 0.02f, timestamp(312 + index))
+        }
+
+        val completedUpdate = assertNotNullAndReturn(endUpdate)
+        assertTrue(completedUpdate.speechEnded)
+        val finalSegment = assertNotNullAndReturn(completedUpdate.completedSegment)
+        assertEquals(SpeechSegmentEndReason.END_OF_SPEECH, finalSegment.endReason)
+        assertFalse(segmenter.isSpeechActive)
+    }
+
+    @Test
     fun resetDropsPendingAudioAndRestartsTimestampSequence() {
         val segmenter = VoiceActivitySegmenter()
         segmenter.process(window(1_000), 0.95f, timestamp(50))
