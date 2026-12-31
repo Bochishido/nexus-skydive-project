@@ -262,7 +262,7 @@ class MainActivity : ComponentActivity() {
             microphoneForegroundServiceActive = microphoneActive
             if (!microphoneActive && microphoneWasActive) microphoneForegroundServiceRequested = false
             isScreenSharing = active
-            if (!active) screenShareStartedWithMicrophone = false
+            screenShareStartedWithMicrophone = active && microphoneActive
             if (active && isCapturingAudio && !microphoneActive) {
                 stopMicrophoneCapture(flushPartial = false)
                 audioCaptureStatus = "Screen sharing started without a microphone foreground-service session. Voice capture was stopped."
