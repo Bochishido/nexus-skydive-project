@@ -543,6 +543,14 @@ class MainActivity : ComponentActivity() {
             } else {
                 "Not installed. The one-time download is approximately 450 MB; no model weights are bundled in the APK."
             }
+            if (!installed && handsFreeVadEnabled) {
+                handsFreeVadEnabled = false
+                getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(HANDS_FREE_VAD_KEY, false)
+                    .apply()
+                voiceActivityStatus = "Hands-free turns were disabled because the offline Nara SAR model is unavailable."
+            }
         }
         activityScope.launch {
             val selectedVoice = ttsVoiceId
@@ -1588,10 +1596,14 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                                if (frame.echoCancellationEnabled && ttsJob?.isActive != true &&
+                                if (ttsJob?.isActive != true &&
                                     voiceActivityStatus.startsWith("Assistant speech is playing")
                                 ) {
-                                    voiceActivityStatus = "Silero VAD active with Android echo cancellation."
+                                    voiceActivityStatus = if (frame.echoCancellationEnabled) {
+                                        "Silero VAD active with Android acoustic echo cancellation."
+                                    } else {
+                                        "Silero VAD active. Android echo cancellation is unavailable; voice turns pause while NEXUS speaks."
+                                    }
                                 }
                             }
                         } else if (chunker != null && audioChunker === chunker) {
