@@ -44,7 +44,9 @@ class HandsFreeVoiceTranscriptAssembler(
                 text[textLength++] = '\n'
             }
             val count = minOf(clean.length, available)
-            clean.toCharArray(text, 0, 0, count).copyInto(text, textLength)
+            for (index in 0 until count) {
+                text[textLength + index] = clean[index]
+            }
             textLength += count
             if (count != clean.length) failed = true
         }
