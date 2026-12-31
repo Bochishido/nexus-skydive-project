@@ -1,0 +1,175 @@
+package com.bochishido.nexus.skydive.voice
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class VoiceActivitySegmenterTest {
+    @Test
+    fun keepsBoundedPreRollAndEmitsOnlyAfterEndSilence() {
+        val segmenter = VoiceActivitySegmenter()
+        repeat(5) { index ->
+            val update = segmenter.process(window(100 + index), 0.05f, timestamp(index))
+            assertFalse(update.speechActive)
+        }
+
+        val start = segmenter.process(window(200), 0.92f, timestamp(5))
+        assertTrue(start.speechStarted)
+        assertTrue(start.speechActive)
+        assertNull(start.completedSegment)
+
+        repeat(5) { index ->
+            val update = segmenter.process(window(210 + index), 0.90f, timestamp(6 + index))
+            assertTrue(update.speechActive)
+            assertNull(update.completedSegment)
+        }
+
+        var finalUpdate: VoiceActivityUpdate? = null
+        repeat(19) { index ->
+            finalUpdate = segmenter.process(window(0), 0.02f, timestamp(11 + index))
+        }
+
+        val update = assertNotNullAndReturn(finalUpdate)
+        val segment = assertNotNullAndReturn(update.completedSegment)
+        assertTrue(update.speechEnded)
+        assertFalse(update.speechActive)
+        assertEquals(SpeechSegmentEndReason.END_OF_SPEECH, segment.endReason)
+        assertEquals(15 * VoiceActivitySegmenter.WINDOW_SAMPLES, segment.pcm16.size)
+        assertEquals(100.toShort(), segment.pcm16.first())
+        assertEquals(timestamp(0), segment.startedAtElapsedRealtimeNs)
+    }
+
+    @Test
+    fun doesNotStartForSilenceOrLowSpeechProbability() {
+        val segmenter = VoiceActivitySegmenter()
+        repeat(30) { index ->
+            val update = segmenter.process(window(0), 0.49f, timestamp(index))
+            assertFalse(update.speechStarted)
+            assertFalse(update.speechActive)
+            assertNull(update.completedSegment)
+        }
+    }
+
+    @Test
+    fun shortNoiseDoesNotBecomeACompletedUtterance() {
+        val segmenter = VoiceActivitySegmenter()
+        val started = segmenter.process(window(1_000), 0.95f, timestamp(0))
+        assertTrue(started.speechStarted)
+
+        var last: VoiceActivityUpdate? = null
+        repeat(19) { index ->
+            last = segmenter.process(window(0), 0.01f, timestamp(index + 1))
+        }
+
+        val update = assertNotNullAndReturn(last)
+        assertTrue(update.speechEnded)
+        assertNull(update.completedSegment)
+        assertFalse(segmenter.isSpeechActive)
+    }
+
+    @Test
+    fun briefPausesDoNotEndSpeech() {
+        val segmenter = VoiceActivitySegmenter()
+        segmenter.process(window(1_000), 0.95f, timestamp(0))
+        repeat(12) { index ->
+            val update = segmenter.process(window(0), 0.05f, timestamp(index + 1))
+            assertTrue(update.speechActive)
+            assertNull(update.completedSegment)
+        }
+
+        val resumed = segmenter.process(window(1_200), 0.88f, timestamp(13))
+        assertTrue(resumed.speechActive)
+        assertNull(resumed.completedSegment)
+    }
+
+    @Test
+    fun flushReturnsTheCurrentUtteranceWhenUserStops() {
+        val segmenter = VoiceActivitySegmenter()
+        repeat(10) { index ->
+            segmenter.process(window(1_000), 0.93f, timestamp(index))
+        }
+
+        val segment = assertNotNullAndReturn(segmenter.flush())
+        assertEquals(SpeechSegmentEndReason.USER_STOP, segment.endReason)
+        assertEquals(10 * VoiceActivitySegmenter.WINDOW_SAMPLES, segment.pcm16.size)
+        assertFalse(segmenter.isSpeechActive)
+        assertNull(segmenter.flush())
+    }
+
+    @Test
+    fun capsUtteranceSizeAndContinuesWithAContextOverlap() {
+        val segmenter = VoiceActivitySegmenter()
+        repeat(5) { index ->
+            segmenter.process(window(0), 0.02f, timestamp(index))
+        }
+        segmenter.process(window(1_000), 0.95f, timestamp(5))
+
+        var maxSegment: SpeechSegment? = null
+        repeat(306) { index ->
+            val update = segmenter.process(window(1_100), 0.92f, timestamp(6 + index))
+            if (update.completedSegment != null) maxSegment = update.completedSegment
+        }
+
+        val completed = assertNotNullAndReturn(maxSegment)
+        assertEquals(SpeechSegmentEndReason.MAX_DURATION, completed.endReason)
+        assertEquals(VoiceActivitySegmenter.MAX_SEGMENT_SAMPLES, completed.pcm16.size)
+        assertTrue(segmenter.isSpeechActive)
+        assertTrue(segmenter.bufferedSampleCount <= VoiceActivitySegmenter.MAX_SEGMENT_SAMPLES)
+
+        repeat(10) { index ->
+            segmenter.process(window(1_200), 0.91f, timestamp(312 + index))
+        }
+        val tail = assertNotNullAndReturn(segmenter.flush())
+        assertEquals(SpeechSegmentEndReason.USER_STOP, tail.endReason)
+        assertTrue(tail.pcm16.size < VoiceActivitySegmenter.MAX_SEGMENT_SAMPLES)
+    }
+
+    @Test
+    fun resetDropsPendingAudioAndRestartsTimestampSequence() {
+        val segmenter = VoiceActivitySegmenter()
+        segmenter.process(window(1_000), 0.95f, timestamp(50))
+        assertTrue(segmenter.isSpeechActive)
+
+        segmenter.reset()
+
+        assertFalse(segmenter.isSpeechActive)
+        assertEquals(0, segmenter.bufferedSampleCount)
+        val restarted = segmenter.process(window(2_000), 0.95f, timestamp(0))
+        assertTrue(restarted.speechStarted)
+    }
+
+    @Test
+    fun rejectsInvalidProbabilityWindowAndNonMonotonicTimestamp() {
+        val segmenter = VoiceActivitySegmenter()
+        assertTrue(runCatching {
+            segmenter.process(ShortArray(10), 0.9f, timestamp(0))
+        }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(runCatching {
+            segmenter.process(window(0), Float.NaN, timestamp(0))
+        }.exceptionOrNull() is IllegalArgumentException)
+
+        segmenter.process(window(0), 0.0f, timestamp(10))
+        assertTrue(runCatching {
+            segmenter.process(window(0), 0.0f, timestamp(9))
+        }.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    private fun window(value: Int): ShortArray =
+        ShortArray(VoiceActivitySegmenter.WINDOW_SAMPLES) { value.toShort() }
+
+    private fun timestamp(index: Int): Long =
+        index * VoiceActivitySegmenter.WINDOW_DURATION_NS
+
+    private fun assertNotNullAndReturn(update: VoiceActivityUpdate?): VoiceActivityUpdate {
+        assertNotNull(update)
+        return update!!
+    }
+
+    private fun assertNotNullAndReturn(segment: SpeechSegment?): SpeechSegment {
+        assertNotNull(segment)
+        return segment!!
+    }
+}
