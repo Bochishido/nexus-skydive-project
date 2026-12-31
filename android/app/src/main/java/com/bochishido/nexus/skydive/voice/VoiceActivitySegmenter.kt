@@ -167,12 +167,12 @@ class VoiceActivitySegmenter(
     @Synchronized
     fun flush(): SpeechSegment? {
         if (!speechActive) {
-            preRoll.clear()
+            clearPreRoll()
             return null
         }
         val completed = buildSegment(SpeechSegmentEndReason.USER_STOP, trimTrailingSilence = true)
         clearCurrentUtterance()
-        preRoll.clear()
+        clearPreRoll()
         speechActive = false
         lastWindowStartNs = null
         return completed
@@ -181,7 +181,7 @@ class VoiceActivitySegmenter(
     /** Discard buffered speech and VAD timing state after cancellation or failure. */
     @Synchronized
     fun reset() {
-        preRoll.clear()
+        clearPreRoll()
         clearCurrentUtterance()
         speechActive = false
         lastWindowStartNs = null
@@ -193,8 +193,11 @@ class VoiceActivitySegmenter(
         utteranceSampleCount = 0
         speechSampleCount = 0
         silenceSampleCount = 0
-        preRoll.forEach { appendToUtterance(it.samples) }
-        preRoll.clear()
+        while (preRoll.isNotEmpty()) {
+            val retained = preRoll.removeFirst()
+            appendToUtterance(retained.samples)
+            retained.samples.fill(0)
+        }
         appendToUtterance(window)
         speechSampleCount = WINDOW_SAMPLES
         speechActive = true
@@ -209,7 +212,9 @@ class VoiceActivitySegmenter(
     private fun appendPreRoll(window: ShortArray, timestampNs: Long) {
         if (maxPreRollWindows == 0) return
         preRoll.addLast(PreRollWindow(window.copyOf(), timestampNs))
-        while (preRoll.size > maxPreRollWindows) preRoll.removeFirst()
+        while (preRoll.size > maxPreRollWindows) {
+            preRoll.removeFirst().samples.fill(0)
+        }
     }
 
     private fun appendToUtterance(window: ShortArray) {
@@ -243,7 +248,7 @@ class VoiceActivitySegmenter(
     }
 
     private fun seedPreRollFromUtteranceTail() {
-        preRoll.clear()
+        clearPreRoll()
         if (maxPreRollWindows == 0 || utteranceSampleCount == 0) return
         val samplesToKeep = min(utteranceSampleCount, preRollSamples)
         val firstSample = utteranceSampleCount - samplesToKeep
@@ -273,13 +278,21 @@ class VoiceActivitySegmenter(
         clearCurrentUtterance()
         utteranceStartedAtNs = nextStartNs
         overlap.copyInto(utterance)
-        utteranceSampleCount = overlap.size
+        overlap.fill(0)
+        utteranceSampleCount = overlapCount
         // The overlap provides audio context, not new speech evidence. Keep the
         // silence hangover so a pause spanning the segment boundary ends on time.
         speechSampleCount = 0
         silenceSampleCount = pendingSilenceSamples
         speechActive = true
         speechStartAnnounced = wasSpeechStartAnnounced
+    }
+
+    /** Zero every retained pre-roll copy before dropping its reference. */
+    private fun clearPreRoll() {
+        while (preRoll.isNotEmpty()) {
+            preRoll.removeFirst().samples.fill(0)
+        }
     }
 
     private fun clearCurrentUtterance() {
