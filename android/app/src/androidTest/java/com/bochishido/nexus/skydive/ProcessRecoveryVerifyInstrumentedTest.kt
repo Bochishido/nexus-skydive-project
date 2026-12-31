@@ -32,14 +32,14 @@ class ProcessRecoveryVerifyInstrumentedTest {
         waitForVisibleText(device, "Review diagnostic report")
         waitForVisibleText(device, "APP & BUILD")
         // The report preview is scrollable; require the DEVICE section to enter the viewport.
-        scrollUntilVisible(device, "DEVICE")
+        scrollReportPreviewUntilVisible(device, "DEVICE")
         waitForVisibleText(device, "DEVICE")
         captureEvidence(device, context, "13-device-self-test-report-restored-after-process-restart.jpg")
-        scrollUntilVisible(device, "CAPABILITIES")
+        scrollReportPreviewUntilVisible(device, "CAPABILITIES")
         waitForVisibleText(device, "CAPABILITIES")
-        scrollUntilVisible(device, "CHECK RESULTS")
+        scrollReportPreviewUntilVisible(device, "CHECK RESULTS")
         waitForVisibleText(device, "CHECK RESULTS")
-        scrollUntilVisible(device, "LIMITATIONS")
+        scrollReportPreviewUntilVisible(device, "LIMITATIONS")
         waitForVisibleText(device, "LIMITATIONS")
         check(device.findObject(By.textContains("schemaVersion")) == null) {
             "The restored diagnostic preview must show structured sections, not raw JSON."
@@ -76,6 +76,45 @@ class ProcessRecoveryVerifyInstrumentedTest {
         val target = device.findObject(By.text(text))
         check(target != null && target.visibleBounds.height() > 0) {
             "UI text did not become visible after scrolling: $text"
+        }
+    }
+
+    /**
+     * Scroll the diagnostic preview itself. A full-screen swipe starts below
+     * this AlertDialog's scroll viewport on common API 35 emulator sizes and
+     * silently scrolls the page behind the dialog instead.
+     */
+    private fun scrollReportPreviewUntilVisible(device: UiDevice, text: String, attempts: Int = 12) {
+        repeat(attempts) {
+            val target = device.findObject(By.text(text))
+            if (target != null && target.visibleBounds.height() > 0) return
+            val title = device.findObject(By.text("Review diagnostic report"))
+                ?: error("Diagnostic report title disappeared before '$text' became visible.")
+            val cancel = device.findObject(By.text("Cancel"))
+                ?: error("Diagnostic report controls disappeared before '$text' became visible.")
+            val titleBounds = title.visibleBounds
+            val cancelBounds = cancel.visibleBounds
+            val height = device.displayHeight
+            val topMargin = (height * 0.035f).toInt().coerceAtLeast(24)
+            val bottomMargin = (height * 0.08f).toInt().coerceAtLeast(48)
+            val swipeEndY = titleBounds.bottom + topMargin
+            val swipeStartY = cancelBounds.top - bottomMargin
+            check(swipeStartY > swipeEndY + 120) {
+                "Could not determine the report preview scroll viewport for '$text'. " +
+                    "Title=$titleBounds Cancel=$cancelBounds"
+            }
+            check(device.swipe(
+                device.displayWidth / 2,
+                swipeStartY,
+                device.displayWidth / 2,
+                swipeEndY,
+                24,
+            )) { "The diagnostic report preview rejected the scroll gesture for '$text'." }
+            device.waitForIdle()
+        }
+        val target = device.findObject(By.text(text))
+        check(target != null && target.visibleBounds.height() > 0) {
+            "UI text did not become visible inside the diagnostic report preview: $text"
         }
     }
 
