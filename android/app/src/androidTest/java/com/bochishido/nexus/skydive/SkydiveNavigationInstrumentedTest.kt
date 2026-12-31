@@ -709,12 +709,12 @@ private fun clickMatchingControl(
     check(ancestor != null) {
         "No clickable parent contains '$description'. targetClass=${target.className}; " +
             "targetEnabled=${target.isEnabled}; targetBounds=$bounds; " +
-            "Visible text=${uiTextSnapshot(device)}"
+            "Visible text=${clickDiagnosticUiTextSnapshot(device)}"
     }
     check(ancestor.isEnabled) {
         "The actual control for '$description' is disabled. " +
             "controlClass=${ancestor.className}; controlBounds=${ancestor.visibleBounds}; " +
-            "targetBounds=$bounds; Visible text=${uiTextSnapshot(device)}"
+            "targetBounds=$bounds; Visible text=${clickDiagnosticUiTextSnapshot(device)}"
     }
     check(device.click(centerX, centerY)) {
         "Android rejected the coordinate tap for enabled control '$description'."
@@ -722,3 +722,13 @@ private fun clickMatchingControl(
     device.waitForIdle()
 
 }
+
+
+private fun clickDiagnosticUiTextSnapshot(device: UiDevice): String =
+    device.findObjects(By.clazz("android.widget.TextView"))
+        .mapNotNull { node -> node.text?.toString()?.takeIf { it.isNotBlank() } }
+        .distinct()
+        .take(120)
+        .joinToString(" | ")
+        .take(6_000)
+
