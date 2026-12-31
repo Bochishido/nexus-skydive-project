@@ -1527,48 +1527,71 @@ class MainActivity : ComponentActivity() {
                             }
 
                         if (useHandsFreeVad) {
+                            if (frame.echoCancellationEnabled) {
+                                voiceActivityStatus = "Silero VAD active · Android acoustic echo cancellation enabled."
+                            }
                             val activeVad = localVadRuntime
                                 ?: throw IllegalStateException("SILERO_VAD_RUNTIME_NOT_READY")
                             val activeBuffer = vadWindowBuffer
                                 ?: throw IllegalStateException("VAD_WINDOW_BUFFER_NOT_READY")
                             val activeSegmenter = segmenter
                                 ?: throw IllegalStateException("VAD_SEGMENTER_NOT_READY")
-                            val windows = withContext(Dispatchers.Default) {
-                                activeBuffer.append(frame)
-                            }
-                            for (window in windows) {
-                                val update = try {
-                                    withContext(Dispatchers.Default) {
-                                        val probability = activeVad.speechProbability(window.samples)
-                                        activeSegmenter.process(
-                                            pcm16Window = window.samples,
-                                            speechProbability = probability,
-                                            windowStartedAtElapsedRealtimeNs = window.startedAtElapsedRealtimeNs,
-                                        )
-                                    }
-                                } finally {
-                                    window.samples.fill(0)
-                                }
 
-                                if (update.speechStarted) {
-                                    voiceActivityStatus = "Speech detected · waiting for end of your turn."
-                                    if (ttsJob?.isActive == true) stopTtsPlayback()
-                                    if (chatJob?.isActive == true) cancelChatMessage()
+                            if (ttsJob?.isActive == true && !frame.echoCancellationEnabled) {
+                                // Without an enabled AEC effect, the microphone can hear
+                                // NEXUS's own speaker output. Drop this frame rather than
+                                // recognizing the assistant's speech as a new user turn.
+                                activeBuffer.reset()
+                                activeSegmenter.reset()
+                                activeVad.reset()
+                                voiceActivityStatus =
+                                    "Assistant speech is playing, but echo cancellation is unavailable. Voice turn detection is paused until playback stops."
+                            } else {
+                                val windows = withContext(Dispatchers.Default) {
+                                    activeBuffer.append(frame)
                                 }
-                                if (update.speechEnded) {
-                                    voiceActivityStatus = "Speech turn ended · decoding locally."
-                                }
-                                val completedSegment = update.completedSegment
-                                if (completedSegment != null) {
-                                    try {
-                                        val completedChunk = SpeechSegmentWavEncoder.encode(
-                                            completedSegment,
-                                            nextSpeechChunkIndex++,
-                                        )
-                                        submitOfflineAudioChunk(completedChunk, localRuntime)
+                                for (window in windows) {
+                                    val update = try {
+                                        withContext(Dispatchers.Default) {
+                                            val probability = activeVad.speechProbability(window.samples)
+                                            activeSegmenter.process(
+                                                pcm16Window = window.samples,
+                                                speechProbability = probability,
+                                                windowStartedAtElapsedRealtimeNs = window.startedAtElapsedRealtimeNs,
+                                            )
+                                        }
                                     } finally {
-                                        completedSegment.pcm16.fill(0)
+                                        window.samples.fill(0)
                                     }
+
+                                    if (update.speechStarted) {
+                                        voiceActivityStatus = "Speech detected · waiting for end of your turn."
+                                        if (ttsJob?.isActive == true && frame.echoCancellationEnabled) {
+                                            stopTtsPlayback()
+                                        } else if (chatJob?.isActive == true) {
+                                            cancelChatMessage()
+                                        }
+                                    }
+                                    if (update.speechEnded) {
+                                        voiceActivityStatus = "Speech turn ended · decoding locally."
+                                    }
+                                    val completedSegment = update.completedSegment
+                                    if (completedSegment != null) {
+                                        try {
+                                            val completedChunk = SpeechSegmentWavEncoder.encode(
+                                                completedSegment,
+                                                nextSpeechChunkIndex++,
+                                            )
+                                            submitOfflineAudioChunk(completedChunk, localRuntime)
+                                        } finally {
+                                            completedSegment.pcm16.fill(0)
+                                        }
+                                    }
+                                }
+                                if (frame.echoCancellationEnabled && ttsJob?.isActive != true &&
+                                    voiceActivityStatus.startsWith("Assistant speech is playing")
+                                ) {
+                                    voiceActivityStatus = "Silero VAD active with Android echo cancellation."
                                 }
                             }
                         } else if (chunker != null && audioChunker === chunker) {

@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
 import android.os.SystemClock
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -60,6 +61,23 @@ class AndroidMicrophoneCapture(private val context: Context) {
             throw IOException("Android AudioRecord did not initialize.")
         }
 
+        // Echo cancellation is optional and device-dependent. Report only the
+        // effect's actual enabled state; do not assume availability on HONOR.
+        var echoCanceler: AcousticEchoCanceler? = null
+        if (AcousticEchoCanceler.isAvailable()) {
+            val candidate = runCatching {
+                AcousticEchoCanceler.create(recorder.audioSessionId)
+            }.getOrNull()
+            if (candidate != null) {
+                val enabled = runCatching {
+                    candidate.enabled = true
+                    candidate.enabled
+                }.getOrDefault(false)
+                if (enabled) echoCanceler = candidate else runCatching { candidate.release() }
+            }
+        }
+        val echoCancellationEnabled = runCatching { echoCanceler?.enabled == true }.getOrDefault(false)
+
         var started = false
         try {
             recorder.startRecording()
@@ -92,6 +110,7 @@ class AndroidMicrophoneCapture(private val context: Context) {
                                 durationMs = count.toLong() * 1_000L / AudioCapturePolicy.SAMPLE_RATE_HZ,
                                 normalizedRms = normalizedRms(samples, count),
                                 pcm16le = bytes,
+                                echoCancellationEnabled = echoCancellationEnabled,
                             ),
                         )
                     }
@@ -109,6 +128,7 @@ class AndroidMicrophoneCapture(private val context: Context) {
             if (started && recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                 runCatching { recorder.stop() }
             }
+            runCatching { echoCanceler?.release() }
             recorder.release()
         }
     }.flowOn(Dispatchers.IO)
@@ -133,4 +153,5 @@ data class AudioPcmFrame(
     val durationMs: Long,
     val normalizedRms: Float,
     val pcm16le: ByteArray,
+    val echoCancellationEnabled: Boolean = false,
 )
