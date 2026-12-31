@@ -43,6 +43,10 @@ class ScreenCaptureService : Service() {
     private var captureDensityDpi: Int = 0
     @Volatile
     private var stopping = false
+    @Volatile
+    private var microphoneActive = false
+    @Volatile
+    private var microphoneOnlyMode = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -54,6 +58,14 @@ class ScreenCaptureService : Service() {
                 stopSelf(startId)
                 return START_NOT_STICKY
             }
+            ACTION_STOP_PROJECTION_KEEP_MICROPHONE -> {
+                stopProjectionKeepMicrophone()
+                return START_NOT_STICKY
+            }
+            ACTION_STOP_MICROPHONE_KEEP_PROJECTION -> {
+                stopMicrophoneKeepProjection()
+                return START_NOT_STICKY
+            }
             ACTION_START -> startCapture(intent)
             else -> stopSelf(startId)
         }
@@ -61,9 +73,14 @@ class ScreenCaptureService : Service() {
     }
 
     private fun startMicrophoneForeground() {
-        if (projection != null || stopping) return
+        if (projection != null || stopping || microphoneActive) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            sendCaptureStatus(false, "Microphone permission is required before live voice can continue in the background.")
+            sendCaptureStatus(
+                false,
+                "Microphone permission is required before live voice can continue in the background.",
+                microphoneActive = false,
+                microphoneWasActive = true,
+            )
             stopSelf()
             return
         }
@@ -79,10 +96,23 @@ class ScreenCaptureService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
-            // The Activity already owns the microphone state; do not emit a
-            // false screen-session status while only the microphone FGS is active.
+            microphoneActive = true
+            microphoneOnlyMode = true
+            sendCaptureStatus(
+                active = false,
+                message = "Hands-free microphone session is active. The persistent notification can stop it.",
+                microphoneActive = true,
+                microphoneWasActive = true,
+            )
         } catch (failure: Exception) {
-            sendCaptureStatus(false, "Could not keep the microphone active: ${failure.message ?: failure.javaClass.simpleName}")
+            microphoneActive = false
+            microphoneOnlyMode = false
+            sendCaptureStatus(
+                false,
+                "Could not keep the microphone active: ${failure.message ?: failure.javaClass.simpleName}",
+                microphoneActive = false,
+                microphoneWasActive = true,
+            )
             stopSelf()
         }
     }
@@ -100,7 +130,16 @@ class ScreenCaptureService : Service() {
             intent.getParcelableExtra(EXTRA_RESULT_DATA)
         }
         if (resultCode != Activity.RESULT_OK || resultData == null) {
-            stopSelf()
+            if (microphoneActive) {
+                sendCaptureStatus(
+                    active = false,
+                    message = "Screen sharing was not started. The microphone session is still active.",
+                    microphoneActive = true,
+                    microphoneWasActive = true,
+                )
+            } else {
+                stopSelf()
+            }
             return
         }
 
@@ -114,6 +153,8 @@ class ScreenCaptureService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
+            microphoneActive = microphoneAllowed
+            microphoneOnlyMode = false
 
             // Android 14+ requires the foreground mediaProjection service to
             // exist before the one-use result token is converted into a projection.
@@ -123,8 +164,12 @@ class ScreenCaptureService : Service() {
             projection = activeProjection
             val callback = object : MediaProjection.Callback() {
                 override fun onStop() {
-                    stopCapture(stopProjection = false)
-                    stopSelf()
+                    if (microphoneActive) {
+                        stopProjectionKeepMicrophone(stopProjection = false)
+                    } else {
+                        stopCapture(stopProjection = false)
+                        stopSelf()
+                    }
                 }
 
                 override fun onCapturedContentResize(width: Int, height: Int) {
@@ -141,14 +186,22 @@ class ScreenCaptureService : Service() {
                 } else {
                     "Screen sharing active. Start Listen before sharing if you also want live voice."
                 },
+                microphoneActive = microphoneAllowed,
+                microphoneWasActive = microphoneAllowed,
             )
         } catch (failure: Exception) {
-            stopCapture(stopProjection = true)
+            if (microphoneAllowed) {
+                stopProjectionKeepMicrophone(stopProjection = true)
+            } else {
+                stopCapture(stopProjection = true)
+                stopSelf()
+            }
             sendCaptureStatus(
                 active = false,
                 message = "Screen sharing could not start: ${failure.message ?: failure.javaClass.simpleName}",
+                microphoneActive = microphoneActive,
+                microphoneWasActive = microphoneAllowed,
             )
-            stopSelf()
         }
     }
 
@@ -357,12 +410,19 @@ class ScreenCaptureService : Service() {
             .build()
     }
 
-    private fun sendCaptureStatus(active: Boolean, message: String) {
+    private fun sendCaptureStatus(
+        active: Boolean,
+        message: String,
+        microphoneActive: Boolean = this.microphoneActive,
+        microphoneWasActive: Boolean = false,
+    ) {
         sendBroadcast(
             Intent(ACTION_STATUS_CHANGED)
                 .setPackage(packageName)
                 .putExtra(EXTRA_ACTIVE, active)
-                .putExtra(EXTRA_STATUS, message),
+                .putExtra(EXTRA_STATUS, message)
+                .putExtra(EXTRA_MICROPHONE_ACTIVE, microphoneActive)
+                .putExtra(EXTRA_MICROPHONE_WAS_ACTIVE, microphoneWasActive),
         )
     }
 
@@ -379,9 +439,91 @@ class ScreenCaptureService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
-    private fun stopCapture(stopProjection: Boolean) {
+    private fun stopMicrophoneKeepProjection() {
         if (stopping) return
+        if (projection == null) {
+            stopCapture(stopProjection = true)
+            stopSelf()
+            return
+        }
+        val wasMicrophoneActive = microphoneActive
+        microphoneActive = false
+        microphoneOnlyMode = false
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    buildNotification(),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, buildNotification())
+            }
+            sendCaptureStatus(
+                active = true,
+                message = "Screen sharing active. The microphone has stopped.",
+                microphoneActive = false,
+                microphoneWasActive = wasMicrophoneActive,
+            )
+        } catch (failure: Exception) {
+            stopCapture(stopProjection = true)
+            stopSelf()
+        }
+    }
+
+    private fun stopProjectionKeepMicrophone(stopProjection: Boolean = true) {
+        if (stopping || projection == null) return
         stopping = true
+        val wasMicrophoneActive = microphoneActive
+        releaseProjectionResources(stopProjection)
+        microphoneActive = wasMicrophoneActive &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        microphoneOnlyMode = microphoneActive
+        if (microphoneActive) {
+            try {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    startForeground(
+                        NOTIFICATION_ID,
+                        buildMicrophoneNotification(),
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+                    )
+                } else {
+                    startForeground(NOTIFICATION_ID, buildMicrophoneNotification())
+                }
+            } catch (failure: Exception) {
+                microphoneActive = false
+                microphoneOnlyMode = false
+                sendCaptureStatus(
+                    active = false,
+                    message = "Screen sharing stopped, but the microphone foreground session could not continue.",
+                    microphoneActive = false,
+                    microphoneWasActive = wasMicrophoneActive,
+                )
+                stopping = false
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return
+            }
+            sendCaptureStatus(
+                active = false,
+                message = "Screen sharing stopped. The hands-free microphone session continues.",
+                microphoneActive = true,
+                microphoneWasActive = true,
+            )
+        } else {
+            sendCaptureStatus(
+                active = false,
+                message = "Screen sharing stopped. Capture resources were released.",
+                microphoneActive = false,
+                microphoneWasActive = wasMicrophoneActive,
+            )
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
+        stopping = false
+    }
+
+    private fun releaseProjectionResources(stopProjection: Boolean) {
         val activeProjection = projection
         projection = null
         val callback = projectionCallback
@@ -401,7 +543,21 @@ class ScreenCaptureService : Service() {
         lastAcceptedFrameAtNs = null
         captureDensityDpi = 0
         if (stopProjection) runCatching { activeProjection?.stop() }
-        sendCaptureStatus(active = false, message = "Screen sharing stopped. Capture resources were released.")
+    }
+
+    private fun stopCapture(stopProjection: Boolean) {
+        if (stopping) return
+        stopping = true
+        val wasMicrophoneActive = microphoneActive
+        releaseProjectionResources(stopProjection)
+        microphoneActive = false
+        microphoneOnlyMode = false
+        sendCaptureStatus(
+            active = false,
+            message = "Screen sharing and microphone capture stopped. Resources were released.",
+            microphoneActive = false,
+            microphoneWasActive = wasMicrophoneActive,
+        )
         stopping = false
     }
 
@@ -415,9 +571,15 @@ class ScreenCaptureService : Service() {
         const val ACTION_START = "com.bochishido.nexus.skydive.screen.START"
         const val ACTION_MICROPHONE_ONLY = "com.bochishido.nexus.skydive.screen.MICROPHONE_ONLY"
         const val ACTION_STOP = "com.bochishido.nexus.skydive.screen.STOP"
+        const val ACTION_STOP_PROJECTION_KEEP_MICROPHONE =
+            "com.bochishido.nexus.skydive.screen.STOP_PROJECTION_KEEP_MICROPHONE"
+        const val ACTION_STOP_MICROPHONE_KEEP_PROJECTION =
+            "com.bochishido.nexus.skydive.screen.STOP_MICROPHONE_KEEP_PROJECTION"
         const val ACTION_STATUS_CHANGED = "com.bochishido.nexus.skydive.screen.STATUS_CHANGED"
         const val EXTRA_ACTIVE = "screen_capture_active"
         const val EXTRA_STATUS = "screen_capture_status"
+        const val EXTRA_MICROPHONE_ACTIVE = "screen_capture_microphone_active"
+        const val EXTRA_MICROPHONE_WAS_ACTIVE = "screen_capture_microphone_was_active"
         const val EXTRA_RESULT_CODE = "screen_capture_result_code"
         const val EXTRA_RESULT_DATA = "screen_capture_result_data"
         const val EXTRA_MICROPHONE_ACTIVE = "screen_capture_microphone_active"
@@ -443,5 +605,13 @@ class ScreenCaptureService : Service() {
 
         fun stopIntent(context: Context): Intent =
             Intent(context, ScreenCaptureService::class.java).setAction(ACTION_STOP)
+
+        fun stopProjectionKeepMicrophoneIntent(context: Context): Intent =
+            Intent(context, ScreenCaptureService::class.java)
+                .setAction(ACTION_STOP_PROJECTION_KEEP_MICROPHONE)
+
+        fun stopMicrophoneKeepProjectionIntent(context: Context): Intent =
+            Intent(context, ScreenCaptureService::class.java)
+                .setAction(ACTION_STOP_MICROPHONE_KEEP_PROJECTION)
     }
 }
