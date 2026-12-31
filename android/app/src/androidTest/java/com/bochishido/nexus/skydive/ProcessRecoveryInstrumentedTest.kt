@@ -63,17 +63,14 @@ class ProcessRecoveryInstrumentedTest {
         captureEvidence(device, context, "16-local-task-created-as-proposed.jpg")
         scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task", 15_000)
-        waitForVisibleTextContaining(device, "accepted locally", 15_000)
-        scrollUntilVisibleUpContaining(device, "accepted locally")
+        // Acceptance is confirmed by the next actionable state, not a transient status sentence.
+        // This remains stable if the status text is off-screen or replaced by a later operation.
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
-        // Approval status lives above the task list; return to the top before asserting it.
+        // The pending-approval card is the durable UI signal and opens the canonical Safety page.
         scrollToTop(device)
-        waitForVisibleTextContaining(device, "One-shot approval prepared for", 15_000)
-        // Use the fixed bottom navigation to avoid spending the short approval TTL
-        // on repeated full-screen swipes before the process-restart checkpoint.
-        clickVisibleText(device, "Chat")
-        clickVisibleTextContaining(device, "SAFETY")
+        scrollUntilVisible(device, "Review pending approval")
+        clickVisibleText(device, "Review pending approval", 15_000)
         waitForVisibleText(device, "Approvals")
         scrollUntilVisible(device, "WAITING FOR YOUR DECISION", attempts = 16)
         waitForVisibleText(device, "WAITING FOR YOUR DECISION")
