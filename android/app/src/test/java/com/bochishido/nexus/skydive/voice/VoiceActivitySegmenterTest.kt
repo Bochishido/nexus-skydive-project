@@ -17,12 +17,24 @@ class VoiceActivitySegmenterTest {
         }
 
         val start = segmenter.process(window(200), 0.92f, timestamp(5))
-        assertTrue(start.speechStarted)
+        assertFalse(start.speechStarted)
         assertTrue(start.speechActive)
         assertNull(start.completedSegment)
 
-        repeat(9) { index ->
+        repeat(6) { index ->
             val update = segmenter.process(window(210 + index), 0.90f, timestamp(6 + index))
+            assertFalse(update.speechStarted)
+            assertTrue(update.speechActive)
+            assertNull(update.completedSegment)
+        }
+        val confirmed = segmenter.process(window(220), 0.90f, timestamp(12))
+        assertTrue(confirmed.speechStarted)
+        assertTrue(confirmed.speechActive)
+        assertNull(confirmed.completedSegment)
+
+        repeat(2) { index ->
+            val update = segmenter.process(window(221 + index), 0.90f, timestamp(13 + index))
+            assertFalse(update.speechStarted)
             assertTrue(update.speechActive)
             assertNull(update.completedSegment)
         }
@@ -43,6 +55,22 @@ class VoiceActivitySegmenterTest {
     }
 
     @Test
+    fun bargeInStartSignalWaitsForMinimumSpeechDuration() {
+        val segmenter = VoiceActivitySegmenter()
+
+        repeat(7) { index ->
+            val update = segmenter.process(window(1_000), 0.95f, timestamp(index))
+            assertFalse(update.speechStarted)
+        }
+        val confirmed = segmenter.process(window(1_000), 0.95f, timestamp(7))
+        assertTrue(confirmed.speechStarted)
+        assertTrue(confirmed.speechActive)
+
+        val continued = segmenter.process(window(1_000), 0.95f, timestamp(8))
+        assertFalse(continued.speechStarted)
+    }
+
+    @Test
     fun doesNotStartForSilenceOrLowSpeechProbability() {
         val segmenter = VoiceActivitySegmenter()
         repeat(30) { index ->
@@ -57,7 +85,7 @@ class VoiceActivitySegmenterTest {
     fun shortNoiseDoesNotBecomeACompletedUtterance() {
         val segmenter = VoiceActivitySegmenter()
         val started = segmenter.process(window(1_000), 0.95f, timestamp(0))
-        assertTrue(started.speechStarted)
+        assertFalse(started.speechStarted)
 
         var last: VoiceActivityUpdate? = null
         repeat(19) { index ->

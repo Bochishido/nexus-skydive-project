@@ -63,6 +63,9 @@ class VoiceActivitySegmenter(
     private var silenceSampleCount = 0
     private var utteranceStartedAtNs = 0L
     private var speechActive = false
+    // Barge-in is signalled only after enough sustained speech to reject short
+    // clicks/noise; audio is still buffered from the first positive VAD window.
+    private var speechStartAnnounced = false
     private var lastWindowStartNs: Long? = null
 
     init {
@@ -118,8 +121,9 @@ class VoiceActivitySegmenter(
         if (!speechActive) {
             if (speechProbability >= startThreshold) {
                 beginSpeech(pcm16Window, windowStartedAtElapsedRealtimeNs)
+                val speechStarted = confirmSpeechStartIfReady()
                 return VoiceActivityUpdate(
-                    speechStarted = true,
+                    speechStarted = speechStarted,
                     speechEnded = false,
                     speechActive = true,
                     completedSegment = null,
@@ -137,6 +141,8 @@ class VoiceActivitySegmenter(
             silenceSampleCount += WINDOW_SAMPLES
         }
 
+        val speechStarted = confirmSpeechStartIfReady()
+
         if (silenceSampleCount >= requiredSilenceSamples) {
             val completed = buildSegment(SpeechSegmentEndReason.END_OF_SPEECH, trimTrailingSilence = true)
             seedPreRollFromUtteranceTail()
@@ -148,10 +154,10 @@ class VoiceActivitySegmenter(
         if (utteranceSampleCount >= maxSegmentSamples) {
             val completed = buildSegment(SpeechSegmentEndReason.MAX_DURATION, trimTrailingSilence = false)
             continueWithOverlap()
-            return VoiceActivityUpdate(false, false, true, completed)
+            return VoiceActivityUpdate(speechStarted, false, true, completed)
         }
 
-        return VoiceActivityUpdate(false, false, true, null)
+        return VoiceActivityUpdate(speechStarted, false, true, null)
     }
 
     /**
@@ -257,6 +263,7 @@ class VoiceActivitySegmenter(
         val nextStartNs = utteranceStartedAtNs +
             overlapStart.toLong() * NANOS_PER_SECOND / SAMPLE_RATE_HZ
         val pendingSilenceSamples = silenceSampleCount
+        val wasSpeechStartAnnounced = speechStartAnnounced
         clearCurrentUtterance()
         utteranceStartedAtNs = nextStartNs
         overlap.copyInto(utterance)
@@ -266,6 +273,7 @@ class VoiceActivitySegmenter(
         speechSampleCount = 0
         silenceSampleCount = pendingSilenceSamples
         speechActive = true
+        speechStartAnnounced = wasSpeechStartAnnounced
     }
 
     private fun clearCurrentUtterance() {
@@ -274,6 +282,7 @@ class VoiceActivitySegmenter(
         speechSampleCount = 0
         silenceSampleCount = 0
         utteranceStartedAtNs = 0L
+        speechStartAnnounced = false
     }
 
     private fun millisecondsToSamples(milliseconds: Int): Int =
