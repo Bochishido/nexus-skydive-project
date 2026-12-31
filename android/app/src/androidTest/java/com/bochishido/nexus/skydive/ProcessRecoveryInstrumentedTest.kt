@@ -3,7 +3,9 @@ package com.bochishido.nexus.skydive
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import androidx.test.uiautomator.uiAutomator
 import org.junit.Test
@@ -54,7 +56,7 @@ class ProcessRecoveryInstrumentedTest {
         check(createTaskButton.isEnabled) { "Local task creation button became disabled before the tap." }
         captureEvidence(device, context, "15-local-task-form-before-create.jpg")
         // Use the semantic button accessibility action instead of a screen coordinate.
-        createTaskButton.click()
+        clickVisibleText(device, "Create local task proposal", 15_000)
         device.waitForIdle()
         // The transition status lives below the creation form in the scrollable Tasks page.
         // Bring it into the viewport before waiting for the Compose accessibility node.
@@ -184,48 +186,66 @@ private fun uiTextSnapshot(device: UiDevice): String =
         .take(6_000)
 
 private fun clickVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
-    val target = device.wait(Until.findObject(By.text(text)), timeoutMs)
+
+    val selector = By.text(text)
+    val target = device.wait(Until.findObject(selector), timeoutMs)
         ?: error("Visible UI text not found: $text | Visible text: ${uiTextSnapshot(device)}")
-    val bounds = target.visibleBounds
-    check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
-    // Trigger the exact semantic control. Fall back to coordinates only if the
-    // accessibility action itself is unavailable.
-    if (runCatching { target.click() }.isFailure) {
-        val refreshed = target.visibleBounds
-        check(refreshed.width() > 0 && refreshed.height() > 0) { "Target is not visible: $text" }
-        check(device.click(refreshed.centerX(), refreshed.centerY())) {
-            "Accessibility and coordinate clicks were rejected: $text"
-        }
-    }
-    device.waitForIdle()
+    clickMatchingControl(device, target, selector, text)
 }
 
 private fun clickVisibleTextContaining(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
-    val target = device.wait(Until.findObject(By.textContains(text)), timeoutMs)
-        ?: error("Visible UI text containing '$text' not found")
-    val bounds = target.visibleBounds
-    check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
-    check(device.click(bounds.centerX(), bounds.centerY())) { "Coordinate tap was rejected: $text" }
-    device.waitForIdle()
+
+    val selector = By.textContains(text)
+    val target = device.wait(Until.findObject(selector), timeoutMs)
+        ?: error("Visible UI text containing '$text' not found | Visible text: ${uiTextSnapshot(device)}")
+    clickMatchingControl(device, target, selector, text)
 }
 
 private fun clickVisibleTextStartingWith(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
-    val target = device.wait(Until.findObject(By.textStartsWith(text)), timeoutMs)
-        ?: error("Visible UI text starting with '$text' not found")
-    val bounds = target.visibleBounds
-    check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
 
-    // Prefer the Android accessibility action on the semantic button node.
-    // A coordinate tap can land under the fixed bottom NavigationBar when only
-    // a small part of a long-page button is currently visible.
-    val accessibilityClick = runCatching { target.click() }.isSuccess
-    if (!accessibilityClick) {
-        val refreshed = target.visibleBounds
-        check(refreshed.width() > 0 && refreshed.height() > 0) { "Target is not visible: $text" }
-        check(device.click(refreshed.centerX(), refreshed.centerY())) {
-            "Accessibility and coordinate clicks were rejected: $text"
+    val selector = By.textStartsWith(text)
+    val target = device.wait(Until.findObject(selector), timeoutMs)
+        ?: error("Visible UI text starting with '$text' not found | Visible text: ${uiTextSnapshot(device)}")
+    clickMatchingControl(device, target, selector, text)
+}
+}
+
+
+private fun clickMatchingControl(
+    device: UiDevice,
+    target: UiObject2,
+    textSelector: BySelector,
+    description: String,
+) {
+    val textBounds = target.visibleBounds
+    check(textBounds.width() > 0 && textBounds.height() > 0) {
+        "Target is not visible: $description"
+    }
+    val centerX = textBounds.centerX()
+    val centerY = textBounds.centerY()
+    // Compose exposes button labels as non-clickable TextView nodes. Resolve
+    // the smallest clickable ancestor that contains the text node and click
+    // that control instead of calling UiObject2.click() on the label.
+    val clickableControl = device.findObjects(
+        By.clickable(true).hasDescendant(textSelector),
+    ).asSequence()
+        .filter { control ->
+            val bounds = control.visibleBounds
+            control.isEnabled &&
+                bounds.width() > 0 &&
+                bounds.height() > 0 &&
+                bounds.contains(centerX, centerY)
+        }
+        .minByOrNull { control ->
+            val bounds = control.visibleBounds
+            bounds.width().toLong() * bounds.height().toLong()
+        }
+    when {
+        clickableControl != null -> clickableControl.click()
+        target.isClickable && target.isEnabled -> target.click()
+        else -> check(device.click(centerX, centerY)) {
+            "Clickable parent and coordinate tap were unavailable: $description"
         }
     }
     device.waitForIdle()
-}
 }
