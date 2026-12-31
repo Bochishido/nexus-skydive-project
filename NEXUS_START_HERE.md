@@ -19,7 +19,7 @@ This is the operational handoff. Older dated snapshots below are historical.
 | Android 15 emulator | **12/12 passed**, 0 failures/errors/skips |
 | Node/Core CI | [52946630351](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630351) — PASS |
 | Security analysis | [52946630303](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630303) — PASS |
-| Repository guardrails | [52946630273](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630342) — PASS |
+| Repository guardrails | [52946630273](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630273) — PASS |
 
 ### Android candidate
 
