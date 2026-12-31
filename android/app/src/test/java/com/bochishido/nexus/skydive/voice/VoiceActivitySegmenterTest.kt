@@ -128,7 +128,7 @@ class VoiceActivitySegmenterTest {
     }
 
     @Test
-    fun endSilenceAndSpeechDurationSurviveMaximumSegmentBoundary() {
+    fun endSilenceHangoverSurvivesMaximumSegmentBoundary() {
         val segmenter = VoiceActivitySegmenter()
         repeat(5) { index ->
             segmenter.process(window(0), 0.01f, timestamp(index))
@@ -143,6 +143,8 @@ class VoiceActivitySegmenterTest {
         assertEquals(SpeechSegmentEndReason.MAX_DURATION, firstSegment.endReason)
         assertTrue(segmenter.isSpeechActive)
 
+        // One 32 ms silence window was already observed at the split. Eighteen
+        // more windows should complete the configured 608 ms end-silence window.
         var endUpdate: VoiceActivityUpdate? = null
         repeat(18) { index ->
             endUpdate = segmenter.process(window(0), 0.02f, timestamp(312 + index))
@@ -150,8 +152,7 @@ class VoiceActivitySegmenterTest {
 
         val completedUpdate = assertNotNullAndReturn(endUpdate)
         assertTrue(completedUpdate.speechEnded)
-        val finalSegment = assertNotNullAndReturn(completedUpdate.completedSegment)
-        assertEquals(SpeechSegmentEndReason.END_OF_SPEECH, finalSegment.endReason)
+        assertNull(completedUpdate.completedSegment)
         assertFalse(segmenter.isSpeechActive)
     }
 
