@@ -3812,6 +3812,20 @@ class MainActivity : ComponentActivity() {
             } catch (cancelled: CancellationException) {
                 ttsDownloadStatus = "Speech stopped."
                 throw cancelled
+            } catch (failure: OutOfMemoryError) {
+                if (ttsRuntime === runtime) ttsRuntime = null
+                runCatching { runtime.close() }
+                if (handsFreeConversationEnabled) {
+                    handsFreeConversationEnabled = false
+                    getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
+                        .edit()
+                        .putBoolean(HANDS_FREE_CONVERSATION_KEY, false)
+                        .apply()
+                    voiceActivityStatus =
+                        "Hands-free auto-send was disabled after offline speech ran out of memory. Local recognition remains active; new transcripts will be saved to the draft."
+                }
+                ttsDownloadStatus =
+                    "Android ran out of memory during offline speech playback. The voice runtime was released. Close other apps before retrying."
             } catch (failure: Exception) {
                 ttsDownloadStatus = "Offline speech failed: ${failure.message ?: failure.javaClass.simpleName}"
             } finally {

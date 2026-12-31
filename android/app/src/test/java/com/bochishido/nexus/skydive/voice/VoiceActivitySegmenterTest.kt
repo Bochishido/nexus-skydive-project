@@ -185,6 +185,38 @@ class VoiceActivitySegmenterTest {
     }
 
     @Test
+    fun retainsShortSpeechTailAfterMaximumSegmentBoundary() {
+        val segmenter = VoiceActivitySegmenter()
+        repeat(5) { index ->
+            segmenter.process(window(0), 0.01f, timestamp(index))
+        }
+        segmenter.process(window(1_000), 0.95f, timestamp(5))
+        repeat(305) { index ->
+            segmenter.process(window(1_100), 0.92f, timestamp(6 + index))
+        }
+
+        val maximumBoundary = segmenter.process(window(0), 0.02f, timestamp(311))
+        val firstSegment = assertNotNullAndReturn(maximumBoundary.completedSegment)
+        assertEquals(SpeechSegmentEndReason.MAX_DURATION, firstSegment.endReason)
+        assertTrue(segmenter.isSpeechActive)
+
+        // A short final phrase after the split is still part of the already
+        // confirmed utterance. It must not be discarded by the 250 ms onset gate.
+        segmenter.process(window(1_200), 0.92f, timestamp(312))
+        var endUpdate: VoiceActivityUpdate? = null
+        repeat(19) { index ->
+            endUpdate = segmenter.process(window(0), 0.02f, timestamp(313 + index))
+        }
+
+        val completedUpdate = assertNotNullAndReturn(endUpdate)
+        assertTrue(completedUpdate.speechEnded)
+        val tailSegment = assertNotNullAndReturn(completedUpdate.completedSegment)
+        assertEquals(SpeechSegmentEndReason.END_OF_SPEECH, tailSegment.endReason)
+        assertTrue(tailSegment.pcm16.contains(1_200.toShort()))
+        assertFalse(segmenter.isSpeechActive)
+    }
+
+    @Test
     fun resetDropsPendingAudioAndRestartsTimestampSequence() {
         val segmenter = VoiceActivitySegmenter()
         segmenter.process(window(1_000), 0.95f, timestamp(50))

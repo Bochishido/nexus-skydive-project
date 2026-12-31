@@ -20,9 +20,10 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 
 /**
- * Foreground-only microphone source. Frames remain in process memory and this
- * class has no storage, network, cloud or model dependency. Its owner must
- * cancel collection when the Activity leaves the foreground.
+ * App-private PCM microphone source. Frames remain in process memory; this
+ * class has no storage, network, cloud or model dependency. The owner must hold
+ * RECORD_AUDIO and, when capture continues outside the visible Activity, keep
+ * a user-started microphone foreground service active for the session.
  */
 class AndroidMicrophoneCapture(private val context: Context) {
     fun frames(): Flow<AudioPcmFrame> = flow {

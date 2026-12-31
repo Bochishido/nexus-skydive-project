@@ -229,7 +229,7 @@ class VoiceActivitySegmenter(
         reason: SpeechSegmentEndReason,
         trimTrailingSilence: Boolean,
     ): SpeechSegment? {
-        if (speechSampleCount < minSpeechSamples || utteranceSampleCount == 0) return null
+        if (!speechStartAnnounced || speechSampleCount == 0 || utteranceSampleCount == 0) return null
         val trimSamples = if (trimTrailingSilence) {
             min(utteranceSampleCount, max(0, silenceSampleCount - trailingPaddingSamples))
         } else {
