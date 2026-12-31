@@ -1,3 +1,52 @@
+## Current continuation overlay — 2026-12-31
+
+This overlay supersedes earlier snapshots below for the current M1.5 qualification state. Older run records remain historical evidence.
+
+- **Active workstream:** draft PR [#57](https://github.com/Bochishido/nexus-skydive-project/pull/57), branch `audit/engineering-companion-2026-12-28`, based on `feature/live-camera-local-model-inspection`.
+- **Latest code head:** `44edd2c3d97d0b38132e26357dc163ed4f475873`.
+- **Previous exact-head qualification:** `85082f3d47e50a89d952f56dbdca662c2a495ced`.
+- **Test corrections:** commit `44edd2c` replaces transient status-text assertions with the durable pending-approval UI, opens the canonical Approvals screen from that card, and scrolls the report preview to its DEVICE section before checking it.
+- **No merge, release, production signing, branch deletion or force-push is authorized.**
+
+### Exact-head workflow state
+
+| Check | Run | State |
+|---|---|---|
+| Android build, JVM tests, lint, ARM64 APK and Android 15 emulator | [52898090038](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52898090038) | IN PROGRESS at last inspection |
+| Node/Core CI | [52898090193](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52898090193) | PASS |
+| Security Analysis | [52898090084](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52898090084) | IN PROGRESS at last inspection |
+| Repository engineering guardrails | [52898090120](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52898090120) | PASS |
+
+### Previous exact-head evidence and failures
+
+Run [52896037669](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52896037669), source `85082f3d47e50a89d952f56dbdca662c2a495ced`:
+- Android JVM/unit tests, lint, ARM64 debug build, APK identity/signature/checksum and emulator bundle assembly: PASS.
+- Node CI, Security Analysis and repository guardrails: PASS.
+- Android 15 instrumentation: **7 passed / 3 failed (10 total)**. Navigation (5), microphone/camera permission-denial (1), YUV/JPEG (1), live-video frame bridge (1) and GitHub credential-store (1) passed. Emergency-stop and process-recovery preparation failed on transient UI status assertions; process-recovery verification failed to scroll the report preview to its DEVICE section.
+- Emulator evidence artifact: [18302596152](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52896037669/artifacts/18302596152).
+- Installable ARM64 debug candidate: [18301152500](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52896037669/artifacts/18301152500).
+- Emulator app/test install bundle: [18302010800](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52896037669/artifacts/18302010800).
+- JVM/lint reports: [18300289604](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52896037669/artifacts/18300289604).
+
+### M1.5 status
+
+M1.5 is **NOT COMPLETE**. The latest code head is awaiting exact-head Android/emulator and security results. Physical HONOR ALI-AN00 / Android 15 / MagicOS 9 qualification remains **NOT RUN**. No emulator evidence proves handset compatibility. A real GitHub diagnostic upload and live model/provider round trip are also not accepted by these CI runs.
+
+### Visual review
+
+The native-resolution Android 15 screenshots show consistent dark styling, mint/copper accents, readable primary headings and controls, and structured report-preview sections. Remaining visual coverage includes landscape, larger font/display scaling, small-screen layouts, keyboard/IME obstruction, and broader control-by-control review. The screenshot artifact is CI evidence, not a complete visual audit.
+
+### Next gates
+
+1. Complete the exact-head Android build and Android 15 instrumentation; repair any remaining real failures and rerun.
+2. Inspect all required screenshots and sanitized logs from the passing exact-head artifact.
+3. Record APK package/version/ABI/signature/checksum against the same source SHA.
+4. Finish CodeQL/security checks and record Dependency Review status separately.
+5. Keep the physical HONOR, real-model, long-running voice and continuous AV requirements marked NOT RUN / NOT IMPLEMENTED until tested.
+6. Keep PR #57 draft. No merge or release until the owner explicitly authorizes it and all applicable gates pass.
+
+---
+
 # NEXUS SKYDIVE — CANONICAL CONTINUATION HANDOFF
 
 ## Current continuation overlay — 2026-12-28

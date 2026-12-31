@@ -434,3 +434,51 @@ The detailed requirements and acceptance gates are recorded in `docs/ANDROID_SCR
 Current source audit: the active PR #52 branch contains CameraX live analysis and bounded microphone chunk/ASR paths, but `MainActivity.kt` and `AndroidManifest.xml` contain no MediaProjection implementation, no mediaProjection foreground service, and no screen-frame capture pipeline. The existing camera image analysis is a one-shot local model request, not continuous native video understanding. Existing microphone capture is bounded chunked transcription, not yet a unified timestamped audiovisual model session.
 
 Implementation status for this requirement: **NOT IMPLEMENTED**. Android platform constraints, permission flow, service lifecycle, bounded AV synchronization, and physical HONOR qualification remain mandatory gates. No native continuous AV understanding claim is accepted until the local model/runtime actually supports it and the device demonstrates it.
+
+## 2026-12-31 — PR #57 exact-head M1.5 qualification update
+
+**Current code head:** `44edd2c3d97d0b38132e26357dc163ed4f475873` on `audit/engineering-companion-2026-12-28`. PR #57 remains open/draft and is not merged.
+
+### Previous exact-head evidence
+
+Source `85082f3d47e50a89d952f56dbdca662c2a495ced`, Android run [52896037669](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52896037669):
+- Android JVM/unit tests, lint, ARM64 debug APK build and APK integrity checks: PASS.
+- Android 15 emulator: 7/10 instrumentation tests passed; 3 UI tests failed.
+- Passed suites: navigation (5 tests), permission denial (1), YUV/JPEG encoding (1), live-video frame bridge (1), GitHub report credential store (1).
+- Failed suites: emergency-stop (transient `accepted locally` assertion despite task state being PLANNED), process-recovery preparation (transient approval status assertion), and process-recovery verification (report preview DEVICE section not scrolled into view).
+- Evidence artifact: [18302596152](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52896037669/artifacts/18302596152).
+- ARM64 debug candidate: [18301152500](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52896037669/artifacts/18301152500).
+- Emulator install bundle: [18302010800](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52896037669/artifacts/18302010800).
+- Unit/lint report artifact: [18300289604](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52896037669/artifacts/18300289604).
+- Node CI [52896037694](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52896037694), Security Analysis [52896037682](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52896037682), and repository guardrails [52896037727](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52896037727): PASS.
+
+### Follow-up corrections and current runs
+
+Commit [44edd2c3d97d0b38132e26357dc163ed4f475873](https://github.com/Bochishido/nexus-skydive-project/commit/44edd2c3d97d0b38132e26357dc163ed4f475873) changes only Android instrumentation:
+- After local task acceptance, assert the next actionable `Request approval for:` control instead of relying on transient status copy.
+- Use the pending-approval card to open the canonical Approvals screen.
+- Scroll the diagnostic report preview to the DEVICE section before asserting it.
+
+Exact-head checks for this source SHA:
+- Android [52898090038](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52898090038): IN PROGRESS at the time of this record.
+- Node [52898090193](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52898090193): PASS.
+- Security [52898090084](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52898090084): IN PROGRESS at the time of this record.
+- Guardrails [52898090120](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52898090120): PASS.
+
+### Updated gate classification
+
+| Gate | Current classification | Evidence boundary |
+|---|---|---|
+| M15-01 PR ancestry / source identity | PASS for inspected PR head | PR #57 is open/draft; no merge or force-push |
+| M15-02 JVM/unit, lint, ARM64 build | PASS on previous SHA; PENDING on 44edd2c | Previous run 52896037669; exact-head run 52898090038 |
+| M15-03 emulator install / APK bundle | PASS on previous SHA; PENDING on 44edd2c | Previous artifact IDs 18302010800 and 18301152500 |
+| M15-04 Android 15 instrumentation | FAIL on previous SHA (7/10); FIX COMMITTED, RETEST PENDING | Three UI assertion/scroll failures; no production safety behavior relaxed |
+| M15-05 report schema, digest and app-private persistence | PASS on previous SHA; exact-head retest pending | Previous emulator evidence artifact 18302596152 |
+| M15-06 diagnostic privacy / permission denial | PASS on previous SHA; exact-head retest pending | Permission-denial instrumentation passed; report excludes chats/prompts/media/location/credentials/unique IDs |
+| M15-07 preview and Android Sharesheet | PARTIAL / CI evidence | Preview and Sharesheet screenshots captured; broader visual/device coverage pending |
+| M15-08 direct GitHub report upload | SOURCE IMPLEMENTED; LIVE UPLOAD NOT RUN | Mocked HTTP and Keystore tests only; no real credential/upload |
+| M15-09 safety / process recovery | PARTIAL; UI RETEST PENDING | JVM safety/journal tests exist; emulator emergency-stop and restart UI tests require a passing exact-head rerun |
+| M15-10 final ARM64 candidate | PASS on previous SHA; PENDING on 44edd2c | Previous candidate is debug-signed/test package, not a production release |
+| M15-11 physical HONOR ALI-AN00 | NOT RUN | No handset evidence |
+
+**M1.5 remains NOT COMPLETE.** Do not award a percentage until all required exact-head evidence and physical-device gates are satisfied. The current Android and Security workflows must be checked to completion before this table is superseded again.

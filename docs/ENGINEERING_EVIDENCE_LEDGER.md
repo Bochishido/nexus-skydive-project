@@ -326,3 +326,37 @@ An Android 15 cloud test device could be started. The APK Runner accepted the lo
 ### 2026-12-22 report duplicate-path integrity
 
 The GitHub relay now byte-compares any existing report file before returning an "already uploaded" result. If contents differ or the existing file cannot be verified, it fails with a conflict/unverifiable error and does not overwrite. A mocked test covers path collision. This follow-up awaits exact-head CI.
+
+## 2026-12-31 — PR #57 M1.5 exact-head retest and UI evidence
+
+### Previous exact-head attempt
+
+- Repository / branch: `Bochishido/nexus-skydive-project` / `audit/engineering-companion-2026-12-28`.
+- Tested commit: `85082f3d47e50a89d952f56dbdca662c2a495ced`.
+- PR: [#57](https://github.com/Bochishido/nexus-skydive-project/pull/57), open draft, not merged.
+- Android run: [52896037669](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52896037669).
+- Android build/JVM/lint/ARM64 APK identity/signature/checksum job: PASS.
+- Android 15 instrumentation: 7 passed / 3 failed (10 total). Navigation, permission-denial, YUV/JPEG, live-video bridge and GitHub credential-store passed. Emergency-stop and process-recovery preparation failed on transient UI text assertions; process-recovery verification failed to scroll the report preview to the DEVICE section.
+- Node [52896037694](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52896037694), Security [52896037682](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52896037682), and guardrails [52896037727](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52896037727): PASS.
+- Artifact IDs: ARM64 candidate `18301152500`; emulator install bundle `18302010800`; unit/lint reports `18300289604`; emulator evidence `18302596152`.
+
+### Test-only repair
+
+- Commit: [44edd2c3d97d0b38132e26357dc163ed4f475873](https://github.com/Bochishido/nexus-skydive-project/commit/44edd2c3d97d0b38132e26357dc163ed4f475873).
+- Replaced the transient `accepted locally` assertion with the next actionable request-approval control.
+- Opened Approvals from the pending-approval card rather than relying on transient status copy or repeated navigation swipes.
+- Scrolled the report preview to the DEVICE section before asserting it.
+- These are instrumentation changes only. Approval scope, expiry, emergency stop, no-replay behavior and production code were not weakened.
+
+### Exact-head retest
+
+- Android run [52898090038](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52898090038): IN PROGRESS at the time this entry was prepared.
+- Node run [52898090193](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52898090193): PASS.
+- Security run [52898090084](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52898090084): IN PROGRESS at the time this entry was prepared.
+- Guardrails run [52898090120](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52898090120): PASS.
+
+### Visual review and remaining boundaries
+
+The native-resolution portrait screenshots in artifact `18302596152` show consistent dark styling, mint/copper accents, readable primary headings and controls, and structured diagnostic report sections. Scrolled Tasks evidence respects the fixed header and bottom navigation. Supporting copy/status labels are compact. Landscape, larger font/display scaling, small-screen layouts, keyboard/IME obstruction and full control-by-control visual review remain unverified.
+
+Physical HONOR ALI-AN00 / Android 15 / MagicOS 9 qualification remains NOT RUN. No real GitHub report upload or real local-model round trip is proven by these runs. M1.5 is NOT COMPLETE until the exact-head emulator retest passes and remaining owner/device gates are addressed.
