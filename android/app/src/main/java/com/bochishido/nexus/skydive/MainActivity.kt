@@ -2146,8 +2146,13 @@ class MainActivity : ComponentActivity() {
         audioCaptureStatus = "Stopping microphone capture…"
         if (!flushPartial) {
             audioTranscriptionJob?.cancel()
+            clearPendingOfflineAudioChunks()
             audioTranscriptionCheckJob?.cancel()
-            audioTranscriptionStatus = "App left the foreground. Pending cloud transcription was cancelled; no audio queue is retained."
+            audioTranscriptionStatus = if (cloudAudioTranscriptionEnabled) {
+                "Microphone stopped. Pending cloud work was cancelled where possible; an already transmitted request may not be recallable. Local audio buffers were cleared."
+            } else {
+                "Microphone stopped. Pending offline transcription was cancelled and queued audio buffers were cleared."
+            }
         }
         job.cancel()
     }
