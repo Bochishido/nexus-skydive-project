@@ -1791,7 +1791,7 @@ private fun DashboardPage(
                 Checkbox(
                     checked = handsFreeConversationEnabled,
                     onCheckedChange = onSetHandsFreeConversationEnabled,
-                    enabled = handsFreeVadEnabled && !isCapturingAudio,
+                    enabled = (handsFreeVadEnabled || handsFreeConversationEnabled) && !isCapturingAudio,
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Hands-free conversation", color = Paper, fontSize = 12.sp, fontWeight = FontWeight.Medium)

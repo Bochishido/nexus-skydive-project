@@ -1564,6 +1564,8 @@ class MainActivity : ComponentActivity() {
             return
         }
         val useHandsFreeConversation = handsFreeConversationEnabled && useHandsFreeVad
+        val handsFreeVoiceSessionId =
+            if (useHandsFreeConversation) UUID.randomUUID().toString() else null
         if (handsFreeConversationEnabled && !useHandsFreeConversation) {
             voiceActivityStatus = "Hands-free conversation requires verified offline speech recognition and VAD."
             return
@@ -1696,7 +1698,11 @@ class MainActivity : ComponentActivity() {
                                                 completedSegment,
                                                 nextSpeechChunkIndex++,
                                             )
-                                            submitOfflineAudioChunk(completedChunk, localRuntime)
+                                            submitOfflineAudioChunk(
+                                                completedChunk,
+                                                localRuntime,
+                                                voiceSessionId = handsFreeVoiceSessionId,
+                                            )
                                         } finally {
                                             completedSegment.pcm16.fill(0)
                                         }
@@ -1769,7 +1775,11 @@ class MainActivity : ComponentActivity() {
                                 finalSpeechSegment,
                                 nextSpeechChunkIndex++,
                             )
-                            submitOfflineAudioChunk(completedChunk, localRuntime)
+                            submitOfflineAudioChunk(
+                                completedChunk,
+                                localRuntime,
+                                voiceSessionId = handsFreeVoiceSessionId,
+                            )
                         }
                     } finally {
                         finalSpeechSegment.pcm16.fill(0)
@@ -1886,6 +1896,7 @@ class MainActivity : ComponentActivity() {
     private fun submitOfflineAudioChunk(
         chunk: AudioPcmWavChunk,
         runtime: NaraSarAsrRuntime?,
+        voiceSessionId: String? = null,
     ) {
         if (!offlineAudioTranscriptionEnabled) {
             chunk.wavPcm16Mono.fill(0)
@@ -1928,7 +1939,9 @@ class MainActivity : ComponentActivity() {
                                 (audioTranscriptOutput + (if (audioTranscriptOutput.isBlank()) "" else "\n\n") + entry)
                                     .takeLast(MAX_AUDIO_TRANSCRIPT_CHARS)
                             if (handsFreeConversationEnabled) {
-                                val offer = handsFreeVoiceTurnQueue.offer(UUID.randomUUID().toString(), transcript)
+                                val turnId = voiceSessionId?.let { "$it:${nextChunk.chunkIndex}" }
+                                    ?: UUID.randomUUID().toString()
+                                val offer = handsFreeVoiceTurnQueue.offer(turnId, transcript)
                                 when (offer) {
                                     HandsFreeVoiceTurnOffer.ACCEPTED -> {
                                         audioTranscriptionStatus =
@@ -1937,7 +1950,6 @@ class MainActivity : ComponentActivity() {
                                     }
                                     HandsFreeVoiceTurnOffer.QUEUE_FULL -> {
                                         appendVoiceTranscriptToDraft(transcript)
-                                        audioChunksDropped += 1L
                                         audioTranscriptionStatus =
                                             "The voice-response queue is full. This transcript was preserved in the editable draft instead of being auto-sent."
                                     }
