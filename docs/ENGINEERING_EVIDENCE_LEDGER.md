@@ -27,6 +27,60 @@ Never write “passed” without a corresponding run or reproducible test result
 - Every report must distinguish observed facts, inferred causes, and unverified hypotheses.
 - A new session must read this ledger and the linked evidence before repeating audits or tests. Repeat only when the source changed, evidence expired/is inaccessible, or a result needs reproduction.
 
+## M1.5 exact-head qualification — 2026-12-31
+
+**Status at this snapshot: BUILD / UNIT TEST / NODE / SECURITY / GUARDRAILS PASS; ANDROID 15 EMULATOR IN PROGRESS; PHYSICAL HONOR NOT RUN.** This record applies only to the exact source/documentation head below. Older failed runs remain preserved.
+
+| Field | Exact evidence |
+|---|---|
+| Repository | `Bochishido/nexus-skydive-project` |
+| Active branch | `audit/engineering-companion-2026-12-28` |
+| Exact source/documentation head | `6d94eb226a4d458ac975c8d5c938239b36d2b4be` |
+| PR | [#57 — Stabilize Android screen-share, approval checks and dark UI](https://github.com/Bochishido/nexus-skydive-project/pull/57), open draft |
+| Android workflow | [52898552040](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52898552040) |
+| Android build job | Completed successfully: JVM tests, lint, ARM64 debug APK build, package/permission/signature/checksum verification and emulator bundle assembly |
+| Android emulator job | Job ID `163769878210`; instrumentation step was running at the time this record was written. No emulator pass is awarded until the job completes and evidence is inspected. |
+| Node/Core CI | [52898552166](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52898552166) — PASS |
+| Security Analysis | [52898552047](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52898552047) — PASS; Gitleaks, CodeQL Actions, CodeQL JavaScript/TypeScript, CodeQL Java/Kotlin and Dependency Review completed successfully |
+| Repository guardrails | [52898552071](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52898552071) — PASS |
+
+### Android test and lint report
+
+- JVM/unit tests: **331 tests across 46 suites; 0 failures, 0 errors, 0 skipped**.
+- Lint task: PASS. HTML report summary: **25 warnings and 2 hints**. No warnings were suppressed.
+- SARIF rule counts: `AutoboxingStateCreation` 2; `GradleDependency` 3; `NewerVersionAvailable` 3; `ObsoleteSdkInt` 5; `OldTargetApi` 1; `UsableSpace` 4; `UseKtx` 9. These are raw rule finding counts, not a one-to-one mapping to the HTML warning/hint severity totals.
+- Report artifact: [18302721311](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52898552040/artifacts/18302721311).
+- The old issue #46 record of 19 warnings and 2 hints belongs to a prior source SHA. The exact-head report now supersedes those totals; issue #46 remains open for the current findings and their dispositions.
+
+### ARM64 debug candidate identity
+
+- Artifact: [18303016129](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52898552040/artifacts/18303016129).
+- Emulator install bundle: [18301978178](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52898552040/artifacts/18301978178).
+- Package: `com.bochishido.nexus.skydive.m14test`; version: `0.1.0-alpha.33`; variant: debug; ABI: `arm64-v8a` only.
+- Min SDK 30; target SDK 35; compile SDK 36.
+- APK SHA-256: `93857ea8a98afec1eba2b52a1470826c4e1dd50f8ab8f261f03799e88445c1bf`.
+- Signing identity: Gradle-generated ephemeral CI debug certificate. Not production-signed and not releasable.
+- `BUILD_INFO.txt` records source commit `6d94eb226a4d458ac975c8d5c938239b36d2b4be` and workflow checkout commit `21515e3026aa58eaa31bf259204fe21de37c5076` (the pull-request merge ref used by GitHub Actions).
+
+### Defect and re-test history
+
+- Earlier Android 15 instrumentation run [52896037669](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52896037669), source `85082f3d47e50a89d952f56dbdca662c2a495ced`, completed **7 passed / 3 failed**. The failing assertions concerned emergency-stop status timing and process-recovery report-preview scrolling.
+- Test correction commit [44edd2c3](https://github.com/Bochishido/nexus-skydive-project/commit/44edd2c3d97d0b38132e26357dc163ed4f475873) changed the tests to use durable pending-approval UI state and the correct report-preview section. It did not weaken the production approval scope, expiry, emergency stop or no-replay behavior.
+- Exact-head rerun is in progress at the Android emulator job above. Its screenshots, JUnit and sanitized logs must be reviewed before marking the test fixes verified.
+
+### Remaining acceptance
+
+- Android 15 emulator: IN PROGRESS at snapshot time; must complete and pass, then screenshots and logs must be inspected.
+- Physical HONOR ALI-AN00 / Android 15 / MagicOS 9: NOT RUN. Emulator does not prove handset compatibility.
+- Real user-approved GitHub diagnostic upload: NOT RUN.
+- Real local/cloud model-provider round trip and real-device inference performance: NOT RUN.
+- Long-duration voice, continuous timestamp-aligned A/V reasoning and activity-independent background continuity: NOT IMPLEMENTED / separate milestone work.
+- Production signing, PR merge and release: NOT AUTHORIZED.
+
+**Next action:** finish the exact-head Android 15 emulator suite, inspect its evidence, update this ledger/register with the final result, and preserve all physical-device and live-provider requirements as NOT RUN until separately performed.
+
+---
+
 ## Baseline evidence — M1.4 qualification attempt
 
 **Recorded from the repository inspection on 2026-12-20.** This is a historical snapshot; re-fetch the links before treating it as the current branch state.
