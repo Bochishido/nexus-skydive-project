@@ -534,6 +534,8 @@ class MainActivity : ComponentActivity() {
             .getBoolean(HANDS_FREE_VAD_KEY, false)
         handsFreeConversationEnabled = getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
             .getBoolean(HANDS_FREE_CONVERSATION_KEY, false)
+        offlineAudioTranscriptionEnabled = getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
+            .getBoolean(OFFLINE_AUDIO_TRANSCRIPTION_KEY, false)
         activityScope.launch {
             val store = sileroVadModelStore
             val installed = withContext(Dispatchers.IO) { store?.verifyInstalled() == true }
@@ -558,6 +560,13 @@ class MainActivity : ComponentActivity() {
                 naraSarModelStore?.isInstalled() == true
             }
             naraSarInstalled = installed
+            if (!installed && offlineAudioTranscriptionEnabled) {
+                offlineAudioTranscriptionEnabled = false
+                getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(OFFLINE_AUDIO_TRANSCRIPTION_KEY, false)
+                    .apply()
+            }
             naraSarDownloadStatus = if (installed) {
                 "Nara SAR is installed. Recognition runs offline on this phone; transcripts are placed in the editable chat draft."
             } else {
@@ -1467,10 +1476,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateOfflineAudioTranscriptionEnabled(enabled: Boolean) {
+        if (isCapturingAudio) {
+            audioTranscriptionStatus = "Stop the microphone before changing the recognition mode."
+            return
+        }
         if (!enabled) {
             if (handsFreeConversationEnabled) updateHandsFreeConversationEnabled(false)
             if (handsFreeVadEnabled) updateHandsFreeVadEnabled(false)
             offlineAudioTranscriptionEnabled = false
+            getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
+                .edit()
+                .putBoolean(OFFLINE_AUDIO_TRANSCRIPTION_KEY, false)
+                .apply()
             audioChunker?.clear()
             audioChunker = null
             clearPendingOfflineAudioChunks()
@@ -1488,10 +1505,18 @@ class MainActivity : ComponentActivity() {
         }
         if (!naraSarInstalled || naraSarModelStore?.isInstalled() != true) {
             offlineAudioTranscriptionEnabled = false
+            getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
+                .edit()
+                .putBoolean(OFFLINE_AUDIO_TRANSCRIPTION_KEY, false)
+                .apply()
             audioTranscriptionStatus = "Download and verify Nara SAR before enabling offline recognition."
             return
         }
         offlineAudioTranscriptionEnabled = true
+        getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
+            .edit()
+            .putBoolean(OFFLINE_AUDIO_TRANSCRIPTION_KEY, true)
+            .apply()
         audioTranscriptOutput = ""
         audioChunksDropped = 0L
         audioTranscriptionStatus =
@@ -1978,6 +2003,10 @@ class MainActivity : ComponentActivity() {
                         audioTranscriptionStatus =
                             "Android ran out of memory during Nara SAR. Recognition stopped; close other apps before retrying."
                         offlineAudioTranscriptionEnabled = false
+                        getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
+                            .edit()
+                            .putBoolean(OFFLINE_AUDIO_TRANSCRIPTION_KEY, false)
+                            .apply()
                         clearPendingOfflineAudioChunks()
                         val failedRuntime = naraSarRuntime
                         naraSarRuntime = null
@@ -4123,6 +4152,7 @@ class MainActivity : ComponentActivity() {
         const val VOICE_PREFERENCES = "nexus_voice_settings"
         const val HANDS_FREE_VAD_KEY = "hands_free_vad_enabled"
         const val HANDS_FREE_CONVERSATION_KEY = "hands_free_conversation_enabled"
+        const val OFFLINE_AUDIO_TRANSCRIPTION_KEY = "offline_audio_transcription_enabled"
         const val TTS_VOICE_KEY = "voice_id"
         const val AUTO_SPEAK_KEY = "auto_speak_replies"
         const val MAX_TTS_TEXT_CHARACTERS = 3_000
