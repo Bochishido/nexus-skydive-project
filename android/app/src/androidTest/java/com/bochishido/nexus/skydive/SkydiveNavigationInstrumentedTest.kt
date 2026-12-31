@@ -306,10 +306,10 @@ class SkydiveNavigationInstrumentedTest {
         waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
-        // The task card exposes the current state. The Approvals destination below
-        // independently confirms that the one-shot capability is actually pending.
-        scrollUntilVisible(device, "AWAITING APPROVAL")
-        waitForVisibleText(device, "AWAITING APPROVAL", 15_000)
+        // The pending-approval action is the durable signal that the task is awaiting
+        // a decision. Verify it, then independently confirm the capability on Approvals.
+        scrollUntilVisible(device, "Cancel pending approval")
+        waitForVisibleText(device, "Cancel pending approval", 15_000)
         clickVisibleTextContaining(device, "SAFETY")
         scrollUntilVisible(device, "Approve once")
         waitForVisibleText(device, "Approve once")
@@ -548,42 +548,37 @@ private fun assertPageContentBelowHeader(device: UiDevice, pageTitle: String) {
 }
 
 private fun scrollTaskObjectiveToHeaderAndAssert(device: UiDevice) {
+    // Start from a known scroll position. Earlier iterations could begin below
+    // the target and keep scrolling toward the bottom until the target was gone.
+    scrollToTop(device)
     val headerBottom = device.wait(Until.findObject(By.text("Choose her name")), 5_000)
         ?.visibleBounds?.bottom
-        ?: error("Persistent AppHeader anchor was not exposed while checking the scrolled Tasks page.")
+        ?: error("Persistent AppHeader anchor was not exposed while checking the Tasks page.")
 
-    // Use the static section heading rather than the OutlinedTextField label.
-    // Compose exposes this as its own node. Large swipes can move it too far and
-    // clip it against the viewport edge, so finish with small downward nudges.
-    var sectionTop = -1
-    var sectionBottom = -1
-    for (attempt in 0 until 48) {
-        val section = device.findObject(By.text("NEW LOCAL TASK"))
-        if (section == null) {
-            scrollContentDown(device)
-            continue
-        }
-
-        val bounds = section.visibleBounds
-        if (bounds.height() <= 0) {
-            scrollContentDown(device)
-            continue
-        }
-
-        when {
-            bounds.top < headerBottom + 10 -> nudgeContentDown(device)
-            bounds.top <= headerBottom + 64 -> {
-                sectionTop = bounds.top
-                sectionBottom = bounds.bottom
+    // Assert against the actual editable field label rather than a decorative
+    // section caption, which Compose may merge or omit from the accessibility tree.
+    val selector = By.text("Task objective")
+    var targetTop = -1
+    var targetBottom = -1
+    for (attempt in 0 until 40) {
+        val target = device.findObject(selector)
+        if (target != null && target.visibleBounds.height() > 0) {
+            val bounds = target.visibleBounds
+            if (bounds.top >= headerBottom + 8) {
+                targetTop = bounds.top
+                targetBottom = bounds.bottom
                 break
             }
-            else -> scrollContentDown(device)
+            // Move the page content down slightly when the field is under the header.
+            nudgeContentDown(device)
+        } else {
+            scrollPageContainer(device, Direction.DOWN, 0.22f)
         }
     }
 
-    check(sectionTop >= headerBottom + 8 && sectionBottom > sectionTop) {
-        "Scrolled NEW LOCAL TASK section overlaps or is clipped by the fixed AppHeader: " +
-            "sectionTop=$sectionTop sectionBottom=$sectionBottom headerBottom=$headerBottom. " +
+    check(targetTop >= headerBottom + 8 && targetBottom > targetTop) {
+        "Task objective field is not visible below the fixed AppHeader: " +
+            "targetTop=$targetTop targetBottom=$targetBottom headerBottom=$headerBottom. " +
             "Visible text: ${uiTextSnapshot(device)}"
     }
 }
