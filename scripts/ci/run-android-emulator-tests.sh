@@ -194,7 +194,7 @@ run_instrumentation_suite yuv-jpeg-encoding "com.bochishido.nexus.skydive.camera
 run_instrumentation_suite live-video-model-bridge "com.bochishido.nexus.skydive.camera.LiveVideoCameraInstrumentedTest"
 adb shell am force-stop "$app_package"
 adb shell pm revoke "$app_package" android.permission.CAMERA >/dev/null 2>&1 || true
-camera_permission_state="$(adb shell pm check-permission "$app_package" android.permission.CAMERA | tr -d '\r')"
+camera_permission_state="$(adb shell pm check-permission android.permission.CAMERA "$app_package" | tr -d '\r')"
 if [[ "$camera_permission_state" == "denied" ]]; then
   echo "CAMERA_PERMISSION_RESTORE_AFTER_BRIDGE=PASS"
 else

@@ -72,19 +72,21 @@ class PermissionDeniedInstrumentedTest {
     }
 
     private fun clickSystemPermissionDeny(device: UiDevice) {
-        // Android 15 renders this label with a typographic apostrophe ("Don’t allow")
-        // on the API 35 Google APIs emulator; accept either Unicode spelling.
-        val denySelector = By.text(Pattern.compile("(?i).*don['’]?t\\s+allow.*"))
+        // Use PermissionController's stable deny-button resource ID rather than
+        // tapping a localized text node. Android's official CTS tests use this ID.
+        val denySelector = By.res("com.android.permissioncontroller:id/permission_deny_button")
         val deny = device.wait(Until.findObject(denySelector), 15_000)
-            ?: error("Android runtime permission dialog did not expose its Don't allow action.")
+            ?: error(
+                "Android runtime permission dialog did not expose its deny button. " +
+                    "Visible text: ${uiTextSnapshot(device)}",
+            )
         deny.click()
         device.waitForIdle()
 
-        // Do not assume UiObject2.click() dismissed the system-owned sheet. A
-        // following assertion must not race the still-visible permission dialog.
+        // Confirm Android dismissed the system-owned sheet before continuing.
         val dismissed = device.wait(Until.gone(denySelector), 5_000) == true
         check(dismissed) {
-            "Android permission denial action was tapped but the dialog remained visible. " +
+            "Android permission deny button was tapped but the dialog remained visible. " +
                 "Visible text: ${uiTextSnapshot(device)}"
         }
     }
