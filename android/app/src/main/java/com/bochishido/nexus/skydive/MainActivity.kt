@@ -2039,7 +2039,16 @@ class MainActivity : ComponentActivity() {
                 "Nara SAR is decoding locally. One completed chunk is buffered for the active speech turn."
             return
         }
+        startOfflineAudioTranscriptionWorker(runtime)
+    }
 
+    /**
+     * Owns the single local ASR worker. If a microphone session is stopped and
+     * restarted while the previous decoder is cancelling, chunks accepted by
+     * the new session are picked up after the old job exits.
+     */
+    private fun startOfflineAudioTranscriptionWorker(runtime: NaraSarAsrRuntime) {
+        if (!offlineAudioTranscriptionEnabled || audioTranscriptionJob?.isActive == true) return
         audioTranscriptionJob = activityScope.launch {
             try {
                 while (offlineAudioTranscriptionEnabled) {
@@ -2051,9 +2060,9 @@ class MainActivity : ComponentActivity() {
                             runtime.transcribePcm16MonoWav(nextChunk.wavPcm16Mono)
                         }
                         if (transcript.isNotBlank()) {
-                            val entry = "Nara SAR · chunk ${nextChunk.chunkIndex + 1}\n$transcript"
+                            val entry = "Nara SAR · chunk ${nextChunk.chunkIndex + 1}\\n$transcript"
                             audioTranscriptOutput =
-                                (audioTranscriptOutput + (if (audioTranscriptOutput.isBlank()) "" else "\n\n") + entry)
+                                (audioTranscriptOutput + (if (audioTranscriptOutput.isBlank()) "" else "\\n\\n") + entry)
                                     .takeLast(MAX_AUDIO_TRANSCRIPT_CHARS)
                             if (nextChunk.voiceTurnId != null) {
                                 handleHandsFreeVoiceTranscriptAssembly(
@@ -2108,7 +2117,12 @@ class MainActivity : ComponentActivity() {
                 }
             } finally {
                 audioTranscriptionJob = null
-                if (!offlineAudioTranscriptionEnabled) clearPendingOfflineAudioChunks()
+                if (!offlineAudioTranscriptionEnabled) {
+                    clearPendingOfflineAudioChunks()
+                } else if (offlineAudioChunkQueue.size > 0) {
+                    // A fresh session may have queued work while this job was cancelling.
+                    startOfflineAudioTranscriptionWorker(runtime)
+                }
             }
         }
     }
