@@ -256,12 +256,15 @@ class VoiceActivitySegmenter(
         val overlap = utterance.copyOfRange(overlapStart, utteranceSampleCount)
         val nextStartNs = utteranceStartedAtNs +
             overlapStart.toLong() * NANOS_PER_SECOND / SAMPLE_RATE_HZ
+        val pendingSilenceSamples = silenceSampleCount
         clearCurrentUtterance()
         utteranceStartedAtNs = nextStartNs
         overlap.copyInto(utterance)
         utteranceSampleCount = overlap.size
+        // The overlap provides audio context, not new speech evidence. Keep the
+        // silence hangover so a pause spanning the segment boundary ends on time.
         speechSampleCount = 0
-        // Preserve the pending silence hangover across a forced segment boundary.
+        silenceSampleCount = pendingSilenceSamples
         speechActive = true
     }
 
