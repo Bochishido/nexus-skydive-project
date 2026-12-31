@@ -27,10 +27,31 @@ class EmergencyStopInstrumentedTest {
         // Normalize to the top before looking for the proposal form.
         scrollToTop(device)
         scrollUntilVisible(device, "Create local task proposal")
+        val createTaskButton = device.wait(
+            Until.findObject(By.text("Create local task proposal")),
+            15_000,
+        ) ?: error("Local task creation button was not present. | Visible text: ${uiTextSnapshot(device)}")
+        val createTaskBounds = createTaskButton.visibleBounds
+        check(createTaskBounds.width() > 0 && createTaskBounds.height() > 0) {
+            "Local task creation button is not visible."
+        }
+        val createParent = device.findObjects(
+            By.clickable(true).hasDescendant(By.text("Create local task proposal")),
+        ).filter { it.visibleBounds.contains(createTaskBounds.centerX(), createTaskBounds.centerY()) }
+            .minByOrNull { it.visibleBounds.width().toLong() * it.visibleBounds.height().toLong() }
+        check(createParent != null && createParent.isEnabled) {
+            "The actual local-task submit button is not enabled. " +
+                "labelEnabled=${createTaskButton.isEnabled}; " +
+                "parentEnabled=${createParent?.isEnabled}; " +
+                "Visible text=${uiTextSnapshot(device)}"
+        }
+        check(createTaskButton.isEnabled) {
+            "Local task creation label became disabled before the tap."
+        }
         clickVisibleText(device, "Create local task proposal", 15_000)
-        // The LOCAL EXECUTION STATUS panel is below the task form. Scroll to it
-        // before waiting; off-screen Compose text is not exposed in UiAutomator's visible tree.
-        scrollUntilVisibleContaining(device, "created as PROPOSED")
+        device.waitForIdle()
+        // The transition status is exposed immediately after submission on the
+        // Tasks page. Avoid scrolling before checking whether creation succeeded.
         waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
         captureEvidence(device, instrumentation, "10-local-task-create-result.jpg")
         scrollUntilVisible(device, "Accept this local task")
