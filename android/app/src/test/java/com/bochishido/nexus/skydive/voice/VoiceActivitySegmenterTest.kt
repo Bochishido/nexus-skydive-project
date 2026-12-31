@@ -194,8 +194,17 @@ class VoiceActivitySegmenterTest {
 
         assertFalse(segmenter.isSpeechActive)
         assertEquals(0, segmenter.bufferedSampleCount)
-        val restarted = segmenter.process(window(2_000), 0.95f, timestamp(0))
+        var restarted = segmenter.process(window(2_000), 0.95f, timestamp(0))
+        assertFalse(restarted.speechStarted)
+        repeat(7) { index ->
+            restarted = segmenter.process(
+                window(2_001 + index),
+                0.95f,
+                timestamp(index + 1),
+            )
+        }
         assertTrue(restarted.speechStarted)
+        assertTrue(restarted.speechActive)
     }
 
     @Test
