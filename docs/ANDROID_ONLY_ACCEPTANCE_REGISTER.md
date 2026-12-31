@@ -2,60 +2,63 @@
 
 ## Current M1.5 qualification overlay — 2026-12-31
 
-This is the active qualification snapshot for PR #57. All register entries below this overlay are historical records and must not override it.
+Active evidence snapshot for PR #57. Older entries below are historical records.
 
 **Repository:** Bochishido/nexus-skydive-project  
 **Branch:** audit/engineering-companion-2026-12-28  
-**Code-bearing source SHA:** fda898befa6e0857bf266a11f6b206dfbf7fbc19  
-**PR:** [#57 — Stabilize Android screen-share, approval checks and dark UI](https://github.com/Bochishido/nexus-skydive-project/pull/57), open draft.
+**Accepted code-bearing source SHA:** fda898befa6e0857bf266a11f6b206dfbf7fbc19  
+**Prior documentation snapshot:** d447e4443c1acd7f58aa7b77ecbf26276d4c56b4  
+**PR:** [#57](https://github.com/Bochishido/nexus-skydive-project/pull/57), open draft.
 
 ### Milestone disposition
 
-| Milestone | Source implementation | Qualification |
+| Milestone | Source state | Qualification |
 |---|---|---|
-| M1 — action outcome distinction and safe action state | Implemented on stacked Android source line; policy/unit coverage exists | PARTIAL. JVM/build CI passes; physical-device behavior is not qualified. |
-| M1.2 — bounded task graph policy | Implemented with bounded task/state policy and regression tests | PARTIAL. JVM suite passes; full emulator run not accepted yet. |
-| M1.3 — durable task snapshots and restart reconciliation | Bounded app-private snapshots, validation, revision handling and no-replay recovery | PARTIAL. Process-recovery preparation passed in emulator attempt 1; independent post-restart verification was interrupted. Physical-device durability untested. |
-| M1.4 — one-shot approvals, ExecutionGate, emergency stop and restricted tools | One-shot approval, expiry/duplicate-consumption checks, emergency-stop revocation and restricted execution path implemented | PARTIAL. Emergency-stop and approval/navigation instrumentation passed in attempt 1; full exact-head emulator run remains incomplete. |
-| M1.5 — device self-test and diagnostic report bridge | Report generation, persistence, structured preview/share flow and report validation implemented | PARTIAL. Report preparation/persistence passed; restart restore/revocation remains unconfirmed. Real GitHub diagnostic upload NOT RUN. |
+| M1 — action outcome distinction | Implemented; JVM policy coverage passes | PARTIAL overall; physical-device behavior remains unqualified |
+| M1.2 — bounded task graph policy | Implemented; JVM coverage passes | PARTIAL overall; broad product/physical-device qualification remains open |
+| M1.3 — durable snapshots/restart | Implemented; store tests pass | EMULATOR GATE PASS: report restored after process restart and prior approval revoked; physical durability remains open |
+| M1.4 — one-shot approval/ExecutionGate/emergency stop | Implemented; policy tests pass | EMULATOR GATE PASS: expiry, duplicate consumption, one-time approval, no-replay and emergency-stop revocation passed |
+| M1.5 — self-test/report bridge | Implemented; report validation coverage passes | CI + ANDROID 15 EMULATOR GATES PASS for source fda898befa6e0857bf266a11f6b206dfbf7fbc19; physical/live integration remains open |
 
-### Exact-head evidence on code SHA fda898befa6e0857bf266a11f6b206dfbf7fbc19
+### Accepted code-source evidence
 
 | Gate | Evidence | Result |
 |---|---|---|
-| Android JVM/unit tests | [Run 52946630342](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630342), report [18322576261](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630342/artifacts/18322576261) | PASS — 331 tests / 46 suites; 0 failures, 0 errors, 0 skipped |
-| Android lint | Same report artifact | Task PASS; 25 warnings and 2 hints remain; no suppressions |
-| ARM64 debug APK | [Artifact 18321718047](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630342/artifacts/18321718047) | PASS — identity, permissions, signature and checksum verified |
-| Emulator app/test bundle | [Artifact 18321209522](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630342/artifacts/18321209522) | PASS — both APKs assembled |
-| Android 15 instrumentation | [Run 52946630342](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630342), attempt-1 evidence [18323056307](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630342/artifacts/18323056307) | NOT COMPLETE — 10 tests passed before cancellation; process-recovery verifier and credential-store suite did not complete |
-| Node/Core CI | [Run 52946630351](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630351) | PASS |
-| Security analysis | [Run 52946630303](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630303) | PASS — Gitleaks, Dependency Review, CodeQL Actions, Java/Kotlin and JavaScript/TypeScript |
-| Repository guardrails | [Run 52946630273](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630273) | PASS |
+| Android JVM/unit tests | [52946630342](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630342), report [18322576261](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630342/artifacts/18322576261) | 331 tests / 46 suites; 0 failures/errors/skips |
+| Android lint | Same report | PASS; 25 warnings and 2 hints remain; no suppressions |
+| ARM64 debug APK | [18321718047](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630342/artifacts/18321718047) | Identity, permissions, signature and checksum PASS |
+| Emulator app/test bundle | [18321209522](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630342/artifacts/18321209522) | PASS |
+| Android 15 emulator, attempt 2 | [Run 52946630342](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630342), evidence [18323322552](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630342/artifacts/18323322552) | **12 tests; 0 failures, 0 errors, 0 skipped; PASS** |
+| Node/Core | [52946630351](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630351) | PASS |
+| Security: Gitleaks, Dependency Review and CodeQL | [52946630303](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630303) | PASS |
+| Repository guardrails | [52946630273](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630273) | PASS |
 
-### Android attempt-1 detail
+### Android 15 emulator suite
 
-The first emulator attempt was cancelled while entering independent process-recovery verification. Before cancellation, six suites produced 10 passing tests: navigation (5), permission denial (1), YUV/JPEG (1), live-video bridge (1), emergency stop (1), and process-recovery preparation (1). The process-recovery verifier did not complete and GitHub credential-store instrumentation was not reached. This is not a 10/12 pass and not a full emulator acceptance. Artifact 18323056307 preserves its evidence. Attempt 2 was restarted on this SHA and was still running at the last workflow check. The documentation-only refresh will create a new PR head, which must have its own exact-head workflow result.
+Combined JUnit: **12 tests, 0 failures, 0 errors, 0 skipped**. Eight suite groups passed: navigation/task/approval policy (5 tests), permission denial, YUV/JPEG cleanup, bounded live-video bridge, emergency stop, process-recovery preparation, post-restart verification and GitHub credential Keystore storage/forget.
+
+The post-restart verifier restored the structured report and confirmed the old approval was revoked. Report schema nexus-device-self-test/v1, payload digest, field allowlist and privacy checks passed. It contained 17 checks (7 PASS, 7 BLOCKED, 3 NOT_RUN) and five limitations. The diagnostic did not request permissions, start inference or make a network request. Credential-store testing validates local Keystore storage/forget only, not a live upload. Emulator was Google API 35 x86_64, not HONOR.
 
 ### APK identity
 
-- Package: com.bochishido.nexus.skydive.m14test (side-by-side test package; does not replace the main app).
-- Version 0.1.0-alpha.33; ABI arm64-v8a only; min SDK 30; target SDK 35; compile SDK 36.
+- Package com.bochishido.nexus.skydive.m14test; version 0.1.0-alpha.33; ABI arm64-v8a only.
+- Min SDK 30; target SDK 35; compile SDK 36.
 - APK SHA-256: e32ab44c1da536254088f471542fa9392025458f6e8544ef1cb3d06bee21dc69.
-- Signature: ephemeral Gradle-generated CI debug certificate, not production signing.
+- Ephemeral CI debug certificate; not production signing.
+
+### Preserved attempt history
+
+Attempt 1 on run 52946630342 was cancelled during recovery verification after 10 tests and remains incomplete; artifact [18323056307](https://github.com/Bochishido/nexus-skydive-project/actions/runs/52946630342/artifacts/18323056307) is retained. Attempt 2 completed all 12 tests and is the accepted result.
 
 ### Remaining gates
 
-| Gate | State |
-|---|---|
-| Complete Android 15 emulator suite, combined JUnit and screenshot/log review | NOT ACCEPTED; rerun was in progress at last check |
-| Landscape, small screen, large font/display scaling, keyboard/IME and full control audit | NOT RUN |
-| Physical HONOR ALI-AN00 / Android 15 / MagicOS 9 | NOT RUN |
-| Real owner-authorized GitHub diagnostic upload | NOT RUN |
-| Real model/provider round trip and on-device model performance | NOT RUN |
-| Long-duration voice, timestamp-aligned A/V reasoning, VAD/barge-in and background continuity | NOT IMPLEMENTED / separate gates |
-| Production signing, merge and release | NOT AUTHORIZED |
+- Landscape, small-screen, increased font/display scale, keyboard/IME and full control audit: PARTIAL / NOT RUN.
+- Physical HONOR ALI-AN00 / Android 15 / MagicOS 9: NOT RUN.
+- Real GitHub diagnostic upload and model/provider round trip: NOT RUN.
+- Long-duration voice, continuous timestamp-aligned A/V, VAD/barge-in and background continuity: NOT IMPLEMENTED / separate work.
+- Production signing, merge and release: NOT AUTHORIZED.
 
-**Scoring rule:** no Android runtime score is awarded from source presence, JVM tests, emulator progress or APK assembly alone. Emulator and physical HONOR qualification remain separate. Keep PR #57 draft; no merge or release without explicit owner approval.
+No overall Android runtime score is awarded from CI/emulator alone. Emulator and physical HONOR qualification remain separate. Keep PR #57 draft; no merge or release without explicit approval.
 
 ---
 
