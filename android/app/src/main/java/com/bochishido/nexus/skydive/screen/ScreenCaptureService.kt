@@ -403,7 +403,7 @@ class ScreenCaptureService : Service() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
-        builder
+        return builder
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentTitle("NEXUS Skydive is sharing your screen")
             .setContentText(
