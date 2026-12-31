@@ -100,6 +100,8 @@ import com.bochishido.nexus.skydive.voice.SileroVadModelStore
 import com.bochishido.nexus.skydive.voice.SileroVadRuntime
 import com.bochishido.nexus.skydive.voice.SpeechSegmentWavEncoder
 import com.bochishido.nexus.skydive.voice.VoiceActivitySegmenter
+import com.bochishido.nexus.skydive.voice.HandsFreeVoiceTurnQueue
+import com.bochishido.nexus.skydive.voice.HandsFreeVoiceTurnOffer
 import com.bochishido.nexus.skydive.core.CoreApiException
 import com.bochishido.nexus.skydive.core.CoreConnectionConfig
 import com.bochishido.nexus.skydive.core.CoreEndpointPolicy
@@ -230,7 +232,10 @@ class MainActivity : ComponentActivity() {
     private var sileroVadDownloadStatus by mutableStateOf("Not installed. Optional one-time download is about 1.25 MB.")
     private var sileroVadDownloadProgress by mutableStateOf("")
     private var handsFreeVadEnabled by mutableStateOf(false)
+    private var handsFreeConversationEnabled by mutableStateOf(false)
     private var voiceActivityStatus by mutableStateOf("Voice activity detection is off.")
+    private val handsFreeVoiceTurnQueue = HandsFreeVoiceTurnQueue()
+    private var handsFreeVoiceTurnJob: Job? = null
     private var sileroVadModelStore: SileroVadModelStore? = null
     private var sileroVadRuntime: SileroVadRuntime? = null
     private var sileroVadDownloadJob: Job? = null
@@ -516,6 +521,8 @@ class MainActivity : ComponentActivity() {
         )
         handsFreeVadEnabled = getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
             .getBoolean(HANDS_FREE_VAD_KEY, false)
+        handsFreeConversationEnabled = getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
+            .getBoolean(HANDS_FREE_CONVERSATION_KEY, false)
         activityScope.launch {
             val store = sileroVadModelStore
             val installed = withContext(Dispatchers.IO) { store?.verifyInstalled() == true }
@@ -659,9 +666,11 @@ class MainActivity : ComponentActivity() {
                 sileroVadDownloadStatus = sileroVadDownloadStatus,
                 sileroVadDownloadProgress = sileroVadDownloadProgress,
                 handsFreeVadEnabled = handsFreeVadEnabled,
+                handsFreeConversationEnabled = handsFreeConversationEnabled,
                 voiceActivityStatus = voiceActivityStatus,
                 onDownloadSileroVad = ::downloadSileroVad,
                 onSetHandsFreeVadEnabled = ::updateHandsFreeVadEnabled,
+                onSetHandsFreeConversationEnabled = ::updateHandsFreeConversationEnabled,
                 offlineAudioTranscriptionEnabled = offlineAudioTranscriptionEnabled,
                 onSetOfflineAudioTranscriptionEnabled = ::updateOfflineAudioTranscriptionEnabled,
                 onDownloadNaraSar = ::downloadNaraSar,
@@ -1348,6 +1357,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (!enabled) {
+            if (handsFreeConversationEnabled) updateHandsFreeConversationEnabled(false)
             handsFreeVadEnabled = false
             getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
                 .edit()
@@ -1373,6 +1383,51 @@ class MainActivity : ComponentActivity() {
             "Hands-free turns enabled. Speech detection stays on this phone; transcripts remain editable and are not auto-sent."
     }
 
+    private fun updateHandsFreeConversationEnabled(enabled: Boolean) {
+        if (isCapturingAudio) {
+            voiceActivityStatus = "Stop the microphone before changing hands-free conversation mode."
+            return
+        }
+        if (!enabled) {
+            handsFreeConversationEnabled = false
+            getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
+                .edit()
+                .putBoolean(HANDS_FREE_CONVERSATION_KEY, false)
+                .apply()
+            handsFreeVoiceTurnQueue.drain().forEach { appendVoiceTranscriptToDraft(it.transcript) }
+            voiceActivityStatus = "Hands-free conversation is off. New speech turns remain editable and require manual sending."
+            return
+        }
+        if (!handsFreeVadEnabled || !offlineAudioTranscriptionEnabled || !naraSarInstalled || !sileroVadInstalled) {
+            voiceActivityStatus = "Enable verified offline Nara SAR, Silero VAD and hands-free turn detection first."
+            return
+        }
+        if (cloudAudioTranscriptionEnabled) {
+            voiceActivityStatus = "Disable cloud transcription before starting a local-only voice conversation."
+            return
+        }
+        if (!localModelState.canStartLiveSession || modelRuntime?.isReady != true) {
+            voiceActivityStatus = "Initialize a compatible local LiteRT-LM model before enabling hands-free conversation."
+            return
+        }
+        if (!ttsVoiceInstalled || isDownloadingTtsVoice) {
+            voiceActivityStatus = "Download and verify an offline Nara voice before enabling spoken replies."
+            return
+        }
+        if (runtimeViewModel.pendingAgentToolProposal != null) {
+            voiceActivityStatus = "Resolve the pending tool approval before enabling hands-free conversation."
+            return
+        }
+
+        handsFreeConversationEnabled = true
+        getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
+            .edit()
+            .putBoolean(HANDS_FREE_CONVERSATION_KEY, true)
+            .apply()
+        voiceActivityStatus =
+            "Hands-free conversation enabled. Recognized turns are sent to the local model and complete replies are spoken offline. Device actions still require approval."
+    }
+
     private suspend fun requireSileroVadRuntime(): SileroVadRuntime {
         sileroVadRuntime?.let { return it }
         val store = sileroVadModelStore
@@ -1390,6 +1445,7 @@ class MainActivity : ComponentActivity() {
 
     private fun updateOfflineAudioTranscriptionEnabled(enabled: Boolean) {
         if (!enabled) {
+            if (handsFreeConversationEnabled) updateHandsFreeConversationEnabled(false)
             if (handsFreeVadEnabled) updateHandsFreeVadEnabled(false)
             offlineAudioTranscriptionEnabled = false
             audioChunker?.clear()
@@ -1482,6 +1538,19 @@ class MainActivity : ComponentActivity() {
         }
         if (useHandsFreeVad && !sileroVadInstalled) {
             voiceActivityStatus = "Silero VAD is not installed and verified. No microphone capture was started."
+            return
+        }
+        val useHandsFreeConversation = handsFreeConversationEnabled && useHandsFreeVad
+        if (handsFreeConversationEnabled && !useHandsFreeConversation) {
+            voiceActivityStatus = "Hands-free conversation requires verified offline speech recognition and VAD."
+            return
+        }
+        if (useHandsFreeConversation && (!ttsVoiceInstalled || isDownloadingTtsVoice)) {
+            voiceActivityStatus = "Offline voice playback is not ready. Install and verify a Nara voice first."
+            return
+        }
+        if (useHandsFreeConversation && (!localModelState.canStartLiveSession || modelRuntime?.isReady != true)) {
+            voiceActivityStatus = "The local chat model is not initialized. Voice turns will not be auto-sent."
             return
         }
 
@@ -1813,12 +1882,35 @@ class MainActivity : ComponentActivity() {
                             audioTranscriptOutput =
                                 (audioTranscriptOutput + (if (audioTranscriptOutput.isBlank()) "" else "\n\n") + entry)
                                     .takeLast(MAX_AUDIO_TRANSCRIPT_CHARS)
-                            chatDraft = ChatHistoryPolicy.boundedText(
-                                listOf(chatDraft.trim(), transcript).filter { it.isNotBlank() }.joinToString("\n"),
-                                4_000,
-                            )
-                            audioTranscriptionStatus =
-                                "Nara SAR offline · ${nextChunk.durationMs} ms · transcript added to the editable chat draft. Review it before sending."
+                            if (handsFreeConversationEnabled) {
+                                val offer = handsFreeVoiceTurnQueue.offer(UUID.randomUUID().toString(), transcript)
+                                when (offer) {
+                                    HandsFreeVoiceTurnOffer.ACCEPTED -> {
+                                        audioTranscriptionStatus =
+                                            "Nara SAR offline · ${nextChunk.durationMs} ms · recognized turn queued for local conversation."
+                                        scheduleHandsFreeVoiceTurnWorker()
+                                    }
+                                    HandsFreeVoiceTurnOffer.QUEUE_FULL -> {
+                                        appendVoiceTranscriptToDraft(transcript)
+                                        audioChunksDropped += 1L
+                                        audioTranscriptionStatus =
+                                            "The voice-response queue is full. This transcript was preserved in the editable draft instead of being auto-sent."
+                                    }
+                                    HandsFreeVoiceTurnOffer.DUPLICATE -> {
+                                        audioTranscriptionStatus = "Duplicate recognized turn ignored."
+                                    }
+                                    HandsFreeVoiceTurnOffer.EMPTY -> Unit
+                                    HandsFreeVoiceTurnOffer.INVALID -> {
+                                        appendVoiceTranscriptToDraft(transcript)
+                                        audioTranscriptionStatus =
+                                            "Transcript exceeded the voice turn limit and was preserved in the editable draft."
+                                    }
+                                }
+                            } else {
+                                appendVoiceTranscriptToDraft(transcript)
+                                audioTranscriptionStatus =
+                                    "Nara SAR offline · ${nextChunk.durationMs} ms · transcript added to the editable chat draft. Review it before sending."
+                            }
                         } else {
                             audioTranscriptionStatus =
                                 "Nara SAR finished this chunk but returned no speech. No draft text was added."
@@ -1848,6 +1940,47 @@ class MainActivity : ComponentActivity() {
                 audioTranscriptionJob = null
                 if (!offlineAudioTranscriptionEnabled) clearPendingOfflineAudioChunks()
             }
+        }
+    }
+
+    private fun appendVoiceTranscriptToDraft(transcript: String) {
+        if (transcript.isBlank()) return
+        chatDraft = ChatHistoryPolicy.boundedText(
+            listOf(chatDraft.trim(), transcript.trim()).filter { it.isNotBlank() }.joinToString("\n"),
+            4_000,
+        )
+    }
+
+    private fun scheduleHandsFreeVoiceTurnWorker() {
+        if (handsFreeVoiceTurnJob?.isActive == true) return
+        handsFreeVoiceTurnJob = activityScope.launch {
+            while (true) {
+                val turn = handsFreeVoiceTurnQueue.poll() ?: break
+                if (!handsFreeConversationEnabled) {
+                    appendVoiceTranscriptToDraft(turn.transcript)
+                    continue
+                }
+                chatJob?.join()
+                if (!handsFreeConversationEnabled) {
+                    appendVoiceTranscriptToDraft(turn.transcript)
+                    continue
+                }
+                if (runtimeViewModel.pendingAgentToolProposal != null) {
+                    appendVoiceTranscriptToDraft(turn.transcript)
+                    voiceActivityStatus = "A device action is awaiting approval. This voice turn was saved to the draft, not executed."
+                    continue
+                }
+                if (!sendVoiceChatMessage(turn.transcript)) {
+                    appendVoiceTranscriptToDraft(turn.transcript)
+                    voiceActivityStatus = "The local model is unavailable or busy. This voice turn was saved to the editable draft."
+                    continue
+                }
+                val responseJob = chatJob
+                responseJob?.join()
+                val playbackJob = ttsJob
+                playbackJob?.join()
+            }
+            handsFreeVoiceTurnJob = null
         }
     }
 
@@ -3561,20 +3694,28 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun sendChatMessage() {
-        val typedPrompt = ChatHistoryPolicy.boundedText(chatDraft.trim(), 4_000)
-        val imageUri = selectedChatImageUri
-        if ((typedPrompt.isBlank() && imageUri == null) || isSendingChat) return
+        startChatMessage(voiceTranscript = null)
+    }
+
+    private fun sendVoiceChatMessage(transcript: String): Boolean =
+        startChatMessage(voiceTranscript = transcript)
+
+    private fun startChatMessage(voiceTranscript: String?): Boolean {
+        val typedPrompt = ChatHistoryPolicy.boundedText((voiceTranscript ?: chatDraft).trim(), 4_000)
+        val imageUri = if (voiceTranscript == null) selectedChatImageUri else null
+        if (voiceTranscript != null && !handsFreeConversationEnabled) return false
+        if ((typedPrompt.isBlank() && imageUri == null) || isSendingChat) return false
         if (!canStartLocalModelOperation()) {
             chatStatus = if (runtimeViewModel.pendingAgentToolProposal != null) {
                 "Approve or reject the pending AI tool request in the Approvals screen before starting another turn."
             } else {
                 "Finish or stop the current local model operation before sending another chat message."
             }
-            return
+            return false
         }
         if (!localModelState.canStartLiveSession || modelRuntime?.isReady != true) {
             chatStatus = "Import a compatible .litertlm model, verify it and initialize LiteRT-LM in Settings first."
-            return
+            return false
         }
         agentToolApprovalsThisTurn = 0
         deniedAgentToolFingerprints.clear()
@@ -3598,7 +3739,7 @@ class MainActivity : ComponentActivity() {
                 createdAtEpochMillis = System.currentTimeMillis(),
             ),
         )
-        chatDraft = ""
+        if (voiceTranscript == null) chatDraft = ""
         isSendingChat = true
         chatStatus = if (imageUri != null) {
             "Preparing your photo on this phone · no upload · local LiteRT-LM only."
@@ -3670,7 +3811,12 @@ class MainActivity : ComponentActivity() {
                     selectedChatImageUri = null
                     selectedChatImageName = null
                 }
-                if (NaraTtsAutoSpeakPolicy.shouldSpeakReply(autoSpeakReplies, ttsVoiceInstalled, outcome)) {
+                if (NaraTtsAutoSpeakPolicy.shouldSpeakReply(
+                        autoSpeakReplies || handsFreeConversationEnabled,
+                        ttsVoiceInstalled,
+                        outcome,
+                    )
+                ) {
                     speakChatMessage(responseId, accumulator.text)
                 }
             } catch (cancelled: CancellationException) {
@@ -3709,6 +3855,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        return true
     }
 
     private fun cancelChatMessage() {
@@ -3886,6 +4033,7 @@ class MainActivity : ComponentActivity() {
         const val TTS_PREFERENCES = "nexus_tts_settings"
         const val VOICE_PREFERENCES = "nexus_voice_settings"
         const val HANDS_FREE_VAD_KEY = "hands_free_vad_enabled"
+        const val HANDS_FREE_CONVERSATION_KEY = "hands_free_conversation_enabled"
         const val TTS_VOICE_KEY = "voice_id"
         const val AUTO_SPEAK_KEY = "auto_speak_replies"
         const val MAX_TTS_TEXT_CHARACTERS = 3_000

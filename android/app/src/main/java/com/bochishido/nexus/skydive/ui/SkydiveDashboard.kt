@@ -289,9 +289,11 @@ fun SkydiveDashboard(
     sileroVadDownloadStatus: String,
     sileroVadDownloadProgress: String,
     handsFreeVadEnabled: Boolean,
+    handsFreeConversationEnabled: Boolean,
     voiceActivityStatus: String,
     onDownloadSileroVad: () -> Unit,
     onSetHandsFreeVadEnabled: (Boolean) -> Unit,
+    onSetHandsFreeConversationEnabled: (Boolean) -> Unit,
     offlineAudioTranscriptionEnabled: Boolean,
     onSetOfflineAudioTranscriptionEnabled: (Boolean) -> Unit,
     onDownloadNaraSar: () -> Unit,
@@ -624,8 +626,8 @@ fun SkydiveDashboard(
                         audioTranscriptOutput, audioChunksDropped,
                         naraSarInstalled, isDownloadingNaraSar, naraSarDownloadStatus, naraSarDownloadProgress,
                         sileroVadInstalled, isDownloadingSileroVad, sileroVadDownloadStatus,
-                        sileroVadDownloadProgress, handsFreeVadEnabled, voiceActivityStatus,
-                        onDownloadSileroVad, onSetHandsFreeVadEnabled,
+                        sileroVadDownloadProgress, handsFreeVadEnabled, handsFreeConversationEnabled, voiceActivityStatus,
+                        onDownloadSileroVad, onSetHandsFreeVadEnabled, onSetHandsFreeConversationEnabled,
                         offlineAudioTranscriptionEnabled, onSetOfflineAudioTranscriptionEnabled, onDownloadNaraSar,
                         onSetCloudAudioTranscriptionEnabled,
                         onStartMicrophoneCapture, onStopMicrophoneCapture,
@@ -1605,9 +1607,11 @@ private fun DashboardPage(
     sileroVadDownloadStatus: String,
     sileroVadDownloadProgress: String,
     handsFreeVadEnabled: Boolean,
+    handsFreeConversationEnabled: Boolean,
     voiceActivityStatus: String,
     onDownloadSileroVad: () -> Unit,
     onSetHandsFreeVadEnabled: (Boolean) -> Unit,
+    onSetHandsFreeConversationEnabled: (Boolean) -> Unit,
     offlineAudioTranscriptionEnabled: Boolean,
     onSetOfflineAudioTranscriptionEnabled: (Boolean) -> Unit,
     onDownloadNaraSar: () -> Unit,
@@ -1780,6 +1784,28 @@ private fun DashboardPage(
                     )
                 }
             }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = handsFreeConversationEnabled,
+                    onCheckedChange = onSetHandsFreeConversationEnabled,
+                    enabled = handsFreeVadEnabled && !isCapturingAudio,
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Hands-free conversation", color = Paper, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        if (handsFreeConversationEnabled) {
+                            "On · recognized turns go to the local model; complete replies are spoken offline"
+                        } else {
+                            "Off · recognized turns stay in the editable draft"
+                        },
+                        color = if (handsFreeConversationEnabled) SeaGlass else Muted,
+                        fontSize = 10.sp,
+                    )
+                }
+            }
             Text(voiceActivityStatus, color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
 
             Row(
@@ -1804,7 +1830,11 @@ private fun DashboardPage(
             if (isCheckingAudioTranscription) Text("Checking Worker policy…", color = Blue, fontSize = 10.sp)
             Text(audioTranscriptionStatus, color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
             if (audioTranscriptOutput.isNotBlank()) {
-                SectionHeading("LATEST TRANSCRIPT", "Added to the editable chat draft; not auto-sent")
+                SectionHeading(
+                    "LATEST TRANSCRIPT",
+                    if (handsFreeConversationEnabled) "Voice conversation · completed turns submitted automatically"
+                    else "Added to the editable chat draft; not auto-sent",
+                )
                 Surface(Modifier.fillMaxWidth(), color = Ink, shape = RoundedCornerShape(12.dp)) {
                     Text(audioTranscriptOutput, Modifier.padding(12.dp), color = Paper, fontSize = 12.sp, lineHeight = 18.sp)
                 }
@@ -1815,7 +1845,7 @@ private fun DashboardPage(
                     modifier = Modifier.weight(1f),
                     enabled = !isCapturingAudio,
                     colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
-                ) { Text("Start", fontSize = 12.sp) }
+                ) { Text(if (handsFreeConversationEnabled) "Start conversation" else "Start", fontSize = 12.sp) }
                 OutlinedButton(
                     onClick = onStopMicrophoneCapture,
                     modifier = Modifier.weight(1f),
