@@ -382,31 +382,63 @@ class ScreenCaptureService : Service() {
     }
 
     private fun buildNotification(): Notification {
-        val stopIntent = Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP)
-        val stopPendingIntent = PendingIntent.getService(
-            this,
-            STOP_REQUEST_CODE,
-            stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        fun pendingIntent(action: String, requestCode: Int): PendingIntent {
+            val intent = Intent(this, ScreenCaptureService::class.java).setAction(action)
+            return PendingIntent.getService(
+                this,
+                requestCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
+
+        val stopAllPendingIntent = pendingIntent(ACTION_STOP, STOP_REQUEST_CODE)
+        val stopProjectionPendingIntent =
+            pendingIntent(ACTION_STOP_PROJECTION_KEEP_MICROPHONE, STOP_PROJECTION_REQUEST_CODE)
+        val stopMicrophonePendingIntent =
+            pendingIntent(ACTION_STOP_MICROPHONE_KEEP_PROJECTION, STOP_MICROPHONE_REQUEST_CODE)
         val builder = if (Build.VERSION.SDK_INT >= 26) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
-        return builder
+        builder
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentTitle("NEXUS Skydive is sharing your screen")
-            .setContentText("Screen frames are sampled locally. Tap Stop to end sharing.")
+            .setContentText(
+                if (microphoneActive) {
+                    "Screen and microphone are active. Stop either capture separately or stop all."
+                } else {
+                    "Screen frames are sampled locally. Tap Stop sharing to end projection."
+                },
+            )
             .setOngoing(true)
             .addAction(
                 Notification.Action.Builder(
                     android.R.drawable.ic_media_pause,
-                    "Stop sharing",
-                    stopPendingIntent,
+                    if (microphoneActive) "Stop all" else "Stop sharing",
+                    stopAllPendingIntent,
                 ).build(),
             )
+            .apply {
+                if (microphoneActive) {
+                    addAction(
+                        Notification.Action.Builder(
+                            android.R.drawable.ic_media_pause,
+                            "Stop sharing",
+                            stopProjectionPendingIntent,
+                        ).build(),
+                    )
+                    addAction(
+                        Notification.Action.Builder(
+                            android.R.drawable.ic_media_pause,
+                            "Stop mic",
+                            stopMicrophonePendingIntent,
+                        ).build(),
+                    )
+                }
+            }
             .build()
     }
 
@@ -430,10 +462,10 @@ class ScreenCaptureService : Service() {
         if (Build.VERSION.SDK_INT < 26) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Screen sharing",
+            "Screen sharing and live voice",
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "Visible status while NEXUS Skydive shares the Android screen."
+            description = "Visible status while NEXUS Skydive records the microphone or shares the Android screen."
             setShowBadge(false)
         }
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
@@ -595,6 +627,8 @@ class ScreenCaptureService : Service() {
         private const val CHANNEL_ID = "nexus_screen_sharing"
         private const val NOTIFICATION_ID = 2401
         private const val STOP_REQUEST_CODE = 2402
+        private const val STOP_PROJECTION_REQUEST_CODE = 2403
+        private const val STOP_MICROPHONE_REQUEST_CODE = 2404
 
         fun startIntent(
             context: Context,

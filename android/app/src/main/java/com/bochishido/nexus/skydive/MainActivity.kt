@@ -1519,8 +1519,11 @@ class MainActivity : ComponentActivity() {
             .apply()
         audioTranscriptOutput = ""
         audioChunksDropped = 0L
-        audioTranscriptionStatus =
-            "Nara SAR offline recognition enabled. Start the microphone when ready; completed chunks go into the editable chat draft and are never sent automatically."
+        audioTranscriptionStatus = if (handsFreeConversationEnabled) {
+            "Nara SAR offline recognition enabled. Hands-free conversation is already opted in; completed turns are sent to the local model and replies are spoken offline."
+        } else {
+            "Nara SAR offline recognition enabled. Completed turns go into the editable chat draft and are not sent automatically."
+        }
     }
 
     private suspend fun requireOfflineNaraSarRuntime(): NaraSarAsrRuntime {
@@ -1857,8 +1860,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateCloudAudioTranscriptionEnabled(enabled: Boolean) {
-        if (enabled && offlineAudioTranscriptionEnabled) {
-            audioTranscriptionStatus = "Disable offline Nara SAR first. Only one recognition route can be active at a time."
+        if (enabled && (
+                offlineAudioTranscriptionEnabled ||
+                    handsFreeVadEnabled ||
+                    handsFreeConversationEnabled
+            )
+        ) {
+            audioTranscriptionStatus =
+                "Disable offline Nara SAR and hands-free modes first. Only one recognition route can be active at a time."
             return
         }
         if (!enabled) {
