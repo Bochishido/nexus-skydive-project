@@ -161,4 +161,5 @@ data class AudioPcmWavChunk(
     val sampleCount: Int,
     val durationMs: Long,
     val wavPcm16Mono: ByteArray,
+    val voiceTurnId: String? = null,
 )

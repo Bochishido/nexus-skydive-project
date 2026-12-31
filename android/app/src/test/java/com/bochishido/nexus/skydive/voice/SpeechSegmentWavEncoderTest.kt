@@ -21,12 +21,25 @@ class SpeechSegmentWavEncoderTest {
         val buffer = ByteBuffer.wrap(chunk.wavPcm16Mono).order(ByteOrder.LITTLE_ENDIAN)
 
         assertEquals(4L, chunk.chunkIndex)
+        assertEquals(null, chunk.voiceTurnId)
         assertEquals(1_000L, chunk.durationMs)
         assertEquals(NaraSarAsrPolicy.SAMPLE_RATE_HZ, buffer.getInt(24))
         assertEquals(32_000, buffer.getInt(40))
         assertEquals(44 + 32_000, chunk.wavPcm16Mono.size)
         assertEquals(123.toShort(), buffer.getShort(44))
         assertEquals(0.toShort(), buffer.getShort(44 + 5_000 * 2))
+    }
+
+    @Test
+    fun carriesTheVoiceTurnIdThroughTheWavAdapter() {
+        val segment = SpeechSegment(
+            pcm16 = ShortArray(16_000) { 7 },
+            startedAtElapsedRealtimeNs = 10L,
+            endedAtElapsedRealtimeNs = 1_000_000_010L,
+            endReason = SpeechSegmentEndReason.MAX_DURATION,
+        )
+        val chunk = SpeechSegmentWavEncoder.encode(segment, chunkIndex = 3, voiceTurnId = "turn-123")
+        assertEquals("turn-123", chunk.voiceTurnId)
     }
 
     @Test

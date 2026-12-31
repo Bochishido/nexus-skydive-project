@@ -9,7 +9,11 @@ import java.nio.ByteOrder
 object SpeechSegmentWavEncoder {
     const val WAV_HEADER_BYTES = 44
 
-    fun encode(segment: SpeechSegment, chunkIndex: Long): AudioPcmWavChunk {
+    fun encode(
+        segment: SpeechSegment,
+        chunkIndex: Long,
+        voiceTurnId: String? = null,
+    ): AudioPcmWavChunk {
         require(chunkIndex >= 0L) { "SPEECH_SEGMENT_INDEX_INVALID" }
         require(segment.pcm16.isNotEmpty()) { "SPEECH_SEGMENT_EMPTY" }
         require(segment.pcm16.size <= NaraSarAsrPolicy.MAX_CHUNK_SAMPLES) {
@@ -47,6 +51,7 @@ object SpeechSegmentWavEncoder {
             sampleCount = outputSamples,
             durationMs = outputSamples.toLong() * 1_000L / NaraSarAsrPolicy.SAMPLE_RATE_HZ,
             wavPcm16Mono = output.array(),
+            voiceTurnId = voiceTurnId,
         )
     }
 }
