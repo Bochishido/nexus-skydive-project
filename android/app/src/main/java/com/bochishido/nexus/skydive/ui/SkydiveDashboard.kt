@@ -1896,7 +1896,11 @@ private fun DashboardPage(
             DividerLine()
             CapabilityRow("IMAGE", "User-started CameraX still → local model. Not continuous vision.", Blue)
             DividerLine()
-            CapabilityRow("VIDEO", "Live video and screen sharing are not implemented.", Muted)
+            CapabilityRow(
+                "VIDEO",
+                "User-approved MediaProjection capture and explicit one-frame local analysis are implemented. Continuous video and temporal audiovisual reasoning are not.",
+                Muted,
+            )
         }
     }
 }

@@ -26,12 +26,11 @@ class EmergencyStopInstrumentedTest {
         scrollToTop(device)
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal", 15_000)
-        // Capture the actual post-action state before waiting on its accessibility text.
-        captureEvidence(device, instrumentation, "10-local-task-create-result.jpg")
-        // Wait for each durable task transition before interacting with its next control.
-        // The same sequence is covered by the passing navigation approval scenario.
-        // The creation status is already below the form. Wait before scrolling so the test does not swipe past it.
+        // The LOCAL EXECUTION STATUS panel is below the task form. Scroll to it
+        // before waiting; off-screen Compose text is not exposed in UiAutomator's visible tree.
+        scrollUntilVisibleContaining(device, "created as PROPOSED")
         waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
+        captureEvidence(device, instrumentation, "10-local-task-create-result.jpg")
         scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task", 15_000)
         // Acceptance is confirmed by the next actionable state, not a transient status sentence.

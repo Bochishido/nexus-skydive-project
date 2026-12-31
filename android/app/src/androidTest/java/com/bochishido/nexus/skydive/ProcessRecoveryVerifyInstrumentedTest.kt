@@ -32,14 +32,14 @@ class ProcessRecoveryVerifyInstrumentedTest {
         waitForVisibleText(device, "Review diagnostic report")
         waitForVisibleText(device, "APP & BUILD")
         // The report preview is scrollable; require the DEVICE section to enter the viewport.
-        scrollReportPreviewUntilVisible(device, "DEVICE")
+        scrollUntilVisible(device, "DEVICE")
         waitForVisibleText(device, "DEVICE")
         captureEvidence(device, context, "13-device-self-test-report-restored-after-process-restart.jpg")
-        scrollReportPreviewUntilVisible(device, "CAPABILITIES")
+        scrollUntilVisible(device, "CAPABILITIES")
         waitForVisibleText(device, "CAPABILITIES")
-        scrollReportPreviewUntilVisible(device, "CHECK RESULTS")
+        scrollUntilVisible(device, "CHECK RESULTS")
         waitForVisibleText(device, "CHECK RESULTS")
-        scrollReportPreviewUntilVisible(device, "LIMITATIONS")
+        scrollUntilVisible(device, "LIMITATIONS")
         waitForVisibleText(device, "LIMITATIONS")
         check(device.findObject(By.textContains("schemaVersion")) == null) {
             "The restored diagnostic preview must show structured sections, not raw JSON."
@@ -74,49 +74,34 @@ class ProcessRecoveryVerifyInstrumentedTest {
             scrollContentDown(device)
         }
         val target = device.findObject(By.text(text))
-        check(target != null && target.visibleBounds.height() > 0) {
-            "UI text did not become visible after scrolling: $text"
+        val visible = target != null && target.visibleBounds.height() > 0
+        if (!visible) captureScrollFailureEvidence(device, text)
+        check(visible) {
+            "UI text did not become visible after scrolling: $text | " +
+                "Display=${device.displayWidth}x${device.displayHeight} | " +
+                "Visible text=${uiTextSnapshot(device)}"
         }
     }
 
-    /**
-     * Scroll the diagnostic preview itself. A full-screen swipe starts below
-     * this AlertDialog's scroll viewport on common API 35 emulator sizes and
-     * silently scrolls the page behind the dialog instead.
-     */
-    private fun scrollReportPreviewUntilVisible(device: UiDevice, text: String, attempts: Int = 12) {
-        repeat(attempts) {
-            val target = device.findObject(By.text(text))
-            if (target != null && target.visibleBounds.height() > 0) return
-            val title = device.findObject(By.text("Review diagnostic report"))
-                ?: error("Diagnostic report title disappeared before '$text' became visible.")
-            val cancel = device.findObject(By.text("Cancel"))
-                ?: error("Diagnostic report controls disappeared before '$text' became visible.")
-            val titleBounds = title.visibleBounds
-            val cancelBounds = cancel.visibleBounds
-            val height = device.displayHeight
-            val topMargin = (height * 0.035f).toInt().coerceAtLeast(24)
-            val bottomMargin = (height * 0.08f).toInt().coerceAtLeast(48)
-            val swipeEndY = titleBounds.bottom + topMargin
-            val swipeStartY = cancelBounds.top - bottomMargin
-            check(swipeStartY > swipeEndY + 120) {
-                "Could not determine the report preview scroll viewport for '$text'. " +
-                    "Title=$titleBounds Cancel=$cancelBounds"
-            }
-            check(device.swipe(
-                device.displayWidth / 2,
-                swipeStartY,
-                device.displayWidth / 2,
-                swipeEndY,
-                24,
-            )) { "The diagnostic report preview rejected the scroll gesture for '$text'." }
-            device.waitForIdle()
-        }
-        val target = device.findObject(By.text(text))
-        check(target != null && target.visibleBounds.height() > 0) {
-            "UI text did not become visible inside the diagnostic report preview: $text"
+
+    private fun captureScrollFailureEvidence(device: UiDevice, section: String) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.getExternalFilesDir(null) ?: context.filesDir, "pec-m1-5")
+        runCatching {
+            if (!directory.exists()) directory.mkdirs()
+            val label = section.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+            device.takeScreenshot(File(directory, "debug-report-scroll-$label.jpg"))
+            device.dumpWindowHierarchy(File(directory, "debug-report-scroll-$label.xml"))
         }
     }
+
+    private fun uiTextSnapshot(device: UiDevice): String =
+        device.findObjects(By.clazz("android.widget.TextView"))
+            .mapNotNull { it.text?.takeIf(String::isNotBlank) }
+            .distinct()
+            .take(80)
+            .joinToString(" | ")
+            .take(4_000)
 
     private fun scrollUntilVisibleUp(device: UiDevice, text: String, attempts: Int = 12) {
         repeat(attempts) {
