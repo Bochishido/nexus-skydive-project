@@ -21,7 +21,7 @@ class VoiceActivitySegmenterTest {
         assertTrue(start.speechActive)
         assertNull(start.completedSegment)
 
-        repeat(5) { index ->
+        repeat(9) { index ->
             val update = segmenter.process(window(210 + index), 0.90f, timestamp(6 + index))
             assertTrue(update.speechActive)
             assertNull(update.completedSegment)
@@ -29,7 +29,7 @@ class VoiceActivitySegmenterTest {
 
         var finalUpdate: VoiceActivityUpdate? = null
         repeat(19) { index ->
-            finalUpdate = segmenter.process(window(0), 0.02f, timestamp(11 + index))
+            finalUpdate = segmenter.process(window(0), 0.02f, timestamp(15 + index))
         }
 
         val update = assertNotNullAndReturn(finalUpdate)
@@ -37,7 +37,7 @@ class VoiceActivitySegmenterTest {
         assertTrue(update.speechEnded)
         assertFalse(update.speechActive)
         assertEquals(SpeechSegmentEndReason.END_OF_SPEECH, segment.endReason)
-        assertEquals(15 * VoiceActivitySegmenter.WINDOW_SAMPLES, segment.pcm16.size)
+        assertEquals(19 * VoiceActivitySegmenter.WINDOW_SAMPLES, segment.pcm16.size)
         assertEquals(100.toShort(), segment.pcm16.first())
         assertEquals(timestamp(0), segment.startedAtElapsedRealtimeNs)
     }
