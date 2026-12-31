@@ -39,23 +39,25 @@ class SileroVadRuntime(modelFile: File) : Closeable {
         var prepared: OrtSession? = null
         var rateTensor: OnnxTensor? = null
         try {
-            prepared = environment.createSession(modelFile.absolutePath, options)
+            val createdSession = environment.createSession(modelFile.absolutePath, options)
+            prepared = createdSession
             val expectedInputs = setOf("input", "state", "sr")
             val expectedOutputs = setOf("output", "stateN")
-            require(prepared.inputNames == expectedInputs) {
+            require(createdSession.inputNames == expectedInputs) {
                 "SILERO_VAD_INPUT_CONTRACT_MISMATCH"
             }
-            require(prepared.outputNames == expectedOutputs) {
+            require(createdSession.outputNames == expectedOutputs) {
                 "SILERO_VAD_OUTPUT_CONTRACT_MISMATCH"
             }
-            validateShape(prepared.inputInfo["input"]?.info as? TensorInfo, longArrayOf(1L, INPUT_SAMPLES.toLong()), "input")
-            validateShape(prepared.inputInfo["state"]?.info as? TensorInfo, longArrayOf(2L, 1L, 128L), "state")
-            validateShape(prepared.outputInfo["output"]?.info as? TensorInfo, longArrayOf(1L, 1L), "output")
-            validateShape(prepared.outputInfo["stateN"]?.info as? TensorInfo, longArrayOf(2L, 1L, 128L), "stateN")
-            rateTensor = OnnxTensor.createTensor(environment, SAMPLE_RATE_HZ.toLong())
-            session = prepared
+            validateShape(createdSession.inputInfo["input"]?.info as? TensorInfo, longArrayOf(1L, INPUT_SAMPLES.toLong()), "input")
+            validateShape(createdSession.inputInfo["state"]?.info as? TensorInfo, longArrayOf(2L, 1L, 128L), "state")
+            validateShape(createdSession.outputInfo["output"]?.info as? TensorInfo, longArrayOf(1L, 1L), "output")
+            validateShape(createdSession.outputInfo["stateN"]?.info as? TensorInfo, longArrayOf(2L, 1L, 128L), "stateN")
+            val createdRateTensor = OnnxTensor.createTensor(environment, SAMPLE_RATE_HZ.toLong())
+            rateTensor = createdRateTensor
+            session = createdSession
             sessionOptions = options
-            sampleRateTensor = rateTensor
+            sampleRateTensor = createdRateTensor
             prepared = null
             rateTensor = null
         } catch (failure: Exception) {
@@ -79,31 +81,35 @@ class SileroVadRuntime(modelFile: File) : Closeable {
         val inputBuffer = ByteBuffer.allocateDirect(INPUT_SAMPLES * Float.SIZE_BYTES)
             .order(ByteOrder.nativeOrder())
             .asFloatBuffer()
-        inputBuffer.put(inputValues).rewind()
+        inputBuffer.put(inputValues)
+        inputBuffer.rewind()
 
         val stateBuffer = ByteBuffer.allocateDirect(STATE_ELEMENTS * Float.SIZE_BYTES)
             .order(ByteOrder.nativeOrder())
             .asFloatBuffer()
-        stateBuffer.put(state).rewind()
+        stateBuffer.put(state)
+        stateBuffer.rewind()
 
         var inputTensor: OnnxTensor? = null
         var stateTensor: OnnxTensor? = null
         try {
-            inputTensor = OnnxTensor.createTensor(
+            val createdInputTensor = OnnxTensor.createTensor(
                 environment,
                 inputBuffer,
                 longArrayOf(1L, INPUT_SAMPLES.toLong()),
             )
-            stateTensor = OnnxTensor.createTensor(
+            inputTensor = createdInputTensor
+            val createdStateTensor = OnnxTensor.createTensor(
                 environment,
                 stateBuffer,
                 longArrayOf(2L, 1L, 128L),
             )
+            stateTensor = createdStateTensor
 
             val outputs = session.run(
                 mapOf(
-                    "input" to inputTensor,
-                    "state" to stateTensor,
+                    "input" to createdInputTensor,
+                    "state" to createdStateTensor,
                     "sr" to sampleRateTensor,
                 ),
                 linkedSetOf("output", "stateN"),

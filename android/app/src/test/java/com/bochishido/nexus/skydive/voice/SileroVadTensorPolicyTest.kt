@@ -27,8 +27,8 @@ class SileroVadTensorPolicyTest {
         SileroVadTensorPolicy.updateContext(context, window)
 
         assertEquals(64, context.size)
-        assertEquals(448 / 32f, context.first(), 0f)
-        assertEquals(511 / 32f, context.last() / (1f / 1024f), 0f)
+        assertEquals(448 * 32f / 32_768f, context.first(), 0f)
+        assertEquals(511 * 32f / 32_768f, context.last(), 0f)
     }
 
     @Test

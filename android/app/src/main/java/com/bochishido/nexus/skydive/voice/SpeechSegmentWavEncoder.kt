@@ -1,4 +1,4 @@
-package com.kyo.nexus.skydive.voice
+package com.bochishido.nexus.skydive.voice
 
 import com.bochishido.nexus.skydive.asr.NaraSarAsrPolicy
 import com.bochishido.nexus.skydive.audio.AudioPcmWavChunk
@@ -38,7 +38,7 @@ object SpeechSegmentWavEncoder {
         output.putShort(16)
         output.put("data".toByteArray(Charsets.US_ASCII))
         output.putInt(dataBytes)
-        segment.pcm16.forEach(output::putShort)
+        segment.pcm16.forEach { output.putShort(it) }
         repeat(outputSamples - segment.pcm16.size) { output.putShort(0) }
 
         return AudioPcmWavChunk(
