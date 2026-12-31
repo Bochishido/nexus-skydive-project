@@ -93,6 +93,13 @@ import com.bochishido.nexus.skydive.audio.BoundedAudioChunkQueue
 import com.bochishido.nexus.skydive.audio.AudioCapturePolicy
 import com.bochishido.nexus.skydive.audio.AudioPcmWavChunk
 import com.bochishido.nexus.skydive.audio.AudioPcmWavChunker
+import com.bochishido.nexus.skydive.voice.Pcm16VadWindowBuffer
+import com.bochishido.nexus.skydive.voice.SileroVadDownloadProgress
+import com.bochishido.nexus.skydive.voice.SileroVadModelCatalog
+import com.bochishido.nexus.skydive.voice.SileroVadModelStore
+import com.bochishido.nexus.skydive.voice.SileroVadRuntime
+import com.bochishido.nexus.skydive.voice.SpeechSegmentWavEncoder
+import com.bochishido.nexus.skydive.voice.VoiceActivitySegmenter
 import com.bochishido.nexus.skydive.core.CoreApiException
 import com.bochishido.nexus.skydive.core.CoreConnectionConfig
 import com.bochishido.nexus.skydive.core.CoreEndpointPolicy
@@ -218,6 +225,15 @@ class MainActivity : ComponentActivity() {
     private var naraSarModelStore: NaraSarModelStore? = null
     private var naraSarRuntime: NaraSarAsrRuntime? = null
     private var naraSarDownloadJob: Job? = null
+    private var sileroVadInstalled by mutableStateOf(false)
+    private var isDownloadingSileroVad by mutableStateOf(false)
+    private var sileroVadDownloadStatus by mutableStateOf("Not installed. Optional one-time download is about 1.25 MB.")
+    private var sileroVadDownloadProgress by mutableStateOf("")
+    private var handsFreeVadEnabled by mutableStateOf(false)
+    private var voiceActivityStatus by mutableStateOf("Voice activity detection is off.")
+    private var sileroVadModelStore: SileroVadModelStore? = null
+    private var sileroVadRuntime: SileroVadRuntime? = null
+    private var sileroVadDownloadJob: Job? = null
 
     private var screenShareStatus by mutableStateOf("Screen sharing is off. Android will ask before every capture session.")
     private var isScreenSharing by mutableStateOf(false)
@@ -494,6 +510,29 @@ class MainActivity : ComponentActivity() {
             directory = File(filesDir, "asr/nara-sar"),
             usableBytesProvider = ::getAllocatableModelBytes,
         )
+        sileroVadModelStore = SileroVadModelStore(
+            directory = File(filesDir, "vad/silero-vad"),
+            usableBytesProvider = ::getAllocatableModelBytes,
+        )
+        handsFreeVadEnabled = getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
+            .getBoolean(HANDS_FREE_VAD_KEY, false)
+        activityScope.launch {
+            val store = sileroVadModelStore
+            val installed = withContext(Dispatchers.IO) { store?.verifyInstalled() == true }
+            sileroVadInstalled = installed
+            sileroVadDownloadStatus = if (installed) {
+                "Silero VAD v6.3 is installed and checksum-verified."
+            } else {
+                "Not installed. Optional one-time download is about 1.25 MB; no weights are bundled in the APK."
+            }
+            if (!installed && handsFreeVadEnabled) {
+                handsFreeVadEnabled = false
+                getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(HANDS_FREE_VAD_KEY, false)
+                    .apply()
+            }
+        }
         activityScope.launch {
             val installed = withContext(Dispatchers.IO) {
                 naraSarModelStore?.isInstalled() == true
@@ -607,6 +646,14 @@ class MainActivity : ComponentActivity() {
                 isDownloadingNaraSar = isDownloadingNaraSar,
                 naraSarDownloadStatus = naraSarDownloadStatus,
                 naraSarDownloadProgress = naraSarDownloadProgress,
+                sileroVadInstalled = sileroVadInstalled,
+                isDownloadingSileroVad = isDownloadingSileroVad,
+                sileroVadDownloadStatus = sileroVadDownloadStatus,
+                sileroVadDownloadProgress = sileroVadDownloadProgress,
+                handsFreeVadEnabled = handsFreeVadEnabled,
+                voiceActivityStatus = voiceActivityStatus,
+                onDownloadSileroVad = ::downloadSileroVad,
+                onSetHandsFreeVadEnabled = ::updateHandsFreeVadEnabled,
                 offlineAudioTranscriptionEnabled = offlineAudioTranscriptionEnabled,
                 onSetOfflineAudioTranscriptionEnabled = ::updateOfflineAudioTranscriptionEnabled,
                 onDownloadNaraSar = ::downloadNaraSar,
@@ -1243,8 +1290,99 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun downloadSileroVad() {
+        if (isDownloadingSileroVad || isCapturingAudio) return
+        val store = sileroVadModelStore
+        if (store == null) {
+            sileroVadDownloadStatus = "Private Silero VAD storage is unavailable."
+            return
+        }
+        isDownloadingSileroVad = true
+        sileroVadDownloadProgress = "Preparing pinned Silero VAD v6.3 download…"
+        sileroVadDownloadStatus = "Downloading the 16 kHz CPU VAD model from its pinned upstream commit."
+        sileroVadDownloadJob = activityScope.launch {
+            try {
+                store.ensureDownloaded { progress: SileroVadDownloadProgress ->
+                    runOnUiThread {
+                        sileroVadDownloadProgress = String.format(
+                            Locale.US,
+                            "%.2f / %.2f MB",
+                            progress.downloadedBytes / 1_000_000.0,
+                            progress.totalBytes / 1_000_000.0,
+                        )
+                    }
+                }
+                sileroVadInstalled = withContext(Dispatchers.IO) { store.verifyInstalled() }
+                check(sileroVadInstalled) { "Silero VAD failed its post-install SHA-256 verification." }
+                sileroVadDownloadStatus =
+                    "Silero VAD v6.3 installed and verified. Inference runs locally on this phone."
+                sileroVadDownloadProgress =
+                    "Verified · upstream revision ${SileroVadModelCatalog.REVISION.take(8)} · SHA-256 checked"
+            } catch (cancelled: CancellationException) {
+                sileroVadDownloadStatus = "Download cancelled. Partial model files are not treated as installed."
+                sileroVadDownloadProgress = ""
+                throw cancelled
+            } catch (failure: Exception) {
+                sileroVadInstalled = runCatching { store.verifyInstalled() }.getOrDefault(false)
+                sileroVadDownloadStatus =
+                    "Silero VAD download failed: ${failure.message ?: failure.javaClass.simpleName}"
+                sileroVadDownloadProgress = ""
+            } finally {
+                isDownloadingSileroVad = false
+                sileroVadDownloadJob = null
+            }
+        }
+    }
+
+    private fun updateHandsFreeVadEnabled(enabled: Boolean) {
+        if (isCapturingAudio) {
+            voiceActivityStatus = "Stop the microphone before changing hands-free turn detection."
+            return
+        }
+        if (!enabled) {
+            handsFreeVadEnabled = false
+            getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
+                .edit()
+                .putBoolean(HANDS_FREE_VAD_KEY, false)
+                .apply()
+            voiceActivityStatus = "Hands-free turn detection is off. Microphone use remains manual."
+            return
+        }
+        if (!offlineAudioTranscriptionEnabled || !naraSarInstalled) {
+            voiceActivityStatus = "Enable and install offline Nara SAR before enabling hands-free recognition."
+            return
+        }
+        if (!sileroVadInstalled) {
+            voiceActivityStatus = "Download and verify the local Silero VAD model before enabling hands-free turns."
+            return
+        }
+        handsFreeVadEnabled = true
+        getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
+            .edit()
+            .putBoolean(HANDS_FREE_VAD_KEY, true)
+            .apply()
+        voiceActivityStatus =
+            "Hands-free turns enabled. Speech detection stays on this phone; transcripts remain editable and are not auto-sent."
+    }
+
+    private suspend fun requireSileroVadRuntime(): SileroVadRuntime {
+        sileroVadRuntime?.let { return it }
+        val store = sileroVadModelStore
+            ?: throw IllegalStateException("Silero VAD private storage is unavailable.")
+        val prepared = withContext(Dispatchers.IO) {
+            if (!store.verifyInstalled()) {
+                sileroVadInstalled = false
+                throw IllegalStateException("Silero VAD SHA-256 verification failed. Download the model again.")
+            }
+            SileroVadRuntime(store.modelFile)
+        }
+        sileroVadRuntime = prepared
+        return prepared
+    }
+
     private fun updateOfflineAudioTranscriptionEnabled(enabled: Boolean) {
         if (!enabled) {
+            if (handsFreeVadEnabled) updateHandsFreeVadEnabled(false)
             offlineAudioTranscriptionEnabled = false
             audioChunker?.clear()
             audioChunker = null
@@ -1327,6 +1465,18 @@ class MainActivity : ComponentActivity() {
             return
         }
 
+        val useOfflineAsr = offlineAudioTranscriptionEnabled
+        val useCloudAsr = cloudAudioTranscriptionEnabled
+        val useHandsFreeVad = handsFreeVadEnabled && useOfflineAsr
+        if (handsFreeVadEnabled && !useHandsFreeVad) {
+            voiceActivityStatus = "Hands-free recognition requires installed offline Nara SAR."
+            return
+        }
+        if (useHandsFreeVad && !sileroVadInstalled) {
+            voiceActivityStatus = "Silero VAD is not installed and verified. No microphone capture was started."
+            return
+        }
+
         audioStopRequested = false
         audioFramesCaptured = 0L
         audioSignalLevel = 0f
@@ -1334,34 +1484,102 @@ class MainActivity : ComponentActivity() {
         audioCaptureStatus = "Starting foreground microphone capture…"
 
         val source = AndroidMicrophoneCapture(applicationContext)
-        val useOfflineAsr = offlineAudioTranscriptionEnabled
-        val useCloudAsr = cloudAudioTranscriptionEnabled
-        val chunker = if (useOfflineAsr || useCloudAsr) AudioPcmWavChunker() else null
+        val chunker = if ((useOfflineAsr && !useHandsFreeVad) || useCloudAsr) AudioPcmWavChunker() else null
         audioChunker = chunker
         audioCaptureJob = activityScope.launch {
             var localRuntime: NaraSarAsrRuntime? = null
+            var localVadRuntime: SileroVadRuntime? = null
+            val vadWindowBuffer = if (useHandsFreeVad) Pcm16VadWindowBuffer() else null
+            val segmenter = if (useHandsFreeVad) VoiceActivitySegmenter() else null
+            var nextSpeechChunkIndex = 0L
             try {
                 if (useOfflineAsr) {
-                    audioTranscriptionStatus = "Checking memory admission and verifying Nara SAR before microphone capture…"
+                    audioTranscriptionStatus = if (useHandsFreeVad) {
+                        "Preparing local Nara SAR and Silero VAD. No audio will be uploaded."
+                    } else {
+                        "Checking memory admission and verifying Nara SAR before microphone capture…"
+                    }
                     localRuntime = requireOfflineNaraSarRuntime()
-                    audioTranscriptionStatus = "Nara SAR is ready. Completed 1–10 second chunks are decoded locally on this phone."
+                    if (useHandsFreeVad) {
+                        localVadRuntime = requireSileroVadRuntime()
+                        localVadRuntime?.reset()
+                        voiceActivityStatus =
+                            "Silero VAD active · speech onset confirmation 256 ms · end silence 608 ms."
+                        audioTranscriptionStatus =
+                            "Hands-free recognition active. Silero detects speech locally; Nara SAR transcribes completed turns offline."
+                    } else {
+                        audioTranscriptionStatus =
+                            "Nara SAR is ready. Completed 1–10 second chunks are decoded locally on this phone."
+                    }
                 }
+
                 source.frames().collect { frame ->
-                    audioFramesCaptured += 1L
-                    audioSignalLevel = frame.normalizedRms
-                    audioCaptureStatus =
-                        "Microphone active · 16 kHz mono PCM16 · ${frame.durationMs} ms frames · " +
-                        "sequence ${frame.sequenceNumber}" + when {
-                            useOfflineAsr -> ". Nara SAR processes completed chunks locally; no audio upload."
-                            useCloudAsr -> ". Cloud transcription is enabled; chunks are sent only after 10 seconds."
-                            else -> ". No audio leaves this phone."
+                    try {
+                        audioFramesCaptured += 1L
+                        audioSignalLevel = frame.normalizedRms
+                        audioCaptureStatus =
+                            "Microphone active · 16 kHz mono PCM16 · ${frame.durationMs} ms frames · " +
+                            "sequence ${frame.sequenceNumber}" + when {
+                                useHandsFreeVad -> ". Local Silero VAD detects turns; completed speech is sent to local Nara SAR only."
+                                useOfflineAsr -> ". Nara SAR processes completed chunks locally; no audio upload."
+                                useCloudAsr -> ". Cloud transcription is enabled; chunks are sent only after 10 seconds."
+                                else -> ". No audio leaves this phone."
+                            }
+
+                        if (useHandsFreeVad) {
+                            val activeVad = localVadRuntime
+                                ?: throw IllegalStateException("SILERO_VAD_RUNTIME_NOT_READY")
+                            val activeBuffer = vadWindowBuffer
+                                ?: throw IllegalStateException("VAD_WINDOW_BUFFER_NOT_READY")
+                            val activeSegmenter = segmenter
+                                ?: throw IllegalStateException("VAD_SEGMENTER_NOT_READY")
+                            val windows = withContext(Dispatchers.Default) {
+                                activeBuffer.append(frame)
+                            }
+                            for (window in windows) {
+                                val update = try {
+                                    withContext(Dispatchers.Default) {
+                                        val probability = activeVad.speechProbability(window.samples)
+                                        activeSegmenter.process(
+                                            pcm16Window = window.samples,
+                                            speechProbability = probability,
+                                            windowStartedAtElapsedRealtimeNs = window.startedAtElapsedRealtimeNs,
+                                        )
+                                    }
+                                } finally {
+                                    window.samples.fill(0)
+                                }
+
+                                if (update.speechStarted) {
+                                    voiceActivityStatus = "Speech detected · waiting for end of your turn."
+                                    if (ttsJob?.isActive == true) stopTtsPlayback()
+                                    if (chatJob?.isActive == true) cancelChatMessage()
+                                }
+                                if (update.speechEnded) {
+                                    voiceActivityStatus = "Speech turn ended · decoding locally."
+                                }
+                                val completedSegment = update.completedSegment
+                                if (completedSegment != null) {
+                                    try {
+                                        val completedChunk = SpeechSegmentWavEncoder.encode(
+                                            completedSegment,
+                                            nextSpeechChunkIndex++,
+                                        )
+                                        submitOfflineAudioChunk(completedChunk, localRuntime)
+                                    } finally {
+                                        completedSegment.pcm16.fill(0)
+                                    }
+                                }
+                            }
+                        } else if (chunker != null && audioChunker === chunker) {
+                            val completedChunk = chunker.append(frame)
+                            if (completedChunk != null) {
+                                if (useOfflineAsr) submitOfflineAudioChunk(completedChunk, localRuntime)
+                                else if (useCloudAsr) submitAudioChunk(completedChunk)
+                            }
                         }
-                    if ((useOfflineAsr || useCloudAsr) && chunker != null && audioChunker === chunker) {
-                        val completedChunk = chunker.append(frame)
-                        if (completedChunk != null) {
-                            if (useOfflineAsr) submitOfflineAudioChunk(completedChunk, localRuntime)
-                            else if (useCloudAsr) submitAudioChunk(completedChunk)
-                        }
+                    } finally {
+                        frame.pcm16le.fill(0)
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -1372,22 +1590,58 @@ class MainActivity : ComponentActivity() {
                     audioCaptureStatus = "Microphone permission was revoked. Capture stopped."
                 }
             } catch (_: OutOfMemoryError) {
-                audioTranscriptionStatus = "Android ran out of memory while preparing or running Nara SAR. Recognition stopped; close other apps before retrying."
+                audioTranscriptionStatus = "Android ran out of memory while preparing or running local speech recognition. Recognition stopped; close other apps before retrying."
+                voiceActivityStatus = "Voice detection stopped after an out-of-memory condition."
                 val failedRuntime = naraSarRuntime
                 naraSarRuntime = null
                 if (failedRuntime != null) {
                     naraSarCleanupJob = nativeCleanupScope.launch { failedRuntime.close() }
+                }
+                val failedVadRuntime = sileroVadRuntime
+                sileroVadRuntime = null
+                if (failedVadRuntime != null) {
+                    nativeCleanupScope.launch { runCatching { failedVadRuntime.close() } }
                 }
             } catch (failure: Exception) {
                 if (!audioStopRequested) {
                     audioCaptureStatus = "Microphone capture failed: " +
                         (failure.message ?: failure.javaClass.simpleName)
                 }
+                if (useHandsFreeVad) {
+                    voiceActivityStatus = "Voice detection stopped: ${failure.message ?: failure.javaClass.simpleName}"
+                }
             } finally {
-                val finalChunk = if (audioStopRequested && flushPartialAudioOnStop) {
+                val finalChunk = if (audioStopRequested && flushPartialAudioOnStop && !useHandsFreeVad) {
                     chunker?.flush()
                 } else {
                     null
+                }
+                val finalSpeechSegment = if (audioStopRequested && flushPartialAudioOnStop && useHandsFreeVad) {
+                    segmenter?.flush()
+                } else {
+                    null
+                }
+                if (finalSpeechSegment != null) {
+                    try {
+                        if (localRuntime != null) {
+                            val completedChunk = SpeechSegmentWavEncoder.encode(
+                                finalSpeechSegment,
+                                nextSpeechChunkIndex++,
+                            )
+                            submitOfflineAudioChunk(completedChunk, localRuntime)
+                        }
+                    } finally {
+                        finalSpeechSegment.pcm16.fill(0)
+                    }
+                } else if (useHandsFreeVad && audioStopRequested && flushPartialAudioOnStop) {
+                    audioTranscriptionStatus = "Stopped. No completed speech turn was ready for transcription."
+                }
+
+                segmenter?.reset()
+                vadWindowBuffer?.reset()
+                if (useHandsFreeVad) {
+                    runCatching { localVadRuntime?.reset() }
+                    voiceActivityStatus = "Hands-free voice session stopped."
                 }
                 chunker?.clear()
                 if (audioChunker === chunker) audioChunker = null
@@ -2669,6 +2923,16 @@ class MainActivity : ComponentActivity() {
             clearPendingOfflineAudioChunks()
             audioTranscriptionCheckJob?.cancel()
             naraSarDownloadJob?.cancel()
+            sileroVadDownloadJob?.cancel()
+            val activeVoiceCaptureJob = audioCaptureJob
+            val activeSileroVadRuntime = sileroVadRuntime
+            sileroVadRuntime = null
+            if (activeSileroVadRuntime != null) {
+                nativeCleanupScope.launch {
+                    activeVoiceCaptureJob?.cancelAndJoin()
+                    activeSileroVadRuntime.close()
+                }
+            }
             val activeNaraSarRuntime = naraSarRuntime
             naraSarRuntime = null
             if (activeNaraSarRuntime != null) {
@@ -2693,6 +2957,16 @@ class MainActivity : ComponentActivity() {
         ttsRuntime?.close()
         ttsRuntime = null
         naraSarDownloadJob?.cancel()
+        sileroVadDownloadJob?.cancel()
+        val activeVoiceCaptureJob = audioCaptureJob
+        val activeSileroVadRuntime = sileroVadRuntime
+        sileroVadRuntime = null
+        if (activeSileroVadRuntime != null) {
+            nativeCleanupScope.launch {
+                activeVoiceCaptureJob?.cancelAndJoin()
+                activeSileroVadRuntime.close()
+            }
+        }
         val activeNaraSarRuntime = naraSarRuntime
         naraSarRuntime = null
         if (activeNaraSarRuntime != null) {
@@ -3575,6 +3849,8 @@ class MainActivity : ComponentActivity() {
         const val MAX_REJECTED_AGENT_TOOL_ROUNDS = 2
         const val MAX_AGENT_TOOL_BATCH_SIZE = 4
         const val TTS_PREFERENCES = "nexus_tts_settings"
+        const val VOICE_PREFERENCES = "nexus_voice_settings"
+        const val HANDS_FREE_VAD_KEY = "hands_free_vad_enabled"
         const val TTS_VOICE_KEY = "voice_id"
         const val AUTO_SPEAK_KEY = "auto_speak_replies"
         const val MAX_TTS_TEXT_CHARACTERS = 3_000

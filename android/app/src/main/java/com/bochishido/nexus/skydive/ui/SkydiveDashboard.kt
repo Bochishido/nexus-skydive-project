@@ -284,6 +284,14 @@ fun SkydiveDashboard(
     isDownloadingNaraSar: Boolean,
     naraSarDownloadStatus: String,
     naraSarDownloadProgress: String,
+    sileroVadInstalled: Boolean,
+    isDownloadingSileroVad: Boolean,
+    sileroVadDownloadStatus: String,
+    sileroVadDownloadProgress: String,
+    handsFreeVadEnabled: Boolean,
+    voiceActivityStatus: String,
+    onDownloadSileroVad: () -> Unit,
+    onSetHandsFreeVadEnabled: (Boolean) -> Unit,
     offlineAudioTranscriptionEnabled: Boolean,
     onSetOfflineAudioTranscriptionEnabled: (Boolean) -> Unit,
     onDownloadNaraSar: () -> Unit,
@@ -615,6 +623,9 @@ fun SkydiveDashboard(
                         cloudAudioTranscriptionEnabled, isCheckingAudioTranscription, audioTranscriptionStatus,
                         audioTranscriptOutput, audioChunksDropped,
                         naraSarInstalled, isDownloadingNaraSar, naraSarDownloadStatus, naraSarDownloadProgress,
+                        sileroVadInstalled, isDownloadingSileroVad, sileroVadDownloadStatus,
+                        sileroVadDownloadProgress, handsFreeVadEnabled, voiceActivityStatus,
+                        onDownloadSileroVad, onSetHandsFreeVadEnabled,
                         offlineAudioTranscriptionEnabled, onSetOfflineAudioTranscriptionEnabled, onDownloadNaraSar,
                         onSetCloudAudioTranscriptionEnabled,
                         onStartMicrophoneCapture, onStopMicrophoneCapture,
@@ -1589,6 +1600,14 @@ private fun DashboardPage(
     isDownloadingNaraSar: Boolean,
     naraSarDownloadStatus: String,
     naraSarDownloadProgress: String,
+    sileroVadInstalled: Boolean,
+    isDownloadingSileroVad: Boolean,
+    sileroVadDownloadStatus: String,
+    sileroVadDownloadProgress: String,
+    handsFreeVadEnabled: Boolean,
+    voiceActivityStatus: String,
+    onDownloadSileroVad: () -> Unit,
+    onSetHandsFreeVadEnabled: (Boolean) -> Unit,
     offlineAudioTranscriptionEnabled: Boolean,
     onSetOfflineAudioTranscriptionEnabled: (Boolean) -> Unit,
     onDownloadNaraSar: () -> Unit,
@@ -1719,6 +1738,49 @@ private fun DashboardPage(
             }
             if (naraSarDownloadProgress.isNotBlank()) Text(naraSarDownloadProgress, color = Blue, fontSize = 10.sp)
             if (!naraSarInstalled || isDownloadingNaraSar) Text(naraSarDownloadStatus, color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+
+            OutlinedButton(
+                onClick = onDownloadSileroVad,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !sileroVadInstalled && !isDownloadingSileroVad && !isCapturingAudio,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = SeaGlass),
+            ) {
+                Text(
+                    if (isDownloadingSileroVad) "Downloading local VAD…"
+                    else if (sileroVadInstalled) "Silero VAD installed"
+                    else "Download local speech detector · 1.25 MB",
+                )
+            }
+            if (sileroVadDownloadProgress.isNotBlank()) {
+                Text(sileroVadDownloadProgress, color = Blue, fontSize = 10.sp)
+            }
+            if (!sileroVadInstalled || isDownloadingSileroVad) {
+                Text(sileroVadDownloadStatus, color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = handsFreeVadEnabled,
+                    onCheckedChange = onSetHandsFreeVadEnabled,
+                    enabled = naraSarInstalled && offlineAudioTranscriptionEnabled &&
+                        sileroVadInstalled && !isCapturingAudio && !isDownloadingSileroVad,
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Hands-free turn detection", color = Paper, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        if (handsFreeVadEnabled) {
+                            "On · local speech detection and silence-based turn completion"
+                        } else {
+                            "Off · microphone uses completed chunks"
+                        },
+                        color = if (handsFreeVadEnabled) SeaGlass else Muted,
+                        fontSize = 10.sp,
+                    )
+                }
+            }
+            Text(voiceActivityStatus, color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
 
             Row(
                 Modifier.fillMaxWidth(),
