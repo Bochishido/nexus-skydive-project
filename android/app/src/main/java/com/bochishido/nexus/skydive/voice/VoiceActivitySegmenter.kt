@@ -200,6 +200,12 @@ class VoiceActivitySegmenter(
         speechActive = true
     }
 
+    private fun confirmSpeechStartIfReady(): Boolean {
+        if (speechStartAnnounced || speechSampleCount < minSpeechSamples) return false
+        speechStartAnnounced = true
+        return true
+    }
+
     private fun appendPreRoll(window: ShortArray, timestampNs: Long) {
         if (maxPreRollWindows == 0) return
         preRoll.addLast(PreRollWindow(window.copyOf(), timestampNs))
