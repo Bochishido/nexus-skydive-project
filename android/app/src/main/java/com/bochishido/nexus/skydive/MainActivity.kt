@@ -2060,9 +2060,9 @@ class MainActivity : ComponentActivity() {
                             runtime.transcribePcm16MonoWav(nextChunk.wavPcm16Mono)
                         }
                         if (transcript.isNotBlank()) {
-                            val entry = "Nara SAR · chunk ${nextChunk.chunkIndex + 1}\\n$transcript"
+                            val entry = "Nara SAR · chunk ${nextChunk.chunkIndex + 1}\n$transcript"
                             audioTranscriptOutput =
-                                (audioTranscriptOutput + (if (audioTranscriptOutput.isBlank()) "" else "\\n\\n") + entry)
+                                (audioTranscriptOutput + (if (audioTranscriptOutput.isBlank()) "" else "\n\n") + entry)
                                     .takeLast(MAX_AUDIO_TRANSCRIPT_CHARS)
                             if (nextChunk.voiceTurnId != null) {
                                 handleHandsFreeVoiceTranscriptAssembly(
