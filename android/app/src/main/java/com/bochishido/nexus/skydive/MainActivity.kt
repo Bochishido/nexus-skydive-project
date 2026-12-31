@@ -233,6 +233,8 @@ class MainActivity : ComponentActivity() {
     private var sileroVadDownloadProgress by mutableStateOf("")
     private var handsFreeVadEnabled by mutableStateOf(false)
     private var handsFreeConversationEnabled by mutableStateOf(false)
+    private var microphoneForegroundServiceActive = false
+    private var microphoneForegroundServiceRequested = false
     private var voiceActivityStatus by mutableStateOf("Voice activity detection is off.")
     private val handsFreeVoiceTurnQueue = HandsFreeVoiceTurnQueue()
     private var handsFreeVoiceTurnJob: Job? = null
@@ -255,11 +257,15 @@ class MainActivity : ComponentActivity() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             if (intent?.action != ScreenCaptureService.ACTION_STATUS_CHANGED) return
             val active = intent.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false)
+            val microphoneActive = intent.getBooleanExtra(ScreenCaptureService.EXTRA_MICROPHONE_ACTIVE, false)
+            val microphoneWasActive = intent.getBooleanExtra(ScreenCaptureService.EXTRA_MICROPHONE_WAS_ACTIVE, false)
+            microphoneForegroundServiceActive = microphoneActive
+            if (!microphoneActive && microphoneWasActive) microphoneForegroundServiceRequested = false
             isScreenSharing = active
             if (!active) screenShareStartedWithMicrophone = false
-            if (active && isCapturingAudio && !screenShareStartedWithMicrophone) {
+            if (active && isCapturingAudio && !microphoneActive) {
                 stopMicrophoneCapture(flushPartial = false)
-                audioCaptureStatus = "Screen sharing started without the microphone foreground-service type. Restart sharing after starting Listen to use voice in the background."
+                audioCaptureStatus = "Screen sharing started without a microphone foreground-service session. Voice capture was stopped."
             }
             screenShareStatus = intent.getStringExtra(ScreenCaptureService.EXTRA_STATUS)
                 ?: if (active) "Screen sharing active." else "Screen sharing stopped."
@@ -272,7 +278,12 @@ class MainActivity : ComponentActivity() {
                 latestScreenFrame = null
                 hasLatestScreenFrame = false
                 ScreenFrameDelivery.clearPending()
-                if (isCapturingAudio && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                if (isCapturingAudio && microphoneWasActive && !microphoneActive) {
+                    stopMicrophoneCapture(flushPartial = false)
+                    audioCaptureStatus = "The foreground microphone session stopped. Audio capture was stopped as well."
+                } else if (isCapturingAudio && !microphoneActive &&
+                    !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                ) {
                     stopMicrophoneCapture(flushPartial = false)
                 }
             }
@@ -532,11 +543,13 @@ class MainActivity : ComponentActivity() {
             } else {
                 "Not installed. Optional one-time download is about 1.25 MB; no weights are bundled in the APK."
             }
-            if (!installed && handsFreeVadEnabled) {
+            if (!installed && (handsFreeVadEnabled || handsFreeConversationEnabled)) {
                 handsFreeVadEnabled = false
+                handsFreeConversationEnabled = false
                 getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
                     .edit()
                     .putBoolean(HANDS_FREE_VAD_KEY, false)
+                    .putBoolean(HANDS_FREE_CONVERSATION_KEY, false)
                     .apply()
             }
         }
@@ -550,11 +563,13 @@ class MainActivity : ComponentActivity() {
             } else {
                 "Not installed. The one-time download is approximately 450 MB; no model weights are bundled in the APK."
             }
-            if (!installed && handsFreeVadEnabled) {
+            if (!installed && (handsFreeVadEnabled || handsFreeConversationEnabled)) {
                 handsFreeVadEnabled = false
+                handsFreeConversationEnabled = false
                 getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
                     .edit()
                     .putBoolean(HANDS_FREE_VAD_KEY, false)
+                    .putBoolean(HANDS_FREE_CONVERSATION_KEY, false)
                     .apply()
                 voiceActivityStatus = "Hands-free turns were disabled because the offline Nara SAR model is unavailable."
             }
@@ -567,6 +582,14 @@ class MainActivity : ComponentActivity() {
                 ttsDownloadStatus = if (installed) {
                     "Offline voice ready. Speech is synthesized locally on this phone."
                 } else {
+                    if (handsFreeConversationEnabled) {
+                        handsFreeConversationEnabled = false
+                        getSharedPreferences(VOICE_PREFERENCES, MODE_PRIVATE)
+                            .edit()
+                            .putBoolean(HANDS_FREE_CONVERSATION_KEY, false)
+                            .apply()
+                        voiceActivityStatus = "Hands-free conversation was disabled because the selected offline voice is unavailable."
+                    }
                     "Offline speech is not set up. Choose a voice and confirm its one-time download."
                 }
             }
@@ -1553,6 +1576,20 @@ class MainActivity : ComponentActivity() {
             voiceActivityStatus = "The local chat model is not initialized. Voice turns will not be auto-sent."
             return
         }
+        if (useHandsFreeConversation && !isScreenSharing) {
+            try {
+                microphoneForegroundServiceRequested = true
+                ContextCompat.startForegroundService(
+                    applicationContext,
+                    ScreenCaptureService.microphoneOnlyIntent(this),
+                )
+            } catch (failure: Exception) {
+                microphoneForegroundServiceRequested = false
+                voiceActivityStatus =
+                    "Android could not start the microphone foreground service: ${failure.message ?: failure.javaClass.simpleName}"
+                return
+            }
+        }
 
         audioStopRequested = false
         audioFramesCaptured = 0L
@@ -1772,6 +1809,14 @@ class MainActivity : ComponentActivity() {
                     audioCaptureStatus = "Microphone capture stopped."
                 }
                 audioCaptureJob = null
+                if (microphoneForegroundServiceRequested) {
+                    if (isScreenSharing) {
+                        startService(ScreenCaptureService.stopMicrophoneKeepProjectionIntent(this@MainActivity))
+                    } else {
+                        startService(ScreenCaptureService.stopIntent(this@MainActivity))
+                    }
+                    microphoneForegroundServiceRequested = false
+                }
             }
         }
     }
@@ -1954,33 +1999,38 @@ class MainActivity : ComponentActivity() {
     private fun scheduleHandsFreeVoiceTurnWorker() {
         if (handsFreeVoiceTurnJob?.isActive == true) return
         handsFreeVoiceTurnJob = activityScope.launch {
-            while (true) {
-                val turn = handsFreeVoiceTurnQueue.poll() ?: break
-                if (!handsFreeConversationEnabled) {
-                    appendVoiceTranscriptToDraft(turn.transcript)
-                    continue
+            try {
+                while (true) {
+                    val turn = handsFreeVoiceTurnQueue.poll() ?: break
+                    if (!handsFreeConversationEnabled) {
+                        appendVoiceTranscriptToDraft(turn.transcript)
+                        continue
+                    }
+                    chatJob?.join()
+                    if (!handsFreeConversationEnabled) {
+                        appendVoiceTranscriptToDraft(turn.transcript)
+                        continue
+                    }
+                    if (runtimeViewModel.pendingAgentToolProposal != null) {
+                        appendVoiceTranscriptToDraft(turn.transcript)
+                        voiceActivityStatus = "A device action is awaiting approval. This voice turn was saved to the draft, not executed."
+                        continue
+                    }
+                    if (!sendVoiceChatMessage(turn.transcript)) {
+                        appendVoiceTranscriptToDraft(turn.transcript)
+                        voiceActivityStatus = "The local model is unavailable or busy. This voice turn was saved to the editable draft."
+                        continue
+                    }
+                    val responseJob = chatJob
+                    responseJob?.join()
+                    val playbackJob = ttsJob
+                    playbackJob?.join()
                 }
-                chatJob?.join()
-                if (!handsFreeConversationEnabled) {
-                    appendVoiceTranscriptToDraft(turn.transcript)
-                    continue
-                }
-                if (runtimeViewModel.pendingAgentToolProposal != null) {
-                    appendVoiceTranscriptToDraft(turn.transcript)
-                    voiceActivityStatus = "A device action is awaiting approval. This voice turn was saved to the draft, not executed."
-                    continue
-                }
-                if (!sendVoiceChatMessage(turn.transcript)) {
-                    appendVoiceTranscriptToDraft(turn.transcript)
-                    voiceActivityStatus = "The local model is unavailable or busy. This voice turn was saved to the editable draft."
-                    continue
-                }
-                val responseJob = chatJob
-                responseJob?.join()
-                val playbackJob = ttsJob
-                playbackJob?.join()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } finally {
+                handsFreeVoiceTurnJob = null
             }
-            handsFreeVoiceTurnJob = null
         }
     }
 
@@ -2147,17 +2197,30 @@ class MainActivity : ComponentActivity() {
         screenShareStatus = "Waiting for Android's screen-sharing approval…"
         isScreenShareConsentPending = true
         if (isCapturingAudio) {
-            // Start a microphone-only foreground service while the Activity is
-            // still visible. After Android grants projection, the same service
-            // is promoted to the combined microphone + mediaProjection types.
-            startForegroundService(ScreenCaptureService.microphoneOnlyIntent(this))
+            // Start the microphone foreground-service type while the Activity is
+            // visible, then promote the same service after projection consent.
+            try {
+                microphoneForegroundServiceRequested = true
+                ContextCompat.startForegroundService(
+                    applicationContext,
+                    ScreenCaptureService.microphoneOnlyIntent(this),
+                )
+            } catch (failure: Exception) {
+                microphoneForegroundServiceRequested = false
+                screenShareStatus = "Could not prepare microphone capture for screen sharing: ${failure.message ?: failure.javaClass.simpleName}"
+                return
+            }
         }
         screenCaptureLauncher.launch(manager.createScreenCaptureIntent())
     }
 
     private fun stopScreenSharing() {
         if (!isScreenSharing) return
-        startService(ScreenCaptureService.stopIntent(this))
+        if (isCapturingAudio && microphoneForegroundServiceRequested) {
+            startService(ScreenCaptureService.stopProjectionKeepMicrophoneIntent(this))
+        } else {
+            startService(ScreenCaptureService.stopIntent(this))
+        }
         isScreenSharing = false
         screenShareStartedWithMicrophone = false
         screenFrameCollectorJob?.cancel()
@@ -3081,10 +3144,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        // Screen sharing is an explicit MediaProjection foreground-service session.
-        // Its optional microphone remains active only when the service also holds
-        // the microphone foreground-service type.
-        if (!isScreenSharing && !isScreenShareConsentPending) {
+        // A started microphone foreground-service session may continue while the
+        // Activity is stopped. Other microphone sessions remain foreground-only.
+        val keepHandsFreeVoiceSession =
+            handsFreeConversationEnabled && isCapturingAudio && microphoneForegroundServiceRequested
+        if (!isScreenSharing && !isScreenShareConsentPending && !keepHandsFreeVoiceSession) {
             stopMicrophoneCapture(flushPartial = false)
             stopTtsPlayback()
             audioTranscriptionJob?.cancel()
@@ -3116,6 +3180,17 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        handsFreeVoiceTurnJob?.cancel()
+        handsFreeVoiceTurnQueue.clear()
+        if (isCapturingAudio) stopMicrophoneCapture(flushPartial = false)
+        if (microphoneForegroundServiceRequested) {
+            if (isScreenSharing) {
+                startService(ScreenCaptureService.stopMicrophoneKeepProjectionIntent(this))
+            } else {
+                startService(ScreenCaptureService.stopIntent(this))
+            }
+            microphoneForegroundServiceRequested = false
+        }
         importJob?.cancel()
         initializationJob?.cancel()
         inferenceJob?.cancel()
@@ -3595,8 +3670,10 @@ class MainActivity : ComponentActivity() {
             } catch (failure: Exception) {
                 ttsDownloadStatus = "Offline speech failed: ${failure.message ?: failure.javaClass.simpleName}"
             } finally {
-                if (ttsActiveMessageId == messageId) ttsActiveMessageId = null
-                ttsJob = null
+                if (ttsActiveMessageId == messageId) {
+                    ttsActiveMessageId = null
+                    ttsJob = null
+                }
             }
         }
     }

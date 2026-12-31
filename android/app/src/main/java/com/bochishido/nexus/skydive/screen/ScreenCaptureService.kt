@@ -446,6 +446,7 @@ class ScreenCaptureService : Service() {
             stopSelf()
             return
         }
+        stopping = true
         val wasMicrophoneActive = microphoneActive
         microphoneActive = false
         microphoneOnlyMode = false
@@ -466,8 +467,17 @@ class ScreenCaptureService : Service() {
                 microphoneWasActive = wasMicrophoneActive,
             )
         } catch (failure: Exception) {
-            stopCapture(stopProjection = true)
+            releaseProjectionResources(stopProjection = true)
+            sendCaptureStatus(
+                active = false,
+                message = "The microphone stopped and screen sharing could not remain active.",
+                microphoneActive = false,
+                microphoneWasActive = wasMicrophoneActive,
+            )
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
+        } finally {
+            stopping = false
         }
     }
 
