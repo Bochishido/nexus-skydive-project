@@ -3,6 +3,7 @@ package com.bochishido.nexus.skydive
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
@@ -70,20 +71,30 @@ class ProcessRecoveryVerifyInstrumentedTest {
     }
 
     private fun scrollUntilVisible(device: UiDevice, text: String, attempts: Int = 12) {
-        repeat(attempts) {
-            val target = device.findObject(By.text(text))
-            if (target != null && target.visibleBounds.height() > 0) return
+
+    val selector = By.text(text)
+    repeat(attempts) {
+        val target = device.findObject(selector)
+        if (target != null && target.visibleBounds.height() > 0) return
+        val container = device.findObjects(By.scrollable(true).hasDescendant(selector))
+            .filter { it.visibleBounds.width() > 0 && it.visibleBounds.height() > 0 }
+            .minByOrNull { it.visibleBounds.width().toLong() * it.visibleBounds.height().toLong() }
+        if (container != null && container.scroll(Direction.DOWN, 0.55f)) {
+            device.waitForIdle()
+        } else {
             scrollContentDown(device)
         }
-        val target = device.findObject(By.text(text))
-        val visible = target != null && target.visibleBounds.height() > 0
-        if (!visible) captureScrollFailureEvidence(device, text)
-        check(visible) {
-            "UI text did not become visible after scrolling: $text | " +
-                "Display=${device.displayWidth}x${device.displayHeight} | " +
-                "Visible text=${uiTextSnapshot(device)}"
-        }
     }
+    val target = device.findObject(selector)
+    val visible = target != null && target.visibleBounds.height() > 0
+    if (!visible) captureScrollFailureEvidence(device, text)
+    check(visible) {
+        "UI text did not become visible after scrolling: $text | " +
+            "Display=${device.displayWidth}x${device.displayHeight} | " +
+            "Visible text=${uiTextSnapshot(device)}"
+    }
+
+}
 
 
     private fun captureScrollFailureEvidence(device: UiDevice, section: String) {
@@ -117,17 +128,28 @@ class ProcessRecoveryVerifyInstrumentedTest {
         }
     }
 
-    private fun scrollContentUp(device: UiDevice) {
+    private fun scrollScrollableContainer(device: UiDevice, direction: Direction) {
+    val container = device.findObjects(By.scrollable(true))
+        .filter { it.visibleBounds.width() >= device.displayWidth / 2 && it.visibleBounds.height() >= device.displayHeight / 3 }
+        .minByOrNull { it.visibleBounds.width().toLong() * it.visibleBounds.height().toLong() }
+    if (container != null && container.scroll(direction, 0.55f)) {
+        device.waitForIdle()
+    } else {
         val x = device.displayWidth / 2
-        device.swipe(x, (device.displayHeight * 0.35f).toInt(), x, (device.displayHeight * 0.70f).toInt(), 24)
+        val startY = if (direction == Direction.DOWN) device.displayHeight * 0.72f else device.displayHeight * 0.36f
+        val endY = if (direction == Direction.DOWN) device.displayHeight * 0.36f else device.displayHeight * 0.72f
+        device.swipe(x, startY.toInt(), x, endY.toInt(), 36)
         device.waitForIdle()
     }
+}
+
+private fun scrollContentUp(device: UiDevice) {
+    scrollScrollableContainer(device, Direction.UP)
+}
 
     private fun scrollContentDown(device: UiDevice) {
-        val x = device.displayWidth / 2
-        device.swipe(x, (device.displayHeight * 0.70f).toInt(), x, (device.displayHeight * 0.35f).toInt(), 24)
-        device.waitForIdle()
-    }
+    scrollScrollableContainer(device, Direction.DOWN)
+}
 
     private fun clickVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
 
@@ -165,35 +187,48 @@ private fun clickMatchingControl(
     textSelector: BySelector,
     description: String,
 ) {
-    val textBounds = target.visibleBounds
-    check(textBounds.width() > 0 && textBounds.height() > 0) {
+
+    val bounds = target.visibleBounds
+    check(bounds.width() > 0 && bounds.height() > 0) {
         "Target is not visible: $description"
     }
-    val centerX = textBounds.centerX()
-    val centerY = textBounds.centerY()
-    // Compose exposes button labels as non-clickable TextView nodes. Resolve
-    // the smallest clickable ancestor that contains the text node and click
-    // that control instead of calling UiObject2.click() on the label.
-    val clickableControl = device.findObjects(
+    val centerX = bounds.centerX()
+    val centerY = bounds.centerY()
+    if (target.isClickable && target.isEnabled) {
+        target.click()
+        device.waitForIdle()
+        return
+    }
+
+    // Compose labels are often non-clickable TextViews. Find their actual
+    // clickable ancestor, including disabled controls, and never treat a
+    // screen tap on a disabled button as a successful action.
+    val ancestor = device.findObjects(
         By.clickable(true).hasDescendant(textSelector),
     ).asSequence()
         .filter { control ->
-            val bounds = control.visibleBounds
-            control.isEnabled &&
-                bounds.width() > 0 &&
-                bounds.height() > 0 &&
-                bounds.contains(centerX, centerY)
+            val parentBounds = control.visibleBounds
+            parentBounds.width() > 0 &&
+                parentBounds.height() > 0 &&
+                parentBounds.contains(centerX, centerY)
         }
         .minByOrNull { control ->
-            val bounds = control.visibleBounds
-            bounds.width().toLong() * bounds.height().toLong()
+            val parentBounds = control.visibleBounds
+            parentBounds.width().toLong() * parentBounds.height().toLong()
         }
-    when {
-        clickableControl != null -> clickableControl.click()
-        target.isClickable && target.isEnabled -> target.click()
-        else -> check(device.click(centerX, centerY)) {
-            "Clickable parent and coordinate tap were unavailable: $description"
-        }
+    check(ancestor != null) {
+        "No clickable parent contains '$description'. targetClass=${target.className}; " +
+            "targetEnabled=${target.isEnabled}; targetBounds=$bounds; " +
+            "Visible text=${uiTextSnapshot(device)}"
+    }
+    check(ancestor.isEnabled) {
+        "The actual control for '$description' is disabled. " +
+            "controlClass=${ancestor.className}; controlBounds=${ancestor.visibleBounds}; " +
+            "targetBounds=$bounds; Visible text=${uiTextSnapshot(device)}"
+    }
+    check(device.click(centerX, centerY)) {
+        "Android rejected the coordinate tap for enabled control '$description'."
     }
     device.waitForIdle()
+
 }

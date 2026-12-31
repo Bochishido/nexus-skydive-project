@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
@@ -82,7 +83,7 @@ class PermissionDeniedInstrumentedTest {
                 "Android runtime permission dialog did not expose its deny button. " +
                     "Visible text: ${uiTextSnapshot(device)}",
             )
-        clickVisibleText(device, "Deny", 10_000)
+        clickMatchingControl(device, deny, denySelector, "Android runtime permission deny button")
         device.waitForIdle()
 
         // Confirm Android dismissed the system-owned sheet before continuing.
@@ -222,35 +223,48 @@ private fun clickMatchingControl(
     textSelector: BySelector,
     description: String,
 ) {
-    val textBounds = target.visibleBounds
-    check(textBounds.width() > 0 && textBounds.height() > 0) {
+
+    val bounds = target.visibleBounds
+    check(bounds.width() > 0 && bounds.height() > 0) {
         "Target is not visible: $description"
     }
-    val centerX = textBounds.centerX()
-    val centerY = textBounds.centerY()
-    // Compose exposes button labels as non-clickable TextView nodes. Resolve
-    // the smallest clickable ancestor that contains the text node and click
-    // that control instead of calling UiObject2.click() on the label.
-    val clickableControl = device.findObjects(
+    val centerX = bounds.centerX()
+    val centerY = bounds.centerY()
+    if (target.isClickable && target.isEnabled) {
+        target.click()
+        device.waitForIdle()
+        return
+    }
+
+    // Compose labels are often non-clickable TextViews. Find their actual
+    // clickable ancestor, including disabled controls, and never treat a
+    // screen tap on a disabled button as a successful action.
+    val ancestor = device.findObjects(
         By.clickable(true).hasDescendant(textSelector),
     ).asSequence()
         .filter { control ->
-            val bounds = control.visibleBounds
-            control.isEnabled &&
-                bounds.width() > 0 &&
-                bounds.height() > 0 &&
-                bounds.contains(centerX, centerY)
+            val parentBounds = control.visibleBounds
+            parentBounds.width() > 0 &&
+                parentBounds.height() > 0 &&
+                parentBounds.contains(centerX, centerY)
         }
         .minByOrNull { control ->
-            val bounds = control.visibleBounds
-            bounds.width().toLong() * bounds.height().toLong()
+            val parentBounds = control.visibleBounds
+            parentBounds.width().toLong() * parentBounds.height().toLong()
         }
-    when {
-        clickableControl != null -> clickableControl.click()
-        target.isClickable && target.isEnabled -> target.click()
-        else -> check(device.click(centerX, centerY)) {
-            "Clickable parent and coordinate tap were unavailable: $description"
-        }
+    check(ancestor != null) {
+        "No clickable parent contains '$description'. targetClass=${target.className}; " +
+            "targetEnabled=${target.isEnabled}; targetBounds=$bounds; " +
+            "Visible text=${uiTextSnapshot(device)}"
+    }
+    check(ancestor.isEnabled) {
+        "The actual control for '$description' is disabled. " +
+            "controlClass=${ancestor.className}; controlBounds=${ancestor.visibleBounds}; " +
+            "targetBounds=$bounds; Visible text=${uiTextSnapshot(device)}"
+    }
+    check(device.click(centerX, centerY)) {
+        "Android rejected the coordinate tap for enabled control '$description'."
     }
     device.waitForIdle()
+
 }

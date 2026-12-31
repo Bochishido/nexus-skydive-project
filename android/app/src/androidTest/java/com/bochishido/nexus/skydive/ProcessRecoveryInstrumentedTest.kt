@@ -3,6 +3,7 @@ package com.bochishido.nexus.skydive
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
@@ -46,16 +47,31 @@ class ProcessRecoveryInstrumentedTest {
             Until.findObject(By.text("Create local task proposal")),
             15_000,
         ) ?: error("Local task creation button was not present. | Visible text: ${uiTextSnapshot(device)}")
-        check(createTaskButton.isEnabled) {
-            "Local task creation button is disabled. | Visible text: ${uiTextSnapshot(device)}"
-        }
+        // Enabled state is checked on the actual Compose Button below, not its label TextView.
         val createTaskBounds = createTaskButton.visibleBounds
         check(createTaskBounds.width() > 0 && createTaskBounds.height() > 0) {
             "Local task creation button is not visible."
         }
+        val createParent = device.findObjects(
+            By.clickable(true).hasDescendant(By.text("Create local task proposal")),
+        ).filter { it.visibleBounds.contains(createTaskBounds.centerX(), createTaskBounds.centerY()) }
+            .minByOrNull { it.visibleBounds.width().toLong() * it.visibleBounds.height().toLong() }
+        check(createParent != null && createParent.isEnabled) {
+            "The actual local-task submit button is not enabled. " +
+                "labelEnabled=${createTaskButton.isEnabled}; " +
+                "parentEnabled=${createParent?.isEnabled}; " +
+                "Visible text=${uiTextSnapshot(device)}"
+        }
         check(createTaskButton.isEnabled) { "Local task creation button became disabled before the tap." }
         captureEvidence(device, context, "15-local-task-form-before-create.jpg")
-        // Use the semantic button accessibility action instead of a screen coordinate.
+        // Preserve the accessibility hierarchy with the form screenshot so a disabled
+        // parent or duplicate label is distinguishable from a failed coordinate tap.
+        val formEvidenceDirectory = File(
+            context.getExternalFilesDir(null) ?: context.filesDir,
+            "pec-m1-5",
+        )
+        check(formEvidenceDirectory.exists() || formEvidenceDirectory.mkdirs())
+        device.dumpWindowHierarchy(File(formEvidenceDirectory, "15-local-task-form-before-create.xml"))
         clickVisibleText(device, "Create local task proposal", 15_000)
         device.waitForIdle()
         // The transition status lives below the creation form in the scrollable Tasks page.
@@ -144,25 +160,41 @@ private fun scrollUntilVisibleUpContaining(device: UiDevice, text: String, attem
 }
 
 private fun scrollToTop(device: UiDevice) {
-    val x = device.displayWidth / 2
-    val startY = (device.displayHeight * 0.28f).toInt()
-    val endY = (device.displayHeight * 0.82f).toInt()
-    repeat(6) {
-        device.swipe(x, startY, x, endY, 12)
-        device.waitForIdle()
-    }
+    repeat(8) { scrollPageContainer(device, Direction.UP, 0.65f) }
 }
 
 private fun scrollContentUp(device: UiDevice) {
+    scrollPageContainer(device, Direction.UP)
+}
+
+private fun scrollPageContainer(
+    device: UiDevice,
+    direction: Direction,
+    percent: Float = 0.55f,
+) {
+    val container = device.findObjects(By.scrollable(true))
+        .filter { candidate ->
+            val bounds = candidate.visibleBounds
+            bounds.width() >= device.displayWidth / 2 &&
+                bounds.height() >= device.displayHeight / 3
+        }
+        .maxByOrNull { candidate ->
+            val bounds = candidate.visibleBounds
+            bounds.width().toLong() * bounds.height().toLong()
+        }
+    if (container != null && container.scroll(direction, percent)) {
+        device.waitForIdle()
+        return
+    }
     val x = device.displayWidth / 2
-    device.swipe(x, (device.displayHeight * 0.57f).toInt(), x, (device.displayHeight * 0.70f).toInt(), 12)
+    val startY = if (direction == Direction.DOWN) device.displayHeight * 0.72f else device.displayHeight * 0.36f
+    val endY = if (direction == Direction.DOWN) device.displayHeight * 0.36f else device.displayHeight * 0.72f
+    device.swipe(x, startY.toInt(), x, endY.toInt(), 36)
     device.waitForIdle()
 }
 
 private fun scrollContentDown(device: UiDevice) {
-    val x = device.displayWidth / 2
-    device.swipe(x, (device.displayHeight * 0.70f).toInt(), x, (device.displayHeight * 0.57f).toInt(), 12)
-    device.waitForIdle()
+    scrollPageContainer(device, Direction.DOWN)
 }
 
 private fun waitForVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
@@ -217,35 +249,48 @@ private fun clickMatchingControl(
     textSelector: BySelector,
     description: String,
 ) {
-    val textBounds = target.visibleBounds
-    check(textBounds.width() > 0 && textBounds.height() > 0) {
+
+    val bounds = target.visibleBounds
+    check(bounds.width() > 0 && bounds.height() > 0) {
         "Target is not visible: $description"
     }
-    val centerX = textBounds.centerX()
-    val centerY = textBounds.centerY()
-    // Compose exposes button labels as non-clickable TextView nodes. Resolve
-    // the smallest clickable ancestor that contains the text node and click
-    // that control instead of calling UiObject2.click() on the label.
-    val clickableControl = device.findObjects(
+    val centerX = bounds.centerX()
+    val centerY = bounds.centerY()
+    if (target.isClickable && target.isEnabled) {
+        target.click()
+        device.waitForIdle()
+        return
+    }
+
+    // Compose labels are often non-clickable TextViews. Find their actual
+    // clickable ancestor, including disabled controls, and never treat a
+    // screen tap on a disabled button as a successful action.
+    val ancestor = device.findObjects(
         By.clickable(true).hasDescendant(textSelector),
     ).asSequence()
         .filter { control ->
-            val bounds = control.visibleBounds
-            control.isEnabled &&
-                bounds.width() > 0 &&
-                bounds.height() > 0 &&
-                bounds.contains(centerX, centerY)
+            val parentBounds = control.visibleBounds
+            parentBounds.width() > 0 &&
+                parentBounds.height() > 0 &&
+                parentBounds.contains(centerX, centerY)
         }
         .minByOrNull { control ->
-            val bounds = control.visibleBounds
-            bounds.width().toLong() * bounds.height().toLong()
+            val parentBounds = control.visibleBounds
+            parentBounds.width().toLong() * parentBounds.height().toLong()
         }
-    when {
-        clickableControl != null -> clickableControl.click()
-        target.isClickable && target.isEnabled -> target.click()
-        else -> check(device.click(centerX, centerY)) {
-            "Clickable parent and coordinate tap were unavailable: $description"
-        }
+    check(ancestor != null) {
+        "No clickable parent contains '$description'. targetClass=${target.className}; " +
+            "targetEnabled=${target.isEnabled}; targetBounds=$bounds; " +
+            "Visible text=${uiTextSnapshot(device)}"
+    }
+    check(ancestor.isEnabled) {
+        "The actual control for '$description' is disabled. " +
+            "controlClass=${ancestor.className}; controlBounds=${ancestor.visibleBounds}; " +
+            "targetBounds=$bounds; Visible text=${uiTextSnapshot(device)}"
+    }
+    check(device.click(centerX, centerY)) {
+        "Android rejected the coordinate tap for enabled control '$description'."
     }
     device.waitForIdle()
+
 }
