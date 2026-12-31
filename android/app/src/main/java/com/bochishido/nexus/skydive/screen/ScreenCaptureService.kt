@@ -592,7 +592,6 @@ class ScreenCaptureService : Service() {
         const val EXTRA_MICROPHONE_WAS_ACTIVE = "screen_capture_microphone_was_active"
         const val EXTRA_RESULT_CODE = "screen_capture_result_code"
         const val EXTRA_RESULT_DATA = "screen_capture_result_data"
-        const val EXTRA_MICROPHONE_ACTIVE = "screen_capture_microphone_active"
         private const val CHANNEL_ID = "nexus_screen_sharing"
         private const val NOTIFICATION_ID = 2401
         private const val STOP_REQUEST_CODE = 2402
