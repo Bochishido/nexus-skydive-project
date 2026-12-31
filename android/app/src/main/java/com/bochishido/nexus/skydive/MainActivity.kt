@@ -102,6 +102,8 @@ import com.bochishido.nexus.skydive.voice.SpeechSegmentWavEncoder
 import com.bochishido.nexus.skydive.voice.VoiceActivitySegmenter
 import com.bochishido.nexus.skydive.voice.HandsFreeVoiceTurnQueue
 import com.bochishido.nexus.skydive.voice.HandsFreeVoiceTurnOffer
+import com.bochishido.nexus.skydive.voice.HandsFreeVoiceTranscriptAssembler
+import com.bochishido.nexus.skydive.voice.HandsFreeVoiceTranscriptAssembly
 import com.bochishido.nexus.skydive.core.CoreApiException
 import com.bochishido.nexus.skydive.core.CoreConnectionConfig
 import com.bochishido.nexus.skydive.core.CoreEndpointPolicy
@@ -237,6 +239,7 @@ class MainActivity : ComponentActivity() {
     private var microphoneForegroundServiceRequested = false
     private var voiceActivityStatus by mutableStateOf("Voice activity detection is off.")
     private val handsFreeVoiceTurnQueue = HandsFreeVoiceTurnQueue()
+    private val handsFreeVoiceTranscriptAssembler = HandsFreeVoiceTranscriptAssembler()
     private var handsFreeVoiceTurnJob: Job? = null
     private var sileroVadModelStore: SileroVadModelStore? = null
     private var sileroVadRuntime: SileroVadRuntime? = null
@@ -1592,8 +1595,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         val useHandsFreeConversation = handsFreeConversationEnabled && useHandsFreeVad
-        val handsFreeVoiceSessionId =
-            if (useHandsFreeConversation) UUID.randomUUID().toString() else null
+        var activeVoiceTurnId: String? = null
         if (handsFreeConversationEnabled && !useHandsFreeConversation) {
             voiceActivityStatus = "Hands-free conversation requires verified offline speech recognition and VAD."
             return
@@ -1709,6 +1711,9 @@ class MainActivity : ComponentActivity() {
                                     }
 
                                     if (update.speechStarted) {
+                                        if (useHandsFreeConversation && activeVoiceTurnId == null) {
+                                            activeVoiceTurnId = UUID.randomUUID().toString()
+                                        }
                                         voiceActivityStatus = "Speech detected · waiting for end of your turn."
                                         if (ttsJob?.isActive == true && frame.echoCancellationEnabled) {
                                             stopTtsPlayback()
@@ -1725,15 +1730,20 @@ class MainActivity : ComponentActivity() {
                                             val completedChunk = SpeechSegmentWavEncoder.encode(
                                                 completedSegment,
                                                 nextSpeechChunkIndex++,
+                                                voiceTurnId = activeVoiceTurnId,
                                             )
-                                            submitOfflineAudioChunk(
-                                                completedChunk,
-                                                localRuntime,
-                                                voiceSessionId = handsFreeVoiceSessionId,
-                                            )
+                                            submitOfflineAudioChunk(completedChunk, localRuntime)
                                         } finally {
                                             completedSegment.pcm16.fill(0)
                                         }
+                                    }
+                                    if (update.speechEnded && useHandsFreeConversation) {
+                                        activeVoiceTurnId?.let { turnId ->
+                                            handleHandsFreeVoiceTranscriptAssembly(
+                                                handsFreeVoiceTranscriptAssembler.endTurn(turnId),
+                                            )
+                                        }
+                                        activeVoiceTurnId = null
                                     }
                                 }
                                 if (ttsJob?.isActive != true &&
@@ -1802,12 +1812,9 @@ class MainActivity : ComponentActivity() {
                             val completedChunk = SpeechSegmentWavEncoder.encode(
                                 finalSpeechSegment,
                                 nextSpeechChunkIndex++,
+                                voiceTurnId = activeVoiceTurnId,
                             )
-                            submitOfflineAudioChunk(
-                                completedChunk,
-                                localRuntime,
-                                voiceSessionId = handsFreeVoiceSessionId,
-                            )
+                            submitOfflineAudioChunk(completedChunk, localRuntime)
                         }
                     } finally {
                         finalSpeechSegment.pcm16.fill(0)
@@ -1816,6 +1823,17 @@ class MainActivity : ComponentActivity() {
                     audioTranscriptionStatus = "Stopped. No completed speech turn was ready for transcription."
                 }
 
+                if (useHandsFreeConversation) {
+                    activeVoiceTurnId?.let { turnId ->
+                        val assembly = if (audioStopRequested && flushPartialAudioOnStop) {
+                            handsFreeVoiceTranscriptAssembler.endTurn(turnId)
+                        } else {
+                            handsFreeVoiceTranscriptAssembler.abortTurn(turnId)
+                        }
+                        handleHandsFreeVoiceTranscriptAssembly(assembly)
+                    }
+                    activeVoiceTurnId = null
+                }
                 segmenter?.reset()
                 vadWindowBuffer?.reset()
                 if (useHandsFreeVad) {
@@ -1927,16 +1945,76 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun handleHandsFreeVoiceTranscriptAssembly(
+        assembly: HandsFreeVoiceTranscriptAssembly?,
+    ) {
+        if (assembly == null) return
+        val transcript = assembly.transcript.trim()
+        if (transcript.isBlank()) {
+            audioTranscriptionStatus =
+                "Speech turn finished without a usable transcript. Nothing was sent to the local model."
+            return
+        }
+        if (!assembly.isComplete || !handsFreeConversationEnabled) {
+            appendVoiceTranscriptToDraft(transcript)
+            audioTranscriptionStatus = if (assembly.isComplete) {
+                "Recognized turn saved to the editable draft because hands-free conversation is off."
+            } else {
+                "The full speech turn could not be decoded reliably. Partial text was saved to the editable draft and not auto-sent."
+            }
+            return
+        }
+
+        when (handsFreeVoiceTurnQueue.offer(assembly.turnId, transcript)) {
+            HandsFreeVoiceTurnOffer.ACCEPTED -> {
+                audioTranscriptionStatus =
+                    "Nara SAR finished the full speech turn. Sending it to the local model."
+                scheduleHandsFreeVoiceTurnWorker()
+            }
+            HandsFreeVoiceTurnOffer.QUEUE_FULL -> {
+                appendVoiceTranscriptToDraft(transcript)
+                audioTranscriptionStatus =
+                    "The voice-response queue is full. This transcript was preserved in the editable draft instead of being auto-sent."
+            }
+            HandsFreeVoiceTurnOffer.DUPLICATE -> {
+                audioTranscriptionStatus = "Duplicate recognized speech turn ignored."
+            }
+            HandsFreeVoiceTurnOffer.EMPTY -> Unit
+            HandsFreeVoiceTurnOffer.INVALID -> {
+                appendVoiceTranscriptToDraft(transcript)
+                audioTranscriptionStatus =
+                    "Transcript exceeded the voice turn limit and was preserved in the editable draft."
+            }
+        }
+    }
+
     private fun submitOfflineAudioChunk(
         chunk: AudioPcmWavChunk,
         runtime: NaraSarAsrRuntime?,
-        voiceSessionId: String? = null,
     ) {
+        val voiceTurnId = chunk.voiceTurnId
+        if (voiceTurnId != null && !handsFreeVoiceTranscriptAssembler.registerSegment(voiceTurnId)) {
+            chunk.wavPcm16Mono.fill(0)
+            audioChunksDropped += 1L
+            audioTranscriptionStatus =
+                "The local voice-turn buffer reached its limit. This speech was not partially auto-sent."
+            return
+        }
         if (!offlineAudioTranscriptionEnabled) {
+            if (voiceTurnId != null) {
+                handleHandsFreeVoiceTranscriptAssembly(
+                    handsFreeVoiceTranscriptAssembler.failSegment(voiceTurnId),
+                )
+            }
             chunk.wavPcm16Mono.fill(0)
             return
         }
         if (runtime == null) {
+            if (voiceTurnId != null) {
+                handleHandsFreeVoiceTranscriptAssembly(
+                    handsFreeVoiceTranscriptAssembler.failSegment(voiceTurnId),
+                )
+            }
             chunk.wavPcm16Mono.fill(0)
             audioChunksDropped += 1L
             audioTranscriptionStatus = "Offline Nara SAR runtime was unavailable. This audio chunk was discarded locally."
@@ -1945,6 +2023,11 @@ class MainActivity : ComponentActivity() {
         if (!offlineAudioChunkQueue.offer(chunk)) {
             // One active decode plus one waiting chunk is the hard memory bound.
             // Rejecting the newest chunk preserves FIFO ordering for accepted audio.
+            if (voiceTurnId != null) {
+                handleHandsFreeVoiceTranscriptAssembly(
+                    handsFreeVoiceTranscriptAssembler.failSegment(voiceTurnId),
+                )
+            }
             chunk.wavPcm16Mono.fill(0)
             audioChunksDropped += 1L
             audioTranscriptionStatus =
@@ -1953,7 +2036,7 @@ class MainActivity : ComponentActivity() {
         }
         if (audioTranscriptionJob?.isActive == true) {
             audioTranscriptionStatus =
-                "Nara SAR is decoding locally. One completed chunk is buffered for the next turn."
+                "Nara SAR is decoding locally. One completed chunk is buffered for the active speech turn."
             return
         }
 
@@ -1972,37 +2055,24 @@ class MainActivity : ComponentActivity() {
                             audioTranscriptOutput =
                                 (audioTranscriptOutput + (if (audioTranscriptOutput.isBlank()) "" else "\n\n") + entry)
                                     .takeLast(MAX_AUDIO_TRANSCRIPT_CHARS)
-                            if (handsFreeConversationEnabled) {
-                                val turnId = voiceSessionId?.let { "$it:${nextChunk.chunkIndex}" }
-                                    ?: UUID.randomUUID().toString()
-                                val offer = handsFreeVoiceTurnQueue.offer(turnId, transcript)
-                                when (offer) {
-                                    HandsFreeVoiceTurnOffer.ACCEPTED -> {
-                                        audioTranscriptionStatus =
-                                            "Nara SAR offline · ${nextChunk.durationMs} ms · recognized turn queued for local conversation."
-                                        scheduleHandsFreeVoiceTurnWorker()
-                                    }
-                                    HandsFreeVoiceTurnOffer.QUEUE_FULL -> {
-                                        appendVoiceTranscriptToDraft(transcript)
-                                        audioTranscriptionStatus =
-                                            "The voice-response queue is full. This transcript was preserved in the editable draft instead of being auto-sent."
-                                    }
-                                    HandsFreeVoiceTurnOffer.DUPLICATE -> {
-                                        audioTranscriptionStatus = "Duplicate recognized turn ignored."
-                                    }
-                                    HandsFreeVoiceTurnOffer.EMPTY -> Unit
-                                    HandsFreeVoiceTurnOffer.INVALID -> {
-                                        appendVoiceTranscriptToDraft(transcript)
-                                        audioTranscriptionStatus =
-                                            "Transcript exceeded the voice turn limit and was preserved in the editable draft."
-                                    }
-                                }
+                            if (nextChunk.voiceTurnId != null) {
+                                handleHandsFreeVoiceTranscriptAssembly(
+                                    handsFreeVoiceTranscriptAssembler.completeSegment(
+                                        nextChunk.voiceTurnId,
+                                        transcript,
+                                    ),
+                                )
                             } else {
                                 appendVoiceTranscriptToDraft(transcript)
                                 audioTranscriptionStatus =
                                     "Nara SAR offline · ${nextChunk.durationMs} ms · transcript added to the editable chat draft. Review it before sending."
                             }
                         } else {
+                            if (nextChunk.voiceTurnId != null) {
+                                handleHandsFreeVoiceTranscriptAssembly(
+                                    handsFreeVoiceTranscriptAssembler.failSegment(nextChunk.voiceTurnId),
+                                )
+                            }
                             audioTranscriptionStatus =
                                 "Nara SAR finished this chunk but returned no speech. No draft text was added."
                         }
@@ -2024,6 +2094,11 @@ class MainActivity : ComponentActivity() {
                         }
                         break
                     } catch (failure: Exception) {
+                        if (nextChunk.voiceTurnId != null) {
+                            handleHandsFreeVoiceTranscriptAssembly(
+                                handsFreeVoiceTranscriptAssembler.failSegment(nextChunk.voiceTurnId),
+                            )
+                        }
                         audioTranscriptionStatus =
                             "Offline Nara SAR failed: ${failure.message ?: failure.javaClass.simpleName}"
                     } finally {
@@ -2088,6 +2163,7 @@ class MainActivity : ComponentActivity() {
         offlineAudioChunkQueue.drain().forEach { pending ->
             pending.wavPcm16Mono.fill(0)
         }
+        handsFreeVoiceTranscriptAssembler.clear()
     }
 
     private fun submitAudioChunk(chunk: AudioPcmWavChunk) {
