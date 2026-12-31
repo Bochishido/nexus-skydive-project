@@ -194,7 +194,14 @@ run_instrumentation_suite yuv-jpeg-encoding "com.bochishido.nexus.skydive.camera
 run_instrumentation_suite live-video-model-bridge "com.bochishido.nexus.skydive.camera.LiveVideoCameraInstrumentedTest"
 adb shell am force-stop "$app_package"
 adb shell pm revoke "$app_package" android.permission.CAMERA >/dev/null 2>&1 || true
-camera_permission_state="$(adb shell pm check-permission android.permission.CAMERA "$app_package" | tr -d '\r')"
+# Android's package-manager shell command can return a non-zero shell
+# status for the expected "denied" result on API 35. Preserve its output,
+# then validate the exact state below; do not let set -e turn denial into a
+# runner crash before we can report a meaningful PASS/FAIL.
+camera_permission_state="$(
+  adb shell pm check-permission android.permission.CAMERA "$app_package" 2>&1 |
+    tr -d '\r' || true
+)"
 if [[ "$camera_permission_state" == "denied" ]]; then
   echo "CAMERA_PERMISSION_RESTORE_AFTER_BRIDGE=PASS"
 else
