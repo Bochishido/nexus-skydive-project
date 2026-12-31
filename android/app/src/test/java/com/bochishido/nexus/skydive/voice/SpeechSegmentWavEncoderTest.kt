@@ -23,7 +23,7 @@ class SpeechSegmentWavEncoderTest {
         assertEquals(4L, chunk.chunkIndex)
         assertEquals(1_000L, chunk.durationMs)
         assertEquals(NaraSarAsrPolicy.SAMPLE_RATE_HZ, buffer.getInt(24))
-        assertEquals(16_000, buffer.getInt(40))
+        assertEquals(32_000, buffer.getInt(40))
         assertEquals(44 + 32_000, chunk.wavPcm16Mono.size)
         assertEquals(123.toShort(), buffer.getShort(44))
         assertEquals(0.toShort(), buffer.getShort(44 + 5_000 * 2))
