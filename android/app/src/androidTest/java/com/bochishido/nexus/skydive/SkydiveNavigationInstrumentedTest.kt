@@ -262,10 +262,10 @@ class SkydiveNavigationInstrumentedTest {
         waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
-        // The operation result is rendered in LOCAL EXECUTION STATUS below the task form.
-        // Scroll to that live status rather than returning to the top of the Tasks page.
-        scrollUntilVisibleContaining(device, "One-shot approval prepared for", attempts = 24)
-        waitForVisibleTextContaining(device, "One-shot approval prepared for", 15_000)
+        // The task card exposes the current state. The Approvals destination below
+        // independently confirms that the one-shot capability is actually pending.
+        scrollUntilVisible(device, "AWAITING APPROVAL")
+        waitForVisibleText(device, "AWAITING APPROVAL", 15_000)
         clickVisibleTextContaining(device, "SAFETY")
         waitForVisibleText(device, "Approvals")
         scrollUntilVisible(device, "WAITING FOR YOUR DECISION")
@@ -303,10 +303,10 @@ class SkydiveNavigationInstrumentedTest {
         waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
-        // The operation result is rendered in LOCAL EXECUTION STATUS below the task form.
-        // Scroll to that live status rather than returning to the top of the Tasks page.
-        scrollUntilVisibleContaining(device, "One-shot approval prepared for", attempts = 24)
-        waitForVisibleTextContaining(device, "One-shot approval prepared for", 15_000)
+        // The task card exposes the current state. The Approvals destination below
+        // independently confirms that the one-shot capability is actually pending.
+        scrollUntilVisible(device, "AWAITING APPROVAL")
+        waitForVisibleText(device, "AWAITING APPROVAL", 15_000)
         clickVisibleTextContaining(device, "SAFETY")
         scrollUntilVisible(device, "Approve once")
         waitForVisibleText(device, "Approve once")
