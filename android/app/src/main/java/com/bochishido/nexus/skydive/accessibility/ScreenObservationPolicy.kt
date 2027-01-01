@@ -120,7 +120,8 @@ object ScreenObservationPolicy {
     ): Boolean =
         expected.packageName == current.packageName &&
             expected.nodes.isNotEmpty() &&
-            expected.truncated == current.truncated &&
+            !expected.truncated &&
+            !current.truncated &&
             expected.nodes == current.nodes
 
     fun isFresh(
