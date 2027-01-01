@@ -815,7 +815,7 @@ class MainActivity : ComponentActivity() {
                 val approvalProposal = proposal.copy(
                     approvalDispatchEpoch = ExecutionGate.snapshot().dispatchEpoch,
                     approvalExpiresAtElapsedRealtimeMs =
-                        SystemClock.elapsedRealtime() + AgentToolPolicy.MAX_APPROVAL_TTL_MS,
+                        AgentToolApprovalPolicy.expiryAt(SystemClock.elapsedRealtime()),
                     summary = proposal.summary +
                         "\nApproval expires in 30 seconds. If it expires, capture a fresh screen observation and request a new approval.",
                 )
@@ -877,7 +877,10 @@ class MainActivity : ComponentActivity() {
             agentToolStatus = "Another local model or approval operation is already active."
             return
         }
-        if (proposal.approvalExpiresAtElapsedRealtimeMs <= SystemClock.elapsedRealtime()) {
+        if (AgentToolApprovalPolicy.isExpired(
+            proposal.approvalExpiresAtElapsedRealtimeMs,
+            SystemClock.elapsedRealtime(),
+        )) {
             runtimeViewModel.clearPendingAgentTool()
             isResolvingAgentTool = true
             agentToolStatus = "Approval expired. No tool action was dispatched; capture a fresh screen and ask again."
