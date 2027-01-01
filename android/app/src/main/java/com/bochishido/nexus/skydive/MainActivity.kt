@@ -75,6 +75,8 @@ import com.bochishido.nexus.skydive.camera.CameraXLiveAnalysisSession
 import com.bochishido.nexus.skydive.camera.LatestOnlyLiveVideoFrameBuffer
 import com.bochishido.nexus.skydive.camera.LiveVideoFrame
 import com.bochishido.nexus.skydive.camera.Yuv420888JpegEncoder
+import com.bochishido.nexus.skydive.screen.CaptureNotificationAction
+import com.bochishido.nexus.skydive.screen.CaptureNotificationStopPolicy
 import com.bochishido.nexus.skydive.screen.ScreenCapturePolicy
 import com.bochishido.nexus.skydive.screen.ScreenCaptureService
 import com.bochishido.nexus.skydive.screen.ScreenFrame
@@ -232,12 +234,33 @@ class MainActivity : ComponentActivity() {
     private var screenShareReceiverRegistered = false
     private val screenShareStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
-            if (intent?.action != ScreenCaptureService.ACTION_STATUS_CHANGED) return
-            val active = intent.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false)
+            val receivedIntent = intent ?: return
+            when (receivedIntent.action) {
+                ScreenCaptureService.ACTION_MICROPHONE_STOP_REQUESTED -> {
+                    if (
+                        CaptureNotificationStopPolicy.shouldStopMicrophone(
+                            action = CaptureNotificationAction.MICROPHONE_STOP,
+                            activityStarted = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED),
+                        )
+                    ) {
+                        stopMicrophoneCapture(
+                            flushPartial = false,
+                            stopReason = "Microphone stopped from the notification.",
+                        )
+                    }
+                    return
+                }
+                ScreenCaptureService.ACTION_STATUS_CHANGED -> Unit
+                else -> return
+            }
+            val active = receivedIntent.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false)
             isScreenSharing = active
             if (!active) screenShareStartedWithMicrophone = false
             if (active && isCapturingAudio && !screenShareStartedWithMicrophone) {
-                stopMicrophoneCapture(flushPartial = false)
+                stopMicrophoneCapture(
+                    flushPartial = false,
+                    stopReason = "Screen sharing started without the microphone foreground-service type.",
+                )
                 audioCaptureStatus = "Screen sharing started without the microphone foreground-service type. Restart sharing after starting Listen to use voice in the background."
             }
             screenShareStatus = intent.getStringExtra(ScreenCaptureService.EXTRA_STATUS)
@@ -251,8 +274,17 @@ class MainActivity : ComponentActivity() {
                 latestScreenFrame = null
                 hasLatestScreenFrame = false
                 ScreenFrameDelivery.clearPending()
-                if (isCapturingAudio && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                    stopMicrophoneCapture(flushPartial = false)
+                if (
+                    isCapturingAudio &&
+                    CaptureNotificationStopPolicy.shouldStopMicrophone(
+                        action = CaptureNotificationAction.SCREEN_SHARE_STOP,
+                        activityStarted = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED),
+                    )
+                ) {
+                    stopMicrophoneCapture(
+                        flushPartial = false,
+                        stopReason = "Microphone stopped because screen sharing ended while the app was in the background.",
+                    )
                 }
             }
         }
@@ -1616,23 +1648,33 @@ class MainActivity : ComponentActivity() {
         stopMicrophoneCapture(flushPartial = true)
     }
 
-    private fun stopMicrophoneCapture(flushPartial: Boolean) {
+    private fun stopMicrophoneCapture(
+        flushPartial: Boolean,
+        stopReason: String = "Microphone capture stopped.",
+    ) {
+        if (!flushPartial) {
+            audioTranscriptionJob?.cancel()
+            audioTranscriptionCheckJob?.cancel()
+            clearPendingOfflineAudioChunks()
+            audioTranscriptionStatus =
+                "$stopReason Pending transcription was cancelled and queued offline audio was wiped. " +
+                    "A request already transmitted to a cloud provider may not be recallable."
+        }
+
         val job = audioCaptureJob
         if (job == null || !job.isActive) return
         audioStopRequested = true
         flushPartialAudioOnStop = flushPartial
         audioCaptureStatus = "Stopping microphone capture…"
-        if (!flushPartial) {
-            audioTranscriptionJob?.cancel()
-            audioTranscriptionCheckJob?.cancel()
-            audioTranscriptionStatus = "App left the foreground. Pending cloud transcription was cancelled; no audio queue is retained."
-        }
         job.cancel()
     }
 
     private fun registerScreenShareStatusReceiver() {
         if (screenShareReceiverRegistered) return
-        val filter = IntentFilter(ScreenCaptureService.ACTION_STATUS_CHANGED)
+        val filter = IntentFilter().apply {
+            addAction(ScreenCaptureService.ACTION_STATUS_CHANGED)
+            addAction(ScreenCaptureService.ACTION_MICROPHONE_STOP_REQUESTED)
+        }
         // Use the AndroidX compatibility API on every supported API level so
         // this app-private status broadcast is never exported to other apps.
         ContextCompat.registerReceiver(
@@ -2663,7 +2705,10 @@ class MainActivity : ComponentActivity() {
         // Its optional microphone remains active only when the service also holds
         // the microphone foreground-service type.
         if (!isScreenSharing && !isScreenShareConsentPending) {
-            stopMicrophoneCapture(flushPartial = false)
+            stopMicrophoneCapture(
+                flushPartial = false,
+                stopReason = "Microphone stopped because the app left the foreground.",
+            )
             stopTtsPlayback()
             audioTranscriptionJob?.cancel()
             clearPendingOfflineAudioChunks()

@@ -43,6 +43,8 @@ class ScreenCaptureService : Service() {
     private var captureDensityDpi: Int = 0
     @Volatile
     private var stopping = false
+    private val captureSessionFence = CaptureSessionFence()
+    private var captureSessionId: Long? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -52,6 +54,25 @@ class ScreenCaptureService : Service() {
             ACTION_STOP -> {
                 stopCapture(stopProjection = true)
                 stopSelf(startId)
+                return START_NOT_STICKY
+            }
+            ACTION_STOP_MICROPHONE -> {
+                sendMicrophoneStopRequest()
+                if (projection == null) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf(startId)
+                } else {
+                    val notification = buildNotification()
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        startForeground(
+                            NOTIFICATION_ID,
+                            notification,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
+                        )
+                    } else {
+                        startForeground(NOTIFICATION_ID, notification)
+                    }
+                }
                 return START_NOT_STICKY
             }
             ACTION_START -> startCapture(intent)
@@ -121,6 +142,8 @@ class ScreenCaptureService : Service() {
             val activeProjection = manager.getMediaProjection(resultCode, resultData)
                 ?: error("Android did not provide a screen-capture session.")
             projection = activeProjection
+            val sessionId = captureSessionFence.begin()
+            captureSessionId = sessionId
             val callback = object : MediaProjection.Callback() {
                 override fun onStop() {
                     stopCapture(stopProjection = false)
@@ -133,7 +156,7 @@ class ScreenCaptureService : Service() {
             }
             projectionCallback = callback
             activeProjection.registerCallback(callback, Handler(mainLooper))
-            createCaptureDisplay(activeProjection)
+            createCaptureDisplay(activeProjection, sessionId)
             sendCaptureStatus(
                 active = true,
                 message = if (microphoneAllowed) {
@@ -152,7 +175,7 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private fun createCaptureDisplay(activeProjection: MediaProjection) {
+    private fun createCaptureDisplay(activeProjection: MediaProjection, sessionId: Long) {
         val windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val bounds = windowManager.currentWindowMetrics.bounds
         val sourceWidth = bounds.width()
@@ -174,7 +197,7 @@ class ScreenCaptureService : Service() {
             2,
         )
         imageReader = reader
-        reader.setOnImageAvailableListener(::onImageAvailable, handler)
+        reader.setOnImageAvailableListener({ source -> onImageAvailable(source, sessionId) }, handler)
         virtualDisplay = activeProjection.createVirtualDisplay(
             "NEXUS Skydive screen share",
             bounded.width,
@@ -194,6 +217,8 @@ class ScreenCaptureService : Service() {
         val handler = captureHandler ?: return
         val oldReader = imageReader
         if (oldReader != null && oldReader.width == bounded.width && oldReader.height == bounded.height) return
+        val sessionId = captureSessionId ?: return
+        if (!captureSessionFence.isCurrent(sessionId)) return
 
         val replacement = ImageReader.newInstance(
             bounded.width,
@@ -201,7 +226,7 @@ class ScreenCaptureService : Service() {
             PixelFormat.RGBA_8888,
             2,
         )
-        replacement.setOnImageAvailableListener(::onImageAvailable, handler)
+        replacement.setOnImageAvailableListener({ source -> onImageAvailable(source, sessionId) }, handler)
         try {
             display.resize(bounded.width, bounded.height, captureDensityDpi)
             display.setSurface(replacement.surface)
@@ -215,7 +240,8 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private fun onImageAvailable(reader: ImageReader) {
+    private fun onImageAvailable(reader: ImageReader, sessionId: Long) {
+        if (!captureSessionFence.isCurrent(sessionId)) return
         var image: Image? = null
         try {
             image = reader.acquireLatestImage() ?: return
@@ -234,7 +260,15 @@ class ScreenCaptureService : Service() {
                 jpegBytes = frameBytes,
             )
             frameBytes.fill(0)
-            ScreenFrameDelivery.offer(frame)
+            val currentSessionPublished = try {
+                captureSessionFence.publishIfCurrent(sessionId) {
+                    ScreenFrameDelivery.offer(frame)
+                }
+            } catch (failure: Exception) {
+                frame.close()
+                throw failure
+            }
+            if (!currentSessionPublished) frame.close()
         } catch (_: Exception) {
             // A malformed or temporarily unavailable frame is dropped. The
             // session remains active and the next bounded sample can recover.
@@ -289,10 +323,10 @@ class ScreenCaptureService : Service() {
     }
 
     private fun buildMicrophoneNotification(): Notification {
-        val stopIntent = Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP)
+        val stopIntent = Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP_MICROPHONE)
         val stopPendingIntent = PendingIntent.getService(
             this,
-            STOP_REQUEST_CODE,
+            MICROPHONE_STOP_REQUEST_CODE,
             stopIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -357,6 +391,12 @@ class ScreenCaptureService : Service() {
             .build()
     }
 
+    private fun sendMicrophoneStopRequest() {
+        sendBroadcast(
+            Intent(ACTION_MICROPHONE_STOP_REQUESTED).setPackage(packageName),
+        )
+    }
+
     private fun sendCaptureStatus(active: Boolean, message: String) {
         sendBroadcast(
             Intent(ACTION_STATUS_CHANGED)
@@ -382,6 +422,9 @@ class ScreenCaptureService : Service() {
     private fun stopCapture(stopProjection: Boolean) {
         if (stopping) return
         stopping = true
+        val endingSessionId = captureSessionId
+        captureSessionId = null
+        if (endingSessionId != null) captureSessionFence.end(endingSessionId)
         val activeProjection = projection
         projection = null
         val callback = projectionCallback
@@ -415,6 +458,8 @@ class ScreenCaptureService : Service() {
         const val ACTION_START = "com.bochishido.nexus.skydive.screen.START"
         const val ACTION_MICROPHONE_ONLY = "com.bochishido.nexus.skydive.screen.MICROPHONE_ONLY"
         const val ACTION_STOP = "com.bochishido.nexus.skydive.screen.STOP"
+        const val ACTION_STOP_MICROPHONE = "com.bochishido.nexus.skydive.screen.STOP_MICROPHONE"
+        const val ACTION_MICROPHONE_STOP_REQUESTED = "com.bochishido.nexus.skydive.screen.MICROPHONE_STOP_REQUESTED"
         const val ACTION_STATUS_CHANGED = "com.bochishido.nexus.skydive.screen.STATUS_CHANGED"
         const val EXTRA_ACTIVE = "screen_capture_active"
         const val EXTRA_STATUS = "screen_capture_status"
@@ -424,6 +469,7 @@ class ScreenCaptureService : Service() {
         private const val CHANNEL_ID = "nexus_screen_sharing"
         private const val NOTIFICATION_ID = 2401
         private const val STOP_REQUEST_CODE = 2402
+        private const val MICROPHONE_STOP_REQUEST_CODE = 2403
 
         fun startIntent(
             context: Context,
