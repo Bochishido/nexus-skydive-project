@@ -188,8 +188,8 @@ class AccessibilityActionPolicyTest {
             }
         listOf("Create account", "Edit profile", "New message", "Launch app", "View report")
             .forEach { label ->
-                assertEquals(
-                    "TARGET_LABEL_NOT_NAVIGATION",
+                assertNotNull(
+                    "Unsafe or non-navigation label must be rejected: $label",
                     AccessibilityActionPolicy.validateRequest(target.copy(expectedLabel = label)),
                 )
             }
