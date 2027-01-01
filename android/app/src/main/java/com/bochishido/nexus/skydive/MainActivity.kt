@@ -232,6 +232,7 @@ class MainActivity : ComponentActivity() {
     private var screenFrameCollectorJob: Job? = null
     private var screenAnalysisJob: Job? = null
     private var screenShareReceiverRegistered = false
+    private var accessibilityClickReceiverRegistered = false
     private val screenShareStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             if (intent?.action != ScreenCaptureService.ACTION_STATUS_CHANGED) return
@@ -255,6 +256,44 @@ class MainActivity : ComponentActivity() {
                 ScreenFrameDelivery.clearPending()
                 if (isCapturingAudio && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                     stopMicrophoneCapture(flushPartial = false)
+                }
+            }
+        }
+    }
+
+    private val accessibilityClickResultReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (intent?.action != SkydiveAccessibilityService.ACTION_CLICK_RESULT) return
+            val approvalId = intent.getStringExtra(SkydiveAccessibilityService.EXTRA_CLICK_APPROVAL_ID)
+                ?.takeIf { it.isNotBlank() } ?: return
+            val result = intent.getStringExtra(SkydiveAccessibilityService.EXTRA_CLICK_RESULT_TEXT)
+                ?: "ACCESSIBILITY_CLICK_OUTCOME_UNKNOWN: The service returned no result."
+            activityScope.launch {
+                try {
+                    agentActionJournalEntries = withContext(Dispatchers.IO) {
+                        val entries = agentActionJournal.recent()
+                        val latest = entries.lastOrNull { it.actionId == approvalId }
+                        if (latest == null || latest.status != AgentActionJournalStatus.ACTION_QUEUED_FOR_TARGET) {
+                            entries
+                        } else {
+                            agentActionJournal.append(
+                                approvalId,
+                                latest.toolName,
+                                latest.packageName,
+                                AgentActionOutcomePolicy.statusFor(result),
+                                System.currentTimeMillis(),
+                            )
+                        }
+                    }
+                    agentToolStatus = when {
+                        result.startsWith("ACCESSIBILITY_CLICK_ACCEPTED_UNVERIFIED") ->
+                            "Android accepted the approved click. The app state still needs a fresh observation."
+                        result.startsWith("ACCESSIBILITY_CLICK_OUTCOME_UNKNOWN") ->
+                            "Click outcome unknown. Inspect the app manually; NEXUS did not retry."
+                        else -> "The queued click was not dispatched successfully. No fallback or retry was attempted."
+                    }
+                } catch (_: Exception) {
+                    agentToolStatus = "The accessibility result arrived, but its journal update failed. Inspect the app manually; no retry was attempted."
                 }
             }
         }
@@ -382,6 +421,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         registerScreenShareStatusReceiver()
+        registerAccessibilityClickResultReceiver()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         runtimeViewModel = ViewModelProvider(this)[SkydiveRuntimeViewModel::class.java]
         modelRuntime = runtimeViewModel.runtime
@@ -959,6 +999,28 @@ class MainActivity : ComponentActivity() {
                             System.currentTimeMillis(),
                         )
                     }
+                    if (result.startsWith("ACCESSIBILITY_CLICK_QUEUED")) {
+                        val activated = SkydiveAccessibilityService.instance
+                            ?.activateQueuedClick(proposal.approvalId) == true
+                        if (!activated) {
+                            agentActionJournalEntries = withContext(Dispatchers.IO) {
+                                val entries = agentActionJournal.recent()
+                                val latest = entries.lastOrNull { it.actionId == proposal.approvalId }
+                                if (latest?.status == AgentActionJournalStatus.ACTION_QUEUED_FOR_TARGET) {
+                                    agentActionJournal.append(
+                                        proposal.approvalId,
+                                        proposal.name,
+                                        proposal.arguments["package_name"],
+                                        AgentActionJournalStatus.FAILED,
+                                        System.currentTimeMillis(),
+                                    )
+                                } else {
+                                    entries
+                                }
+                            }
+                            agentToolStatus = "The queued click could not be activated. No device action was dispatched."
+                        }
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 // Leave ACTION_STARTED nonterminal. The next Activity records OUTCOME_UNKNOWN.
@@ -1067,19 +1129,18 @@ class MainActivity : ComponentActivity() {
                         agentToolStatus = "Click blocked. The accessibility service is not connected."
                         "ACCESSIBILITY_CLICK_NOT_EXECUTED: The accessibility service is disconnected. No action was dispatched."
                     } else {
-                        val result = service.performApprovedClick(
+                        service.queueApprovedClick(
                             target = target,
                             expectedDispatchEpoch = proposal.approvalDispatchEpoch,
-                        )
-                        agentToolStatus = when {
-                            result.startsWith("ACCESSIBILITY_CLICK_ACCEPTED_UNVERIFIED") ->
-                                "Android accepted the semantic click. NEXUS must observe the app again and verify the requested result."
-                            result.startsWith("ACCESSIBILITY_CLICK_OUTCOME_UNKNOWN") ->
-                                "Click outcome is unknown. Inspect the app manually; NEXUS will not retry."
-                            else ->
-                                "Semantic click was not completed. No automatic retry was attempted."
+                            expiresAtElapsedRealtimeMs = proposal.approvalExpiresAtElapsedRealtimeMs,
+                            approvalId = proposal.approvalId,
+                        ).also { result ->
+                            agentToolStatus = if (result.startsWith("ACCESSIBILITY_CLICK_QUEUED")) {
+                                "One approved click is queued. Switch to the named app within 30 seconds; the exact control will be rechecked before one click attempt."
+                            } else {
+                                "Semantic click was not queued. No action was dispatched."
+                            }
                         }
-                        result
                     }
                 }
             }
@@ -1729,6 +1790,18 @@ class MainActivity : ComponentActivity() {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         screenShareReceiverRegistered = true
+    }
+
+    private fun registerAccessibilityClickResultReceiver() {
+        if (accessibilityClickReceiverRegistered) return
+        val filter = IntentFilter(SkydiveAccessibilityService.ACTION_CLICK_RESULT)
+        ContextCompat.registerReceiver(
+            this,
+            accessibilityClickResultReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        accessibilityClickReceiverRegistered = true
     }
 
     private fun startScreenFrameCollector() {
@@ -2801,6 +2874,10 @@ class MainActivity : ComponentActivity() {
         if (screenShareReceiverRegistered) {
             unregisterReceiver(screenShareStatusReceiver)
             screenShareReceiverRegistered = false
+        }
+        if (accessibilityClickReceiverRegistered) {
+            unregisterReceiver(accessibilityClickResultReceiver)
+            accessibilityClickReceiverRegistered = false
         }
         ScreenFrameDelivery.clearPending()
         audioTranscriptionJob?.cancel()
