@@ -29,6 +29,9 @@ data class AccessibilityLiveTarget(
     val isClickable: Boolean,
     val isEditable: Boolean,
     val isPassword: Boolean,
+    val isCheckable: Boolean = false,
+    val isChecked: Boolean = false,
+    val isLongClickable: Boolean = false,
 )
 
 /**
@@ -110,6 +113,9 @@ object AccessibilityActionPolicy {
         ) return "TARGET_OBSERVATION_IDENTITY_MISMATCH"
 
         val observedBounds = observed.bounds
+        if (observed.isCheckable || observed.isChecked || observed.isLongClickable) {
+            return "TARGET_CONTROL_NOT_NAVIGATION"
+        }
         if (!observed.isClickable || observed.isSensitive || observedBounds == null ||
             observedBounds.right <= observedBounds.left ||
             observedBounds.bottom <= observedBounds.top
@@ -146,6 +152,9 @@ object AccessibilityActionPolicy {
         if (!live.isEnabled) return "TARGET_DISABLED"
         if (!live.isClickable) return "TARGET_NOT_CLICKABLE"
         if (live.isEditable || live.isPassword) return "TARGET_SENSITIVE"
+        if (live.isCheckable || live.isChecked || live.isLongClickable) {
+            return "TARGET_CONTROL_NOT_NAVIGATION"
+        }
         if (isDangerousLabel(live.label)) return "TARGET_LABEL_REQUIRES_SEPARATE_POLICY"
         return null
     }
