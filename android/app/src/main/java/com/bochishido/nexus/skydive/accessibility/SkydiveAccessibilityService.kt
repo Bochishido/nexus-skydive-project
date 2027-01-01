@@ -224,19 +224,60 @@ class SkydiveAccessibilityService : AccessibilityService() {
             return null
         }
 
+        val originalObservation = ScreenObservationStore.latest(now)
+        if (originalObservation == null) {
+            val result = "ACCESSIBILITY_CLICK_NOT_EXECUTED: The source screen observation expired before dispatch."
+            finishPendingApprovedClick(pending, result)
+            return result
+        }
         val root = rootInActiveWindow
         if (root == null) {
             val result = "ACCESSIBILITY_CLICK_NOT_EXECUTED: Android did not expose the target app's active accessibility tree."
             finishPendingApprovedClick(pending, result)
             return result
         }
-        val activePackage = root.packageName?.toString().orEmpty()
+        val activePackage = try {
+            root.packageName?.toString().orEmpty()
+        } catch (_: RuntimeException) {
+            root.recycle()
+            val result = "ACCESSIBILITY_CLICK_NOT_EXECUTED: Android's active accessibility window changed during package validation."
+            finishPendingApprovedClick(pending, result)
+            return result
+        }
         if (activePackage != pending.target.packageName) {
             root.recycle()
             val result = "ACCESSIBILITY_CLICK_NOT_EXECUTED: The active window did not belong to the approved target package."
             finishPendingApprovedClick(pending, result)
             return result
         }
+
+        // Re-read the entire bounded visible tree, not just the selected node.
+        // This rejects a page that changed while the same button remained at the
+        // same location and label.
+        val liveCandidates = ArrayList<ScreenNodeCandidate>(ScreenObservationPolicy.MAX_NODES)
+        try {
+            collectVisibleNodes(root, 0, "0", liveCandidates)
+        } catch (_: RuntimeException) {
+            liveCandidates.clear()
+            root.recycle()
+            val result = "ACCESSIBILITY_CLICK_NOT_EXECUTED: The foreground screen changed while its visible tree was being revalidated."
+            finishPendingApprovedClick(pending, result)
+            return result
+        }
+        val liveObservation = ScreenObservationPolicy.create(
+            packageName = activePackage,
+            capturedAtElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+            windowGeneration = expectedWindowGeneration,
+            candidates = liveCandidates,
+        )
+        liveCandidates.clear()
+        if (!ScreenObservationPolicy.hasSameVisibleLayout(originalObservation, liveObservation)) {
+            root.recycle()
+            val result = "ACCESSIBILITY_CLICK_NOT_EXECUTED: The visible screen no longer matches the approved observation. Capture a fresh screen and request a new approval."
+            finishPendingApprovedClick(pending, result)
+            return result
+        }
+
         val targetNode = try {
             resolveNode(root, pending.target.targetKey)
         } catch (_: RuntimeException) {
@@ -273,18 +314,15 @@ class SkydiveAccessibilityService : AccessibilityService() {
                 isEditable = editable,
                 isPassword = password,
             )
-            val currentObservation = ScreenObservationStore.latest(SystemClock.elapsedRealtime())
-            val validation = currentObservation?.let {
-                AccessibilityActionPolicy.validateLiveTarget(
-                    observation = it,
-                    target = pending.target,
-                    currentPackageName = activePackage,
-                    currentWindowGeneration = expectedWindowGeneration,
-                    nowElapsedRealtimeMs = SystemClock.elapsedRealtime(),
-                    live = liveTarget,
-                    requireSameWindowGeneration = false,
-                )
-            } ?: "TARGET_OBSERVATION_EXPIRED"
+            val validation = AccessibilityActionPolicy.validateLiveTarget(
+                observation = originalObservation,
+                target = pending.target,
+                currentPackageName = activePackage,
+                currentWindowGeneration = expectedWindowGeneration,
+                nowElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+                live = liveTarget,
+                requireSameWindowGeneration = false,
+            )
             if (validation != null) {
                 "ACCESSIBILITY_CLICK_NOT_EXECUTED: Live target validation failed ($validation). No fallback or retry was attempted."
             } else {
