@@ -142,6 +142,16 @@ class AccessibilityActionPolicyTest {
     }
 
     @Test
+    fun rejectsTruncatedObservationBeforeQueueOrDispatch() {
+        val complete = observation()
+        val incomplete = complete.copy(truncated = true)
+        assertEquals(
+            "TARGET_OBSERVATION_INCOMPLETE",
+            AccessibilityActionPolicy.validateSnapshotTarget(incomplete, target, 10_500L),
+        )
+    }
+
+    @Test
     fun rejectsMissingOrEmptyObservedBounds() {
         assertEquals("TARGET_OBSERVATION_NOT_ACTIONABLE", AccessibilityActionPolicy.validateLiveTarget(
             observation(bounds = null), target, "com.example.app", 4L, 10_500L, live(),
