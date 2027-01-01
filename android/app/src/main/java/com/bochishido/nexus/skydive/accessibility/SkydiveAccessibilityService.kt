@@ -154,6 +154,14 @@ class SkydiveAccessibilityService : AccessibilityService() {
      * durably recorded ACTION_QUEUED_FOR_TARGET. This closes the race where an
      * app switch could otherwise finish before the queued state is persisted.
      */
+    /**
+     * Returns the identity of an in-memory queued click for Activity recreation.
+     * This is only a process-local preservation signal; after process death the
+     * AccessibilityService instance is absent and the durable journal reconciles
+     * the queued action to OUTCOME_UNKNOWN without replay.
+     */
+    fun pendingApprovedClickId(): String? = pendingApprovedClick?.approvalId
+
     fun activateQueuedClick(approvalId: String): Boolean {
         if (Looper.myLooper() != Looper.getMainLooper()) return false
         val pending = pendingApprovedClick ?: return false
