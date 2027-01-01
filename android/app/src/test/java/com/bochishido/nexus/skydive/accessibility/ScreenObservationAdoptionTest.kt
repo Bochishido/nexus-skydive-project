@@ -102,6 +102,13 @@ class ScreenObservationPolicyTest {
             "com.example.app", 4_000, 12,
             listOf(candidate("0", "Settings"), candidate("0.1", "Delete account")),
         )
+        val changedControlRole = ScreenObservationPolicy.create(
+            "com.example.app", 4_000, 12,
+            listOf(
+                candidate("0", "Settings"),
+                candidate("0.1", "Profile").copy(isCheckable = true),
+            ),
+        )
         val changedBounds = ScreenObservationPolicy.create(
             "com.example.app", 4_000, 12,
             listOf(
@@ -119,6 +126,7 @@ class ScreenObservationPolicyTest {
 
         assertTrue(ScreenObservationPolicy.hasSameVisibleLayout(original, identicalOnReturn))
         assertFalse(ScreenObservationPolicy.hasSameVisibleLayout(original, changedPage))
+        assertFalse(ScreenObservationPolicy.hasSameVisibleLayout(original, changedControlRole))
         assertFalse(ScreenObservationPolicy.hasSameVisibleLayout(original, changedBounds))
         assertFalse(
             ScreenObservationPolicy.hasSameVisibleLayout(
