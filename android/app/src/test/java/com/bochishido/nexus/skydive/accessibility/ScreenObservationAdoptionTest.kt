@@ -145,6 +145,31 @@ class ScreenObservationPolicyTest {
         assertTrue(prompt.contains("android.widget.Button"))
     }
 
+    @Test fun visibleLabelFallsBackToContentDescriptionWhenTextIsBlank() {
+        val observation = ScreenObservationPolicy.create(
+            "com.example.app",
+            1_000,
+            1,
+            listOf(
+                ScreenNodeCandidate(
+                    targetKey = "0.1",
+                    className = "android.widget.Button",
+                    depth = 1,
+                    bounds = ScreenBounds(10, 20, 110, 70),
+                    text = "   ",
+                    contentDescription = "Settings",
+                    isClickable = true,
+                    isVisibleToUser = true,
+                ),
+            ),
+        )
+        assertEquals("Settings", observation.nodes.single().label)
+        assertEquals(
+            "Settings",
+            ScreenObservationPolicy.sanitizeVisibleLabel("   ", "Settings"),
+        )
+    }
+
     @Test fun localChatDraftMarksScreenTextAsUntrustedAndStaysBounded() {
         val s = ScreenObservationPolicy.create(
             "com.example.app", 1_000, 1,
