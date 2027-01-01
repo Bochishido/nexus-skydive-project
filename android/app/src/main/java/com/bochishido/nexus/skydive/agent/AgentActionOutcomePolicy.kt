@@ -14,6 +14,7 @@ object AgentActionOutcomePolicy {
             "ACCESSIBILITY_CLICK_ACCEPTED_UNVERIFIED" -> AgentActionJournalStatus.ACCEPTED_UNVERIFIED
 
             "REQUEST_ARMED" -> AgentActionJournalStatus.ACCEPTED_PENDING_OBSERVATION
+            "ACCESSIBILITY_CLICK_QUEUED" -> AgentActionJournalStatus.ACTION_QUEUED_FOR_TARGET
 
             "OBSERVATION_READ",
             "STATUS_READ",
