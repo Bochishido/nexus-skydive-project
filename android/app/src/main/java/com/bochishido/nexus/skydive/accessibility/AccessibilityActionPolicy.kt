@@ -95,14 +95,18 @@ object AccessibilityActionPolicy {
         if (observed.label != target.expectedLabel ||
             observed.className != target.expectedClassName
         ) return "TARGET_OBSERVATION_IDENTITY_MISMATCH"
-        if (!observed.isClickable || observed.isSensitive || observed.bounds == null) {
+        val observedBounds = observed.bounds
+        if (!observed.isClickable || observed.isSensitive || observedBounds == null ||
+            observedBounds.right <= observedBounds.left ||
+            observedBounds.bottom <= observedBounds.top
+        ) {
             return "TARGET_OBSERVATION_NOT_ACTIONABLE"
         }
 
         if (live.targetKey != target.targetKey ||
             live.label != target.expectedLabel ||
             live.className != target.expectedClassName ||
-            live.bounds != observed.bounds
+            live.bounds != observedBounds
         ) return "TARGET_LIVE_IDENTITY_CHANGED"
         if (!live.isVisible) return "TARGET_NOT_VISIBLE"
         if (!live.isEnabled) return "TARGET_DISABLED"
