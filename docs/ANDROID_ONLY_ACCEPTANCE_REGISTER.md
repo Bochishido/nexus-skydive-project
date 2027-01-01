@@ -567,3 +567,32 @@ The emulator produced a 4,226-byte nexus-device-self-test/v1 report. Runner chec
 **M1.5 disposition: CI + Android 15 emulator qualification PASS; M1.5 overall NOT COMPLETE.** Physical HONOR qualification and live report upload remain open. Broader visual QA is partial: a subset of the 25 screenshots was reviewed; landscape, font/display scaling, keyboard/IME and full control-by-control review remain open. No local-model inference or live provider round-trip is proven by this run.
 
 The previous exact-head failure on 0ffe45596f9116995726f1caa8e4688316357d03 and cancelled intermediate runs remain historical evidence. This overlay supersedes their gate classification only; it does not delete those failures.
+
+
+## 2027-01-01 — VAI-M0 repository and architecture audit
+
+**Audit document:** [VAI-M0 repository and architecture audit](../voice-access-intelligence/VAI_M0_REPOSITORY_AUDIT_2027-01-01.md)  
+**Audit commit:** `b8e8fb07d28f856566067e196f2c32c4c2a8eaab` (documentation only; parent `73c5c08fbcf41e0413e763d2695cf1f37517695f`).  
+**Underlying code source reviewed:** `e88625ce90e084f503a84ac31855a47e2cfccbf1`; last tested Android code source, not changed by the audit commit.  
+
+### VAI-M0 gate classification
+
+| Gate | Status | Evidence / limitation |
+|---|---|---|
+| Active source/PR lineage | PASS | PR #57 on PR #52 screen-share stack; main is a historical archive baseline |
+| Accessibility source map | PASS | One-shot, bounded, read-only observer; no gesture capability or action executor |
+| Task tools/approval boundary | PASS for current scope | Only `get_skydive_status` and `open_installed_app`; one-shot approvals and fail-closed gate |
+| Persistence architecture gap | DOCUMENTED | M1.3 is JSON snapshot + checksum; ADR's SQLite/Room + Keystore design is not implemented |
+| Android build/dependency inventory | PASS for source inventory | API 30/35/36; LiteRT-LM 0.20.1; ORT 1.31.1; CameraX 1.7.0; no new runtime added |
+| Media/voice pipeline mapping | PASS for source mapping | MediaProjection and CameraX bounded frame paths; mic foreground capture; Nara SAR completed Burmese chunks; Nara English-capable TTS is chunked |
+| English streaming ASR/licensing shortlist | PARTIAL | sherpa-onnx Apache-2.0 and 20M/68M English Zipformer candidates identified; no model installed/benchmarked; exact voice-asset licence review remains |
+| Core/Gemini route inventory | PASS for source mapping | Core client exists but no live provider round trip; Gemini PR #33/#34 are disconnected drafts |
+| Google Play Accessibility distribution compliance | BLOCKED — OWNER DECISION | General-purpose assistant cannot assume accessibility-tool exemption for autonomous AccessibilityService action planning/execution; current observer remains read-only |
+| Privacy-safe app/UI test corpus | NOT BUILT | Existing 331 JVM and 12 emulator tests do not meet proposed 200 routine / 100 multi-step cross-app corpus |
+| HONOR resource/performance baselines | NOT RUN | No physical HONOR ALI-AN00 / Android 15 / MagicOS 9 measurement |
+
+**VAI-M0 disposition: technical source audit COMPLETE; milestone overall PARTIAL / OWNER DECISION REQUIRED.** M1+ implementation remains NOT STARTED. No Accessibility action executor, sherpa dependency, speech model weights or background voice session was added.
+
+### Distribution-policy decision gate
+
+Before VAI-M1 cross-app actions are implemented, the owner must select the distribution/product route. For Google Play, keep AccessibilityService read-only or within a narrow permitted scope, provide prominent in-app disclosure and affirmative consent, submit the Accessibility declaration, and prefer narrower APIs/app intents or user handoff. Do not set `isAccessibilityTool=true` unless the app's actual primary purpose is disability assistance. Official references: [AccessibilityService policy](https://support.google.com/googleplay/android-developer/answer/10964491?hl=en) and [Developer Program Policy effective 9 December 2026](https://support.google.com/googleplay/android-developer/answer/18977446?rd=1).

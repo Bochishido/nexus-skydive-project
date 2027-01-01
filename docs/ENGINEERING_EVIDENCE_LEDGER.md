@@ -410,3 +410,40 @@ Physical HONOR ALI-AN00 / Android 15 / MagicOS 9 qualification remains NOT RUN. 
 - Report: nexus-device-self-test/v1, 4,226 bytes; runner logged digest, field allowlist and privacy verification PASS; 7 diagnostic checks PASS / 0 FAIL / 7 BLOCKED / 3 NOT_RUN. Device identity in this report is the Google API 35 emulator.
 
 Evidence does not qualify physical HONOR behavior, MediaProjection grant/revoke, concurrent screen + microphone service lifecycle, actual provider/model round-trip, local inference performance, live report upload, partial streaming ASR, VAD/barge-in, timestamp-aligned AV, or durable background voice continuity. No real GitHub token/report was used; the repository is public and any eventual uploaded diagnostic will be publicly readable.
+
+
+## 2027-01-01 — VAI-M0 source and policy audit record
+
+- **Audit document:** `docs/voice-access-intelligence/VAI_M0_REPOSITORY_AUDIT_2027-01-01.md` (added in commit `b8e8fb07d28f856566067e196f2c32c4c2a8eaab`).
+- **Commit parent:** `73c5c08fbcf41e0413e763d2695cf1f37517695f`; the audit commit changes documentation only. It does not change Android source, tests or build scripts.
+- **Code source audited/tested:** `e88625ce90e084f503a84ac31855a47e2cfccbf1`.
+- **Repository/PR:** PR #57, branch `audit/engineering-companion-2026-12-28`, base PR #52 stack. PR remains open/draft/unmerged.
+
+### Findings
+
+1. Current AccessibilityService path is user-enabled, read-only, one-shot and bounded. It does not dispatch gestures or actions. The only two local task tools are `get_skydive_status` and `open_installed_app`.
+2. M1.3 task state is a bounded JSON snapshot with an unkeyed SHA-256 corruption checksum, not the ADR's Room/SQLite + Keystore target.
+3. MediaProjection frame capture is bounded/latest-only and current UI analysis is explicit one-frame-at-a-time. CameraX has a bounded frame bridge and emulator test; continuous fused screen/audio model reasoning is not present.
+4. Microphone uses 16 kHz mono PCM16 and is lifecycle/foreground scoped. Nara SAR is Burmese-specific completed-chunk ASR (1–10 seconds), not English partial streaming. Nara Mini has English phonemization and chunked TTS; voice-pack distribution terms need exact review.
+5. LiteRT-LM 0.20.1 and ONNX Runtime 1.31.1 are present. Core client is configurable but has no live round-trip evidence. Gemini PRs #33/#34 remain disconnected older drafts.
+6. sherpa-onnx and two Apache-2.0 English streaming Zipformer candidates are shortlisted; no dependency/model was added and no model was benchmarked on HONOR.
+7. Google Play's Accessibility API rules are a critical product distribution decision: a general-purpose assistant must not claim the disability-assistance exemption or implement an LLM-driven AccessibilityService action planner/executor for Play. Current read-only observation still requires the appropriate Play declaration and prominent disclosure/consent review.
+8. The proposed synthetic UI/action corpus and physical HONOR performance baseline do not yet exist.
+
+### Official policy/platform sources reviewed
+
+- Google Play AccessibilityService policy: https://support.google.com/googleplay/android-developer/answer/10964491?hl=en
+- Google Play Developer Program Policy (effective 2026-12-09): https://support.google.com/googleplay/android-developer/answer/18977446?rd=1
+- Android foreground-service types: https://developer.android.com/develop/background-work/services/fgs/service-types
+- Android background FGS start restrictions: https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start
+- Android MediaProjection: https://developer.android.com/media/grow/media-projection
+- sherpa-onnx: https://github.com/k2-fsa/sherpa-onnx
+- English model cards: https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17 and https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26
+
+**Disposition:** VAI-M0 technical source audit COMPLETE; overall architecture closure PARTIAL / OWNER DECISION REQUIRED. VAI-M1+ NOT STARTED. Physical HONOR qualification NOT RUN. No new runtime dependency/model was introduced.
+
+### CI status of documentation commits
+
+- Code-bearing source `e88625c`: Android/JVM/lint/ARM64 and 12/12 emulator tests passed in run [53164770428](https://github.com/Bochishido/nexus-skydive-project/actions/runs/53164770428); Node [53164770442](https://github.com/Bochishido/nexus-skydive-project/actions/runs/53164770442), security [53164770496](https://github.com/Bochishido/nexus-skydive-project/actions/runs/53164770496) and guardrails [53164770517](https://github.com/Bochishido/nexus-skydive-project/actions/runs/53164770517) passed.
+- Documentation head `73c5c08`: Node and guardrails passed; security passed; Android run [53167860461](https://github.com/Bochishido/nexus-skydive-project/actions/runs/53167860461) was cancelled when the next documentation commit superseded it. Its build/JVM/lint job had succeeded; emulator stage had not completed.
+- Current audit head `b8e8fb0`: Android [53169477127](https://github.com/Bochishido/nexus-skydive-project/actions/runs/53169477127), Node [53169477098](https://github.com/Bochishido/nexus-skydive-project/actions/runs/53169477098), and security [53169477138](https://github.com/Bochishido/nexus-skydive-project/actions/runs/53169477138) were in progress when this record was prepared; guardrails [53169477103](https://github.com/Bochishido/nexus-skydive-project/actions/runs/53169477103) passed. Do not claim current-head Android/security completion until the exact workflows finish.
