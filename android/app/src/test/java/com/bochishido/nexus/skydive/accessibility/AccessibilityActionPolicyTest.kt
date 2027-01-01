@@ -139,6 +139,21 @@ class AccessibilityActionPolicyTest {
     }
 
     @Test
+    fun acceptsOnlyExplicitNavigationLabels() {
+        listOf("Settings", "Profile", "More options", "Network & internet", "Privacy settings")
+            .forEach { label ->
+                assertNull(AccessibilityActionPolicy.validateRequest(target.copy(expectedLabel = label)))
+            }
+        listOf("Create account", "Edit profile", "New message", "Launch app", "View report")
+            .forEach { label ->
+                assertEquals(
+                    "TARGET_LABEL_NOT_NAVIGATION",
+                    AccessibilityActionPolicy.validateRequest(target.copy(expectedLabel = label)),
+                )
+            }
+    }
+
+    @Test
     fun rejectsGenericConfirmationAndProcessLabels() {
         listOf("OK", "Yes", "Open", "Start", "Run", "Download", "Retry", "Reply").forEach { label ->
             assertEquals(
