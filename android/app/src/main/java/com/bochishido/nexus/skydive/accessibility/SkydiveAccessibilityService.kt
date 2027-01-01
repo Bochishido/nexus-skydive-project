@@ -13,22 +13,69 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import java.util.UUID
 
 /** User-initiated screen observer with one narrowly scoped, approval-bound semantic click. No gestures, typing, or global actions. */
 class SkydiveAccessibilityService : AccessibilityService() {
     @Volatile private var windowGeneration = 0L
     @Volatile private var claimedObservation: ScreenObservationClaim? = null
+    private data class PendingApprovedClick(
+        val approvalId: String,
+        val target: AccessibilityClickTarget,
+        val expectedDispatchEpoch: Long,
+        val expiresAtElapsedRealtimeMs: Long,
+    )
+    @Volatile private var pendingApprovedClick: PendingApprovedClick? = null
+    private var pendingClickScheduledGeneration: Long? = null
+    private var gateSubscription: AutoCloseable? = null
     private val handler = Handler(Looper.getMainLooper())
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
         ExecutionGate.onServiceConnected()
+        gateSubscription?.close()
+        gateSubscription = ExecutionGate.observe { snapshot ->
+            val pending = pendingApprovedClick ?: return@observe
+            if (!snapshot.canDispatch || snapshot.dispatchEpoch != pending.expectedDispatchEpoch) {
+                handler.post {
+                    finishPendingApprovedClick(
+                        pending,
+                        "ACCESSIBILITY_CLICK_NOT_EXECUTED: The device-action session was disarmed or changed before the target app became active.",
+                    )
+                }
+            }
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val generation = ++windowGeneration
+        val eventPackage = event.packageName?.toString().orEmpty()
+        val pending = pendingApprovedClick
+        if (pending != null) {
+            when {
+                SystemClock.elapsedRealtime() >= pending.expiresAtElapsedRealtimeMs ->
+                    finishPendingApprovedClick(
+                        pending,
+                        "ACCESSIBILITY_CLICK_NOT_EXECUTED: The approved click expired before the target app became active.",
+                    )
+                !ExecutionGate.snapshot().canDispatch ||
+                    ExecutionGate.snapshot().dispatchEpoch != pending.expectedDispatchEpoch ->
+                    finishPendingApprovedClick(
+                        pending,
+                        "ACCESSIBILITY_CLICK_NOT_EXECUTED: The device-action session is no longer authorized.",
+                    )
+                eventPackage == pending.target.packageName &&
+                    pendingClickScheduledGeneration != generation -> {
+                    pendingClickScheduledGeneration = generation
+                    handler.postDelayed(
+                        { tryDispatchPendingApprovedClick(pending, generation) },
+                        CAPTURE_SETTLE_DELAY_MS,
+                    )
+                }
+            }
+        }
         val claim = ScreenObservationStore.claimForExternalWindow(
             event.packageName?.toString(),
             packageName,
@@ -40,81 +87,139 @@ class SkydiveAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Dispatches one approved semantic click. Calls from the main thread execute
-     * directly; callers on other threads use a bounded handoff to the service
-     * looper. A timeout after the handoff begins is reported as unknown.
+     * Registers one user-approved, exact semantic click. If the target app is
+     * not foreground yet, the service waits for that exact package to become
+     * active, then re-resolves the same node before one ACTION_CLICK attempt.
+     * No general background interaction or retry loop is provided.
      */
-    fun performApprovedClick(
+    fun queueApprovedClick(
         target: AccessibilityClickTarget,
         expectedDispatchEpoch: Long,
-        timeoutMs: Long = 2_000L,
+        expiresAtElapsedRealtimeMs: Long,
+        approvalId: String,
     ): String {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            return performApprovedClickOnMain(target, expectedDispatchEpoch) { false }
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The request must be queued from the foreground approval flow."
         }
-        val cancelledBeforeDispatch = AtomicBoolean(false)
-        val result = AtomicReference<String?>(null)
-        val completed = CountDownLatch(1)
-        val posted = handler.post {
-            try {
-                result.set(
-                    if (cancelledBeforeDispatch.get()) {
-                        "ACCESSIBILITY_CLICK_NOT_EXECUTED: The bounded service handoff expired before target resolution."
-                    } else {
-                        performApprovedClickOnMain(target, expectedDispatchEpoch) { cancelledBeforeDispatch.get() }
-                    },
-                )
-            } catch (_: Exception) {
-                result.set("ACCESSIBILITY_CLICK_OUTCOME_UNKNOWN: The accessibility action handoff failed unexpectedly.")
-            } finally {
-                completed.countDown()
-            }
+        val now = SystemClock.elapsedRealtime()
+        if (expiresAtElapsedRealtimeMs <= now) {
+            return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The one-shot approval expired before the request was queued."
         }
-        if (!posted) {
-            return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The accessibility service looper is unavailable."
+        if (runCatching { UUID.fromString(approvalId) }.isFailure) {
+            return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The approval identifier is invalid."
         }
-        if (!completed.await(timeoutMs.coerceIn(100L, 5_000L), TimeUnit.MILLISECONDS)) {
-            cancelledBeforeDispatch.set(true)
-            return "ACCESSIBILITY_CLICK_OUTCOME_UNKNOWN: The service did not return before the bounded timeout. Inspect the target app; no retry was attempted."
-        }
-        return result.get()
-            ?: "ACCESSIBILITY_CLICK_OUTCOME_UNKNOWN: The accessibility service returned no trustworthy result."
-    }
-
-    private fun performApprovedClickOnMain(
-        target: AccessibilityClickTarget,
-        expectedDispatchEpoch: Long,
-        cancelledBeforeDispatch: () -> Boolean,
-    ): String {
-        val gateAtEntry = ExecutionGate.snapshot()
-        if (!gateAtEntry.canDispatch || gateAtEntry.dispatchEpoch != expectedDispatchEpoch) {
+        val gate = ExecutionGate.snapshot()
+        if (!gate.canDispatch || gate.dispatchEpoch != expectedDispatchEpoch) {
             return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The device-action session is disarmed or changed after approval."
         }
         AccessibilityActionPolicy.validateRequest(target)?.let { reason ->
             return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The target selector was rejected ($reason)."
         }
-        val observation = ScreenObservationStore.latest(SystemClock.elapsedRealtime())
+        val observation = ScreenObservationStore.latest(now)
             ?: return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The requested screen observation is no longer available. Capture the screen again."
-        val root = rootInActiveWindow
-            ?: return "ACCESSIBILITY_CLICK_NOT_EXECUTED: Android did not expose the current app's accessibility tree."
-        val currentPackage = root.packageName?.toString().orEmpty()
-        val targetNode = try {
-            if (currentPackage != target.packageName) {
-                null
-            } else {
-                resolveNode(root, target.targetKey)
+        AccessibilityActionPolicy.validateSnapshotTarget(observation, target, now)?.let { reason ->
+            return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The snapshot-bound target failed validation ($reason)."
+        }
+        if (pendingApprovedClick != null) {
+            return "ACCESSIBILITY_CLICK_NOT_EXECUTED: Another approved click is already waiting for a target app."
+        }
+
+        val pending = PendingApprovedClick(
+            approvalId = approvalId,
+            target = target,
+            expectedDispatchEpoch = expectedDispatchEpoch,
+            expiresAtElapsedRealtimeMs = expiresAtElapsedRealtimeMs,
+        )
+        pendingApprovedClick = pending
+        pendingClickScheduledGeneration = null
+
+        val activePackage = rootInActiveWindow?.let { root ->
+            try {
+                root.packageName?.toString().orEmpty()
+            } finally {
+                root.recycle()
             }
+        }.orEmpty()
+        if (activePackage == target.packageName) {
+            return tryDispatchPendingApprovedClick(pending, windowGeneration)
+                ?: "ACCESSIBILITY_CLICK_QUEUED: Waiting for a stable foreground window for ${target.packageName}. The approval expires in 30 seconds."
+        }
+
+        val expiryDelay = (expiresAtElapsedRealtimeMs - now).coerceAtLeast(1L)
+        handler.postDelayed({
+            if (pendingApprovedClick === pending &&
+                SystemClock.elapsedRealtime() >= pending.expiresAtElapsedRealtimeMs
+            ) {
+                finishPendingApprovedClick(
+                    pending,
+                    "ACCESSIBILITY_CLICK_NOT_EXECUTED: The target app did not become active before the approval expired.",
+                )
+            }
+        }, expiryDelay)
+
+        return "ACCESSIBILITY_CLICK_QUEUED: The click is bound to ${target.packageName} / '${target.expectedLabel}'. Switch to that app within 30 seconds; NEXUS will re-resolve the exact control before one click attempt."
+    }
+
+    /**
+     * Attempts dispatch only for the window generation that triggered this
+     * callback. A changed window leaves the request waiting for the next target
+     * app transition, without attempting a side effect.
+     */
+    private fun tryDispatchPendingApprovedClick(
+        pending: PendingApprovedClick,
+        expectedWindowGeneration: Long,
+    ): String? {
+        if (pendingApprovedClick !== pending) return null
+        val now = SystemClock.elapsedRealtime()
+        if (now >= pending.expiresAtElapsedRealtimeMs) {
+            val result = "ACCESSIBILITY_CLICK_NOT_EXECUTED: The approved click expired before dispatch."
+            finishPendingApprovedClick(pending, result)
+            return result
+        }
+        val gateAtEntry = ExecutionGate.snapshot()
+        if (!gateAtEntry.canDispatch ||
+            gateAtEntry.dispatchEpoch != pending.expectedDispatchEpoch
+        ) {
+            val result = "ACCESSIBILITY_CLICK_NOT_EXECUTED: The device-action session changed before the target app became active."
+            finishPendingApprovedClick(pending, result)
+            return result
+        }
+        if (windowGeneration != expectedWindowGeneration) {
+            pendingClickScheduledGeneration = null
+            return null
+        }
+
+        val root = rootInActiveWindow
+        if (root == null) {
+            val result = "ACCESSIBILITY_CLICK_NOT_EXECUTED: Android did not expose the target app's active accessibility tree."
+            finishPendingApprovedClick(pending, result)
+            return result
+        }
+        val activePackage = root.packageName?.toString().orEmpty()
+        if (activePackage != pending.target.packageName) {
+            root.recycle()
+            val result = "ACCESSIBILITY_CLICK_NOT_EXECUTED: The active window did not belong to the approved target package."
+            finishPendingApprovedClick(pending, result)
+            return result
+        }
+        val targetNode = try {
+            resolveNode(root, pending.target.targetKey)
         } catch (_: RuntimeException) {
-            return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The current accessibility tree changed while resolving the exact target."
+            null
         } finally {
             root.recycle()
-        } ?: return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The selected target is no longer present in the foreground app."
+        } ?: run {
+            val result = "ACCESSIBILITY_CLICK_NOT_EXECUTED: The exact approved control is no longer present. No fallback target was used."
+            finishPendingApprovedClick(pending, result)
+            return result
+        }
 
-        try {
+        val result = try {
             val bounds = Rect()
             targetNode.getBoundsInScreen(bounds)
-            val sensitive = targetNode.isEditable || targetNode.isPassword
-            val liveLabel = if (sensitive) {
+            val editable = targetNode.isEditable
+            val password = targetNode.isPassword
+            val liveLabel = if (editable || password) {
                 ""
             } else {
                 ScreenObservationPolicy.sanitizeLabel(
@@ -122,49 +227,67 @@ class SkydiveAccessibilityService : AccessibilityService() {
                 )
             }
             val liveTarget = AccessibilityLiveTarget(
-                packageName = currentPackage,
-                targetKey = target.targetKey,
+                packageName = activePackage,
+                targetKey = pending.target.targetKey,
                 label = liveLabel,
                 className = targetNode.className?.toString().orEmpty().take(80),
                 bounds = ScreenBounds(bounds.left, bounds.top, bounds.right, bounds.bottom),
                 isVisible = targetNode.isVisibleToUser,
                 isEnabled = targetNode.isEnabled,
                 isClickable = targetNode.isClickable,
-                isEditable = targetNode.isEditable,
-                isPassword = targetNode.isPassword,
+                isEditable = editable,
+                isPassword = password,
             )
-            AccessibilityActionPolicy.validateLiveTarget(
-                observation = observation,
-                target = target,
-                currentPackageName = currentPackage,
-                currentWindowGeneration = windowGeneration,
-                nowElapsedRealtimeMs = SystemClock.elapsedRealtime(),
-                live = liveTarget,
-            )?.let { reason ->
-                return "ACCESSIBILITY_CLICK_NOT_EXECUTED: Live target validation failed ($reason). Capture a fresh screen observation."
-            }
-
-            // This second check is intentionally adjacent to the platform side effect.
-            val gateBeforeAction = ExecutionGate.snapshot()
-            if (!gateBeforeAction.canDispatch ||
-                gateBeforeAction.dispatchEpoch != expectedDispatchEpoch
-            ) {
-                return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The action session changed immediately before dispatch."
-            }
-            if (cancelledBeforeDispatch()) {
-                return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The bounded request expired before the platform click."
-            }
-            val accepted = targetNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            return if (accepted) {
-                "ACCESSIBILITY_CLICK_ACCEPTED_UNVERIFIED: Android accepted ACTION_CLICK for '${target.expectedLabel}' in ${target.packageName}. The resulting app state has not been independently verified; re-observe before claiming success."
+            val currentObservation = ScreenObservationStore.latest(SystemClock.elapsedRealtime())
+            val validation = currentObservation?.let {
+                AccessibilityActionPolicy.validateLiveTarget(
+                    observation = it,
+                    target = pending.target,
+                    currentPackageName = activePackage,
+                    currentWindowGeneration = expectedWindowGeneration,
+                    nowElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+                    live = liveTarget,
+                    requireSameWindowGeneration = false,
+                )
+            } ?: "TARGET_OBSERVATION_EXPIRED"
+            if (validation != null) {
+                "ACCESSIBILITY_CLICK_NOT_EXECUTED: Live target validation failed ($validation). No fallback or retry was attempted."
             } else {
-                "ACCESSIBILITY_CLICK_FAILED: Android did not accept ACTION_CLICK for the selected target. No retry was attempted."
+                val gateImmediatelyBeforeAction = ExecutionGate.snapshot()
+                if (!gateImmediatelyBeforeAction.canDispatch ||
+                    gateImmediatelyBeforeAction.dispatchEpoch != pending.expectedDispatchEpoch ||
+                    windowGeneration != expectedWindowGeneration ||
+                    SystemClock.elapsedRealtime() >= pending.expiresAtElapsedRealtimeMs
+                ) {
+                    "ACCESSIBILITY_CLICK_NOT_EXECUTED: The approved window, session or deadline changed immediately before dispatch."
+                } else if (targetNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                    "ACCESSIBILITY_CLICK_ACCEPTED_UNVERIFIED: Android accepted ACTION_CLICK for '${pending.target.expectedLabel}' in ${pending.target.packageName}. Re-observe the app to verify the resulting state."
+                } else {
+                    "ACCESSIBILITY_CLICK_FAILED: Android did not accept ACTION_CLICK for the selected target. No retry was attempted."
+                }
             }
         } catch (_: RuntimeException) {
             "ACCESSIBILITY_CLICK_OUTCOME_UNKNOWN: The accessibility node changed during dispatch. Inspect the target app manually; no retry was attempted."
         } finally {
             targetNode.recycle()
         }
+        finishPendingApprovedClick(pending, result)
+        return result
+    }
+
+    private fun finishPendingApprovedClick(
+        pending: PendingApprovedClick,
+        result: String,
+    ) {
+        if (pendingApprovedClick !== pending) return
+        pendingApprovedClick = null
+        pendingClickScheduledGeneration = null
+        sendBroadcast(
+            Intent(ACTION_CLICK_RESULT)
+                .setPackage(packageName)
+                .putExtra(EXTRA_CLICK_APPROVAL_ID, pending.approvalId)
+                .putExtra(EXTRA_CLICK_RESULT_TEXT, result),
+        )
     }
 
     /**
@@ -305,6 +428,12 @@ class SkydiveAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {
         claimedObservation = null
+        pendingApprovedClick?.let {
+            finishPendingApprovedClick(
+                it,
+                "ACCESSIBILITY_CLICK_NOT_EXECUTED: Accessibility observation was interrupted before dispatch.",
+            )
+        }
         ScreenObservationStore.markFailure("Accessibility observation interrupted.")
         ExecutionGate.onServiceDisconnected()
     }
@@ -312,13 +441,29 @@ class SkydiveAccessibilityService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         if (instance === this) instance = null
         claimedObservation = null
+        pendingApprovedClick?.let {
+            finishPendingApprovedClick(
+                it,
+                "ACCESSIBILITY_CLICK_NOT_EXECUTED: The accessibility service disconnected before dispatch.",
+            )
+        }
+        gateSubscription?.close()
+        gateSubscription = null
         ScreenObservationStore.markFailure("Accessibility service disconnected; observation was discarded.")
         ExecutionGate.onServiceDisconnected()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
+        pendingApprovedClick?.let {
+            finishPendingApprovedClick(
+                it,
+                "ACCESSIBILITY_CLICK_NOT_EXECUTED: The accessibility service stopped before dispatch.",
+            )
+        }
         handler.removeCallbacksAndMessages(null)
+        gateSubscription?.close()
+        gateSubscription = null
         claimedObservation = null
         if (instance === this) instance = null
         ScreenObservationStore.markFailure("Accessibility service stopped; observation was discarded.")
@@ -327,6 +472,9 @@ class SkydiveAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        const val ACTION_CLICK_RESULT = "com.bochishido.nexus.skydive.accessibility.CLICK_RESULT"
+        const val EXTRA_CLICK_APPROVAL_ID = "accessibility_click_approval_id"
+        const val EXTRA_CLICK_RESULT_TEXT = "accessibility_click_result"
         private const val RAW_NODE_LIMIT = 140
         private const val CAPTURE_SETTLE_DELAY_MS = 250L
         @Volatile var instance: SkydiveAccessibilityService? = null
