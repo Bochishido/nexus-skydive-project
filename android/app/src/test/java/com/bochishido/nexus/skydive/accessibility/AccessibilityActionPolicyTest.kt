@@ -186,6 +186,17 @@ class AccessibilityActionPolicyTest {
     }
 
     @Test
+    fun rejectsHardwareToggleLabelsEvenWhenNotMarkedCheckable() {
+        listOf("Bluetooth", "Wi-Fi", "Camera", "Microphone", "Airplane mode")
+            .forEach { label ->
+                assertEquals(
+                    "TARGET_LABEL_NOT_NAVIGATION",
+                    AccessibilityActionPolicy.validateRequest(target.copy(expectedLabel = label)),
+                )
+            }
+    }
+
+    @Test
     fun rejectsGenericConfirmationAndProcessLabels() {
         listOf("OK", "Yes", "Open", "Start", "Run", "Download", "Retry", "Reply").forEach { label ->
             assertEquals(
