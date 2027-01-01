@@ -163,12 +163,15 @@ class AccessibilityClickInstrumentedTest {
             if (receiverRegistered) {
                 runCatching { ContextCompat.unregisterReceiver(context, resultReceiver) }
             }
-            if (oldEnabledServices == null) {
-                shell(instrumentation, "settings delete secure enabled_accessibility_services")
-            } else {
-                shell(instrumentation, "settings put secure enabled_accessibility_services '$oldEnabledServices'")
+            try {
+                if (oldEnabledServices == null) {
+                    shell(instrumentation, "settings delete secure enabled_accessibility_services")
+                } else {
+                    shell(instrumentation, "settings put secure enabled_accessibility_services '$oldEnabledServices'")
+                }
+            } finally {
+                shell(instrumentation, "settings put secure accessibility_enabled $oldAccessibilityEnabled")
             }
-            shell(instrumentation, "settings put secure accessibility_enabled $oldAccessibilityEnabled")
         }
     }
 
