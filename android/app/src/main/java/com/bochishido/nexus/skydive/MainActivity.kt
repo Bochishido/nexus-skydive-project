@@ -3322,10 +3322,11 @@ class MainActivity : ComponentActivity() {
         if (preparedObservationId != null) {
             val currentObservation = ScreenObservationStore.latestForModel(SystemClock.elapsedRealtime())
             if (currentObservation?.observationId != preparedObservationId) {
-                screenObservationDraftId = null
+                // Keep the provenance marker so repeated Send attempts cannot
+                // bypass this guard while stale screenshot text remains in the draft.
                 refreshScreenObservationUi()
                 chatStatus =
-                    "The screen context changed or expired before sending. Capture and prepare the current screen again."
+                    "The screen context changed or expired before sending. Capture and prepare the current screen again, or clear the old screen text from the draft."
                 return
             }
         }
