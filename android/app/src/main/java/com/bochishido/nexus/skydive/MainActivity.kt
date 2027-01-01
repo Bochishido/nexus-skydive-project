@@ -253,6 +253,19 @@ class MainActivity : ComponentActivity() {
                         (deliverySessionId != null || activitySessionId != null))
                 ) return
             }
+            if (active && activeScreenFrameSessionId != reportedSessionId) {
+                // The previous collector/frame belongs to a different projection.
+                // Cancel it before starting the new session's collector.
+                screenFrameCollectorJob?.cancel()
+                screenFrameCollectorJob = null
+                latestScreenFrame?.close()
+                latestScreenFrame = null
+                hasLatestScreenFrame = false
+                screenAnalysisJob?.cancel()
+                screenAnalysisJob = null
+                screenAnalysisOutput = ""
+                screenAnalysisStatus = "Waiting for a frame from the new screen-sharing session."
+            }
             activeScreenFrameSessionId = if (active) reportedSessionId else null
             isScreenSharing = active
             screenShareStatus = intent.getStringExtra(ScreenCaptureService.EXTRA_STATUS)
@@ -1669,6 +1682,15 @@ class MainActivity : ComponentActivity() {
         val frame = latestScreenFrame
         if (!isScreenSharing || frame == null || frame.isClosed) {
             screenAnalysisStatus = "Start screen sharing and wait for a fresh frame before analysis."
+            return
+        }
+        if (frame.sessionId != activeScreenFrameSessionId ||
+            !ScreenFrameDelivery.isActive(frame.sessionId)
+        ) {
+            frame.close()
+            if (latestScreenFrame === frame) latestScreenFrame = null
+            hasLatestScreenFrame = false
+            screenAnalysisStatus = "The stored screen frame belongs to an inactive session. Wait for a new frame."
             return
         }
         val runtime = modelRuntime
