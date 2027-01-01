@@ -139,6 +139,20 @@ class AccessibilityActionPolicyTest {
     }
 
     @Test
+    fun rejectsGenericConfirmationAndProcessLabels() {
+        listOf("OK", "Yes", "Open", "Start", "Run", "Download", "Retry", "Reply").forEach { label ->
+            assertEquals(
+                "TARGET_LABEL_REQUIRES_SEPARATE_POLICY",
+                AccessibilityActionPolicy.validateRequest(target.copy(expectedLabel = label)),
+            )
+        }
+        assertEquals(
+            "TARGET_LABEL_INVALID",
+            AccessibilityActionPolicy.validateRequest(target.copy(expectedLabel = "1")),
+        )
+    }
+
+    @Test
     fun refusesHighImpactLabelsAndMalformedPathsBeforeDispatch() {
         assertEquals(
             "TARGET_LABEL_REQUIRES_SEPARATE_POLICY",
