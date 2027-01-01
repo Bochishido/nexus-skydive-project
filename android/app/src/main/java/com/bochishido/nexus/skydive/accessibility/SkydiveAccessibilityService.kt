@@ -319,6 +319,9 @@ class SkydiveAccessibilityService : AccessibilityService() {
                 isClickable = targetNode.isClickable,
                 isEditable = editable,
                 isPassword = password,
+                isCheckable = targetNode.isCheckable,
+                isChecked = targetNode.isChecked,
+                isLongClickable = targetNode.isLongClickable,
             )
             val validation = AccessibilityActionPolicy.validateLiveTarget(
                 observation = originalObservation,
@@ -496,7 +499,8 @@ class SkydiveAccessibilityService : AccessibilityService() {
         output: MutableSet<String>,
     ) {
         if (depth > ACTION_LABEL_MAX_DEPTH || output.size > 1 ||
-            !node.isVisibleToUser || node.isEditable || node.isPassword || node.isClickable
+            !node.isVisibleToUser || node.isEditable || node.isPassword ||
+            node.isClickable || node.isCheckable || node.isLongClickable
         ) return
         ScreenObservationPolicy.sanitizeVisibleLabel(
             node.text?.toString(),
@@ -542,6 +546,9 @@ class SkydiveAccessibilityService : AccessibilityService() {
             isFocusable = node.isFocusable,
             isScrollable = node.isScrollable,
             isVisibleToUser = node.isVisibleToUser,
+            isCheckable = node.isCheckable,
+            isChecked = node.isChecked,
+            isLongClickable = node.isLongClickable,
         )
         val childCount = node.childCount.coerceAtMost(RAW_NODE_LIMIT)
         for (index in 0 until childCount) {
