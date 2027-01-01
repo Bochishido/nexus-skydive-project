@@ -98,6 +98,18 @@ object ScreenObservationPolicy {
         )
     }
 
+    /**
+     * A one-shot observation is intentionally consumed after returning to this
+     * app for analysis. Other external/unknown window transitions invalidate it.
+     */
+    fun shouldInvalidateForWindowChange(
+        observedPackageName: String?,
+        ownPackageName: String,
+    ): Boolean {
+        val candidate = observedPackageName?.trim().orEmpty()
+        return candidate.isBlank() || candidate != ownPackageName
+    }
+
     fun isFresh(
         observation: ScreenObservation,
         nowElapsedRealtimeMs: Long,

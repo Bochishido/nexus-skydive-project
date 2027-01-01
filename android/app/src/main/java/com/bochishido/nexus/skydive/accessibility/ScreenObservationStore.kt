@@ -165,6 +165,19 @@ object ScreenObservationStore {
         return value
     }
 
+    /**
+     * Cancels a claimed capture when the user returns to NEXUS before its delayed
+     * capture completes. It never removes an already-published observation or
+     * an unclaimed one-shot request.
+     */
+    @Synchronized
+    fun cancelActiveClaim(reason: String): Boolean {
+        if (activeClaim == null) return false
+        activeClaim = null
+        currentStatus = reason.take(240)
+        return true
+    }
+
     /** Invalidates a matching in-flight claim/model context but retains display history. */
     @Synchronized
     fun invalidateForContentChange(packageName: String, windowGeneration: Long): Boolean {

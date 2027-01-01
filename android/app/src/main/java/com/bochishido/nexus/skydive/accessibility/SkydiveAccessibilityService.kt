@@ -47,9 +47,24 @@ class SkydiveAccessibilityService : AccessibilityService() {
         pendingCaptureRunnable?.let(handler::removeCallbacks)
         pendingCaptureRunnable = null
         claimedObservation = null
-        // A window transition invalidates prior model context but does not
-        // consume a one-shot request that is still waiting for an external app.
-        ScreenObservationStore.invalidateForWindowChange()
+        if (
+            ScreenObservationPolicy.shouldInvalidateForWindowChange(
+                observedPackageName = observedPackageName,
+                ownPackageName = packageName,
+            )
+        ) {
+            // Moving to a different external app (or an unknown window) makes
+            // the previous snapshot stale for model context.
+            ScreenObservationStore.invalidateForWindowChange()
+        } else {
+            // Returning to NEXUS is the expected final step of a one-shot
+            // observation workflow. Preserve a published snapshot for analysis,
+            // but cancel a capture that had not finished before the return.
+            ScreenObservationStore.cancelActiveClaim(
+                "Screen observation cancelled because NEXUS returned before capture completed.",
+            )
+            return
+        }
 
         val claim = ScreenObservationStore.claimForExternalWindow(
             observedPackageName,
