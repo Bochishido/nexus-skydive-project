@@ -1,3 +1,7 @@
+### Current distribution decision
+
+The owner selected private, personal-use sideloading as the current distribution scope. See [DISTRIBUTION_DECISION_2027-01-02.md](DISTRIBUTION_DECISION_2027-01-02.md). This supersedes the earlier open question about choosing Google Play versus private distribution for the current build; Android platform permission, service lifecycle and privacy requirements remain in force.
+
 # Voice Access-inspired Android Intelligence
 
 **Status:** Owner-approved English-first, local-first hybrid direction. P0 exact-head CI/emulator stabilization passed; VAI-M0 technical audit is complete, but overall architecture closure remains PARTIAL pending the distribution decision. VAI-M1+ implementation has not started; physical HONOR qualification is not run.
