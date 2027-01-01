@@ -1,3 +1,23 @@
+## Owner decision and VAI-M1 implementation overlay — 2027-01-02
+
+**Distribution:** ACCEPTED — private personal-use sideload on the owner's own Android phone. Google Play/public distribution is not the current release route. See [ADR-0002](voice-access-intelligence/ADR-0002-PRIVATE-SIDELOAD-DISTRIBUTION.md). This does not waive Android permission, accessibility enablement, foreground-service, MediaProjection consent, secure-window or privacy requirements.
+
+**Implementation branch:** `android/personal-sideload-action-foundation-2027-01-02`  
+**Base:** PR #57 documentation head `fa68b780d4b36e40d55b1b483fcdae4e54974baf`  
+**Tracking:** [Issue #63](https://github.com/Bochishido/nexus-skydive-project/issues/63)  
+**Current implementation status:** Code and unit-test sources added; exact-head CI pending. **NOT ACCEPTED / NOT DEVICE-QUALIFIED** until all gates pass.
+
+First slice:
+- Single `click_accessible_element` model proposal. The selector is bound to observation ID, package, exact tree path, label and accessibility class.
+- Screen observation output now exposes the non-sensitive target path/class needed to select without guessing.
+- AccessibilityService re-resolves the same target from the live foreground accessibility tree, requires exact label/class/bounds, visible+enabled+clickable+non-editable+non-password, a fresh observation, an unchanged window generation and unchanged armed ExecutionGate dispatch epoch.
+- High-impact/ambiguous labels are rejected. No coordinate fallback, parent fallback, arbitrary tap/swipe/type, credentials, messaging, publishing, purchases or deletion.
+- User approval is one-shot and expires after 30 seconds; expiry is journaled as terminal. Action results remain ACCEPTED_UNVERIFIED or OUTCOME_UNKNOWN until independently re-observed. No uncertain action is retried.
+
+**Not yet run:** exact-head JVM/lint/ARM64/security/Node/guardrails CI, Android 15 emulator tests for the new action service, physical HONOR ALI-AN00/MagicOS 9 testing, and real cross-app observation/click/postcondition validation. PR #57 remains unchanged, open and draft. No install, merge, release or production signing was performed.
+
+---
+ 
 ## Latest verified milestone checkpoint — 2027-01-01 (Android 15 emulator PASS)
 
 This checkpoint supersedes earlier acceptance snapshots below. Previous document content and history are preserved.
