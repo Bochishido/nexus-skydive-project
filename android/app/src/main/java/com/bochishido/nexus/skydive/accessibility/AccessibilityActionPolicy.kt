@@ -53,17 +53,16 @@ object AccessibilityActionPolicy {
         "files", "downloads", "library", "bookmarks", "history",
         "notifications", "privacy", "security", "display", "sound",
         "accessibility", "storage", "apps", "network", "internet",
-        "network & internet", "connections", "bluetooth", "battery",
+        "network & internet", "connections", "battery",
         "language", "appearance", "theme", "general", "system",
-        "advanced", "date and time", "permissions", "camera",
-        "microphone", "keyboard", "wi-fi", "wifi", "help", "about",
+        "advanced", "date and time", "permissions", "keyboard", "help", "about",
         "information", "details", "device settings", "app settings",
         "quick settings",
     )
     private val safeSettingsPrefixes = setOf(
         "privacy", "security", "display", "sound", "network",
         "accessibility", "system", "advanced", "apps",
-        "notifications", "language", "bluetooth", "battery",
+        "notifications", "language", "battery",
         "storage", "permissions",
     )
 
