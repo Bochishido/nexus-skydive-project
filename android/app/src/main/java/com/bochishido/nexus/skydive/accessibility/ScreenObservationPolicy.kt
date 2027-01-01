@@ -159,6 +159,25 @@ object ScreenObservationPolicy {
     internal fun sanitizeVisibleLabel(text: String?, contentDescription: String?): String =
         sanitizeLabel(text).ifBlank { sanitizeLabel(contentDescription) }
 
+    /**
+     * A clickable container may expose its accessible name on one descendant
+     * TextView instead of on the container. Accept only a single unique,
+     * non-sensitive descendant label; ambiguous multi-label containers remain
+     * unnamed and therefore cannot be selected for action.
+     */
+    internal fun selectActionLabel(
+        text: String?,
+        contentDescription: String?,
+        descendantLabels: Iterable<String>,
+    ): String {
+        sanitizeVisibleLabel(text, contentDescription).takeIf { it.isNotBlank() }?.let { return it }
+        val labels = descendantLabels.map(::sanitizeLabel)
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(2)
+        return labels.singleOrNull().orEmpty()
+    }
+
     internal fun sanitizeLabel(value: String?): String {
         if (value.isNullOrBlank()) return ""
         return UntrustedTextPolicy.stripBidiFormattingControls(value)
