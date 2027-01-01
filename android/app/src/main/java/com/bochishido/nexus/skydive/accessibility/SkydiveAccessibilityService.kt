@@ -24,6 +24,7 @@ class SkydiveAccessibilityService : AccessibilityService() {
         val target: AccessibilityClickTarget,
         val expectedDispatchEpoch: Long,
         val expiresAtElapsedRealtimeMs: Long,
+        var readyForDispatch: Boolean = false,
     )
     @Volatile private var pendingApprovedClick: PendingApprovedClick? = null
     private var pendingClickScheduledGeneration: Long? = null
@@ -66,7 +67,8 @@ class SkydiveAccessibilityService : AccessibilityService() {
                         pending,
                         "ACCESSIBILITY_CLICK_NOT_EXECUTED: The device-action session is no longer authorized.",
                     )
-                eventPackage == pending.target.packageName &&
+                pending.readyForDispatch &&
+                    eventPackage == pending.target.packageName &&
                     pendingClickScheduledGeneration != generation -> {
                     pendingClickScheduledGeneration = generation
                     handler.postDelayed(
@@ -133,17 +135,8 @@ class SkydiveAccessibilityService : AccessibilityService() {
         pendingApprovedClick = pending
         pendingClickScheduledGeneration = null
 
-        val activePackage = rootInActiveWindow?.let { root ->
-            try {
-                root.packageName?.toString().orEmpty()
-            } finally {
-                root.recycle()
-            }
-        }.orEmpty()
-        if (activePackage == target.packageName) {
-            return tryDispatchPendingApprovedClick(pending, windowGeneration)
-                ?: "ACCESSIBILITY_CLICK_QUEUED: Waiting for a stable foreground window for ${target.packageName}. The approval expires in 30 seconds."
-        }
+        // Dispatch is deliberately deferred until the approval owner records
+        // the queued state and calls activateQueuedClick().
 
         val expiryDelay = (expiresAtElapsedRealtimeMs - now).coerceAtLeast(1L)
         handler.postDelayed({
@@ -158,6 +151,52 @@ class SkydiveAccessibilityService : AccessibilityService() {
         }, expiryDelay)
 
         return "ACCESSIBILITY_CLICK_QUEUED: The click is bound to ${target.packageName} / '${target.expectedLabel}'. Switch to that app within 30 seconds; NEXUS will re-resolve the exact control before one click attempt."
+    }
+
+    /**
+     * Marks a queued click as ready only after the approval/journal owner has
+     * durably recorded ACTION_QUEUED_FOR_TARGET. This closes the race where an
+     * app switch could otherwise finish before the queued state is persisted.
+     */
+    fun activateQueuedClick(approvalId: String): Boolean {
+        if (Looper.myLooper() != Looper.getMainLooper()) return false
+        val pending = pendingApprovedClick ?: return false
+        if (pending.approvalId != approvalId || pending.readyForDispatch) return false
+        if (SystemClock.elapsedRealtime() >= pending.expiresAtElapsedRealtimeMs) {
+            finishPendingApprovedClick(
+                pending,
+                "ACCESSIBILITY_CLICK_NOT_EXECUTED: The approved click expired before it was activated.",
+            )
+            return false
+        }
+        val gate = ExecutionGate.snapshot()
+        if (!gate.canDispatch || gate.dispatchEpoch != pending.expectedDispatchEpoch) {
+            finishPendingApprovedClick(
+                pending,
+                "ACCESSIBILITY_CLICK_NOT_EXECUTED: The device-action session changed before the queued click was activated.",
+            )
+            return false
+        }
+        pending.readyForDispatch = true
+        val root = rootInActiveWindow
+        if (root != null) {
+            val activePackage = try {
+                root.packageName?.toString().orEmpty()
+            } finally {
+                root.recycle()
+            }
+            if (activePackage == pending.target.packageName &&
+                pendingClickScheduledGeneration != windowGeneration
+            ) {
+                val generation = windowGeneration
+                pendingClickScheduledGeneration = generation
+                handler.postDelayed(
+                    { tryDispatchPendingApprovedClick(pending, generation) },
+                    CAPTURE_SETTLE_DELAY_MS,
+                )
+            }
+        }
+        return true
     }
 
     /**
