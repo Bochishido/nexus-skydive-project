@@ -237,6 +237,8 @@ class MainActivity : ComponentActivity() {
             val receivedIntent = intent ?: return
             when (receivedIntent.action) {
                 ScreenCaptureService.ACTION_MICROPHONE_STOP_REQUESTED -> {
+                    val pendingResult = goAsync()
+                    val captureJobToJoin = audioCaptureJob
                     if (
                         CaptureNotificationStopPolicy.shouldStopMicrophone(
                             action = CaptureNotificationAction.MICROPHONE_STOP,
@@ -247,6 +249,15 @@ class MainActivity : ComponentActivity() {
                             flushPartial = false,
                             stopReason = "Microphone stopped from the notification.",
                         )
+                    }
+                    // Wait off the main thread for the capture coroutine's
+                    // finally block; AudioRecord.release() runs inside it.
+                    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                        try {
+                            captureJobToJoin?.join()
+                        } finally {
+                            pendingResult.finish()
+                        }
                     }
                     return
                 }
