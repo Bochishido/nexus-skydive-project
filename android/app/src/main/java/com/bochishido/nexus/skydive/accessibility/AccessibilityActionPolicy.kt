@@ -44,7 +44,7 @@ object AccessibilityActionPolicy {
     private val packagePattern = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
     private val targetPathPattern = Regex("0(?:\\.[0-9]{1,3}){0,10}")
     private val dangerousLabelPattern = Regex(
-        "\\b(pay|payment|purchase|buy|transfer|send|submit|delete|remove|uninstall|install|share|publish|post|upload|checkout|subscribe|accept|grant|allow|confirm|place order|reset|sign out|log out)\\b",
+        "\\b(pay|payment|purchase|buy|transfer|send|submit|delete|remove|uninstall|install|share|publish|post|upload|checkout|subscribe|accept|grant|allow|confirm|continue|next|finish|done|complete|proceed|agree|save|enable|disable|login|log in|sign in|sign up|logout|place order|book|order|apply|verify|unlock|reset|sign out|log out|call|dial)\\b",
         RegexOption.IGNORE_CASE,
     )
 
