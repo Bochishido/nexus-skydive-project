@@ -1,11 +1,12 @@
 # Voice Access-inspired Android Intelligence
 
-**Status:** Architecture and reusable PEC milestone-update prompt recorded for cross-chat continuity. No Android implementation is authorized by these documents.
+**Status:** Owner-approved English-first, local-first hybrid direction. Current source map and staged implementation plan are recorded; implementation and physical-device qualification remain in progress.
 
 ## Read these first in a new chat
 
-1. [Architecture specification](ARCHITECTURE_SPEC.md) — owner decisions, feature catalogue, module boundaries, autonomy/safety model, Android lifecycle, dependencies, risks, milestones, acceptance criteria and unresolved M0 questions.
-2. [PEC milestone-update prompt](PEC_MILESTONE_UPDATE_PROMPT.md) — copy/paste operating instructions for a fresh ChatGPT session.
+1. [Karen hybrid implementation plan](KAREN_HYBRID_IMPLEMENTATION_PLAN_2027-01-01.md) — latest owner direction, verified source baseline, branch/CI status, English ASR candidate, and ordered implementation sequence.
+2. [Architecture specification](ARCHITECTURE_SPEC.md) — feature catalogue, module boundaries, autonomy/safety model, Android lifecycle, dependencies, risks, milestones and acceptance criteria.
+3. [PEC milestone-update prompt](PEC_MILESTONE_UPDATE_PROMPT.md) — repository continuity and engineering operating instructions.
 
 ## Canonical repository handoff
 
@@ -15,17 +16,16 @@
 - [Engineering evidence ledger](../ENGINEERING_EVIDENCE_LEDGER.md)
 - [Screen-share + live-voice requirements](../ANDROID_SCREEN_SHARE_LIVE_VOICE_REQUIREMENTS.md)
 
-## Owner decisions (2026-12-28)
+## Current owner direction
 
-- Hybrid Android control.
-- High autonomy, safety-bounded.
-- Study/adapt all useful Voice Access features and add NEXUS capabilities.
-- English launch language.
-- Fused accessibility, screen and camera perception.
-- Persistent availability and permitted background work, respecting Android/OEM limits.
-- Adaptive local/cloud intelligence; no automatic paid fallback.
-- Aim for all accessible apps, with explicit compatibility tiers.
+- Android-first personal assistant, with English as the initial language.
+- Local-first hybrid intelligence: local for routine, private and offline tasks; online for difficult reasoning and research when configured and useful.
+- One shared assistant identity, memory, task state and policy layer across models.
+- Screen sharing, live screen understanding, voice interaction and safe multi-step task execution are core capabilities.
+- High autonomy within strict local permissions, approvals, user takeover and verification.
+- Adaptive routing; no silent data upload and no automatic paid fallback.
+- Compatibility must be measured and reported honestly; universal app support is not assumed.
 
 ## Important status boundary
 
-This is a product/architecture specification, not implementation evidence. The active source architecture, current branch/PR head, dependencies and tests must be re-audited before VAI-M0 is accepted. No code, APK, physical-device qualification, merge or release is claimed.
+The implementation plan records verified source presence separately from missing functionality and test/device evidence. The latest PR #57 Android emulator failure remains open. Do not treat old emulator passes, a successful build, or an unmerged experimental branch as proof of current acceptance. No merge, production signing or release is authorized by this document.
