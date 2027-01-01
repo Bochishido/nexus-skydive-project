@@ -44,7 +44,7 @@ object AccessibilityActionPolicy {
     private val packagePattern = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
     private val targetPathPattern = Regex("0(?:\\.[0-9]{1,3}){0,10}")
     private val dangerousLabelPattern = Regex(
-        "\\b(pay|payment|purchase|buy|transfer|send|submit|delete|remove|uninstall|install|share|publish|post|upload|checkout|subscribe|accept|grant|allow|confirm|continue|next|finish|done|complete|proceed|agree|save|enable|disable|login|log in|sign in|sign up|logout|place order|book|order|apply|verify|unlock|reset|sign out|log out|call|dial)\\b",
+        "\\b(pay|payment|purchase|buy|transfer|send|submit|delete|remove|uninstall|install|share|publish|post|upload|checkout|subscribe|accept|grant|allow|confirm|continue|next|finish|done|complete|proceed|agree|save|enable|disable|login|log in|sign in|sign up|logout|place order|book|order|apply|verify|unlock|reset|sign out|log out|call|dial|ok|okay|yes|no|start|launch|run|open|view|edit|update|change|manage|connect|disconnect|download|refresh|reload|retry|sync|scan|record|capture|import|export|backup|restore|reply|forward|approve)\\b",
         RegexOption.IGNORE_CASE,
     )
 
@@ -57,7 +57,7 @@ object AccessibilityActionPolicy {
         if (!targetPathPattern.matches(target.targetKey)) return "TARGET_PATH_INVALID"
 
         val label = normalizeLabel(target.expectedLabel)
-        if (label.isBlank() || label.length > ScreenObservationPolicy.MAX_LABEL_CHARACTERS ||
+        if (label.length < 2 || label.length > ScreenObservationPolicy.MAX_LABEL_CHARACTERS ||
             label != target.expectedLabel
         ) return "TARGET_LABEL_INVALID"
         if (isDangerousLabel(label)) return "TARGET_LABEL_REQUIRES_SEPARATE_POLICY"
