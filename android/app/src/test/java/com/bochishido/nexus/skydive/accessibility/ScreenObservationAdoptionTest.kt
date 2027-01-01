@@ -89,6 +89,46 @@ class ScreenObservationPolicyTest {
         assertFalse(ScreenObservationPolicy.isFresh(s, 2_000, expectedWindowGeneration = 8))
     }
 
+    @Test fun sameVisibleLayoutIgnoresCaptureGenerationButRejectsChangedPage() {
+        val original = ScreenObservationPolicy.create(
+            "com.example.app", 1_000, 3,
+            listOf(candidate("0", "Settings"), candidate("0.1", "Profile")),
+        )
+        val identicalOnReturn = ScreenObservationPolicy.create(
+            "com.example.app", 4_000, 12,
+            listOf(candidate("0", "Settings"), candidate("0.1", "Profile")),
+        )
+        val changedPage = ScreenObservationPolicy.create(
+            "com.example.app", 4_000, 12,
+            listOf(candidate("0", "Settings"), candidate("0.1", "Delete account")),
+        )
+        val changedBounds = ScreenObservationPolicy.create(
+            "com.example.app", 4_000, 12,
+            listOf(
+                candidate("0", "Settings"),
+                ScreenNodeCandidate(
+                    targetKey = "0.1",
+                    className = "android.widget.Button",
+                    depth = 0,
+                    bounds = ScreenBounds(2, 2, 31, 40),
+                    text = "Profile",
+                    isClickable = true,
+                ),
+            ),
+        )
+
+        assertTrue(ScreenObservationPolicy.hasSameVisibleLayout(original, identicalOnReturn))
+        assertFalse(ScreenObservationPolicy.hasSameVisibleLayout(original, changedPage))
+        assertFalse(ScreenObservationPolicy.hasSameVisibleLayout(original, changedBounds))
+        assertFalse(
+            ScreenObservationPolicy.hasSameVisibleLayout(
+                original,
+                ScreenObservationPolicy.create("com.other.app", 4_000, 12,
+                    listOf(candidate("0", "Settings"), candidate("0.1", "Profile"))),
+            ),
+        )
+    }
+
     @Test fun displayAndLocalChatExposeExactSemanticTargetIdentifiers() {
         val s = ScreenObservationPolicy.create(
             "com.example.app", 1_000, 9,
