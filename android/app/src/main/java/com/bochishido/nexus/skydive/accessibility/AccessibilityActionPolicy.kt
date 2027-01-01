@@ -68,13 +68,10 @@ object AccessibilityActionPolicy {
         return null
     }
 
-    fun validateLiveTarget(
+    fun validateSnapshotTarget(
         observation: ScreenObservation,
         target: AccessibilityClickTarget,
-        currentPackageName: String,
-        currentWindowGeneration: Long,
         nowElapsedRealtimeMs: Long,
-        live: AccessibilityLiveTarget,
     ): String? {
         validateRequest(target)?.let { return it }
 
@@ -83,30 +80,45 @@ object AccessibilityActionPolicy {
         if (observation.observationId != target.observationId ||
             observation.packageName != target.packageName
         ) return "TARGET_OBSERVATION_MISMATCH"
-        if (currentPackageName != target.packageName ||
-            live.packageName != target.packageName
-        ) return "TARGET_FOREGROUND_APP_CHANGED"
-        if (currentWindowGeneration != observation.windowGeneration) {
-            return "TARGET_WINDOW_CHANGED"
-        }
 
         val observed = observation.nodes.singleOrNull { it.targetKey == target.targetKey }
             ?: return "TARGET_NOT_IN_OBSERVATION"
         if (observed.label != target.expectedLabel ||
             observed.className != target.expectedClassName
         ) return "TARGET_OBSERVATION_IDENTITY_MISMATCH"
+
         val observedBounds = observed.bounds
         if (!observed.isClickable || observed.isSensitive || observedBounds == null ||
             observedBounds.right <= observedBounds.left ||
             observedBounds.bottom <= observedBounds.top
-        ) {
-            return "TARGET_OBSERVATION_NOT_ACTIONABLE"
-        }
+        ) return "TARGET_OBSERVATION_NOT_ACTIONABLE"
+        if (isDangerousLabel(observed.label)) return "TARGET_LABEL_REQUIRES_SEPARATE_POLICY"
+        return null
+    }
 
+    fun validateLiveTarget(
+        observation: ScreenObservation,
+        target: AccessibilityClickTarget,
+        currentPackageName: String,
+        currentWindowGeneration: Long,
+        nowElapsedRealtimeMs: Long,
+        live: AccessibilityLiveTarget,
+        requireSameWindowGeneration: Boolean = true,
+    ): String? {
+        validateSnapshotTarget(observation, target, nowElapsedRealtimeMs)?.let { return it }
+
+        if (currentPackageName != target.packageName ||
+            live.packageName != target.packageName
+        ) return "TARGET_FOREGROUND_APP_CHANGED"
+        if (requireSameWindowGeneration &&
+            currentWindowGeneration != observation.windowGeneration
+        ) return "TARGET_WINDOW_CHANGED"
+
+        val observed = observation.nodes.single { it.targetKey == target.targetKey }
         if (live.targetKey != target.targetKey ||
             live.label != target.expectedLabel ||
             live.className != target.expectedClassName ||
-            live.bounds != observedBounds
+            live.bounds != observed.bounds
         ) return "TARGET_LIVE_IDENTITY_CHANGED"
         if (!live.isVisible) return "TARGET_NOT_VISIBLE"
         if (!live.isEnabled) return "TARGET_DISABLED"
