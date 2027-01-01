@@ -232,11 +232,28 @@ class MainActivity : ComponentActivity() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             if (intent?.action != ScreenCaptureService.ACTION_STATUS_CHANGED) return
             val active = intent.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false)
-            activeScreenFrameSessionId = if (active) {
-                intent.getLongExtra(ScreenCaptureService.EXTRA_SESSION_ID, -1L).takeIf { it > 0L }
+            val reportedSessionId = intent.getLongExtra(
+                ScreenCaptureService.EXTRA_SESSION_ID,
+                -1L,
+            ).takeIf { it > 0L }
+            if (active) {
+                // Ignore a delayed "started" event from a session that has already
+                // been replaced or stopped.
+                if (reportedSessionId == null ||
+                    ScreenFrameDelivery.currentSessionId() != reportedSessionId
+                ) return
             } else {
-                null
+                // A delayed stop event from the previous session must not clear a
+                // newer session's state or its pending frame.
+                val deliverySessionId = ScreenFrameDelivery.currentSessionId()
+                val activitySessionId = activeScreenFrameSessionId
+                if ((deliverySessionId != null && deliverySessionId != reportedSessionId) ||
+                    (activitySessionId != null && activitySessionId != reportedSessionId) ||
+                    (reportedSessionId == null &&
+                        (deliverySessionId != null || activitySessionId != null))
+                ) return
             }
+            activeScreenFrameSessionId = if (active) reportedSessionId else null
             isScreenSharing = active
             screenShareStatus = intent.getStringExtra(ScreenCaptureService.EXTRA_STATUS)
                 ?: if (active) "Screen sharing active." else "Screen sharing stopped."

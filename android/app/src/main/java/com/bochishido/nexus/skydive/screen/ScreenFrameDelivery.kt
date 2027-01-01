@@ -35,6 +35,9 @@ object ScreenFrameDelivery {
         sessionId > 0L && activeSessionId == sessionId
 
     @Synchronized
+    fun currentSessionId(): Long? = activeSessionId
+
+    @Synchronized
     fun offer(frame: ScreenFrame): Boolean {
         if (activeSessionId != frame.sessionId) {
             frame.close()

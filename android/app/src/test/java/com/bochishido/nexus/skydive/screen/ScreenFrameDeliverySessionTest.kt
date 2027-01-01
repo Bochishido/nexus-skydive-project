@@ -48,6 +48,26 @@ class ScreenFrameDeliverySessionTest {
     }
 
     @Test
+    fun oldSessionCleanupCannotClearTheNewSessionsPendingFrame() = runBlocking {
+        val previousSession = ScreenFrameDelivery.beginSession()
+        val previousFrame = frame(previousSession, 1)
+        assertTrue(ScreenFrameDelivery.offer(previousFrame))
+
+        val currentSession = ScreenFrameDelivery.beginSession()
+        assertTrue(previousFrame.isClosed)
+        val currentFrame = frame(currentSession, 4)
+        assertTrue(ScreenFrameDelivery.offer(currentFrame))
+
+        ScreenFrameDelivery.endSession(previousSession)
+
+        assertEquals(currentSession, ScreenFrameDelivery.currentSessionId())
+        val received = ScreenFrameDelivery.receive()
+        assertTrue(received === currentFrame)
+        received.close()
+        ScreenFrameDelivery.endSession(currentSession)
+    }
+
+    @Test
     fun framesOfferedAfterSessionEndAreRejectedAndWiped() {
         val sessionId = ScreenFrameDelivery.beginSession()
         ScreenFrameDelivery.endSession(sessionId)
