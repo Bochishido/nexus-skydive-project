@@ -33,9 +33,13 @@ Official platform guidance: https://developer.android.com/reference/android/acce
 
 ## 3. Shizuku integration constraints
 
-The Shizuku API upstream source manifest currently declares **13.1.6**, but the Maven Central version listing I verified shows **13.1.5** as the latest published artifact. Treat 13.1.6 as an upstream source version, not an installable dependency. For any Gradle spike, use published coordinates `dev.rikka.shizuku:api:13.1.5` and `dev.rikka.shizuku:provider:13.1.5`, subject to a fresh metadata/build check. Both the repository's upstream publishing configuration and README identify the project as MIT-licensed. No dependency has been added yet. The next review must inspect resolved transitive dependencies and APK/native footprint.
+**Published artifact check (2027-01-02):** Maven Central confirms `dev.rikka.shizuku:api:13.1.5` and `dev.rikka.shizuku:provider:13.1.5` as published AARs under the MIT licence. The API POM declares `aidl:13.1.5`, `shared:13.1.5` and `androidx.annotation:1.3.0`; the provider POM declares the API and AndroidX annotation. The upstream source manifest currently says **13.1.6**, but I could not verify a matching 13.1.6 Maven publication, so do not depend on that version. Use 13.1.5 for the branch-local spike unless a newer published artifact is verified. No dependency has been added yet; the build must still confirm the resolved graph, license metadata and APK/native footprint.
+
+The upstream guide says non-root Shizuku started through Wireless Debugging must be manually restarted after each reboot on supported Android versions. Its `UserService` executes application-supplied code in a separate process under shell UID 2000 (or root UID 0 when started with root). That process is not a normal Android application process; several `Context` APIs, including broadcast registration and ContentResolver access, do not work normally. Implement the read-only service without relying on those APIs, use a typed AIDL contract, and implement the required explicit `destroy` lifecycle method.
 
 Use the supported `UserService` pattern with a typed AIDL interface. Do not build on `Shizuku.newProcess`: upstream marks it for removal in API 14 and directs developers to `UserService` for privileged code.
+
+**Input-injection feasibility check:** AOSP's Android 15 `InputManagerService` checks the caller's `android.permission.INJECT_EVENTS` permission before dispatch. AOSP's security change notes this permission is granted to the system and shell, which supports testing input dispatch under UID 2000. This is not proof that HONOR MagicOS grants or routes every operation identically; physical-device verification remains mandatory. No tap or swipe was executed during this research.
 
 Required constraints:
 
