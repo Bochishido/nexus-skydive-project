@@ -306,10 +306,7 @@ class SkydiveAccessibilityService : AccessibilityService() {
             val liveLabel = if (editable || password) {
                 ""
             } else {
-                ScreenObservationPolicy.sanitizeVisibleLabel(
-                    targetNode.text?.toString(),
-                    targetNode.contentDescription?.toString(),
-                )
+                semanticActionLabel(targetNode).orEmpty()
             }
             val liveTarget = AccessibilityLiveTarget(
                 packageName = activePackage,
@@ -470,6 +467,55 @@ class SkydiveAccessibilityService : AccessibilityService() {
         ScreenObservationStore.publish(claim, observation, SystemClock.elapsedRealtime())
     }
 
+    /**
+     * Derives a clickable node's accessible label without guessing. A direct
+     * text/content-description wins. Otherwise only one unique label from
+     * visible, non-editable, non-password, non-clickable descendants is used.
+     */
+    private fun semanticActionLabel(node: AccessibilityNodeInfo): String? {
+        if (node.isEditable || node.isPassword) return null
+        val own = ScreenObservationPolicy.sanitizeVisibleLabel(
+            node.text?.toString(),
+            node.contentDescription?.toString(),
+        )
+        if (own.isNotBlank()) return own
+        if (!node.isClickable) return null
+
+        val labels = LinkedHashSet<String>()
+        collectDescendantActionLabels(node, depth = 1, output = labels)
+        return ScreenObservationPolicy.selectActionLabel(
+            text = null,
+            contentDescription = null,
+            descendantLabels = labels,
+        ).ifBlank { null }
+    }
+
+    private fun collectDescendantActionLabels(
+        node: AccessibilityNodeInfo,
+        depth: Int,
+        output: MutableSet<String>,
+    ) {
+        if (depth > ACTION_LABEL_MAX_DEPTH || output.size > 1 ||
+            !node.isVisibleToUser || node.isEditable || node.isPassword || node.isClickable
+        ) return
+        ScreenObservationPolicy.sanitizeVisibleLabel(
+            node.text?.toString(),
+            node.contentDescription?.toString(),
+        ).takeIf { it.isNotBlank() }?.let(output::add)
+        if (output.size > 1) return
+
+        val childCount = node.childCount.coerceAtMost(ACTION_LABEL_MAX_CHILDREN)
+        for (index in 0 until childCount) {
+            if (output.size > 1) return
+            val child = node.getChild(index) ?: continue
+            try {
+                collectDescendantActionLabels(child, depth + 1, output)
+            } finally {
+                child.recycle()
+            }
+        }
+    }
+
     private fun collectVisibleNodes(
         node: AccessibilityNodeInfo,
         depth: Int,
@@ -486,9 +532,10 @@ class SkydiveAccessibilityService : AccessibilityService() {
             className = node.className?.toString().orEmpty().take(80),
             depth = depth,
             bounds = ScreenBounds(bounds.left, bounds.top, bounds.right, bounds.bottom),
-            // Never read editable contents, even when the control is not marked password.
-            text = if (editable || password) null else node.text?.toString()?.take(400),
-            contentDescription = if (editable || password) null else node.contentDescription?.toString()?.take(400),
+            // Never read editable contents. A clickable container can use one
+            // unique visible child label when Android exposes no own label.
+            text = if (editable || password) null else semanticActionLabel(node),
+            contentDescription = null,
             isPassword = password,
             isEditable = editable,
             isClickable = node.isClickable,
@@ -558,6 +605,8 @@ class SkydiveAccessibilityService : AccessibilityService() {
         const val EXTRA_CLICK_APPROVAL_ID = "accessibility_click_approval_id"
         const val EXTRA_CLICK_RESULT_TEXT = "accessibility_click_result"
         private const val RAW_NODE_LIMIT = 140
+        private const val ACTION_LABEL_MAX_DEPTH = 3
+        private const val ACTION_LABEL_MAX_CHILDREN = 16
         private const val CAPTURE_SETTLE_DELAY_MS = 250L
         @Volatile var instance: SkydiveAccessibilityService? = null
             private set
