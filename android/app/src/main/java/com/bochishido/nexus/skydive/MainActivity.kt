@@ -484,6 +484,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val preservedApprovalId = runtimeViewModel.pendingAgentToolProposal?.approvalId
+                ?: SkydiveAccessibilityService.instance?.pendingApprovedClickId()
             agentActionJournalEntries = withContext(Dispatchers.IO) {
                 agentActionJournal.recoverInterrupted(System.currentTimeMillis(), preservedApprovalId)
             }
