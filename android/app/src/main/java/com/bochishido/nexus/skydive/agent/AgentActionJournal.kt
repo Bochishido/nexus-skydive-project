@@ -11,6 +11,7 @@ import java.util.UUID
 
 enum class AgentActionJournalStatus(val label: String, val terminal: Boolean) {
     PROPOSED("Approval requested", false),
+    EXPIRED("Approval expired", true),
     DENIED("Rejected by user", true),
     APPROVED("Approved by user", false),
     ACTION_STARTED("Action dispatch started", false),
@@ -224,6 +225,7 @@ class AgentActionJournal(private val file: File) {
         AgentActionJournalStatus.PROPOSED ->
             next == AgentActionJournalStatus.APPROVED ||
                 next == AgentActionJournalStatus.DENIED ||
+                next == AgentActionJournalStatus.EXPIRED ||
                 next == AgentActionJournalStatus.CANCELLED_AFTER_RESTART
         AgentActionJournalStatus.APPROVED ->
             next == AgentActionJournalStatus.ACTION_STARTED ||
