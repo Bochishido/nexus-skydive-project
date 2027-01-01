@@ -119,6 +119,8 @@ object ScreenObservationPolicy {
         observation.nodes.forEach { node ->
             append("  ".repeat((node.depth + 1).coerceAtMost(MAX_DEPTH + 1)))
             append("• ").append(node.label)
+            append(" [target=").append(node.targetKey)
+                .append("; class=").append(node.className).append(']')
             if (node.isClickable) append(" [clickable]")
             if (node.isScrollable) append(" [scrollable]")
             if (node.isSensitive) append(" [value withheld]")
