@@ -306,8 +306,9 @@ class SkydiveAccessibilityService : AccessibilityService() {
             val liveLabel = if (editable || password) {
                 ""
             } else {
-                ScreenObservationPolicy.sanitizeLabel(
-                    targetNode.text?.toString() ?: targetNode.contentDescription?.toString(),
+                ScreenObservationPolicy.sanitizeVisibleLabel(
+                    targetNode.text?.toString(),
+                    targetNode.contentDescription?.toString(),
                 )
             }
             val liveTarget = AccessibilityLiveTarget(
