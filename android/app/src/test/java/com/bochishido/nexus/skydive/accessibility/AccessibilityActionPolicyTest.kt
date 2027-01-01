@@ -95,7 +95,7 @@ class AccessibilityActionPolicyTest {
             observation(), target, "com.other.app", 4L, 10_500L,
             live(),
         ))
-        assertEquals("TARGET_LIVE_IDENTITY_CHANGED", AccessibilityActionPolicy.validateLiveTarget(
+        assertEquals("TARGET_OBSERVATION_IDENTITY_MISMATCH", AccessibilityActionPolicy.validateLiveTarget(
             observation(), target.copy(expectedLabel = "Profile"), "com.example.app", 4L, 10_500L,
             live(),
         ))
