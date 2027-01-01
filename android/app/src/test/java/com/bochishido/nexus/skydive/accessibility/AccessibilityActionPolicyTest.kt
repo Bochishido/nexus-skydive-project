@@ -21,6 +21,9 @@ class AccessibilityActionPolicyTest {
         clickable: Boolean = true,
         sensitive: Boolean = false,
         bounds: ScreenBounds? = ScreenBounds(10, 20, 210, 80),
+        checkable: Boolean = false,
+        checked: Boolean = false,
+        longClickable: Boolean = false,
     ) = ScreenObservation(
         observationId = "com.example.app:4:10000",
         packageName = "com.example.app",
@@ -37,6 +40,9 @@ class AccessibilityActionPolicyTest {
                 isFocusable = true,
                 isScrollable = false,
                 isSensitive = sensitive,
+                isCheckable = checkable,
+                isChecked = checked,
+                isLongClickable = longClickable,
             ),
         ),
         truncated = false,
@@ -51,6 +57,9 @@ class AccessibilityActionPolicyTest {
         clickable: Boolean = true,
         editable: Boolean = false,
         password: Boolean = false,
+        checkable: Boolean = false,
+        checked: Boolean = false,
+        longClickable: Boolean = false,
     ) = AccessibilityLiveTarget(
         packageName = "com.example.app",
         targetKey = "0.1.2",
@@ -62,6 +71,9 @@ class AccessibilityActionPolicyTest {
         isClickable = clickable,
         isEditable = editable,
         isPassword = password,
+        isCheckable = checkable,
+        isChecked = checked,
+        isLongClickable = longClickable,
     )
 
     @Test
@@ -106,6 +118,26 @@ class AccessibilityActionPolicyTest {
         assertEquals("TARGET_LIVE_IDENTITY_CHANGED", AccessibilityActionPolicy.validateLiveTarget(
             observation(), target, "com.example.app", 4L, 10_500L,
             live(className = "android.widget.TextView"),
+        ))
+    }
+
+    @Test
+    fun rejectsCheckableCheckedAndLongClickableControls() {
+        assertEquals("TARGET_CONTROL_NOT_NAVIGATION", AccessibilityActionPolicy.validateLiveTarget(
+            observation(checkable = true), target, "com.example.app", 4L, 10_500L,
+            live(checkable = true),
+        ))
+        assertEquals("TARGET_CONTROL_NOT_NAVIGATION", AccessibilityActionPolicy.validateLiveTarget(
+            observation(), target, "com.example.app", 4L, 10_500L,
+            live(checkable = true),
+        ))
+        assertEquals("TARGET_CONTROL_NOT_NAVIGATION", AccessibilityActionPolicy.validateLiveTarget(
+            observation(), target, "com.example.app", 4L, 10_500L,
+            live(checked = true),
+        ))
+        assertEquals("TARGET_CONTROL_NOT_NAVIGATION", AccessibilityActionPolicy.validateLiveTarget(
+            observation(), target, "com.example.app", 4L, 10_500L,
+            live(longClickable = true),
         ))
     }
 
