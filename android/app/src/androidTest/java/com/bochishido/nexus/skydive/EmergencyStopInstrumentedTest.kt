@@ -50,8 +50,10 @@ class EmergencyStopInstrumentedTest {
         }
         clickVisibleText(device, "Create local task proposal", 15_000)
         device.waitForIdle()
-        // The transition status is exposed immediately after submission on the
-        // Tasks page. Avoid scrolling before checking whether creation succeeded.
+        // The task result is lower on the scrollable Tasks page, after the
+        // proposal and task-record cards. Scroll to it rather than assuming it
+        // remains in the accessibility tree while off-screen.
+        scrollUntilVisibleContaining(device, "created as PROPOSED", attempts = 48)
         waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
         captureEvidence(device, instrumentation, "10-local-task-create-result.jpg")
         scrollUntilVisible(device, "Accept this local task")
