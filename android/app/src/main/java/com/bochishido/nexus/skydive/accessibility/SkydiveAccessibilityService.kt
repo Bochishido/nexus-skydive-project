@@ -9,10 +9,6 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.bochishido.nexus.skydive.runtime.ExecutionGate
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 import java.util.UUID
 
 /** User-initiated screen observer with one narrowly scoped, approval-bound semantic click. No gestures, typing, or global actions. */
@@ -208,7 +204,7 @@ class SkydiveAccessibilityService : AccessibilityService() {
         pending: PendingApprovedClick,
         expectedWindowGeneration: Long,
     ): String? {
-        if (pendingApprovedClick !== pending) return null
+        if (pendingApprovedClick !== pending || !pending.readyForDispatch) return null
         val now = SystemClock.elapsedRealtime()
         if (now >= pending.expiresAtElapsedRealtimeMs) {
             val result = "ACCESSIBILITY_CLICK_NOT_EXECUTED: The approved click expired before dispatch."
