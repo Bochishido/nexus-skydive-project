@@ -15,6 +15,7 @@ enum class AgentActionJournalStatus(val label: String, val terminal: Boolean) {
     DENIED("Rejected by user", true),
     APPROVED("Approved by user", false),
     ACTION_STARTED("Action dispatch started", false),
+    ACTION_QUEUED_FOR_TARGET("Approved · waiting for target app", false),
     COMPLETED("Completed · result explicitly confirmed", true),
     ACCEPTED_UNVERIFIED("Android accepted · resulting state not verified", false),
     ACCEPTED_PENDING_OBSERVATION("Request accepted · observation pending", false),
@@ -108,6 +109,7 @@ class AgentActionJournal(private val file: File) {
                 AgentActionJournalStatus.PROPOSED,
                 AgentActionJournalStatus.APPROVED,
                 AgentActionJournalStatus.ACCEPTED_PENDING_OBSERVATION -> AgentActionJournalStatus.CANCELLED_AFTER_RESTART
+                AgentActionJournalStatus.ACTION_QUEUED_FOR_TARGET -> AgentActionJournalStatus.OUTCOME_UNKNOWN
                 AgentActionJournalStatus.ACCEPTED_UNVERIFIED -> AgentActionJournalStatus.OUTCOME_UNKNOWN
                 else -> return@forEach
             }
@@ -234,12 +236,18 @@ class AgentActionJournal(private val file: File) {
             next == AgentActionJournalStatus.COMPLETED ||
                 next == AgentActionJournalStatus.ACCEPTED_UNVERIFIED ||
                 next == AgentActionJournalStatus.ACCEPTED_PENDING_OBSERVATION ||
+                next == AgentActionJournalStatus.ACTION_QUEUED_FOR_TARGET ||
                 next == AgentActionJournalStatus.FAILED ||
                 next == AgentActionJournalStatus.OUTCOME_UNKNOWN
         AgentActionJournalStatus.ACCEPTED_UNVERIFIED ->
             next == AgentActionJournalStatus.OUTCOME_UNKNOWN
         AgentActionJournalStatus.ACCEPTED_PENDING_OBSERVATION ->
             next == AgentActionJournalStatus.CANCELLED_AFTER_RESTART
+        AgentActionJournalStatus.ACTION_QUEUED_FOR_TARGET ->
+            next == AgentActionJournalStatus.ACCEPTED_UNVERIFIED ||
+                next == AgentActionJournalStatus.FAILED ||
+                next == AgentActionJournalStatus.OUTCOME_UNKNOWN ||
+                next == AgentActionJournalStatus.CANCELLED_AFTER_RESTART
         else -> false
     }
 
