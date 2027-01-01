@@ -232,3 +232,14 @@ VAI-M1+ implementation has not started. No sherpa-onnx runtime dependency, Engli
 2. Complete owner-controlled physical HONOR testing; separately decide whether a public diagnostic upload is acceptable.
 3. After M0 review, benchmark English streaming ASR on HONOR before selecting a model.
 4. Keep screen capture, microphone recognition, model inference and speech output as separate states until a unified timestamped session coordinator is implemented and tested.
+
+
+## 11. VAI-M0 audit outcome — 2027-01-01
+
+The detailed source and policy audit is recorded in [VAI-M0 repository and architecture audit](VAI_M0_REPOSITORY_AUDIT_2027-01-01.md). The active Android source map is now clear: current AccessibilityService use is read-only and one-shot; only two native tools are registered; screen capture is explicit/one-frame analysis; microphone transcription is completed-chunk rather than partial streaming; local TTS exists but is chunked; LiteRT-LM is optional; Core is configurable but no live round trip is proven; Gemini PRs remain disconnected drafts.
+
+A blocking distribution decision has surfaced. Google Play does not permit a general-purpose assistant to use AccessibilityService to autonomously plan and execute actions. The exception is for a verified accessibility tool whose primary purpose is disability assistance. Do not mislabel NEXUS to claim that exception. Before any VAI-M1 cross-app action executor, the owner must decide whether the product is a general-purpose assistant targeting Play (in which case AccessibilityService remains read-only or narrowly scripted and other APIs/hand-off are preferred) or a genuinely disability-assistance product with a different primary purpose. A separate distribution route may be evaluated, but Android permission, FGS, consent and privacy limits remain.
+
+**VAI-M0 disposition:** technical source audit COMPLETE; overall M0 PARTIAL / OWNER DECISION REQUIRED. VAI-M1+ implementation NOT STARTED. No sherpa-onnx dependency, English ASR weights, VAD service or background live-session service has been added. Physical HONOR qualification NOT RUN. Model selection remains a benchmark decision, not an implementation commitment.
+
+Next gates: owner distribution decision; Play disclosure/declaration design if relevant; exact voice asset licence check; HONOR resource baseline; privacy-safe synthetic app/UI corpus and app compatibility matrix. Do not silently resolve these gates in code.

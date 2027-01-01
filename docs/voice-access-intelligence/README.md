@@ -1,12 +1,13 @@
 # Voice Access-inspired Android Intelligence
 
-**Status:** Owner-approved English-first, local-first hybrid direction. P0 exact-head CI/emulator stabilization passed; VAI-M0 remains partial, VAI-M1+ implementation has not started, and physical HONOR qualification is not run.
+**Status:** Owner-approved English-first, local-first hybrid direction. P0 exact-head CI/emulator stabilization passed; VAI-M0 technical audit is complete, but overall architecture closure remains PARTIAL pending the distribution decision. VAI-M1+ implementation has not started; physical HONOR qualification is not run.
 
 ## Read these first in a new chat
 
-1. [Karen hybrid implementation plan](KAREN_HYBRID_IMPLEMENTATION_PLAN_2027-01-01.md) — latest owner direction, verified source baseline, branch/CI status, English ASR candidate, and ordered implementation sequence.
-2. [Architecture specification](ARCHITECTURE_SPEC.md) — feature catalogue, module boundaries, autonomy/safety model, Android lifecycle, dependencies, risks, milestones and acceptance criteria.
-3. [PEC milestone-update prompt](PEC_MILESTONE_UPDATE_PROMPT.md) — repository continuity and engineering operating instructions.
+1. [VAI-M0 repository and architecture audit](VAI_M0_REPOSITORY_AUDIT_2027-01-01.md) — active source map, policy constraints, exact capability gaps and unresolved owner decision.
+2. [Karen hybrid implementation plan](KAREN_HYBRID_IMPLEMENTATION_PLAN_2027-01-01.md) — latest owner direction, verified source baseline, branch/CI status, English ASR candidate, and ordered implementation sequence.
+3. [Architecture specification](ARCHITECTURE_SPEC.md) — feature catalogue, module boundaries, autonomy/safety model, Android lifecycle, dependencies, risks, milestones and acceptance criteria.
+4. [PEC milestone-update prompt](PEC_MILESTONE_UPDATE_PROMPT.md) — repository continuity and engineering operating instructions.
 
 ## Canonical repository handoff
 

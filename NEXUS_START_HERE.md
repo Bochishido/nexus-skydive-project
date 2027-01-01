@@ -1,3 +1,33 @@
+## Current continuation overlay — 2027-01-01 (VAI-M0 technical audit completed; distribution gate open)
+
+This is the newest product/engineering decision checkpoint. Older dated snapshots below remain historical.
+
+- **Repository / PR:** Bochishido/nexus-skydive-project / [PR #57](https://github.com/Bochishido/nexus-skydive-project/pull/57), open draft, not merged.
+- **Branch / head:** `audit/engineering-companion-2026-12-28` / `73c5c08fbcf41e0413e763d2695cf1f37517695f` before the M0 documentation commit.
+- **Last tested code source:** `e88625ce90e084f503a84ac31855a47e2cfccbf1`; the intervening commit is documentation-only.
+- **Current direction:** English-first, local-first hybrid Android companion, with visible/consented cloud reasoning when configured.
+- **VAI-M0 audit:** [VAI-M0 repository and architecture audit](docs/voice-access-intelligence/VAI_M0_REPOSITORY_AUDIT_2027-01-01.md).
+- **VAI status:** technical source audit COMPLETE; overall M0 PARTIAL / OWNER DECISION REQUIRED; VAI-M1+ NOT STARTED.
+
+### Critical distribution gate
+
+Google Play's current AccessibilityService policy prohibits a general-purpose assistant from autonomously initiating/planning/executing actions through AccessibilityService. The accessibility-tool exception requires disability assistance to be the app's primary purpose. NEXUS is currently specified as a general assistant; do not set `isAccessibilityTool=true` or implement an LLM-driven AccessibilityService executor under the assumption it will be accepted. If Play distribution is intended, keep the observer read-only or use narrower APIs, user-directed handoff and deterministic user scripts; add the required prominent disclosure and Play declaration. The owner must select the distribution/product route before VAI-M1 cross-app actions are designed.
+
+### Current project evidence and gaps
+
+- Existing M1.5 code source e88625c passed 331/331 JVM tests and 12/12 Android 15 emulator tests. Physical HONOR qualification and live report upload remain NOT RUN.
+- The tested source supports bounded MediaProjection frames for explicit one-shot analysis, not continuous temporal reasoning.
+- Microphone ASR is completed-chunk Burmese Nara SAR, not streaming English ASR. Nara English-capable TTS is chunked and not token streaming.
+- LiteRT-LM and NEXUS Core paths exist, but no physical HONOR inference or live provider round trip is proven. Gemini PRs #33/#34 remain disconnected drafts.
+- Only `get_skydive_status` and `open_installed_app` are registered native local tools. No generic Accessibility gesture/action executor exists.
+- Task persistence is a bounded JSON snapshot, not the ADR's SQLite/Room plus Keystore design.
+- No sherpa-onnx dependency or English ASR model is installed; streaming Zipformer candidates remain benchmark candidates.
+- Physical HONOR ALI-AN00 / Android 15 / MagicOS 9: NOT RUN.
+
+No broad action executor, Play policy exemption, model selection, voice asset redistribution licence or physical-device capability is approved by this audit. Keep PR #57 draft and preserve the existing package/data. Do not merge/release.
+
+---
+
 ## Current continuation overlay — 2027-01-01 (M1.5 exact-head emulator qualification passed)
 
 This is the newest operational checkpoint. Older dated snapshots below are historical.

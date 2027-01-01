@@ -278,3 +278,12 @@ Test corpus must include at least 200 routine action runs, 100 multi-step runs a
 **Approval to implement this workstream:** NOT GRANTED by this specification.
 
 This document is the continuation source of truth for the Voice Access-inspired architecture. Update it with dated decision records; do not erase historical decisions or claim proposed requirements are implemented.
+
+
+## 16. VAI-M0 source and policy audit — 2027-01-01
+
+The detailed source-grounded audit is recorded in [VAI-M0 repository and architecture audit](VAI_M0_REPOSITORY_AUDIT_2027-01-01.md). It confirms that PR #57 contains a bounded, read-only one-shot Accessibility observer, a separate MediaProjection screen-capture service, foreground microphone capture, completed-chunk Burmese ASR, Nara English-capable chunked TTS, optional LiteRT-LM, a configured NEXUS Core client, and only two registered local tools. There is no general cross-app tap/type/swipe executor or continuous fused AV reasoning loop.
+
+**New critical gate:** current Google Play policy prohibits AccessibilityService use for an app that autonomously initiates, plans, and executes actions unless it is a verified accessibility tool whose primary purpose is to assist people with disabilities. NEXUS is presently specified as a general-purpose assistant and must not claim the accessibility-tool exemption. The existing read-only one-shot observer is narrower, but a Play disclosure/consent and declaration design still needs review. Keep general AI-driven cross-app Accessibility actions out of VAI-M1 until the owner selects the product/distribution path and the architecture is re-approved.
+
+**VAI-M0 status:** technical source audit COMPLETE; overall architecture closure PARTIAL / OWNER DECISION REQUIRED. English ASR remains a candidate; no sherpa-onnx dependency or model was added. VAI-M1+ implementation is NOT STARTED. Physical HONOR qualification remains NOT RUN. See the dated audit for the exact source map, PR stack, dependency versions, ASR candidates, Android lifecycle evidence, testing gaps and decision options.
