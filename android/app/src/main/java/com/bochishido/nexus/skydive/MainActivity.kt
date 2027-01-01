@@ -43,6 +43,7 @@ import com.bochishido.nexus.skydive.accessibility.ScreenObservationPolicy
 import com.bochishido.nexus.skydive.accessibility.AccessibilityClickTarget
 import com.bochishido.nexus.skydive.accessibility.ScreenObservationStore
 import com.bochishido.nexus.skydive.agent.AgentToolPolicy
+import com.bochishido.nexus.skydive.agent.AgentToolApprovalPolicy
 import com.bochishido.nexus.skydive.agent.AgentToolProposal
 import com.bochishido.nexus.skydive.agent.AgentActionJournal
 import com.bochishido.nexus.skydive.agent.AgentActionJournalEntry
