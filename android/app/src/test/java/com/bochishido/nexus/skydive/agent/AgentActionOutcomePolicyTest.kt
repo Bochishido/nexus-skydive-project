@@ -46,6 +46,16 @@ class AgentActionOutcomePolicyTest {
     }
 
     @Test
+    fun queuedAccessibilityClickRemainsPendingUntilServiceResult() {
+        assertEquals(
+            AgentActionJournalStatus.ACTION_QUEUED_FOR_TARGET,
+            AgentActionOutcomePolicy.statusFor(
+                "ACCESSIBILITY_CLICK_QUEUED: Waiting for the approved foreground app.",
+            ),
+        )
+    }
+
+    @Test
     fun acceptedObservationRequestRemainsPending() {
         assertEquals(
             AgentActionJournalStatus.ACCEPTED_PENDING_OBSERVATION,
