@@ -202,4 +202,55 @@ class ScreenObservationStoreTest {
         assertNull(ScreenObservationStore.latest(expiredAt))
         assertTrue(ScreenObservationStore.status(expiredAt).contains("expired"))
     }
+    @Test fun modelEligibilityExpiresAfterFiveSecondsWhileDisplayHistoryRemainsAvailable() {
+        val claim = captureClaim()
+        val snapshot = observation(claim)
+        assertTrue(ScreenObservationStore.publish(claim, snapshot, 1_004L))
+
+        assertNotNull(ScreenObservationStore.latestForModel(6_003L))
+        assertNotNull(ScreenObservationStore.latest(6_004L))
+        assertNull(ScreenObservationStore.latestForModel(6_004L))
+        assertNotNull(ScreenObservationStore.latest(120_000L))
+    }
+
+    @Test fun contentChangeInvalidatesModelEligibilityButKeepsDisplayHistory() {
+        val claim = captureClaim()
+        val snapshot = observation(claim)
+        assertTrue(ScreenObservationStore.publish(claim, snapshot, 1_004L))
+
+        ScreenObservationStore.invalidateForContentChange(
+            packageName = claim.packageName,
+            windowGeneration = claim.windowGeneration,
+        )
+
+        assertNull(ScreenObservationStore.latestForModel(1_005L))
+        assertEquals(snapshot, ScreenObservationStore.latest(1_005L))
+        assertTrue(ScreenObservationStore.status(1_005L).contains("changed"))
+    }
+
+    @Test fun windowChangeInvalidatesModelEligibilityButKeepsDisplayHistory() {
+        val claim = captureClaim()
+        val snapshot = observation(claim)
+        assertTrue(ScreenObservationStore.publish(claim, snapshot, 1_004L))
+
+        ScreenObservationStore.invalidateForWindowChange()
+
+        assertNull(ScreenObservationStore.latestForModel(1_005L))
+        assertEquals(snapshot, ScreenObservationStore.latest(1_005L))
+        assertTrue(ScreenObservationStore.status(1_005L).contains("changed"))
+    }
+
+    @Test fun contentChangeDuringCaptureRevokesClaimBeforeItCanPublish() {
+        val claim = captureClaim()
+
+        ScreenObservationStore.invalidateForContentChange(
+            packageName = claim.packageName,
+            windowGeneration = claim.windowGeneration,
+        )
+
+        assertFalse(ScreenObservationStore.isClaimActive(claim, 1_004L))
+        assertFalse(ScreenObservationStore.publish(claim, observation(claim), 1_004L))
+        assertNull(ScreenObservationStore.latestForModel(1_004L))
+    }
+
 }
