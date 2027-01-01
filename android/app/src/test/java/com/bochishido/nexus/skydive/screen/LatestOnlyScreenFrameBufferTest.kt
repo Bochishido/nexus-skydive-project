@@ -71,6 +71,7 @@ class LatestOnlyScreenFrameBufferTest {
     @Test(expected = IllegalArgumentException::class)
     fun frameRejectsPayloadAboveConfiguredBound() {
         ScreenFrame(
+            sessionId = 1L,
             width = 320,
             height = 640,
             capturedAtNs = 1L,
