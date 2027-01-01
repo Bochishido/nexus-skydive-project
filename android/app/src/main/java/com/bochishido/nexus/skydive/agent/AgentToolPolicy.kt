@@ -17,6 +17,8 @@ data class AgentToolProposal(
     val approvalId: String = java.util.UUID.randomUUID().toString(),
     /** Dispatch epoch captured when the approval card is presented. */
     val approvalDispatchEpoch: Long = 0L,
+    /** Monotonic deadline for this one-shot approval card. */
+    val approvalExpiresAtElapsedRealtimeMs: Long = 0L,
 )
 
 object AgentToolPolicy {
