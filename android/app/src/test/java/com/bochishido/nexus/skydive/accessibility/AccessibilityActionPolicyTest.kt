@@ -110,6 +110,16 @@ class AccessibilityActionPolicyTest {
     }
 
     @Test
+    fun rejectsMissingOrEmptyObservedBounds() {
+        assertEquals("TARGET_OBSERVATION_NOT_ACTIONABLE", AccessibilityActionPolicy.validateLiveTarget(
+            observation(bounds = null), target, "com.example.app", 4L, 10_500L, live(),
+        ))
+        assertEquals("TARGET_OBSERVATION_NOT_ACTIONABLE", AccessibilityActionPolicy.validateLiveTarget(
+            observation(bounds = ScreenBounds(10, 20, 10, 80)), target, "com.example.app", 4L, 10_500L, live(),
+        ))
+    }
+
+    @Test
     fun rejectsHiddenDisabledNonClickableEditableAndPasswordTargets() {
         assertEquals("TARGET_NOT_VISIBLE", AccessibilityActionPolicy.validateLiveTarget(
             observation(), target, "com.example.app", 4L, 10_500L, live(visible = false),
