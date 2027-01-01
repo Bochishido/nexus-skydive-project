@@ -263,7 +263,7 @@ class MainActivity : ComponentActivity() {
                 )
                 audioCaptureStatus = "Screen sharing started without the microphone foreground-service type. Restart sharing after starting Listen to use voice in the background."
             }
-            screenShareStatus = intent.getStringExtra(ScreenCaptureService.EXTRA_STATUS)
+            screenShareStatus = receivedIntent.getStringExtra(ScreenCaptureService.EXTRA_STATUS)
                 ?: if (active) "Screen sharing active." else "Screen sharing stopped."
             if (active) {
                 startScreenFrameCollector()
