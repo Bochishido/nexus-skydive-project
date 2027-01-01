@@ -1132,7 +1132,9 @@ class MainActivity : ComponentActivity() {
                         service.queueApprovedClick(
                             target = target,
                             expectedDispatchEpoch = proposal.approvalDispatchEpoch,
-                            expiresAtElapsedRealtimeMs = proposal.approvalExpiresAtElapsedRealtimeMs,
+                            expiresAtElapsedRealtimeMs = AgentToolApprovalPolicy.expiryAt(
+                                SystemClock.elapsedRealtime(),
+                            ),
                             approvalId = proposal.approvalId,
                         ).also { result ->
                             agentToolStatus = if (result.startsWith("ACCESSIBILITY_CLICK_QUEUED")) {
