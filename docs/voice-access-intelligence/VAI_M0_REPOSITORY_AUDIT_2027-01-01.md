@@ -1,5 +1,9 @@
 # VAI-M0 — NEXUS Skydive repository and architecture audit
 
+> **2027-01-02 owner-decision update:** The distribution question below has since been resolved. The owner confirmed **private personal use by sideloading to the owner's own Android phone**, not Google Play or public distribution. See [ADR-0002 — Private personal-use sideload distribution](ADR-0002-PRIVATE-SIDELOAD-DISTRIBUTION.md). The old distribution-policy discussion is retained as a historical analysis of the Play Store route; it is not the current product route. Android platform permissions, explicit Accessibility enablement, foreground-service/MediaProjection rules, secure-surface handling and privacy safeguards remain mandatory.  
+>  
+> The first bounded VAI-M1 semantic-click implementation is now on branch `android/personal-sideload-action-foundation-2027-01-02`, tracked by [Issue #63](https://github.com/Bochishido/nexus-skydive-project/issues/63). It is awaiting exact-head CI and physical HONOR qualification. Do not treat it as accepted until those gates pass.
+ 
 **Audit date:** 2027-01-01 (Asia/Yangon)  
 **Repository:** `Bochishido/nexus-skydive-project`  
 **Current PR:** [#57](https://github.com/Bochishido/nexus-skydive-project/pull/57), open draft  
