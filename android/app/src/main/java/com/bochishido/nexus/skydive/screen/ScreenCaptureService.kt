@@ -41,6 +41,9 @@ class ScreenCaptureService : Service() {
     private var captureHandler: Handler? = null
     private var lastAcceptedFrameAtNs: Long? = null
     private var captureDensityDpi: Int = 0
+    private val captureSessionLock = Any()
+    @Volatile
+    private var captureSessionId: Long? = null
     @Volatile
     private var stopping = false
 
@@ -163,6 +166,11 @@ class ScreenCaptureService : Service() {
             ?: error("Could not determine bounded screen dimensions.")
         val densityDpi = resources.displayMetrics.densityDpi
         captureDensityDpi = densityDpi
+        val sessionId = ScreenFrameDelivery.beginSession()
+        synchronized(captureSessionLock) {
+            captureSessionId = sessionId
+            lastAcceptedFrameAtNs = null
+        }
         val thread = HandlerThread("SkydiveScreenCapture").also { it.start() }
         captureThread = thread
         val handler = Handler(thread.looper)
@@ -174,7 +182,7 @@ class ScreenCaptureService : Service() {
             2,
         )
         imageReader = reader
-        reader.setOnImageAvailableListener(::onImageAvailable, handler)
+        reader.setOnImageAvailableListener({ source -> onImageAvailable(source, sessionId) }, handler)
         virtualDisplay = activeProjection.createVirtualDisplay(
             "NEXUS Skydive screen share",
             bounded.width,
@@ -193,6 +201,7 @@ class ScreenCaptureService : Service() {
         val display = virtualDisplay ?: return
         val handler = captureHandler ?: return
         val oldReader = imageReader
+        val sessionId = captureSessionId ?: return
         if (oldReader != null && oldReader.width == bounded.width && oldReader.height == bounded.height) return
 
         val replacement = ImageReader.newInstance(
@@ -201,7 +210,7 @@ class ScreenCaptureService : Service() {
             PixelFormat.RGBA_8888,
             2,
         )
-        replacement.setOnImageAvailableListener(::onImageAvailable, handler)
+        replacement.setOnImageAvailableListener({ source -> onImageAvailable(source, sessionId) }, handler)
         try {
             display.resize(bounded.width, bounded.height, captureDensityDpi)
             display.setSurface(replacement.surface)
@@ -215,33 +224,59 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private fun onImageAvailable(reader: ImageReader) {
+    private fun onImageAvailable(reader: ImageReader, sessionId: Long) {
         var image: Image? = null
         try {
+            if (!isCaptureSessionCurrent(reader, sessionId)) return
             image = reader.acquireLatestImage() ?: return
             val nowNs = SystemClock.elapsedRealtimeNanos()
-            if (!ScreenCapturePolicy.shouldAcceptFrame(lastAcceptedFrameAtNs, nowNs)) return
-            lastAcceptedFrameAtNs = nowNs
+            if (!tryAcceptFrame(reader, sessionId, nowNs)) return
+
             val frameBytes = encodeBoundedJpeg(image) ?: return
-            if (!ScreenCapturePolicy.isFramePayloadAllowed(frameBytes.size)) {
+            try {
+                if (!ScreenCapturePolicy.isFramePayloadAllowed(frameBytes.size)) return
+                if (!isCaptureSessionCurrent(reader, sessionId)) return
+                val frame = ScreenFrame(
+                    sessionId = sessionId,
+                    width = image.width,
+                    height = image.height,
+                    capturedAtNs = nowNs,
+                    jpegBytes = frameBytes,
+                )
+                ScreenFrameDelivery.offer(frame)
+            } finally {
                 frameBytes.fill(0)
-                return
             }
-            val frame = ScreenFrame(
-                width = image.width,
-                height = image.height,
-                capturedAtNs = nowNs,
-                jpegBytes = frameBytes,
-            )
-            frameBytes.fill(0)
-            ScreenFrameDelivery.offer(frame)
         } catch (_: Exception) {
-            // A malformed or temporarily unavailable frame is dropped. The
-            // session remains active and the next bounded sample can recover.
+            // A malformed, stale or temporarily unavailable frame is dropped.
+            // The session remains active and the next bounded sample can recover.
         } finally {
             image?.close()
         }
     }
+
+    private fun isCaptureSessionCurrent(reader: ImageReader, sessionId: Long): Boolean =
+        synchronized(captureSessionLock) {
+            !stopping &&
+                captureSessionId == sessionId &&
+                imageReader === reader &&
+                ScreenFrameDelivery.isActive(sessionId)
+        }
+
+    private fun tryAcceptFrame(reader: ImageReader, sessionId: Long, nowNs: Long): Boolean =
+        synchronized(captureSessionLock) {
+            if (stopping ||
+                captureSessionId != sessionId ||
+                imageReader !== reader ||
+                !ScreenFrameDelivery.isActive(sessionId) ||
+                !ScreenCapturePolicy.shouldAcceptFrame(lastAcceptedFrameAtNs, nowNs)
+            ) {
+                false
+            } else {
+                lastAcceptedFrameAtNs = nowNs
+                true
+            }
+        }
 
     private fun encodeBoundedJpeg(image: Image): ByteArray? {
         if (image.format != PixelFormat.RGBA_8888) return null
@@ -357,13 +392,17 @@ class ScreenCaptureService : Service() {
             .build()
     }
 
-    private fun sendCaptureStatus(active: Boolean, message: String) {
-        sendBroadcast(
-            Intent(ACTION_STATUS_CHANGED)
-                .setPackage(packageName)
-                .putExtra(EXTRA_ACTIVE, active)
-                .putExtra(EXTRA_STATUS, message),
-        )
+    private fun sendCaptureStatus(
+        active: Boolean,
+        message: String,
+        sessionId: Long? = captureSessionId,
+    ) {
+        val statusIntent = Intent(ACTION_STATUS_CHANGED)
+            .setPackage(packageName)
+            .putExtra(EXTRA_ACTIVE, active)
+            .putExtra(EXTRA_STATUS, message)
+        if (sessionId != null) statusIntent.putExtra(EXTRA_SESSION_ID, sessionId)
+        sendBroadcast(statusIntent)
     }
 
     private fun createNotificationChannel() {
@@ -380,8 +419,19 @@ class ScreenCaptureService : Service() {
     }
 
     private fun stopCapture(stopProjection: Boolean) {
-        if (stopping) return
-        stopping = true
+        val endedSessionId = synchronized(captureSessionLock) {
+            if (stopping) return
+            stopping = true
+            val ended = captureSessionId
+            captureSessionId = null
+            lastAcceptedFrameAtNs = null
+            ended
+        }
+        if (endedSessionId != null) {
+            ScreenFrameDelivery.endSession(endedSessionId)
+        } else {
+            ScreenFrameDelivery.clearPending()
+        }
         val activeProjection = projection
         projection = null
         val callback = projectionCallback
@@ -397,11 +447,13 @@ class ScreenCaptureService : Service() {
         captureHandler = null
         captureThread?.quitSafely()
         captureThread = null
-        ScreenFrameDelivery.clearPending()
-        lastAcceptedFrameAtNs = null
         captureDensityDpi = 0
         if (stopProjection) runCatching { activeProjection?.stop() }
-        sendCaptureStatus(active = false, message = "Screen sharing stopped. Capture resources were released.")
+        sendCaptureStatus(
+            active = false,
+            message = "Screen sharing stopped. Capture resources were released.",
+            sessionId = endedSessionId,
+        )
         stopping = false
     }
 
@@ -417,6 +469,7 @@ class ScreenCaptureService : Service() {
         const val ACTION_STOP = "com.bochishido.nexus.skydive.screen.STOP"
         const val ACTION_STATUS_CHANGED = "com.bochishido.nexus.skydive.screen.STATUS_CHANGED"
         const val EXTRA_ACTIVE = "screen_capture_active"
+        const val EXTRA_SESSION_ID = "screen_capture_session_id"
         const val EXTRA_STATUS = "screen_capture_status"
         const val EXTRA_RESULT_CODE = "screen_capture_result_code"
         const val EXTRA_RESULT_DATA = "screen_capture_result_data"

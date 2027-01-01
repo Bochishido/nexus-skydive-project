@@ -219,6 +219,7 @@ class MainActivity : ComponentActivity() {
 
     private var screenShareStatus by mutableStateOf("Screen sharing is off. Android will ask before every capture session.")
     private var isScreenSharing by mutableStateOf(false)
+    private var activeScreenFrameSessionId by mutableStateOf<Long?>(null)
     private var isScreenShareConsentPending = false
     private var hasLatestScreenFrame by mutableStateOf(false)
     private var screenAnalysisStatus by mutableStateOf("No shared screen frame has been analyzed.")
@@ -231,6 +232,11 @@ class MainActivity : ComponentActivity() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             if (intent?.action != ScreenCaptureService.ACTION_STATUS_CHANGED) return
             val active = intent.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false)
+            activeScreenFrameSessionId = if (active) {
+                intent.getLongExtra(ScreenCaptureService.EXTRA_SESSION_ID, -1L).takeIf { it > 0L }
+            } else {
+                null
+            }
             isScreenSharing = active
             screenShareStatus = intent.getStringExtra(ScreenCaptureService.EXTRA_STATUS)
                 ?: if (active) "Screen sharing active." else "Screen sharing stopped."
@@ -1621,6 +1627,13 @@ class MainActivity : ComponentActivity() {
             try {
                 while (isScreenSharing) {
                     val frame = ScreenFrameDelivery.receive()
+                    if (!isScreenSharing ||
+                        frame.sessionId != activeScreenFrameSessionId ||
+                        !ScreenFrameDelivery.isActive(frame.sessionId)
+                    ) {
+                        frame.close()
+                        continue
+                    }
                     val previous = latestScreenFrame
                     latestScreenFrame = frame
                     previous?.close()
