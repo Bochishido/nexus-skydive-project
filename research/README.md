@@ -14,7 +14,8 @@ This directory records the comparative repository audit, the proposed NEXUS arch
 1. [Comparative repository audit](REPOSITORY_COMPARATIVE_AUDIT_2027-01-02.md) — findings from Mika, DeftHand, OpenUltron, nanoMuse, Mobilerun and Freefall; license and adoption boundaries.
 2. [NEXUS architecture and implementation plan](NEXUS_50X_ARCHITECTURE_AND_IMPLEMENTATION_PLAN_2027-01-02.md) — the integrated design, safety contracts, measurable targets, phases and acceptance gates.
 3. [Source register](SOURCE_REGISTER_2027-01-02.md) — exact repository commits, releases, NEXUS PR/CI/issues and official Android/Google policy sources.
-4. [Restart handoff](RESTART_FROM_ZERO_HANDOFF_2027-01-02.md) — the clean starting point, current state, known defects, decisions still open and the first implementation sequence.
+4. [Detailed M1.6–M2 implementation specification](IMPLEMENTATION_SPEC_M1_6_TO_M2_2027-01-02.md) — exact Stop/session-fence repair, observation freshness design, regression matrix and HONOR X50 qualification.
+5. [Restart handoff](RESTART_FROM_ZERO_HANDOFF_2027-01-02.md) — the clean starting point, current state, known defects, decisions still open and the first implementation sequence.
 
 ## What “50× better” means here
 

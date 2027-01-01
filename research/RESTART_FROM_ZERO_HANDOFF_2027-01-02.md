@@ -184,3 +184,13 @@ Do not silently decide:
 - Which long-duration background session modes should be supported on X50 under battery/thermal constraints.
 
 Use conservative defaults until these are decided: local-first, no paid fallback, no automatic capture, visible controls, narrow registered tools and explicit takeover for irreversible or private actions.
+
+
+## 10. 2027-01-02 — M1.6/M2 implementation contract added
+
+- Detailed specification: [IMPLEMENTATION_SPEC_M1_6_TO_M2_2027-01-02.md](IMPLEMENTATION_SPEC_M1_6_TO_M2_2027-01-02.md).
+- The microphone-only notification Stop mismatch is source-confirmed. It must be distinct from “Stop sharing” and must stop the Activity-owned recorder regardless of Activity STARTED state.
+- The in-flight ImageReader publish race remains source-inferred until a deterministic regression reproduces it. The required fix is a session-generation fence at the final channel-offer boundary, serialized with Stop.
+- The screen-observation freshness gap is source-confirmed: 5-second model-context freshness exists in policy but current MainActivity read paths use a 120-second display-retention accessor, and the observer does not subscribe to content/scroll/text changes.
+- The distribution decision remains open. No generic AccessibilityService action executor may be added until the owner selects an eligible product/distribution route.
+- The code repair is isolated on `android/capture-stop-session-fence-2027-01-02`, based on PR #57's current documentation head. The test-only RED commit is `8e83a6d2be26f4922b7c98110707a08d9123cec3`; its Android workflow run is in progress. No production implementation is claimed yet.

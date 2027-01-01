@@ -219,3 +219,19 @@ The existing NEXUS policy says uncertain items are REVIEW_REQUIRED and must not 
 ## 8. Research branch provenance
 
 The research branch was created from PR #57 head `fa68b780d4b36e40d55b1b483fcdae4e54974baf`, not from `main`, the VAD branch or an unverified feature branch. The four documents in this directory are research artifacts only. The branch does not change the existing PR or the shipped Android package.
+
+
+## 9. 2027-01-02 implementation specification cross-check
+
+See [IMPLEMENTATION_SPEC_M1_6_TO_M2_2027-01-02.md](IMPLEMENTATION_SPEC_M1_6_TO_M2_2027-01-02.md) for the source-backed implementation contract.
+
+Additional finding from the exact PR #57 source checkpoint:
+- The microphone-only notification uses the same `ACTION_STOP` as the screen-share notification. Its text says “Tap Stop to end it”, but `MainActivity` stops its Activity-owned microphone job on the inactive broadcast only while the Activity is below STARTED. A Stop tap while the Activity remains STARTED can therefore leave the microphone collector running. This is a confirmed source-level mismatch; physical reproduction remains NOT RUN.
+- The observation model freshness predicate (5 seconds) is weaker enforced than intended: the current screen-context read paths use the store's 120-second display-retention read. The accessibility event subscription also omits content/scroll/text change events. The spec separates display history from current model context and requires content revisions. This is source-confirmed; runtime impact remains to be qualified.
+
+Current official policy references were refreshed on 2027-01-02:
+- Google Play AccessibilityService restriction and disability-tool scope: https://support.google.com/googleplay/android-developer/answer/10964491
+- Google Play sensitive API summary: https://support.google.com/googleplay/android-developer/answer/16558241
+- Android MediaProjection consent/session rules: https://developer.android.com/media/grow/media-projection
+- Android foreground-service types and background-start restrictions: https://developer.android.com/develop/background-work/services/fgs/service-types and https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start
+- Android content/window event semantics and notification coalescing: https://developer.android.com/reference/android/view/accessibility/AccessibilityEvent and https://developer.android.com/reference/android/accessibilityservice/AccessibilityServiceInfo
