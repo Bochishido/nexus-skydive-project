@@ -95,6 +95,21 @@ object ScreenObservationPolicy {
         )
     }
 
+    /**
+     * Confirms that the same bounded, privacy-filtered visible tree is still
+     * present. Observation time and window-generation IDs intentionally differ
+     * when the user leaves an app and returns to it; visible node identity,
+     * labels, bounds and affordances must still match exactly.
+     */
+    fun hasSameVisibleLayout(
+        expected: ScreenObservation,
+        current: ScreenObservation,
+    ): Boolean =
+        expected.packageName == current.packageName &&
+            expected.nodes.isNotEmpty() &&
+            expected.truncated == current.truncated &&
+            expected.nodes == current.nodes
+
     fun isFresh(
         observation: ScreenObservation,
         nowElapsedRealtimeMs: Long,
