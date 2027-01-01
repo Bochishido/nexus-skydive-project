@@ -814,6 +814,10 @@ class MainActivity : ComponentActivity() {
                 // or gate reset invalidates the pending proposal.
                 val approvalProposal = proposal.copy(
                     approvalDispatchEpoch = ExecutionGate.snapshot().dispatchEpoch,
+                    approvalExpiresAtElapsedRealtimeMs =
+                        SystemClock.elapsedRealtime() + AgentToolApprovalPolicy.TTL_MS,
+                    summary = proposal.summary +
+                        "\nApproval expires in 30 seconds. If it expires, capture a fresh screen observation and request a new approval.",
                 )
                 agentActionJournalEntries = withContext(Dispatchers.IO) {
                     agentActionJournal.append(
@@ -871,6 +875,35 @@ class MainActivity : ComponentActivity() {
         val responseId = runtimeViewModel.pendingAgentToolResponseId ?: return
         if (isSendingChat || isResolvingAgentTool) {
             agentToolStatus = "Another local model or approval operation is already active."
+            return
+        }
+        if (proposal.approvalExpiresAtElapsedRealtimeMs <= SystemClock.elapsedRealtime()) {
+            runtimeViewModel.clearPendingAgentTool()
+            isResolvingAgentTool = true
+            agentToolStatus = "Approval expired. No tool action was dispatched; capture a fresh screen and ask again."
+            runtimeViewModel.updateChatMessage(
+                responseId,
+                "Approval expired before a decision was accepted. No device action was dispatched. Capture a fresh screen observation and request a new approval.",
+            )
+            activityScope.launch {
+                try {
+                    agentActionJournalEntries = withContext(Dispatchers.IO) {
+                        agentActionJournal.append(
+                            proposal.approvalId,
+                            proposal.name,
+                            proposal.arguments["package_name"],
+                            AgentActionJournalStatus.EXPIRED,
+                            System.currentTimeMillis(),
+                        )
+                    }
+                    val transcript = runtimeViewModel.chatMessages.toList()
+                    withContext(Dispatchers.IO) { chatHistoryStore.write(transcript) }
+                } catch (_: Exception) {
+                    agentToolStatus = "Approval expired. The journal could not record expiry, but no action was dispatched."
+                } finally {
+                    isResolvingAgentTool = false
+                }
+            }
             return
         }
         runtimeViewModel.clearPendingAgentTool()
@@ -962,8 +995,12 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Executes only the allowlisted request displayed in the user approval card. */
-    private fun executeApprovedAgentTool(proposal: AgentToolProposal): String =
-        when (proposal.name) {
+    private fun executeApprovedAgentTool(proposal: AgentToolProposal): String {
+        if (proposal.approvalExpiresAtElapsedRealtimeMs <= SystemClock.elapsedRealtime()) {
+            agentToolStatus = "Approval expired before dispatch. No action was attempted."
+            return "NOT_EXECUTED: The one-shot approval expired before platform dispatch."
+        }
+        return when (proposal.name) {
             "request_screen_observation" -> {
                 if (!gateState.accessibilityEnabled || !gateState.serviceConnected) {
                     agentToolStatus = "Screen observation was not started. Enable and connect Accessibility first."
@@ -1079,6 +1116,7 @@ class MainActivity : ComponentActivity() {
                 "BLOCKED: NEXUS does not implement this tool."
             }
         }
+    }
 
     private fun resumeAgentTurnWithToolResponse(
         toolName: String,
