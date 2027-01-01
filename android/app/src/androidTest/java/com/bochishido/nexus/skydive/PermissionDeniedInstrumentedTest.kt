@@ -53,6 +53,9 @@ class PermissionDeniedInstrumentedTest {
         captureEvidence(device, context, "16-camera-permission-denied.jpg")
 
         clickVisibleText(device, "Settings")
+        // The Settings page can retain its previous scroll position after navigation.
+        // Reset to the top because DEVICE SELF-TEST is the first settings group.
+        scrollToTop(device)
         scrollUntilVisible(device, "DEVICE SELF-TEST")
         clickVisibleText(device, "DEVICE SELF-TEST")
         clickVisibleText(device, "Run safe device self-test")
