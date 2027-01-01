@@ -214,6 +214,42 @@ class AgentActionJournalTest {
     }
 
     @Test
+    fun liveQueuedClickCanSurviveActivityRecreationButNotProcessRestart() {
+        val file = tempFile()
+        try {
+            val journal = AgentActionJournal(file)
+            val actionId = id()
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.PROPOSED, 100)
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.APPROVED, 101)
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.ACTION_STARTED, 102)
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.ACTION_QUEUED_FOR_TARGET, 103)
+
+            val duringActivityRecreation = journal.recoverInterrupted(
+                nowEpochMs = 200,
+                preservedApprovalId = actionId,
+            )
+            assertEquals(AgentActionJournalStatus.ACTION_QUEUED_FOR_TARGET,
+                duringActivityRecreation.last().status)
+
+            // A new process has no live AccessibilityService pending ID, so
+            // the same durable queue becomes unknown and is never replayed.
+            val afterProcessRestart = journal.recoverInterrupted(
+                nowEpochMs = 300,
+                preservedApprovalId = null,
+            )
+            assertEquals(AgentActionJournalStatus.OUTCOME_UNKNOWN,
+                afterProcessRestart.last().status)
+            assertTrue(afterProcessRestart.last().summary.contains("never replayed"))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun queuedAccessibilityClickCanOnlyFinishAsUnverifiedOrSafeTerminalResult() {
         val file = tempFile()
         try {
