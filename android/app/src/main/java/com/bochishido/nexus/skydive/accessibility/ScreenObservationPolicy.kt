@@ -141,7 +141,7 @@ object ScreenObservationPolicy {
         return header + formatForDisplay(observation).take(budget) + footer
     }
 
-    private fun sanitizeLabel(value: String?): String {
+    internal fun sanitizeLabel(value: String?): String {
         if (value.isNullOrBlank()) return ""
         return UntrustedTextPolicy.stripBidiFormattingControls(value)
             .filter { !it.isISOControl() }
