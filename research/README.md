@@ -16,6 +16,7 @@ This directory records the comparative repository audit, the proposed NEXUS arch
 3. [Source register](SOURCE_REGISTER_2027-01-02.md) — exact repository commits, releases, NEXUS PR/CI/issues and official Android/Google policy sources.
 4. [Detailed M1.6–M2 implementation specification](IMPLEMENTATION_SPEC_M1_6_TO_M2_2027-01-02.md) — exact Stop/session-fence repair, observation freshness design, regression matrix and HONOR X50 qualification.
 5. [Restart handoff](RESTART_FROM_ZERO_HANDOFF_2027-01-02.md) — the clean starting point, current state, known defects, decisions still open and the first implementation sequence.
+7. [Implementation progress](IMPLEMENTATION_PROGRESS_2027-01-02.md) — isolated branch commits, exact CI counts, evidence limitations and the next safe implementation gates.
 6. [M2 audio/screen synchronization design](M2_AUDIO_SCREEN_SYNCHRONIZATION_DESIGN_2027-01-02.md) — current separate capture paths, Android timestamp semantics, bounded pairing, privacy and qualification gates.
 
 ## What “50× better” means here
