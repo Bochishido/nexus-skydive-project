@@ -64,9 +64,7 @@ object ScreenObservationPolicy {
             val label = when {
                 candidate.isPassword -> "[password value omitted]"
                 candidate.isEditable -> "[editable value omitted]"
-                else -> sanitizeLabel(candidate.text).ifBlank {
-                    sanitizeLabel(candidate.contentDescription)
-                }
+                else -> sanitizeVisibleLabel(candidate.text, candidate.contentDescription)
             }
             if (label.isBlank() && !candidate.isClickable &&
                 !candidate.isFocusable && !candidate.isScrollable
@@ -157,6 +155,9 @@ object ScreenObservationPolicy {
         val budget = (MAX_CHAT_CONTEXT_CHARACTERS - header.length - footer.length).coerceAtLeast(0)
         return header + formatForDisplay(observation).take(budget) + footer
     }
+
+    internal fun sanitizeVisibleLabel(text: String?, contentDescription: String?): String =
+        sanitizeLabel(text).ifBlank { sanitizeLabel(contentDescription) }
 
     internal fun sanitizeLabel(value: String?): String {
         if (value.isNullOrBlank()) return ""
