@@ -157,7 +157,7 @@ object NexusAgentToolCatalog {
             "Read non-sensitive NEXUS Skydive runtime, model readiness, and user-enabled accessibility status."),
         descriptor(
             name = "click_accessible_element",
-            description = "Request one semantic click on an exact, recently observed, labelled and non-sensitive accessibility control in the current foreground app. The user must approve the exact app and control. NEXUS must re-resolve the same target immediately before dispatch. Never use coordinates or click a high-impact control; Android acceptance is unverified until a new screen observation proves the postcondition.",
+            description = "Request one semantic click on an exact, recently observed, labelled and non-sensitive accessibility control. The user must approve the exact app and control. After approval, NEXUS may wait for the user to switch to that exact app, then re-resolves the same target immediately before one click attempt. Never use coordinates or click a high-impact control; Android acceptance is unverified until a new screen observation proves the postcondition.",
             properties = """{
               "observation_id": {"type":"string","description":"Exact observation ID printed in the latest user-requested screen snapshot."},
               "package_name": {"type":"string","description":"Exact foreground app package from the observation."},
