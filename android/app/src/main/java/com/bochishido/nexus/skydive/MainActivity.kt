@@ -815,7 +815,7 @@ class MainActivity : ComponentActivity() {
                 val approvalProposal = proposal.copy(
                     approvalDispatchEpoch = ExecutionGate.snapshot().dispatchEpoch,
                     approvalExpiresAtElapsedRealtimeMs =
-                        SystemClock.elapsedRealtime() + AgentToolApprovalPolicy.TTL_MS,
+                        SystemClock.elapsedRealtime() + AgentToolPolicy.MAX_APPROVAL_TTL_MS,
                     summary = proposal.summary +
                         "\nApproval expires in 30 seconds. If it expires, capture a fresh screen observation and request a new approval.",
                 )
