@@ -186,6 +186,62 @@ class AgentActionJournalTest {
     }
 
     @Test
+    fun queuedAccessibilityClickBecomesUnknownAfterProcessRestart() {
+        val file = tempFile()
+        try {
+            val journal = AgentActionJournal(file)
+            val actionId = id()
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.PROPOSED, 100)
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.APPROVED, 101)
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.ACTION_STARTED, 102)
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.ACTION_QUEUED_FOR_TARGET, 103)
+
+            val recovered = journal.recoverInterrupted(200)
+            assertEquals(AgentActionJournalStatus.OUTCOME_UNKNOWN, recovered.last().status)
+            assertTrue(recovered.last().summary.contains("never replayed"))
+            assertEquals(recovered, AgentActionJournal(file).recent())
+            assertThrows(IllegalArgumentException::class.java) {
+                journal.append(actionId, "click_accessible_element", "com.example.app",
+                    AgentActionJournalStatus.ACTION_STARTED, 201)
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun queuedAccessibilityClickCanOnlyFinishAsUnverifiedOrSafeTerminalResult() {
+        val file = tempFile()
+        try {
+            val journal = AgentActionJournal(file)
+            val actionId = id()
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.PROPOSED, 100)
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.APPROVED, 101)
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.ACTION_STARTED, 102)
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.ACTION_QUEUED_FOR_TARGET, 103)
+            val accepted = journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.ACCEPTED_UNVERIFIED, 104)
+
+            assertEquals(AgentActionJournalStatus.ACCEPTED_UNVERIFIED, accepted.last().status)
+            assertTrue(accepted.last().summary.contains("not verified"))
+            assertEquals(
+                AgentActionJournalStatus.OUTCOME_UNKNOWN,
+                journal.recoverInterrupted(200).last().status,
+            )
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun capsJournalAtOneHundredEntries() {
         val file = tempFile()
         try {
