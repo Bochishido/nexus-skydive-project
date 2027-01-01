@@ -10,6 +10,7 @@ import org.junit.Test
 class LatestOnlyScreenFrameBufferTest {
     private fun frame(value: Byte): ScreenFrame =
         ScreenFrame(
+            sessionId = 1L,
             width = 320,
             height = 640,
             capturedAtNs = value.toLong() + 1L,
@@ -57,7 +58,7 @@ class LatestOnlyScreenFrameBufferTest {
     @Test
     fun frameCopiesInputAndReturnedPayloadCannotMutateOwnedBytes() {
         val input = byteArrayOf(5, 6, 7)
-        val frame = ScreenFrame(320, 640, 123L, input)
+        val frame = ScreenFrame(sessionId = 1L, width = 320, height = 640, capturedAtNs = 123L, jpegBytes = input)
         input.fill(0)
         val copy = frame.copyJpegBytes()
         assertArrayEquals(byteArrayOf(5, 6, 7), copy)
@@ -70,6 +71,7 @@ class LatestOnlyScreenFrameBufferTest {
     @Test(expected = IllegalArgumentException::class)
     fun frameRejectsPayloadAboveConfiguredBound() {
         ScreenFrame(
+            sessionId = 1L,
             width = 320,
             height = 640,
             capturedAtNs = 1L,

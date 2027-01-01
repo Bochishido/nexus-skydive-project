@@ -219,6 +219,7 @@ class MainActivity : ComponentActivity() {
 
     private var screenShareStatus by mutableStateOf("Screen sharing is off. Android will ask before every capture session.")
     private var isScreenSharing by mutableStateOf(false)
+    private var activeScreenFrameSessionId by mutableStateOf<Long?>(null)
     private var isScreenShareConsentPending = false
     private var hasLatestScreenFrame by mutableStateOf(false)
     private var screenAnalysisStatus by mutableStateOf("No shared screen frame has been analyzed.")
@@ -231,6 +232,41 @@ class MainActivity : ComponentActivity() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             if (intent?.action != ScreenCaptureService.ACTION_STATUS_CHANGED) return
             val active = intent.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false)
+            val reportedSessionId = intent.getLongExtra(
+                ScreenCaptureService.EXTRA_SESSION_ID,
+                -1L,
+            ).takeIf { it > 0L }
+            if (active) {
+                // Ignore a delayed "started" event from a session that has already
+                // been replaced or stopped.
+                if (reportedSessionId == null ||
+                    ScreenFrameDelivery.currentSessionId() != reportedSessionId
+                ) return
+            } else {
+                // A delayed stop event from the previous session must not clear a
+                // newer session's state or its pending frame.
+                val deliverySessionId = ScreenFrameDelivery.currentSessionId()
+                val activitySessionId = activeScreenFrameSessionId
+                if ((deliverySessionId != null && deliverySessionId != reportedSessionId) ||
+                    (activitySessionId != null && activitySessionId != reportedSessionId) ||
+                    (reportedSessionId == null &&
+                        (deliverySessionId != null || activitySessionId != null))
+                ) return
+            }
+            if (active && activeScreenFrameSessionId != reportedSessionId) {
+                // The previous collector/frame belongs to a different projection.
+                // Cancel it before starting the new session's collector.
+                screenFrameCollectorJob?.cancel()
+                screenFrameCollectorJob = null
+                latestScreenFrame?.close()
+                latestScreenFrame = null
+                hasLatestScreenFrame = false
+                screenAnalysisJob?.cancel()
+                screenAnalysisJob = null
+                screenAnalysisOutput = ""
+                screenAnalysisStatus = "Waiting for a frame from the new screen-sharing session."
+            }
+            activeScreenFrameSessionId = if (active) reportedSessionId else null
             isScreenSharing = active
             screenShareStatus = intent.getStringExtra(ScreenCaptureService.EXTRA_STATUS)
                 ?: if (active) "Screen sharing active." else "Screen sharing stopped."
@@ -1621,6 +1657,13 @@ class MainActivity : ComponentActivity() {
             try {
                 while (isScreenSharing) {
                     val frame = ScreenFrameDelivery.receive()
+                    if (!isScreenSharing ||
+                        frame.sessionId != activeScreenFrameSessionId ||
+                        !ScreenFrameDelivery.isActive(frame.sessionId)
+                    ) {
+                        frame.close()
+                        continue
+                    }
                     val previous = latestScreenFrame
                     latestScreenFrame = frame
                     previous?.close()
@@ -1639,6 +1682,15 @@ class MainActivity : ComponentActivity() {
         val frame = latestScreenFrame
         if (!isScreenSharing || frame == null || frame.isClosed) {
             screenAnalysisStatus = "Start screen sharing and wait for a fresh frame before analysis."
+            return
+        }
+        if (frame.sessionId != activeScreenFrameSessionId ||
+            !ScreenFrameDelivery.isActive(frame.sessionId)
+        ) {
+            frame.close()
+            if (latestScreenFrame === frame) latestScreenFrame = null
+            hasLatestScreenFrame = false
+            screenAnalysisStatus = "The stored screen frame belongs to an inactive session. Wait for a new frame."
             return
         }
         val runtime = modelRuntime

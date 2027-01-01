@@ -5,12 +5,14 @@ package com.bochishido.nexus.skydive.screen
  * The monotonic timestamp is comparable with Android audio frame timestamps.
  */
 class ScreenFrame(
+    val sessionId: Long,
     val width: Int,
     val height: Int,
     val capturedAtNs: Long,
     jpegBytes: ByteArray,
 ) : AutoCloseable {
     init {
+        require(sessionId > 0L) { "Screen frame session ID must be positive." }
         require(width > 0 && height > 0) { "Screen frame dimensions must be positive." }
         require(capturedAtNs >= 0L) { "Screen frame timestamp must be monotonic and non-negative." }
         require(ScreenCapturePolicy.isFramePayloadAllowed(jpegBytes.size)) {
