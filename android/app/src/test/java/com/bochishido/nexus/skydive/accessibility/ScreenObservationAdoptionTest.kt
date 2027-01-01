@@ -89,6 +89,22 @@ class ScreenObservationPolicyTest {
         assertFalse(ScreenObservationPolicy.isFresh(s, 2_000, expectedWindowGeneration = 8))
     }
 
+    @Test fun displayAndLocalChatExposeExactSemanticTargetIdentifiers() {
+        val s = ScreenObservationPolicy.create(
+            "com.example.app", 1_000, 9,
+            listOf(candidate("0.1.2", "Settings")),
+        )
+        val display = ScreenObservationPolicy.formatForDisplay(s)
+        val prompt = ScreenObservationPolicy.formatForLocalChat(s)
+
+        assertTrue(display.contains("Observation: com.example.app:9:1000"))
+        assertTrue(display.contains("[target=0.1.2; class=android.widget.Button]"))
+        assertTrue(display.contains("[clickable]"))
+        assertTrue(prompt.contains("com.example.app:9:1000"))
+        assertTrue(prompt.contains("target=0.1.2"))
+        assertTrue(prompt.contains("android.widget.Button"))
+    }
+
     @Test fun localChatDraftMarksScreenTextAsUntrustedAndStaysBounded() {
         val s = ScreenObservationPolicy.create(
             "com.example.app", 1_000, 1,
