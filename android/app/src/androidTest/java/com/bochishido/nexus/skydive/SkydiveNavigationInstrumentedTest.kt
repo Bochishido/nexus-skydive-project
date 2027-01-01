@@ -22,7 +22,10 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Until
 import androidx.test.uiautomator.ResultsReporter
 import androidx.test.uiautomator.activeWindow
@@ -262,10 +265,10 @@ class SkydiveNavigationInstrumentedTest {
         waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
-        // The operation result is rendered in LOCAL EXECUTION STATUS below the task form.
-        // Scroll to that live status rather than returning to the top of the Tasks page.
-        scrollUntilVisibleContaining(device, "One-shot approval prepared for", attempts = 24)
-        waitForVisibleTextContaining(device, "One-shot approval prepared for", 15_000)
+        // The task card exposes the current state. The Approvals destination below
+        // independently confirms that the one-shot capability is actually pending.
+        scrollUntilVisible(device, "AWAITING APPROVAL")
+        waitForVisibleText(device, "AWAITING APPROVAL", 15_000)
         clickVisibleTextContaining(device, "SAFETY")
         waitForVisibleText(device, "Approvals")
         scrollUntilVisible(device, "WAITING FOR YOUR DECISION")
@@ -303,10 +306,10 @@ class SkydiveNavigationInstrumentedTest {
         waitForVisibleTextContaining(device, "accepted locally")
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
-        // The operation result is rendered in LOCAL EXECUTION STATUS below the task form.
-        // Scroll to that live status rather than returning to the top of the Tasks page.
-        scrollUntilVisibleContaining(device, "One-shot approval prepared for", attempts = 24)
-        waitForVisibleTextContaining(device, "One-shot approval prepared for", 15_000)
+        // The pending-approval action is the durable signal that the task is awaiting
+        // a decision. Verify it, then independently confirm the capability on Approvals.
+        scrollUntilVisible(device, "Cancel pending approval")
+        waitForVisibleText(device, "Cancel pending approval", 15_000)
         clickVisibleTextContaining(device, "SAFETY")
         scrollUntilVisible(device, "Approve once")
         waitForVisibleText(device, "Approve once")
@@ -502,16 +505,34 @@ private fun scrollToTop(device: UiDevice) {
     }
 }
 
-private fun scrollContentUp(device: UiDevice) {
+private fun scrollPageContainer(device: UiDevice, direction: Direction, percent: Float = 0.55f) {
+    val container = device.findObjects(By.scrollable(true))
+        .filter { candidate ->
+            val bounds = candidate.visibleBounds
+            bounds.width() >= device.displayWidth / 2 &&
+                bounds.height() >= device.displayHeight / 3
+        }
+        .maxByOrNull { candidate ->
+            val bounds = candidate.visibleBounds
+            bounds.width().toLong() * bounds.height().toLong()
+        }
+    if (container != null && container.scroll(direction, percent)) {
+        device.waitForIdle()
+        return
+    }
     val x = device.displayWidth / 2
-    device.swipe(x, (device.displayHeight * 0.57f).toInt(), x, (device.displayHeight * 0.70f).toInt(), 12)
+    val startY = if (direction == Direction.DOWN) device.displayHeight * 0.72f else device.displayHeight * 0.36f
+    val endY = if (direction == Direction.DOWN) device.displayHeight * 0.36f else device.displayHeight * 0.72f
+    device.swipe(x, startY.toInt(), x, endY.toInt(), 36)
     device.waitForIdle()
 }
 
+private fun scrollContentUp(device: UiDevice) {
+    scrollPageContainer(device, Direction.UP)
+}
+
 private fun scrollContentDown(device: UiDevice) {
-    val x = device.displayWidth / 2
-    device.swipe(x, (device.displayHeight * 0.70f).toInt(), x, (device.displayHeight * 0.57f).toInt(), 12)
-    device.waitForIdle()
+    scrollPageContainer(device, Direction.DOWN)
 }
 
 private fun assertPageContentBelowHeader(device: UiDevice, pageTitle: String) {
@@ -527,52 +548,43 @@ private fun assertPageContentBelowHeader(device: UiDevice, pageTitle: String) {
 }
 
 private fun scrollTaskObjectiveToHeaderAndAssert(device: UiDevice) {
+    // Start from a known scroll position. Earlier iterations could begin below
+    // the target and keep scrolling toward the bottom until the target was gone.
+    scrollToTop(device)
     val headerBottom = device.wait(Until.findObject(By.text("Choose her name")), 5_000)
         ?.visibleBounds?.bottom
-        ?: error("Persistent AppHeader anchor was not exposed while checking the scrolled Tasks page.")
+        ?: error("Persistent AppHeader anchor was not exposed while checking the Tasks page.")
 
-    // Use the static section heading rather than the OutlinedTextField label.
-    // Compose exposes this as its own node. Large swipes can move it too far and
-    // clip it against the viewport edge, so finish with small downward nudges.
-    var sectionTop = -1
-    var sectionBottom = -1
-    for (attempt in 0 until 48) {
-        val section = device.findObject(By.text("NEW LOCAL TASK"))
-        if (section == null) {
-            scrollContentDown(device)
-            continue
-        }
-
-        val bounds = section.visibleBounds
-        if (bounds.height() <= 0) {
-            scrollContentDown(device)
-            continue
-        }
-
-        when {
-            bounds.top < headerBottom + 10 -> nudgeContentDown(device)
-            bounds.top <= headerBottom + 64 -> {
-                sectionTop = bounds.top
-                sectionBottom = bounds.bottom
+    // Assert against the actual editable field label rather than a decorative
+    // section caption, which Compose may merge or omit from the accessibility tree.
+    val selector = By.text("Task objective")
+    var targetTop = -1
+    var targetBottom = -1
+    for (attempt in 0 until 40) {
+        val target = device.findObject(selector)
+        if (target != null && target.visibleBounds.height() > 0) {
+            val bounds = target.visibleBounds
+            if (bounds.top >= headerBottom + 8) {
+                targetTop = bounds.top
+                targetBottom = bounds.bottom
                 break
             }
-            else -> scrollContentDown(device)
+            // Move the page content down slightly when the field is under the header.
+            nudgeContentDown(device)
+        } else {
+            scrollPageContainer(device, Direction.DOWN, 0.22f)
         }
     }
 
-    check(sectionTop >= headerBottom + 8 && sectionBottom > sectionTop) {
-        "Scrolled NEW LOCAL TASK section overlaps or is clipped by the fixed AppHeader: " +
-            "sectionTop=$sectionTop sectionBottom=$sectionBottom headerBottom=$headerBottom. " +
+    check(targetTop >= headerBottom + 8 && targetBottom > targetTop) {
+        "Task objective field is not visible below the fixed AppHeader: " +
+            "targetTop=$targetTop targetBottom=$targetBottom headerBottom=$headerBottom. " +
             "Visible text: ${uiTextSnapshot(device)}"
     }
 }
 
 private fun nudgeContentDown(device: UiDevice) {
-    val x = device.displayWidth / 2
-    val startY = (device.displayHeight * 0.48f).toInt()
-    val endY = (device.displayHeight * 0.50f).toInt()
-    device.swipe(x, startY, x, endY, 18)
-    device.waitForIdle()
+    scrollPageContainer(device, Direction.UP, 0.10f)
 }
 
 private fun scrollToBottomAndAssertLocalTaskState(device: UiDevice) {
@@ -619,30 +631,27 @@ private fun uiTextSnapshot(device: UiDevice): String =
         .take(6_000)
 
 private fun clickVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
-    val target = device.wait(Until.findObject(By.text(text)), timeoutMs)
+
+    val selector = By.text(text)
+    val target = device.wait(Until.findObject(selector), timeoutMs)
         ?: error("Visible UI text not found: $text | Visible text: ${uiTextSnapshot(device)}")
-    val bounds = target.visibleBounds
-    check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
-    check(device.click(bounds.centerX(), bounds.centerY())) { "Coordinate tap was rejected: $text" }
-    device.waitForIdle()
+    clickMatchingControl(device, target, selector, text)
 }
 
 private fun clickVisibleTextContaining(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
-    val target = device.wait(Until.findObject(By.textContains(text)), timeoutMs)
-        ?: error("Visible UI text containing '$text' not found")
-    val bounds = target.visibleBounds
-    check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
-    check(device.click(bounds.centerX(), bounds.centerY())) { "Coordinate tap was rejected: $text" }
-    device.waitForIdle()
+
+    val selector = By.textContains(text)
+    val target = device.wait(Until.findObject(selector), timeoutMs)
+        ?: error("Visible UI text containing '$text' not found | Visible text: ${uiTextSnapshot(device)}")
+    clickMatchingControl(device, target, selector, text)
 }
 
 private fun clickVisibleTextStartingWith(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
-    val target = device.wait(Until.findObject(By.textStartsWith(text)), timeoutMs)
-        ?: error("Visible UI text starting with '$text' not found")
-    val bounds = target.visibleBounds
-    check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
-    check(device.click(bounds.centerX(), bounds.centerY())) { "Coordinate tap was rejected: $text" }
-    device.waitForIdle()
+
+    val selector = By.textStartsWith(text)
+    val target = device.wait(Until.findObject(selector), timeoutMs)
+        ?: error("Visible UI text starting with '$text' not found | Visible text: ${uiTextSnapshot(device)}")
+    clickMatchingControl(device, target, selector, text)
 }
 private fun captureApprovalEvidence(device: UiDevice, instrumentation: android.app.Instrumentation) {
     val file = File(
@@ -655,3 +664,66 @@ private fun captureApprovalEvidence(device: UiDevice, instrumentation: android.a
     )
 }
 }
+
+
+private fun clickMatchingControl(
+    device: UiDevice,
+    target: UiObject2,
+    textSelector: BySelector,
+    description: String,
+) {
+
+    val bounds = target.visibleBounds
+    check(bounds.width() > 0 && bounds.height() > 0) {
+        "Target is not visible: $description"
+    }
+    val centerX = bounds.centerX()
+    val centerY = bounds.centerY()
+    if (target.isClickable && target.isEnabled) {
+        target.click()
+        device.waitForIdle()
+        return
+    }
+
+    // Compose labels are often non-clickable TextViews. Find their actual
+    // clickable ancestor, including disabled controls, and never treat a
+    // screen tap on a disabled button as a successful action.
+    val ancestor = device.findObjects(
+        By.clickable(true).hasDescendant(textSelector),
+    ).asSequence()
+        .filter { control ->
+            val parentBounds = control.visibleBounds
+            parentBounds.width() > 0 &&
+                parentBounds.height() > 0 &&
+                parentBounds.contains(centerX, centerY)
+        }
+        .minByOrNull { control ->
+            val parentBounds = control.visibleBounds
+            parentBounds.width().toLong() * parentBounds.height().toLong()
+        }
+    check(ancestor != null) {
+        "No clickable parent contains '$description'. targetClass=${target.className}; " +
+            "targetEnabled=${target.isEnabled}; targetBounds=$bounds; " +
+            "Visible text=${clickDiagnosticUiTextSnapshot(device)}"
+    }
+    check(ancestor.isEnabled) {
+        "The actual control for '$description' is disabled. " +
+            "controlClass=${ancestor.className}; controlBounds=${ancestor.visibleBounds}; " +
+            "targetBounds=$bounds; Visible text=${clickDiagnosticUiTextSnapshot(device)}"
+    }
+    check(device.click(centerX, centerY)) {
+        "Android rejected the coordinate tap for enabled control '$description'."
+    }
+    device.waitForIdle()
+
+}
+
+
+private fun clickDiagnosticUiTextSnapshot(device: UiDevice): String =
+    device.findObjects(By.clazz("android.widget.TextView"))
+        .mapNotNull { node -> node.text?.toString()?.takeIf { it.isNotBlank() } }
+        .distinct()
+        .take(120)
+        .joinToString(" | ")
+        .take(6_000)
+

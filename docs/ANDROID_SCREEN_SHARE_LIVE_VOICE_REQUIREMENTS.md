@@ -97,3 +97,43 @@ The product must progress beyond one-frame-at-a-time demonstrations.
 - Android capture of video and audio playback: https://developer.android.com/media/platform/av-capture
 - Android 14 MediaProjection behavior changes: https://developer.android.com/about/versions/14/behavior-changes-14
 
+
+
+## 2026-12-28 implementation snapshot (supersedes the generic "not yet implemented" summary above)
+
+The inspected PR #52 source now contains a **partial MediaProjection implementation**. This snapshot distinguishes source presence from acceptance; it does not claim exact-head CI or device qualification.
+
+| Requirement | Source observation | Acceptance state |
+|---|---|---|
+| Fresh Android consent | Activity Result launches Android's MediaProjection system consent flow; token is passed to the service | Source present; grant/deny/repeat-session instrumentation required |
+| Foreground projection service | `ScreenCaptureService` declares mediaProjection and optional microphone service types; visible ongoing notification has Stop action | Source present; Android 15 lifecycle qualification required |
+| Bounded screen sampling | ImageReader uses acquireLatestImage; dimensions capped at 1600 px; sample interval at least 500 ms; JPEG cap 2 MiB | Policy/unit tests present; real-device memory/cadence not measured |
+| Frame handoff | Capacity-one channel, latest-frame semantics, transient ScreenFrame and wipe on replacement/clear | Source present; stress/cancellation instrumentation required |
+| Local screen analysis | Latest frame is sent to LiteRT-LM only after explicit Analyze action and runtime readiness checks | One-frame analysis source present; no automatic continuous inference |
+| Concurrent microphone | Activity capture can be paired with microphone foreground-service type while screen projection runs | Source present; simultaneous mic/screen and background transitions need Android 15 instrumentation and HONOR tests |
+| Timestamped audiovisual context | Screen frame has elapsed-realtime timestamp; microphone chunk flow is not yet unified through a verified common timeline | NOT IMPLEMENTED |
+| Incremental voice | Current ASR consumes completed chunks | NOT IMPLEMENTED: partial ASR, VAD, barge-in and echo handling |
+| Physical HONOR | No handset evidence attached to this source snapshot | NOT RUN |
+
+The current implementation is a safe capture-and-explicit-analysis foundation, not yet the final live audiovisual companion. Keep the original acceptance criteria above as the target. The current architecture/risk overlay is [ENGINEERING_COMPANION_AUDIT_2026-12-28.md](ENGINEERING_COMPANION_AUDIT_2026-12-28.md).
+
+
+### Session start ordering limitation
+
+In the current source snapshot, start **Listen** before **Share screen** when both inputs are required. The microphone foreground-service type is established when the screen-share service starts. If screen sharing is already active without that type, the app now rejects a late microphone start and explains the required restart order rather than attempting background microphone capture without the correct service type. Dynamic promotion of an existing projection service is not yet implemented.
+
+
+## 2027-01-01 — source and exact-head qualification overlay
+
+The current PR #57 source contains the MediaProjection screen-capture foundation: fresh Android consent handoff, ScreenCaptureService, bounded JPEG sampling, latest-frame delivery, explicit Analyze action and Stop/revocation cleanup. Exact-head PR #57 build/JVM/lint/ARM64 and the 12-test Android 15 instrumentation suite passed on e88625ce90e084f503a84ac31855a47e2cfccbf1.
+
+**Test boundary:** the passing suite includes the existing CameraX live-video frame/model bridge and YUV/JPEG encoder test. It does not include a dedicated MediaProjection consent/grant/deny/revoke/repeat-session test, nor a simultaneous MediaProjection + microphone foreground-service test. Therefore the 12/12 result is M1.5/general emulator evidence, not screen-share acceptance.
+
+- MediaProjection source: IMPLEMENTED; direct screen-share runtime acceptance: PARTIAL / NOT RUN in this exact-head suite.
+- Microphone source: user-started PCM capture; current ASR consumes completed chunks, not streaming partial results.
+- Concurrent screen + microphone background operation: source requires Listen-before-Share ordering; dedicated instrumentation and physical HONOR validation NOT RUN.
+- Shared monotonic AV timeline, partial ASR/VAD, turn detection, barge-in and echo handling: NOT IMPLEMENTED.
+- Real model/provider round-trip and model analysis over the shared screen: NOT RUN.
+- Physical HONOR ALI-AN00 / Android 15 / MagicOS 9: NOT RUN.
+
+Do not interpret the 12/12 instrumentation pass as a screen-share pass. Keep consent, permission, lifecycle, buffer-cleanup and no-silent-upload requirements unchanged.

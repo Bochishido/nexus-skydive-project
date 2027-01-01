@@ -25,6 +25,14 @@ class ScreenCapturePolicyTest {
     }
 
     @Test
+    fun microphoneCanJoinScreenShareOnlyWhenForegroundTypeWasEstablishedAtSessionStart() {
+        assertTrue(ScreenCapturePolicy.canStartMicrophoneDuringScreenShare(false, false))
+        assertTrue(ScreenCapturePolicy.canStartMicrophoneDuringScreenShare(false, true))
+        assertTrue(ScreenCapturePolicy.canStartMicrophoneDuringScreenShare(true, true))
+        assertFalse(ScreenCapturePolicy.canStartMicrophoneDuringScreenShare(true, false))
+    }
+
+    @Test
     fun dimensionsAreDownscaledWithoutUpscalingOrDistortion() {
         assertEquals(ScreenCapturePolicy.Dimensions(720, 1600), ScreenCapturePolicy.boundedDimensions(1080, 2400))
         assertEquals(ScreenCapturePolicy.Dimensions(1280, 720), ScreenCapturePolicy.boundedDimensions(1280, 720))

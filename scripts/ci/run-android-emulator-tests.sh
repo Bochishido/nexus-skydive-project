@@ -194,13 +194,31 @@ run_instrumentation_suite yuv-jpeg-encoding "com.bochishido.nexus.skydive.camera
 run_instrumentation_suite live-video-model-bridge "com.bochishido.nexus.skydive.camera.LiveVideoCameraInstrumentedTest"
 adb shell am force-stop "$app_package"
 adb shell pm revoke "$app_package" android.permission.CAMERA >/dev/null 2>&1 || true
-camera_permission_state="$(adb shell pm check-permission "$app_package" android.permission.CAMERA | tr -d '\r')"
-if [[ "$camera_permission_state" == "denied" ]]; then
-  echo "CAMERA_PERMISSION_RESTORE_AFTER_BRIDGE=PASS"
-else
-  echo "CAMERA_PERMISSION_RESTORE_AFTER_BRIDGE=FAIL: $camera_permission_state"
-  test_exit=1
-fi
+# Android's package-manager shell command can return a non-zero shell
+# status for the expected "denied" result on API 35. Preserve its output,
+# then validate the exact state below; do not let set -e turn denial into a
+# runner crash before we can report a meaningful PASS/FAIL.
+# On Android 15, the permission check is exposed by the dumpsys package
+# service, not by the `pm` shell command. AOSP prints PERMISSION_GRANTED (0)
+# or PERMISSION_DENIED (-1); assert the exact denied result, not a guessed
+# localized string or the shell exit status.
+camera_permission_state="$(
+  adb shell dumpsys package check-permission android.permission.CAMERA "$app_package" 2>&1 |
+    tr -d '\r' || true
+)"
+case "$camera_permission_state" in
+  -1)
+    echo "CAMERA_PERMISSION_RESTORE_AFTER_BRIDGE=PASS"
+    ;;
+  0)
+    echo "CAMERA_PERMISSION_RESTORE_AFTER_BRIDGE=FAIL: camera permission is still granted"
+    test_exit=1
+    ;;
+  *)
+    echo "CAMERA_PERMISSION_RESTORE_AFTER_BRIDGE=FAIL: unexpected permission check result: $camera_permission_state"
+    test_exit=1
+    ;;
+esac
 
 # Do not invoke pm clear from inside AndroidJUnitRunner: its process is hosted
 # in the target app, so clearing that package kills the test process.

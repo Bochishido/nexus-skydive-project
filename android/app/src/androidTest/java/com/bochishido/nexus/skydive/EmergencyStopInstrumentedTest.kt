@@ -3,7 +3,9 @@ package com.bochishido.nexus.skydive
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import androidx.test.uiautomator.uiAutomator
 import org.junit.Test
@@ -25,26 +27,45 @@ class EmergencyStopInstrumentedTest {
         // Normalize to the top before looking for the proposal form.
         scrollToTop(device)
         scrollUntilVisible(device, "Create local task proposal")
+        val createTaskButton = device.wait(
+            Until.findObject(By.text("Create local task proposal")),
+            15_000,
+        ) ?: error("Local task creation button was not present. | Visible text: ${uiTextSnapshot(device)}")
+        val createTaskBounds = createTaskButton.visibleBounds
+        check(createTaskBounds.width() > 0 && createTaskBounds.height() > 0) {
+            "Local task creation button is not visible."
+        }
+        val createParent = device.findObjects(
+            By.clickable(true).hasDescendant(By.text("Create local task proposal")),
+        ).filter { it.visibleBounds.contains(createTaskBounds.centerX(), createTaskBounds.centerY()) }
+            .minByOrNull { it.visibleBounds.width().toLong() * it.visibleBounds.height().toLong() }
+        check(createParent != null && createParent.isEnabled) {
+            "The actual local-task submit button is not enabled. " +
+                "labelEnabled=${createTaskButton.isEnabled}; " +
+                "parentEnabled=${createParent?.isEnabled}; " +
+                "Visible text=${uiTextSnapshot(device)}"
+        }
+        check(createTaskButton.isEnabled) {
+            "Local task creation label became disabled before the tap."
+        }
         clickVisibleText(device, "Create local task proposal", 15_000)
-        // Capture the actual post-action state before waiting on its accessibility text.
-        captureEvidence(device, instrumentation, "10-local-task-create-result.jpg")
-        // Wait for each durable task transition before interacting with its next control.
-        // The same sequence is covered by the passing navigation approval scenario.
-        // The creation status is already below the form. Wait before scrolling so the test does not swipe past it.
+        device.waitForIdle()
+        // The task result is lower on the scrollable Tasks page, after the
+        // proposal and task-record cards. Scroll to it rather than assuming it
+        // remains in the accessibility tree while off-screen.
+        scrollUntilVisibleContaining(device, "created as PROPOSED", attempts = 48)
         waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
+        captureEvidence(device, instrumentation, "10-local-task-create-result.jpg")
         scrollUntilVisible(device, "Accept this local task")
         clickVisibleText(device, "Accept this local task", 15_000)
-        waitForVisibleTextContaining(device, "accepted locally", 15_000)
-        scrollUntilVisibleUpContaining(device, "accepted locally")
+        // Acceptance is confirmed by the next actionable state, not a transient status sentence.
+        // This remains stable if the status text is off-screen or replaced by a later operation.
         scrollUntilVisibleStartingWith(device, "Request approval for:")
         clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
-        // Approval status lives above the long task list; return to the top before asserting it.
+        // The pending-approval card is the durable UI signal and opens the canonical Safety page.
         scrollToTop(device)
-        waitForVisibleTextContaining(device, "One-shot approval prepared for", 15_000)
-        // Reach Approvals through the fixed bottom navigation. Avoid six slow swipes
-        // here: the one-shot capability intentionally expires after 30 seconds.
-        clickVisibleText(device, "Chat")
-        clickVisibleTextContaining(device, "SAFETY")
+        scrollUntilVisible(device, "Review pending approval")
+        clickVisibleText(device, "Review pending approval", 15_000)
         waitForVisibleText(device, "Approvals")
         scrollUntilVisible(device, "WAITING FOR YOUR DECISION", attempts = 16)
         waitForVisibleText(device, "WAITING FOR YOUR DECISION")
@@ -159,44 +180,27 @@ private fun uiTextSnapshot(device: UiDevice): String =
         .take(6_000)
 
 private fun clickVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
-    val target = device.wait(Until.findObject(By.text(text)), timeoutMs)
+
+    val selector = By.text(text)
+    val target = device.wait(Until.findObject(selector), timeoutMs)
         ?: error("Visible UI text not found: $text | Visible text: ${uiTextSnapshot(device)}")
-    val bounds = target.visibleBounds
-    check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
-    // Trigger the exact semantic control. Fall back to coordinates only if the
-    // accessibility action itself is unavailable.
-    if (runCatching { target.click() }.isFailure) {
-        val refreshed = target.visibleBounds
-        check(refreshed.width() > 0 && refreshed.height() > 0) { "Target is not visible: $text" }
-        check(device.click(refreshed.centerX(), refreshed.centerY())) {
-            "Accessibility and coordinate clicks were rejected: $text"
-        }
-    }
-    device.waitForIdle()
+    clickMatchingControl(device, target, selector, text)
 }
 
 private fun clickVisibleTextContaining(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
-    val target = device.wait(Until.findObject(By.textContains(text)), timeoutMs)
-        ?: error("Visible UI text containing '$text' not found")
-    val bounds = target.visibleBounds
-    check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
-    check(device.click(bounds.centerX(), bounds.centerY())) { "Coordinate tap was rejected: $text" }
-    device.waitForIdle()
+
+    val selector = By.textContains(text)
+    val target = device.wait(Until.findObject(selector), timeoutMs)
+        ?: error("Visible UI text containing '$text' not found | Visible text: ${uiTextSnapshot(device)}")
+    clickMatchingControl(device, target, selector, text)
 }
 
 private fun clickVisibleTextStartingWith(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
-    val target = device.wait(Until.findObject(By.textStartsWith(text)), timeoutMs)
-        ?: error("Visible UI text starting with '$text' not found")
-    val bounds = target.visibleBounds
-    check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
-    if (runCatching { target.click() }.isFailure) {
-        val refreshed = target.visibleBounds
-        check(refreshed.width() > 0 && refreshed.height() > 0) { "Target is not visible: $text" }
-        check(device.click(refreshed.centerX(), refreshed.centerY())) {
-            "Accessibility and coordinate clicks were rejected: $text"
-        }
-    }
-    device.waitForIdle()
+
+    val selector = By.textStartsWith(text)
+    val target = device.wait(Until.findObject(selector), timeoutMs)
+        ?: error("Visible UI text starting with '$text' not found | Visible text: ${uiTextSnapshot(device)}")
+    clickMatchingControl(device, target, selector, text)
 }
 private fun captureEvidence(
     device: UiDevice,
@@ -211,4 +215,44 @@ private fun captureEvidence(
     check(directory.exists() || directory.mkdirs())
     check(device.takeScreenshot(File(directory, filename)))
 }
+}
+
+
+private fun clickMatchingControl(
+    device: UiDevice,
+    target: UiObject2,
+    textSelector: BySelector,
+    description: String,
+) {
+    val textBounds = target.visibleBounds
+    check(textBounds.width() > 0 && textBounds.height() > 0) {
+        "Target is not visible: $description"
+    }
+    val centerX = textBounds.centerX()
+    val centerY = textBounds.centerY()
+    // Compose exposes button labels as non-clickable TextView nodes. Resolve
+    // the smallest clickable ancestor that contains the text node and click
+    // that control instead of calling UiObject2.click() on the label.
+    val clickableControl = device.findObjects(
+        By.clickable(true).hasDescendant(textSelector),
+    ).asSequence()
+        .filter { control ->
+            val bounds = control.visibleBounds
+            control.isEnabled &&
+                bounds.width() > 0 &&
+                bounds.height() > 0 &&
+                bounds.contains(centerX, centerY)
+        }
+        .minByOrNull { control ->
+            val bounds = control.visibleBounds
+            bounds.width().toLong() * bounds.height().toLong()
+        }
+    when {
+        clickableControl != null -> clickableControl.click()
+        target.isClickable && target.isEnabled -> target.click()
+        else -> check(device.click(centerX, centerY)) {
+            "Clickable parent and coordinate tap were unavailable: $description"
+        }
+    }
+    device.waitForIdle()
 }

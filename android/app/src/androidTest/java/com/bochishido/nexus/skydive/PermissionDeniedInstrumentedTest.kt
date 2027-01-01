@@ -5,7 +5,10 @@ import android.content.pm.PackageManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import androidx.test.uiautomator.uiAutomator
 import org.json.JSONObject
@@ -50,6 +53,9 @@ class PermissionDeniedInstrumentedTest {
         captureEvidence(device, context, "16-camera-permission-denied.jpg")
 
         clickVisibleText(device, "Settings")
+        // The Settings page can retain its previous scroll position after navigation.
+        // Reset to the top because DEVICE SELF-TEST is the first settings group.
+        scrollToTop(device)
         scrollUntilVisible(device, "DEVICE SELF-TEST")
         clickVisibleText(device, "DEVICE SELF-TEST")
         clickVisibleText(device, "Run safe device self-test")
@@ -72,19 +78,21 @@ class PermissionDeniedInstrumentedTest {
     }
 
     private fun clickSystemPermissionDeny(device: UiDevice) {
-        // Android 15 renders this label with a typographic apostrophe ("Don’t allow")
-        // on the API 35 Google APIs emulator; accept either Unicode spelling.
-        val denySelector = By.text(Pattern.compile("(?i).*don['’]?t\\s+allow.*"))
+        // Use PermissionController's stable deny-button resource ID rather than
+        // tapping a localized text node. Android's official CTS tests use this ID.
+        val denySelector = By.res("com.android.permissioncontroller:id/permission_deny_button")
         val deny = device.wait(Until.findObject(denySelector), 15_000)
-            ?: error("Android runtime permission dialog did not expose its Don't allow action.")
-        deny.click()
+            ?: error(
+                "Android runtime permission dialog did not expose its deny button. " +
+                    "Visible text: ${uiTextSnapshot(device)}",
+            )
+        clickMatchingControl(device, deny, denySelector, "Android runtime permission deny button")
         device.waitForIdle()
 
-        // Do not assume UiObject2.click() dismissed the system-owned sheet. A
-        // following assertion must not race the still-visible permission dialog.
+        // Confirm Android dismissed the system-owned sheet before continuing.
         val dismissed = device.wait(Until.gone(denySelector), 5_000) == true
         check(dismissed) {
-            "Android permission denial action was tapped but the dialog remained visible. " +
+            "Android permission deny button was tapped but the dialog remained visible. " +
                 "Visible text: ${uiTextSnapshot(device)}"
         }
     }
@@ -182,30 +190,27 @@ private fun uiTextSnapshot(device: UiDevice): String =
         .take(6_000)
 
 private fun clickVisibleText(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
-    val target = device.wait(Until.findObject(By.text(text)), timeoutMs)
+
+    val selector = By.text(text)
+    val target = device.wait(Until.findObject(selector), timeoutMs)
         ?: error("Visible UI text not found: $text | Visible text: ${uiTextSnapshot(device)}")
-    val bounds = target.visibleBounds
-    check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
-    check(device.click(bounds.centerX(), bounds.centerY())) { "Coordinate tap was rejected: $text" }
-    device.waitForIdle()
+    clickMatchingControl(device, target, selector, text)
 }
 
 private fun clickVisibleTextContaining(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
-    val target = device.wait(Until.findObject(By.textContains(text)), timeoutMs)
-        ?: error("Visible UI text containing '$text' not found")
-    val bounds = target.visibleBounds
-    check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
-    check(device.click(bounds.centerX(), bounds.centerY())) { "Coordinate tap was rejected: $text" }
-    device.waitForIdle()
+
+    val selector = By.textContains(text)
+    val target = device.wait(Until.findObject(selector), timeoutMs)
+        ?: error("Visible UI text containing '$text' not found | Visible text: ${uiTextSnapshot(device)}")
+    clickMatchingControl(device, target, selector, text)
 }
 
 private fun clickVisibleTextStartingWith(device: UiDevice, text: String, timeoutMs: Long = 10_000) {
-    val target = device.wait(Until.findObject(By.textStartsWith(text)), timeoutMs)
-        ?: error("Visible UI text starting with '$text' not found")
-    val bounds = target.visibleBounds
-    check(bounds.width() > 0 && bounds.height() > 0) { "Target is not visible: $text" }
-    check(device.click(bounds.centerX(), bounds.centerY())) { "Coordinate tap was rejected: $text" }
-    device.waitForIdle()
+
+    val selector = By.textStartsWith(text)
+    val target = device.wait(Until.findObject(selector), timeoutMs)
+        ?: error("Visible UI text starting with '$text' not found | Visible text: ${uiTextSnapshot(device)}")
+    clickMatchingControl(device, target, selector, text)
 }
 private fun captureEvidence(device: UiDevice, context: android.content.Context, filename: String) {
     val directory = File(context.getExternalFilesDir(null) ?: context.filesDir, "pec-m1-5")
@@ -213,3 +218,66 @@ private fun captureEvidence(device: UiDevice, context: android.content.Context, 
     check(device.takeScreenshot(File(directory, filename)))
 }
 }
+
+
+private fun clickMatchingControl(
+    device: UiDevice,
+    target: UiObject2,
+    textSelector: BySelector,
+    description: String,
+) {
+
+    val bounds = target.visibleBounds
+    check(bounds.width() > 0 && bounds.height() > 0) {
+        "Target is not visible: $description"
+    }
+    val centerX = bounds.centerX()
+    val centerY = bounds.centerY()
+    if (target.isClickable && target.isEnabled) {
+        target.click()
+        device.waitForIdle()
+        return
+    }
+
+    // Compose labels are often non-clickable TextViews. Find their actual
+    // clickable ancestor, including disabled controls, and never treat a
+    // screen tap on a disabled button as a successful action.
+    val ancestor = device.findObjects(
+        By.clickable(true).hasDescendant(textSelector),
+    ).asSequence()
+        .filter { control ->
+            val parentBounds = control.visibleBounds
+            parentBounds.width() > 0 &&
+                parentBounds.height() > 0 &&
+                parentBounds.contains(centerX, centerY)
+        }
+        .minByOrNull { control ->
+            val parentBounds = control.visibleBounds
+            parentBounds.width().toLong() * parentBounds.height().toLong()
+        }
+    check(ancestor != null) {
+        "No clickable parent contains '$description'. targetClass=${target.className}; " +
+            "targetEnabled=${target.isEnabled}; targetBounds=$bounds; " +
+            "Visible text=${clickDiagnosticUiTextSnapshot(device)}"
+    }
+    check(ancestor.isEnabled) {
+        "The actual control for '$description' is disabled. " +
+            "controlClass=${ancestor.className}; controlBounds=${ancestor.visibleBounds}; " +
+            "targetBounds=$bounds; Visible text=${clickDiagnosticUiTextSnapshot(device)}"
+    }
+    check(device.click(centerX, centerY)) {
+        "Android rejected the coordinate tap for enabled control '$description'."
+    }
+    device.waitForIdle()
+
+}
+
+
+private fun clickDiagnosticUiTextSnapshot(device: UiDevice): String =
+    device.findObjects(By.clazz("android.widget.TextView"))
+        .mapNotNull { node -> node.text?.toString()?.takeIf { it.isNotBlank() } }
+        .distinct()
+        .take(120)
+        .joinToString(" | ")
+        .take(6_000)
+

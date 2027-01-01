@@ -23,6 +23,17 @@ object ScreenCapturePolicy {
 
     fun canCaptureMicrophone(permissionGranted: Boolean): Boolean = permissionGranted
 
+    /**
+     * Android requires the microphone foreground-service type to be selected
+     * when the screen-share service starts if microphone capture must continue
+     * outside the visible Activity. Do not start a new microphone stream
+     * mid-session unless that type was requested at session start.
+     */
+    fun canStartMicrophoneDuringScreenShare(
+        screenSharingActive: Boolean,
+        microphoneForegroundTypeRequested: Boolean,
+    ): Boolean = !screenSharingActive || microphoneForegroundTypeRequested
+
     /** Preserves aspect ratio and never enlarges a small source. */
     fun boundedDimensions(
         sourceWidth: Int,

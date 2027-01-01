@@ -31,6 +31,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.view.PreviewView
 import androidx.exifinterface.media.ExifInterface
 import androidx.core.net.toUri
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -74,6 +75,7 @@ import com.bochishido.nexus.skydive.camera.CameraXLiveAnalysisSession
 import com.bochishido.nexus.skydive.camera.LatestOnlyLiveVideoFrameBuffer
 import com.bochishido.nexus.skydive.camera.LiveVideoFrame
 import com.bochishido.nexus.skydive.camera.Yuv420888JpegEncoder
+import com.bochishido.nexus.skydive.screen.ScreenCapturePolicy
 import com.bochishido.nexus.skydive.screen.ScreenCaptureService
 import com.bochishido.nexus.skydive.screen.ScreenFrame
 import com.bochishido.nexus.skydive.screen.ScreenFrameDelivery
@@ -219,6 +221,7 @@ class MainActivity : ComponentActivity() {
 
     private var screenShareStatus by mutableStateOf("Screen sharing is off. Android will ask before every capture session.")
     private var isScreenSharing by mutableStateOf(false)
+    private var screenShareStartedWithMicrophone = false
     private var isScreenShareConsentPending = false
     private var hasLatestScreenFrame by mutableStateOf(false)
     private var screenAnalysisStatus by mutableStateOf("No shared screen frame has been analyzed.")
@@ -232,6 +235,11 @@ class MainActivity : ComponentActivity() {
             if (intent?.action != ScreenCaptureService.ACTION_STATUS_CHANGED) return
             val active = intent.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false)
             isScreenSharing = active
+            if (!active) screenShareStartedWithMicrophone = false
+            if (active && isCapturingAudio && !screenShareStartedWithMicrophone) {
+                stopMicrophoneCapture(flushPartial = false)
+                audioCaptureStatus = "Screen sharing started without the microphone foreground-service type. Restart sharing after starting Listen to use voice in the background."
+            }
             screenShareStatus = intent.getStringExtra(ScreenCaptureService.EXTRA_STATUS)
                 ?: if (active) "Screen sharing active." else "Screen sharing stopped."
             if (active) {
@@ -310,16 +318,26 @@ class MainActivity : ComponentActivity() {
             if (result.resultCode == RESULT_OK && resultData != null) {
                 try {
                     isScreenSharing = true
+                    screenShareStartedWithMicrophone =
+                        isCapturingAudio &&
+                        checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                     startForegroundService(
-                        ScreenCaptureService.startIntent(this, result.resultCode, resultData, microphoneActive = isCapturingAudio),
+                        ScreenCaptureService.startIntent(
+                            this,
+                            result.resultCode,
+                            resultData,
+                            microphoneActive = screenShareStartedWithMicrophone,
+                        ),
                     )
                     screenShareStatus = "Starting Android screen sharing…"
                 } catch (failure: Exception) {
                     isScreenSharing = false
+                    screenShareStartedWithMicrophone = false
                     screenShareStatus = "Could not start screen sharing: ${failure.message ?: failure.javaClass.simpleName}"
                 }
             } else {
                 isScreenSharing = false
+                screenShareStartedWithMicrophone = false
                 startService(ScreenCaptureService.stopIntent(this))
                 screenShareStatus = "Screen sharing was not approved. Nothing is being captured."
             }
@@ -1294,6 +1312,14 @@ class MainActivity : ComponentActivity() {
 
     private fun beginMicrophoneCapture() {
         if (audioCaptureJob?.isActive == true || isCapturingAudio) return
+        if (!ScreenCapturePolicy.canStartMicrophoneDuringScreenShare(
+                screenSharingActive = isScreenSharing,
+                microphoneForegroundTypeRequested = screenShareStartedWithMicrophone,
+            )
+        ) {
+            audioCaptureStatus = "To use voice while sharing, stop screen sharing, start Listen, then start screen sharing again. Android requires the microphone foreground-service type when the share session starts."
+            return
+        }
         val granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (!AudioCapturePolicy.canStart(granted, alreadyCapturing = false)) {
             audioCaptureStatus = "Microphone permission is not available. Capture remains stopped."
@@ -1341,6 +1367,7 @@ class MainActivity : ComponentActivity() {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: SecurityException) {
+                if (isScreenSharing) screenShareStartedWithMicrophone = false
                 if (!audioStopRequested) {
                     audioCaptureStatus = "Microphone permission was revoked. Capture stopped."
                 }
@@ -1606,12 +1633,14 @@ class MainActivity : ComponentActivity() {
     private fun registerScreenShareStatusReceiver() {
         if (screenShareReceiverRegistered) return
         val filter = IntentFilter(ScreenCaptureService.ACTION_STATUS_CHANGED)
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(screenShareStatusReceiver, filter, RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(screenShareStatusReceiver, filter)
-        }
+        // Use the AndroidX compatibility API on every supported API level so
+        // this app-private status broadcast is never exported to other apps.
+        ContextCompat.registerReceiver(
+            this,
+            screenShareStatusReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         screenShareReceiverRegistered = true
     }
 
@@ -1639,6 +1668,13 @@ class MainActivity : ComponentActivity() {
         val frame = latestScreenFrame
         if (!isScreenSharing || frame == null || frame.isClosed) {
             screenAnalysisStatus = "Start screen sharing and wait for a fresh frame before analysis."
+            return
+        }
+        if (!ScreenCapturePolicy.isFrameFresh(frame.capturedAtNs, SystemClock.elapsedRealtimeNanos())) {
+            frame.close()
+            if (latestScreenFrame === frame) latestScreenFrame = null
+            hasLatestScreenFrame = false
+            screenAnalysisStatus = "The latest shared-screen frame is stale. Wait for a fresh frame before analyzing."
             return
         }
         val runtime = modelRuntime
@@ -1701,6 +1737,7 @@ class MainActivity : ComponentActivity() {
         if (!isScreenSharing) return
         startService(ScreenCaptureService.stopIntent(this))
         isScreenSharing = false
+        screenShareStartedWithMicrophone = false
         screenFrameCollectorJob?.cancel()
         screenFrameCollectorJob = null
         latestScreenFrame?.close()
