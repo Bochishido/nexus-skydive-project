@@ -81,16 +81,25 @@ At this audit:
 
 ## 5. English voice decision
 
-### Recommended first benchmark: sherpa-onnx streaming Zipformer English 20M
+### English streaming ASR: benchmark a model ladder, do not guess
 
-The leading candidate is `csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17` with INT8 weights.
+Use sherpa-onnx as the first runtime candidate. Its Kotlin API exposes a streaming recognizer, audio-frame input, partial results, endpoint detection, and stream reset. The current official Android sample uses the JitPack artifact `com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.4`. Pin the version; do not use a floating branch. Before adding it to NEXUS, inspect the AAR's ARM64 native libraries and verify that they coexist with NEXUS's existing ONNX Runtime Android dependency. A successful dependency resolution is not enough; the final APK must pass native-library packaging and device smoke tests.
 
-- It is an English streaming speech-recognition model.
-- Its INT8 encoder is about 42.8 MB, decoder about 0.54 MB, and joiner about 0.26 MB, plus a small token file.
-- The model card declares Apache-2.0. The sherpa-onnx runtime is also Apache-2.0 and provides Android/Kotlin integration examples.
-- This is small enough to benchmark on the HONOR X50 without committing the product to it. Accuracy and speed must be measured with real speech before selection.
+Benchmark these English INT8 model candidates:
 
-Start with this small model. Compare the larger 68 MB INT8 streaming Zipformer variant only if the small model fails the accuracy target. Keep model weights separate from the APK, pin the model revision, verify checksums, and let the user download the model deliberately.
+| Candidate | Approximate INT8 encoder size | Training material stated by the model docs | Role |
+|---|---:|---|---|
+| `sherpa-onnx-streaming-zipformer-en-20M-2023-02-17` | 41 MB | LibriSpeech | Small-footprint baseline |
+| `sherpa-onnx-streaming-zipformer-en-2023-06-26` | 68 MB | LibriSpeech | Intermediate accuracy/resource comparison |
+| `sherpa-onnx-streaming-zipformer-en-2023-06-21` | 179 MB | LibriSpeech + GigaSpeech | Larger, broader-data comparison |
+
+All three are streaming English models and their listed Hugging Face model cards declare Apache-2.0. The quoted file sizes are the INT8 encoder only, not the total model folder or runtime memory. The 20M model also needs its decoder, joiner, and tokens; the others need their corresponding decoder/joiner/token files. Model data source and license metadata must be rechecked against the exact pinned revision before distribution.
+
+The 20M model is the first load/performance smoke test, not the predetermined winner. Compare all three on the HONOR X50 using the same recordings and measure word error rate, partial-result latency, endpoint delay, peak memory, CPU use, heat, and battery. Include ordinary conversational English, varied speaking rates, background noise, proper names, and the user's actual accent. The small candidate is trained on LibriSpeech; do not assume read-speech performance transfers to casual conversation. The 68M and 179M candidates are there to establish whether more model capacity or broader training material improves actual results enough to justify the resource cost.
+
+A much larger English streaming FastConformer-CTC model is documented at roughly 459 MB for one model file. Keep it outside the first phone benchmark unless the Zipformer ladder misses the quality target and a later resource test shows that a larger model is practical.
+
+Keep all model weights separate from the APK, pin the exact model revision, verify every file checksum, and let the user download/delete models deliberately.
 
 Do not silently use Android's generic `SpeechRecognizer` as a “local” fallback. Android documents that the implementation is likely to stream audio to remote servers and says it is not intended for continuous recognition. An on-device system recognizer may be an optional fallback only after the handset reports that it is available and the app has verified its privacy behavior.
 
