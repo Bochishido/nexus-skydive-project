@@ -1,23 +1,40 @@
-## Owner decision and VAI-M1 implementation overlay — 2027-01-02
+## VAI-M1 semantic-click implementation overlay — 2027-01-02
 
-**Distribution:** ACCEPTED — private personal-use sideload on the owner's own Android phone. Google Play/public distribution is not the current release route. See [ADR-0002](voice-access-intelligence/ADR-0002-PRIVATE-SIDELOAD-DISTRIBUTION.md). This does not waive Android permission, accessibility enablement, foreground-service, MediaProjection consent, secure-window or privacy requirements.
+**Implementation PR:** [#64](https://github.com/Bochishido/nexus-skydive-project/pull/64), OPEN / DRAFT.  
+**Branch:** `android/personal-sideload-action-foundation-2027-01-02`.  
+**Base:** PR #57 head `e0a18f5487dd8744628c0642a4b126b29850aa7b`.  
+**Tracking:** [Issue #63](https://github.com/Bochishido/nexus-skydive-project/issues/63).  
+**Current status:** IMPLEMENTED IN SOURCE; exact-head verification pending. NOT DEVICE-QUALIFIED.
 
-**Implementation branch:** `android/personal-sideload-action-foundation-2027-01-02`  
-**Base:** PR #57 documentation head `fa68b780d4b36e40d55b1b483fcdae4e54974baf`  
-**Tracking:** [Issue #63](https://github.com/Bochishido/nexus-skydive-project/issues/63)  
-**Current implementation status:** Code and unit-test sources added; exact-head CI pending. **NOT ACCEPTED / NOT DEVICE-QUALIFIED** until all gates pass.
+The first bounded action slice introduces a single `click_accessible_element` local-model proposal:
+- The model receives a user-requested, in-memory screen snapshot including exact non-sensitive target path and accessibility class identifiers; editable/password values remain withheld.
+- The proposal is bound to observation ID, package, exact tree path, label and class.
+- The existing armed ExecutionGate and a separate one-shot approval are required. Approval has a 30-second monotonic deadline and is invalidated by dispatch-epoch changes.
+- The AccessibilityService queues one approved click until the exact named app becomes foreground, then re-resolves that exact node and checks its current label, class, bounds, visibility, enabled/clickable state and non-sensitive status before one `ACTION_CLICK`.
+- The queued action is durably journaled before the service is allowed to dispatch. Process restart, service disconnect, emergency stop or deadline expiry never replays it.
+- There is no coordinate fallback, ancestor fallback, arbitrary swipe/type, credential entry, messaging, publishing, purchase, transfer, deletion or system-permission bypass.
+- Android acceptance is `ACCEPTED_UNVERIFIED`, never task completion. A fresh observation/postcondition check is required before claiming success.
 
-First slice:
-- Single `click_accessible_element` model proposal. The selector is bound to observation ID, package, exact tree path, label and accessibility class.
-- Screen observation output now exposes the non-sensitive target path/class needed to select without guessing.
-- AccessibilityService re-resolves the same target from the live foreground accessibility tree, requires exact label/class/bounds, visible+enabled+clickable+non-editable+non-password, a fresh observation, an unchanged window generation and unchanged armed ExecutionGate dispatch epoch.
-- High-impact/ambiguous labels are rejected. No coordinate fallback, parent fallback, arbitrary tap/swipe/type, credentials, messaging, publishing, purchases or deletion.
-- User approval is one-shot and expires after 30 seconds; expiry is journaled as terminal. Action results remain ACCEPTED_UNVERIFIED or OUTCOME_UNKNOWN until independently re-observed. No uncertain action is retried.
-
-**Not yet run:** exact-head JVM/lint/ARM64/security/Node/guardrails CI, Android 15 emulator tests for the new action service, physical HONOR ALI-AN00/MagicOS 9 testing, and real cross-app observation/click/postcondition validation. PR #57 remains unchanged, open and draft. No install, merge, release or production signing was performed.
+**Verification boundary:** exact-head Android JVM/lint/ARM64 build, Android 15 emulator service tests, Node CI, security analysis, guardrails and screenshot review are pending. Physical HONOR ALI-AN00/MagicOS 9, real cross-app action behavior and local-model inference remain NOT RUN. No phone installation, merge, production signing or release occurred.
 
 ---
- 
+
+## Owner distribution decision overlay — 2027-01-02
+
+The owner has selected **private, personal-use APK sideloading** as the current product distribution scope. Google Play submission is not planned for this build. This resolves the earlier owner question about choosing Play versus private distribution; historical entries below that say "distribution route owner decision required" are superseded for the current scope.
+
+- Canonical decision: [DISTRIBUTION_DECISION_2027-01-02.md](voice-access-intelligence/DISTRIBUTION_DECISION_2027-01-02.md).
+- Play-only AccessibilityService declaration and Play DEX-optimization thresholds are not current release gates. R8/DEX optimization remains an optional performance/package-size improvement, not a Play compliance blocker for this private build.
+- Android platform requirements and API intent still apply. AccessibilityService is currently read-only; do not assume sideloading makes it an unrestricted general automation API. Evaluate a bounded private control bridge before enabling gestures or generic cross-app actions.
+- Shizuku is an optional candidate for evaluation, not an integrated dependency or permission bypass. Its ADB-backed process runs as shell UID 2000, with version-dependent permissions; user startup and explicit per-app grant are required.
+- Existing one-shot task/step/argument/target approvals, expiry, emergency-stop revocation, fail-closed targeting, independent outcome verification and no-replay behavior remain mandatory.
+- MediaProjection consent, microphone permission, foreground-service types, visible status/stop controls and no silent capture restart remain mandatory.
+- **Current action-executor state:** NOT IMPLEMENTED. The existing Accessibility observer remains read-only; the distribution decision does not itself implement or qualify actions.
+
+This overlay supersedes only the distribution decision. It does not change M1.5 acceptance results, physical-device status, or authorize merge, signing, release or phone installation.
+
+---
+
 ## Latest verified milestone checkpoint — 2027-01-01 (Android 15 emulator PASS)
 
 This checkpoint supersedes earlier acceptance snapshots below. Previous document content and history are preserved.

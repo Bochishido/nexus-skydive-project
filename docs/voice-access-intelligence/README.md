@@ -1,16 +1,18 @@
+### Current distribution decision
+
+The owner selected private, personal-use sideloading as the current distribution scope. See [DISTRIBUTION_DECISION_2027-01-02.md](DISTRIBUTION_DECISION_2027-01-02.md). This supersedes the earlier open question about choosing Google Play versus private distribution for the current build; Android platform permission, service lifecycle and privacy requirements remain in force.
+
+## 2027-01-02 VAI-M1 implementation status
+
+See [PR #64](https://github.com/Bochishido/nexus-skydive-project/pull/64), an isolated draft for one approval-bound semantic accessibility click. It waits for the exact target app to become foreground, then revalidates the exact node. CI and physical HONOR qualification are pending. PR #57 remains unchanged.
+
 # Voice Access-inspired Android Intelligence
 
-**Status:** Owner-approved English-first, local-first hybrid direction. Private personal-use sideload distribution was selected on 2027-01-02. The first VAI-M1 semantic-click slice is implemented on an isolated branch and awaiting exact-head CI; physical HONOR qualification is not run.
+**Status:** Owner-approved English-first, local-first hybrid direction. Private personal-use sideload distribution selected on 2027-01-02. The first VAI-M1 semantic-click slice is implemented on isolated PR #64 and awaiting exact-head CI; physical HONOR qualification is not run.
 
-## 2027-01-02 owner decision
-
-NEXUS is currently a private, personal-use Android sideload, not a Google Play product. The choice is recorded in [ADR-0002](ADR-0002-PRIVATE-SIDELOAD-DISTRIBUTION.md). This decision permits implementation of narrowly bounded AccessibilityService actions for the owner's device, but Android consent, permissions, protected surfaces, privacy, user takeover and emergency-stop rules remain mandatory.
-
-The first semantic-click slice is tracked in [Issue #63](https://github.com/Bochishido/nexus-skydive-project/issues/63) on branch `android/personal-sideload-action-foundation-2027-01-02`. It is awaiting exact-head CI and has not been installed on the HONOR phone.
- 
 ## Read these first in a new chat
 
-1. [VAI-M0 repository and architecture audit](VAI_M0_REPOSITORY_AUDIT_2027-01-01.md) — active source map and remaining capability gaps. The former distribution question was resolved by the 2027-01-02 owner decision.
+1. [VAI-M0 repository and architecture audit](VAI_M0_REPOSITORY_AUDIT_2027-01-01.md) — active source map, policy constraints and remaining capability gaps; the distribution choice is recorded in the 2027-01-02 decision documents.
 2. [Karen hybrid implementation plan](KAREN_HYBRID_IMPLEMENTATION_PLAN_2027-01-01.md) — latest owner direction, verified source baseline, branch/CI status, English ASR candidate, and ordered implementation sequence.
 3. [Architecture specification](ARCHITECTURE_SPEC.md) — feature catalogue, module boundaries, autonomy/safety model, Android lifecycle, dependencies, risks, milestones and acceptance criteria.
 4. [PEC milestone-update prompt](PEC_MILESTONE_UPDATE_PROMPT.md) — repository continuity and engineering operating instructions.
