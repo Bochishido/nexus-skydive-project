@@ -1,3 +1,13 @@
+## Owner clarification — private personal build (2027-01-02)
+
+NEXUS Skydive is being built **for the repository owner alone**, for personal use on their own HONOR X50, with private sideload installation. It is not currently intended for Google Play, public release, commercial distribution or a multi-user audience. Do not spend project effort on Play submission, public onboarding or generalized distribution packaging unless the owner changes this direction.
+
+This private-use decision does not remove Android OS permission, MediaProjection, foreground-service, secure-window or API constraints. For cross-app input, the current direction is public Android APIs first and a narrowly scoped Shizuku UserService evaluation; do not turn the general-purpose AccessibilityService into an action executor. Preserve NEXUS's exact-action approvals, emergency stop, independent verification and no-replay guarantees.
+
+**Current architecture record:** [ADR-0002 — Private sideload distribution and Shizuku-backed device control](docs/voice-access-intelligence/ADR-0002-PRIVATE-SIDELOAD-SHIZUKU-CONTROL.md), tracked in [draft PR #61](https://github.com/Bochishido/nexus-skydive-project/pull/61). PR #61 is documentation-only at this stage. Shizuku is not yet integrated or device-qualified. Main M1.5/PR #57 remains separate and unchanged.
+
+---
+
 ## Latest verified milestone checkpoint — 2027-01-01 (Android 15 emulator PASS)
 
 This checkpoint supersedes earlier acceptance snapshots below. Previous document content and history are preserved.
