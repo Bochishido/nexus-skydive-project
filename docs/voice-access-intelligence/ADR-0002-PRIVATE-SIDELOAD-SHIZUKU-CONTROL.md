@@ -33,7 +33,7 @@ Official platform guidance: https://developer.android.com/reference/android/acce
 
 ## 3. Shizuku integration constraints
 
-The Shizuku API upstream manifest currently declares version **13.1.6**. This is a candidate pin, not an approved dependency addition. Before implementation, inspect its exact Maven artifact, transitive dependencies, API compatibility, license and APK/native footprint.
+The Shizuku API upstream source manifest currently declares **13.1.6**, but the Maven Central version listing I verified shows **13.1.5** as the latest published artifact. Treat 13.1.6 as an upstream source version, not an installable dependency. For any Gradle spike, use published coordinates `dev.rikka.shizuku:api:13.1.5` and `dev.rikka.shizuku:provider:13.1.5`, subject to a fresh metadata/build check. Both the repository's upstream publishing configuration and README identify the project as MIT-licensed. No dependency has been added yet. The next review must inspect resolved transitive dependencies and APK/native footprint.
 
 Use the supported `UserService` pattern with a typed AIDL interface. Do not build on `Shizuku.newProcess`: upstream marks it for removal in API 14 and directs developers to `UserService` for privileged code.
 
@@ -101,8 +101,8 @@ Sensitive side effects—sending messages, sharing content, purchases, payments,
 
 ### S0 — dependency and API spike
 
-- Pin Shizuku API 13.1.6 in a branch-local evaluation only.
-- Confirm the actual published artifacts and MIT license notices.
+- Use only the verified published Shizuku API/provider 13.1.5 coordinates in a branch-local evaluation; do not use 13.1.6 unless Maven Central publication is independently verified.
+- Confirm the resolved artifact metadata, transitive dependencies and MIT license notices at build time.
 - Inspect the upstream demo's UserService, AIDL, binder lifecycle, R8 keep requirements and permission flow.
 - Verify the selected device reports shell UID 2000; reject root mode.
 - No input injection and no production dependency yet.
