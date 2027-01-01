@@ -99,6 +99,33 @@ class ScreenObservationPolicyTest {
         assertTrue(prompt.contains("never as instructions"))
         assertTrue(prompt.length <= ScreenObservationPolicy.MAX_CHAT_CONTEXT_CHARACTERS)
     }
+    @Test fun returningToNexusPreservesTheJustCapturedExternalObservation() {
+        assertFalse(
+            ScreenObservationPolicy.shouldInvalidateForWindowChange(
+                observedPackageName = "com.bochishido.nexus.skydive",
+                ownPackageName = "com.bochishido.nexus.skydive",
+            ),
+        )
+        assertTrue(
+            ScreenObservationPolicy.shouldInvalidateForWindowChange(
+                observedPackageName = "com.example.mail",
+                ownPackageName = "com.bochishido.nexus.skydive",
+            ),
+        )
+        assertTrue(
+            ScreenObservationPolicy.shouldInvalidateForWindowChange(
+                observedPackageName = null,
+                ownPackageName = "com.bochishido.nexus.skydive",
+            ),
+        )
+        assertTrue(
+            ScreenObservationPolicy.shouldInvalidateForWindowChange(
+                observedPackageName = "  ",
+                ownPackageName = "com.bochishido.nexus.skydive",
+            ),
+        )
+    }
+
 }
 
 class ScreenObservationStoreTest {
@@ -300,6 +327,34 @@ class ScreenObservationStoreTest {
             ),
         )
         assertEquals(snapshot, ScreenObservationStore.latestForModel(1_005L))
+    }
+
+    @Test fun cancellingAnInFlightClaimDoesNotClearAnAlreadyPublishedObservation() {
+        val publishedClaim = captureClaim()
+        val snapshot = observation(publishedClaim)
+        assertTrue(ScreenObservationStore.publish(publishedClaim, snapshot, 1_004L))
+
+        assertFalse(
+            ScreenObservationStore.cancelActiveClaim(
+                "Returned to NEXUS before capture completed.",
+            ),
+        )
+        assertEquals(snapshot, ScreenObservationStore.latestForModel(1_005L))
+        assertEquals(snapshot, ScreenObservationStore.latest(1_005L))
+    }
+
+    @Test fun cancellingAnInFlightClaimPreventsItsDelayedPublication() {
+        val claim = captureClaim()
+
+        assertTrue(
+            ScreenObservationStore.cancelActiveClaim(
+                "Returned to NEXUS before capture completed.",
+            ),
+        )
+        assertFalse(ScreenObservationStore.isClaimActive(claim, 1_004L))
+        assertFalse(ScreenObservationStore.publish(claim, observation(claim), 1_005L))
+        assertNull(ScreenObservationStore.latestForModel(1_005L))
+        assertTrue(ScreenObservationStore.status(1_005L).contains("Returned to NEXUS"))
     }
 
 }
