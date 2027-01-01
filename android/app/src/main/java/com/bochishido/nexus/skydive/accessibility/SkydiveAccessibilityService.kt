@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
-/** User-initiated one-shot screen observer. No gestures, clicks, typing, or global actions. */
+/** User-initiated screen observer with one narrowly scoped, approval-bound semantic click. No gestures, typing, or global actions. */
 class SkydiveAccessibilityService : AccessibilityService() {
     @Volatile private var windowGeneration = 0L
     @Volatile private var claimedObservation: ScreenObservationClaim? = null
@@ -50,7 +50,7 @@ class SkydiveAccessibilityService : AccessibilityService() {
         timeoutMs: Long = 2_000L,
     ): String {
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            return performApprovedClickOnMain(target, expectedDispatchEpoch)
+            return performApprovedClickOnMain(target, expectedDispatchEpoch) { false }
         }
         val cancelledBeforeDispatch = AtomicBoolean(false)
         val result = AtomicReference<String?>(null)
@@ -61,7 +61,7 @@ class SkydiveAccessibilityService : AccessibilityService() {
                     if (cancelledBeforeDispatch.get()) {
                         "ACCESSIBILITY_CLICK_NOT_EXECUTED: The bounded service handoff expired before target resolution."
                     } else {
-                        performApprovedClickOnMain(target, expectedDispatchEpoch)
+                        performApprovedClickOnMain(target, expectedDispatchEpoch) { cancelledBeforeDispatch.get() }
                     },
                 )
             } catch (_: Exception) {
@@ -84,6 +84,7 @@ class SkydiveAccessibilityService : AccessibilityService() {
     private fun performApprovedClickOnMain(
         target: AccessibilityClickTarget,
         expectedDispatchEpoch: Long,
+        cancelledBeforeDispatch: () -> Boolean,
     ): String {
         val gateAtEntry = ExecutionGate.snapshot()
         if (!gateAtEntry.canDispatch || gateAtEntry.dispatchEpoch != expectedDispatchEpoch) {
@@ -147,6 +148,9 @@ class SkydiveAccessibilityService : AccessibilityService() {
                 gateBeforeAction.dispatchEpoch != expectedDispatchEpoch
             ) {
                 return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The action session changed immediately before dispatch."
+            }
+            if (cancelledBeforeDispatch()) {
+                return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The bounded request expired before the platform click."
             }
             val accepted = targetNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             return if (accepted) {
