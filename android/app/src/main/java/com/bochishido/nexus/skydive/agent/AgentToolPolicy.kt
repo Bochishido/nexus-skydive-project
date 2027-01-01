@@ -21,9 +21,20 @@ data class AgentToolProposal(
     val approvalExpiresAtElapsedRealtimeMs: Long = 0L,
 )
 
+object AgentToolApprovalPolicy {
+    const val TTL_MS = 30_000L
+
+    fun expiryAt(nowElapsedRealtimeMs: Long): Long {
+        require(nowElapsedRealtimeMs >= 0L)
+        return Math.addExact(nowElapsedRealtimeMs, TTL_MS)
+    }
+
+    fun isExpired(expiresAtElapsedRealtimeMs: Long, nowElapsedRealtimeMs: Long): Boolean =
+        expiresAtElapsedRealtimeMs <= nowElapsedRealtimeMs
+}
+
 object AgentToolPolicy {
     const val MAX_TOOL_APPROVALS_PER_TURN = 4
-    const val MAX_APPROVAL_TTL_MS = 30_000L
     private val packagePattern = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
 
     /**
