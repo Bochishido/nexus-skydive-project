@@ -9,6 +9,10 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.bochishido.nexus.skydive.runtime.ExecutionGate
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /** User-initiated one-shot screen observer. No gestures, clicks, typing, or global actions. */
 class SkydiveAccessibilityService : AccessibilityService() {
@@ -33,6 +37,151 @@ class SkydiveAccessibilityService : AccessibilityService() {
         ) ?: return
         claimedObservation = claim
         handler.postDelayed({ captureClaimedWindow(claim) }, CAPTURE_SETTLE_DELAY_MS)
+    }
+
+    /**
+     * Dispatches one approved semantic click. Calls from the main thread execute
+     * directly; callers on other threads use a bounded handoff to the service
+     * looper. A timeout after the handoff begins is reported as unknown.
+     */
+    fun performApprovedClick(
+        target: AccessibilityClickTarget,
+        expectedDispatchEpoch: Long,
+        timeoutMs: Long = 2_000L,
+    ): String {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return performApprovedClickOnMain(target, expectedDispatchEpoch)
+        }
+        val cancelledBeforeDispatch = AtomicBoolean(false)
+        val result = AtomicReference<String?>(null)
+        val completed = CountDownLatch(1)
+        val posted = handler.post {
+            try {
+                result.set(
+                    if (cancelledBeforeDispatch.get()) {
+                        "ACCESSIBILITY_CLICK_NOT_EXECUTED: The bounded service handoff expired before target resolution."
+                    } else {
+                        performApprovedClickOnMain(target, expectedDispatchEpoch)
+                    },
+                )
+            } catch (_: Exception) {
+                result.set("ACCESSIBILITY_CLICK_OUTCOME_UNKNOWN: The accessibility action handoff failed unexpectedly.")
+            } finally {
+                completed.countDown()
+            }
+        }
+        if (!posted) {
+            return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The accessibility service looper is unavailable."
+        }
+        if (!completed.await(timeoutMs.coerceIn(100L, 5_000L), TimeUnit.MILLISECONDS)) {
+            cancelledBeforeDispatch.set(true)
+            return "ACCESSIBILITY_CLICK_OUTCOME_UNKNOWN: The service did not return before the bounded timeout. Inspect the target app; no retry was attempted."
+        }
+        return result.get()
+            ?: "ACCESSIBILITY_CLICK_OUTCOME_UNKNOWN: The accessibility service returned no trustworthy result."
+    }
+
+    private fun performApprovedClickOnMain(
+        target: AccessibilityClickTarget,
+        expectedDispatchEpoch: Long,
+    ): String {
+        val gateAtEntry = ExecutionGate.snapshot()
+        if (!gateAtEntry.canDispatch || gateAtEntry.dispatchEpoch != expectedDispatchEpoch) {
+            return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The device-action session is disarmed or changed after approval."
+        }
+        AccessibilityActionPolicy.validateRequest(target)?.let { reason ->
+            return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The target selector was rejected ($reason)."
+        }
+        val observation = ScreenObservationStore.latest(SystemClock.elapsedRealtime())
+            ?: return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The requested screen observation is no longer available. Capture the screen again."
+        val root = rootInActiveWindow
+            ?: return "ACCESSIBILITY_CLICK_NOT_EXECUTED: Android did not expose the current app's accessibility tree."
+        val currentPackage = root.packageName?.toString().orEmpty()
+        val targetNode = try {
+            if (currentPackage != target.packageName) {
+                null
+            } else {
+                resolveNode(root, target.targetKey)
+            }
+        } finally {
+            root.recycle()
+        } ?: return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The selected target is no longer present in the foreground app."
+
+        try {
+            val bounds = Rect()
+            targetNode.getBoundsInScreen(bounds)
+            val sensitive = targetNode.isEditable || targetNode.isPassword
+            val liveLabel = if (sensitive) {
+                ""
+            } else {
+                ScreenObservationPolicy.sanitizeLabel(
+                    targetNode.text?.toString() ?: targetNode.contentDescription?.toString(),
+                )
+            }
+            val liveTarget = AccessibilityLiveTarget(
+                packageName = currentPackage,
+                targetKey = target.targetKey,
+                label = liveLabel,
+                className = targetNode.className?.toString().orEmpty().take(80),
+                bounds = ScreenBounds(bounds.left, bounds.top, bounds.right, bounds.bottom),
+                isVisible = targetNode.isVisibleToUser,
+                isEnabled = targetNode.isEnabled,
+                isClickable = targetNode.isClickable,
+                isEditable = targetNode.isEditable,
+                isPassword = targetNode.isPassword,
+            )
+            AccessibilityActionPolicy.validateLiveTarget(
+                observation = observation,
+                target = target,
+                currentPackageName = currentPackage,
+                currentWindowGeneration = windowGeneration,
+                nowElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+                live = liveTarget,
+            )?.let { reason ->
+                return "ACCESSIBILITY_CLICK_NOT_EXECUTED: Live target validation failed ($reason). Capture a fresh screen observation."
+            }
+
+            // This second check is intentionally adjacent to the platform side effect.
+            val gateBeforeAction = ExecutionGate.snapshot()
+            if (!gateBeforeAction.canDispatch ||
+                gateBeforeAction.dispatchEpoch != expectedDispatchEpoch
+            ) {
+                return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The action session changed immediately before dispatch."
+            }
+            val accepted = targetNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            return if (accepted) {
+                "ACCESSIBILITY_CLICK_ACCEPTED_UNVERIFIED: Android accepted ACTION_CLICK for '${target.expectedLabel}' in ${target.packageName}. The resulting app state has not been independently verified; re-observe before claiming success."
+            } else {
+                "ACCESSIBILITY_CLICK_FAILED: Android did not accept ACTION_CLICK for the selected target. No retry was attempted."
+            }
+        } finally {
+            targetNode.recycle()
+        }
+    }
+
+    /**
+     * Resolves only the exact accessibility-tree path captured in the approved
+     * observation. It does not search by label, click an ancestor, or fall back
+     * to screen coordinates.
+     */
+    private fun resolveNode(
+        root: AccessibilityNodeInfo,
+        targetKey: String,
+    ): AccessibilityNodeInfo? {
+        val segments = targetKey.split('.')
+        if (segments.firstOrNull() != "0") return null
+        var current = AccessibilityNodeInfo.obtain(root)
+        for (segment in segments.drop(1)) {
+            val index = segment.toIntOrNull()
+            if (index == null || index !in 0 until current.childCount) {
+                current.recycle()
+                return null
+            }
+            val child = current.getChild(index)
+            current.recycle()
+            current = child ?: return null
+        }
+        return current
     }
 
     private fun captureClaimedWindow(claim: ScreenObservationClaim) {
