@@ -107,10 +107,10 @@ class AccessibilityClickInstrumentedTest {
                     !node.isSensitive &&
                     node.bounds != null &&
                     AccessibilityActionPolicy.isAllowedNavigationLabel(node.label) &&
-                    node.label.equals("Network & internet", ignoreCase = true)
+                    node.label.equals("Display", ignoreCase = true)
             }
             assertNotNull(
-                "Android Settings did not expose a visible semantic Network & internet click target. " +
+                "Android Settings did not expose a visible semantic Display click target. " +
                     "Observed labels: ${observation.nodes.joinToString { it.label }}",
                 selected,
             )
@@ -154,8 +154,8 @@ class AccessibilityClickInstrumentedTest {
             )
 
             assertTrue(
-                "The Network & internet screen did not appear after the accepted click.",
-                device.wait(Until.hasObject(By.text("Airplane mode")), 6_000L),
+                "The Display settings screen did not appear after the accepted click.",
+                device.wait(Until.hasObject(By.text("Screen timeout")), 6_000L),
             )
         } finally {
             ExecutionGate.emergencyStop()
