@@ -104,6 +104,7 @@ object AccessibilityActionPolicy {
         if (observation.observationId != target.observationId ||
             observation.packageName != target.packageName
         ) return "TARGET_OBSERVATION_MISMATCH"
+        if (observation.truncated) return "TARGET_OBSERVATION_INCOMPLETE"
 
         val observed = observation.nodes.singleOrNull { it.targetKey == target.targetKey }
             ?: return "TARGET_NOT_IN_OBSERVATION"
