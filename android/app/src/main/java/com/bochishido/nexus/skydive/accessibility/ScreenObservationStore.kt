@@ -6,6 +6,7 @@ internal data class ScreenObservationClaim(
     val packageName: String,
     val windowGeneration: Long,
     val claimedAtElapsedRealtimeMs: Long,
+    val contentRevision: Long = 0L,
 )
 
 /** Process-memory-only handoff for one user-authorized external-window observation. */

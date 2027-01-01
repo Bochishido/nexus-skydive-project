@@ -109,10 +109,12 @@ class ScreenObservationStoreTest {
         packageName: String = "com.example.browser",
         windowGeneration: Long = 1L,
         claimedAt: Long = 1_003L,
+        contentRevision: Long = 0L,
     ): ScreenObservationClaim {
         assertTrue(ScreenObservationStore.requestOneShot(1_000L))
         return ScreenObservationStore.claimForExternalWindow(
             packageName, "com.bochishido.nexus.skydive", claimedAt, windowGeneration,
+            contentRevision,
         )!!
     }
 
@@ -251,6 +253,53 @@ class ScreenObservationStoreTest {
         assertFalse(ScreenObservationStore.isClaimActive(claim, 1_004L))
         assertFalse(ScreenObservationStore.publish(claim, observation(claim), 1_004L))
         assertNull(ScreenObservationStore.latestForModel(1_004L))
+    }
+
+    @Test fun pendingClaimCanRefreshContentRevisionBeforeCapture() {
+        val claim = captureClaim()
+        val refreshed = ScreenObservationStore.refreshPendingClaim(
+            claim,
+            contentRevision = 4L,
+            nowElapsedRealtimeMs = 1_004L,
+        )!!
+        val snapshot = ScreenObservationPolicy.create(
+            refreshed.packageName,
+            1_005L,
+            refreshed.windowGeneration,
+            listOf(ScreenNodeCandidate("0", "android.widget.TextView", 0, null, text = "Updated page")),
+            contentRevision = 4L,
+        )
+
+        assertTrue(ScreenObservationStore.publish(refreshed, snapshot, 1_006L))
+        assertEquals(4L, ScreenObservationStore.latestForModel(1_006L)?.contentRevision)
+    }
+
+    @Test fun supersededContentRevisionCannotPublish() {
+        val oldClaim = captureClaim()
+        val oldSnapshot = observation(oldClaim)
+        val refreshed = ScreenObservationStore.refreshPendingClaim(
+            oldClaim,
+            contentRevision = 2L,
+            nowElapsedRealtimeMs = 1_004L,
+        )!!
+
+        assertFalse(ScreenObservationStore.publish(oldClaim, oldSnapshot, 1_005L))
+        assertNull(ScreenObservationStore.latestForModel(1_005L))
+        assertTrue(refreshed.contentRevision == 2L)
+    }
+
+    @Test fun unrelatedWindowContentDoesNotInvalidateTheCurrentObservation() {
+        val claim = captureClaim()
+        val snapshot = observation(claim)
+        assertTrue(ScreenObservationStore.publish(claim, snapshot, 1_004L))
+
+        assertFalse(
+            ScreenObservationStore.invalidateForContentChange(
+                packageName = "com.example.other",
+                windowGeneration = claim.windowGeneration,
+            ),
+        )
+        assertEquals(snapshot, ScreenObservationStore.latestForModel(1_005L))
     }
 
 }
