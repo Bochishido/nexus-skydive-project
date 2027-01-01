@@ -73,7 +73,7 @@ object AgentToolPolicy {
                 AgentToolProposal(
                     name,
                     "Click accessible control",
-                    "App: $packageName\\nControl: $expectedLabel\\nType: $expectedClass\\nSnapshot target: $targetKey",
+                    "App: $packageName\nControl: $expectedLabel\nType: $expectedClass\nSnapshot target: $targetKey",
                     mapOf(
                         "observation_id" to observationId,
                         "package_name" to packageName,
