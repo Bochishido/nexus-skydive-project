@@ -1,3 +1,16 @@
+## 2027-01-02 — private sideload action foundation (verification pending)
+
+- Owner decision: NEXUS/Karen is for personal use on the owner's own Android phone, privately sideloaded. It is not currently intended for Google Play/public distribution. Canonical decision: [ADR-0002](voice-access-intelligence/ADR-0002-PRIVATE-SIDELOAD-DISTRIBUTION.md).
+- Isolated implementation branch: `android/personal-sideload-action-foundation-2027-01-02`, based on PR #57 head `fa68b780d4b36e40d55b1b483fcdae4e54974baf`. PR #57 is not modified.
+- Tracking: [Issue #63](https://github.com/Bochishido/nexus-skydive-project/issues/63).
+- Added one snapshot-bound semantic accessibility click proposal, live target re-resolution, exact selector + bounds checks, dispatch-epoch check, user-approval expiry (30 seconds), terminal expiry journal state, unverified outcome classification, prompt guidance, and JVM regression tests.
+- The model-visible snapshot now includes target path and accessibility class. These are UI metadata only; editable/password values remain withheld.
+- No generic coordinate fallback, ancestor fallback, arbitrary swipe/type, or high-impact action was added.
+- Commit sequence includes ADR, policy, service adapter, tool parser/catalog, activity handoff, approval expiry and test changes. Exact final head will be recorded after verification.
+- Status at this record: **IMPLEMENTATION IN PROGRESS — CI NOT YET VERIFIED**. No Android 15 emulator result for this branch has been accepted. Physical HONOR test NOT RUN. No APK was installed. No merge, release or production signing was performed.
+ 
+---
+ 
 ## Latest verified milestone checkpoint — 2027-01-01 (Android 15 emulator PASS)
 
 This checkpoint supersedes earlier acceptance snapshots below. Previous document content and history are preserved.
