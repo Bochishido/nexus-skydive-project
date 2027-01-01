@@ -1,6 +1,6 @@
 # Voice Access-inspired Android Intelligence
 
-**Status:** Owner-approved private, personal-use sideload direction. P0 exact-head CI/emulator stabilization passed; VAI-M0 technical audit is complete. Distribution decision is now resolved. Shizuku UserService is the selected control-bridge candidate for an isolated proof of concept; it is not yet implemented or qualified. Physical HONOR qualification is not run.
+**Status:** Owner-approved private, personal-use sideload direction. P0 exact-head CI/emulator stabilization passed; VAI-M0 technical audit is complete. Distribution decision is now resolved. Shizuku UserService is the selected control-bridge candidate for an isolated proof of concept; it is not yet implemented or qualified. The verified Maven Central candidate is 13.1.5; upstream source manifest 13.1.6 is not yet verified as published. Physical HONOR qualification is not run.
 
 ## Read these first in a new chat
 
