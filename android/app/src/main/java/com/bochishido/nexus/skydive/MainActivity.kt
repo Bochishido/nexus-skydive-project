@@ -483,10 +483,38 @@ class MainActivity : ComponentActivity() {
                     "Local task storage could not be recovered. The existing snapshot was not replaced."
             }
 
+            val liveQueuedClickId = SkydiveAccessibilityService.instance?.pendingApprovedClickId()
             val preservedApprovalId = runtimeViewModel.pendingAgentToolProposal?.approvalId
-                ?: SkydiveAccessibilityService.instance?.pendingApprovedClickId()
+                ?: liveQueuedClickId
             agentActionJournalEntries = withContext(Dispatchers.IO) {
-                agentActionJournal.recoverInterrupted(System.currentTimeMillis(), preservedApprovalId)
+                var recovered = agentActionJournal.recoverInterrupted(
+                    System.currentTimeMillis(),
+                    preservedApprovalId,
+                )
+                // Rotation can cancel the Activity coroutine after the service
+                // has queued the click but before ACTION_QUEUED_FOR_TARGET is
+                // persisted. The live service ID proves that this is still the
+                // same in-process pending operation, so finish the journal
+                // transition before allowing the service to dispatch.
+                if (liveQueuedClickId != null) {
+                    val latest = recovered.lastOrNull { it.actionId == liveQueuedClickId }
+                    if (latest?.status == AgentActionJournalStatus.ACTION_STARTED) {
+                        recovered = agentActionJournal.append(
+                            liveQueuedClickId,
+                            latest.toolName,
+                            latest.packageName,
+                            AgentActionJournalStatus.ACTION_QUEUED_FOR_TARGET,
+                            System.currentTimeMillis(),
+                        )
+                    }
+                }
+                recovered
+            }
+            if (liveQueuedClickId != null &&
+                agentActionJournalEntries.lastOrNull { it.actionId == liveQueuedClickId }?.status ==
+                    AgentActionJournalStatus.ACTION_QUEUED_FOR_TARGET
+            ) {
+                SkydiveAccessibilityService.instance?.activateQueuedClick(liveQueuedClickId)
             }
             if (agentActionJournalEntries.any {
                 it.status == AgentActionJournalStatus.OUTCOME_UNKNOWN ||
