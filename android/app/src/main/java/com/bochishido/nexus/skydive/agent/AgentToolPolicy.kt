@@ -23,6 +23,7 @@ data class AgentToolProposal(
 
 object AgentToolPolicy {
     const val MAX_TOOL_APPROVALS_PER_TURN = 4
+    const val MAX_APPROVAL_TTL_MS = 30_000L
     private val packagePattern = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
 
     /**
