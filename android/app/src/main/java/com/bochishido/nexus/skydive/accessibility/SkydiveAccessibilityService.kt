@@ -104,6 +104,8 @@ class SkydiveAccessibilityService : AccessibilityService() {
             } else {
                 resolveNode(root, target.targetKey)
             }
+        } catch (_: RuntimeException) {
+            return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The current accessibility tree changed while resolving the exact target."
         } finally {
             root.recycle()
         } ?: return "ACCESSIBILITY_CLICK_NOT_EXECUTED: The selected target is no longer present in the foreground app."
@@ -158,6 +160,8 @@ class SkydiveAccessibilityService : AccessibilityService() {
             } else {
                 "ACCESSIBILITY_CLICK_FAILED: Android did not accept ACTION_CLICK for the selected target. No retry was attempted."
             }
+        } catch (_: RuntimeException) {
+            "ACCESSIBILITY_CLICK_OUTCOME_UNKNOWN: The accessibility node changed during dispatch. Inspect the target app manually; no retry was attempted."
         } finally {
             targetNode.recycle()
         }
