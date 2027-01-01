@@ -11,6 +11,7 @@ object AgentActionOutcomePolicy {
         val marker = result.substringBefore(':', missingDelimiterValue = "").trim()
         return when (marker) {
             "LAUNCH_ACCEPTED" -> AgentActionJournalStatus.ACCEPTED_UNVERIFIED
+            "ACCESSIBILITY_CLICK_ACCEPTED_UNVERIFIED" -> AgentActionJournalStatus.ACCEPTED_UNVERIFIED
             "REQUEST_ARMED" -> AgentActionJournalStatus.ACCEPTED_PENDING_OBSERVATION
             "OBSERVATION_READ",
             "STATUS_READ",
@@ -18,6 +19,8 @@ object AgentActionOutcomePolicy {
             "BLOCKED",
             "NOT_EXECUTED",
             "LAUNCH_FAILED",
+            "ACCESSIBILITY_CLICK_FAILED",
+            "ACCESSIBILITY_CLICK_NOT_EXECUTED" -> AgentActionJournalStatus.FAILED,
             "NO_OBSERVATION" -> AgentActionJournalStatus.FAILED
             else -> AgentActionJournalStatus.OUTCOME_UNKNOWN
         }
