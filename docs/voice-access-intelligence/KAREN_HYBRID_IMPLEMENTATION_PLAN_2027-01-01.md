@@ -1,11 +1,23 @@
 # Karen — Hybrid Android Implementation Plan
 
-**Updated:** 2027-01-01 (Asia/Yangon)  
+**Updated:** 2027-01-02 (Asia/Yangon)  
 **Repository:** `Bochishido/nexus-skydive-project`  
 **Active implementation line:** PR [#57](https://github.com/Bochishido/nexus-skydive-project/pull/57), draft  
 **Target device:** HONOR X50 / ALI-AN00, Android 15, MagicOS 9, ARM64  
-**Status:** P0 exact-head CI/emulator stabilization PASS on 2027-01-01; new VAI voice implementation not started; physical HONOR qualification remains open.
+**Status:** P0 exact-head CI/emulator stabilization PASS on 2027-01-01; private-sideload distribution decision accepted on 2027-01-02; first VAI-M1 semantic-click implementation slice is on a separate branch awaiting exact-head CI; physical HONOR qualification remains open.
 
+## Owner decision and VAI-M1 update — 2027-01-02
+
+The owner confirmed that Karen/NEXUS is **for personal use on the owner's own phone**, installed privately by sideloading. The current product is not intended for Google Play or public distribution. This resolves the distribution choice recorded as pending in the 2027-01-01 VAI-M0 audit. The decision is recorded in [ADR-0002](ADR-0002-PRIVATE-SIDELOAD-DISTRIBUTION.md).
+
+Implementation begins on isolated branch `android/personal-sideload-action-foundation-2027-01-02`, based on the verified PR #57 documentation head. PR #57 remains unchanged, open and draft.
+
+The first bounded action slice is tracked by [Issue #63](https://github.com/Bochishido/nexus-skydive-project/issues/63). It introduces one model-proposed, user-approved semantic AccessibilityNodeInfo click against a fresh user-requested observation. The selection is bound to observation ID, package, target-tree path, exact label, class and bounds; the service resolves the same target again immediately before dispatch, checks the armed ExecutionGate/epoch, rejects stale or risky controls, and returns ACCEPTED_UNVERIFIED rather than task completion. The first slice does not provide coordinates, ancestor fallback, arbitrary gestures, text entry, or high-impact action execution.
+
+Current source implementation and unit regressions are committed on the new branch, but **CI has not yet qualified the branch**. No physical HONOR test, real app-control test, app install, merge, production signing or release has occurred. Treat the action feature as implementation-in-progress until exact-head Android, Node, security/guardrail and screenshot evidence are inspected.
+
+The private distribution choice does not remove Android runtime permissions, user-enabled accessibility settings, foreground-service restrictions, MediaProjection consent, protected-window handling, privacy requirements or emergency stop. Reopen the distribution review before any public-store/commercial release.
+ 
 This document records the current owner-approved direction. It supersedes the older cloud-first routing choice in ADR-0001 where that choice conflicts with the newer hybrid decision. It does not erase or rewrite the historical ADR.
 
 ## 1. Product direction
