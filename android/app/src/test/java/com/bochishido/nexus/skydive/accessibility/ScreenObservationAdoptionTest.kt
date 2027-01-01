@@ -109,6 +109,14 @@ class ScreenObservationPolicyTest {
                 candidate("0.1", "Profile").copy(isCheckable = true),
             ),
         )
+        val truncatedObservation = ScreenObservation(
+            observationId = "com.example.app:12:4000",
+            packageName = "com.example.app",
+            capturedAtElapsedRealtimeMs = 4_000,
+            windowGeneration = 12,
+            nodes = identicalOnReturn.nodes,
+            truncated = true,
+        )
         val changedBounds = ScreenObservationPolicy.create(
             "com.example.app", 4_000, 12,
             listOf(
@@ -125,6 +133,7 @@ class ScreenObservationPolicyTest {
         )
 
         assertTrue(ScreenObservationPolicy.hasSameVisibleLayout(original, identicalOnReturn))
+        assertFalse(ScreenObservationPolicy.hasSameVisibleLayout(original, truncatedObservation))
         assertFalse(ScreenObservationPolicy.hasSameVisibleLayout(original, changedPage))
         assertFalse(ScreenObservationPolicy.hasSameVisibleLayout(original, changedControlRole))
         assertFalse(ScreenObservationPolicy.hasSameVisibleLayout(original, changedBounds))
