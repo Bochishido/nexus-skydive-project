@@ -8,6 +8,14 @@ class AgentToolPolicyTest {
         AgentToolPolicy.parse(name, args)
 
     @Test
+    fun directToolApprovalDeadlineUsesMonotonicThirtySecondExpiry() {
+        assertEquals(31_000L, AgentToolApprovalPolicy.expiryAt(1_000L))
+        assertFalse(AgentToolApprovalPolicy.isExpired(31_000L, 30_999L))
+        assertTrue(AgentToolApprovalPolicy.isExpired(31_000L, 31_000L))
+        assertTrue(AgentToolApprovalPolicy.isExpired(31_000L, 31_001L))
+    }
+
+    @Test
     fun allowsKnownNoArgumentTools() {
         val names = listOf(
             "request_screen_observation",
