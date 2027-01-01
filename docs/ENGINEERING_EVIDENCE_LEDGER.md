@@ -390,3 +390,23 @@ The GitHub relay now byte-compares any existing report file before returning an 
 The native-resolution portrait screenshots in artifact `18302596152` show consistent dark styling, mint/copper accents, readable primary headings and controls, and structured diagnostic report sections. Scrolled Tasks evidence respects the fixed header and bottom navigation. Supporting copy/status labels are compact. Landscape, larger font/display scaling, small-screen layouts, keyboard/IME obstruction and full control-by-control visual review remain unverified.
 
 Physical HONOR ALI-AN00 / Android 15 / MagicOS 9 qualification remains NOT RUN. No real GitHub report upload or real local-model round trip is proven by these runs. M1.5 is NOT COMPLETE until the exact-head emulator retest passes and remaining owner/device gates are addressed.
+
+
+## 2027-01-01 — Exact-head M1.5 evidence package (PR #57)
+
+**Source:** e88625ce90e084f503a84ac31855a47e2cfccbf1  
+**Branch / PR:** audit/engineering-companion-2026-12-28 / [#57](https://github.com/Bochishido/nexus-skydive-project/pull/57), open draft  
+**Base:** feature/live-camera-local-model-inspection at 854590a78b82b22641bf12e4f73a1b0b1c85e4d9; 47 ahead / 0 behind.
+
+- Android build/JVM/lint/ARM64/emulator: [53164770428](https://github.com/Bochishido/nexus-skydive-project/actions/runs/53164770428) — SUCCESS; both jobs succeeded.
+- Node/Core CI: [53164770442](https://github.com/Bochishido/nexus-skydive-project/actions/runs/53164770442) — SUCCESS.
+- Security: [53164770496](https://github.com/Bochishido/nexus-skydive-project/actions/runs/53164770496) — SUCCESS; Gitleaks, Dependency Review and all CodeQL jobs succeeded.
+- Repository guardrails: [53164770517](https://github.com/Bochishido/nexus-skydive-project/actions/runs/53164770517) — SUCCESS.
+- JVM artifact 18411897157: 46 XML suites, 331 tests, 331 passed, 0 failure/error/skip.
+- Emulator evidence artifact 18412806993: 12 instrumentation tests, 12 passed, 0 failure/error/skip; 25 screenshot images; sanitized logs and per-suite JUnit XML.
+- ARM64 candidate artifact 18412335946; emulator install bundle 18411198882.
+- APK: com.bochishido.nexus.skydive.m14test, 0.1.0-alpha.33 / versionCode 33, arm64-v8a only; SHA-256 dc8630eda1ea10c65f0f82d74cc5b0bb593ef844388c43b7fbf0c3a7ab7bb630; v2 signature valid; signer certificate SHA-256 cc2eb868a3c8e60edb46515e192bb8ea23ea4f50be17056fecebaffb1493f26f. This is an ephemeral debug-signed side-by-side test build, not a production release.
+- Lint passed with 25 warnings and 2 hints; no blanket suppression.
+- Report: nexus-device-self-test/v1, 4,226 bytes; runner logged digest, field allowlist and privacy verification PASS; 7 diagnostic checks PASS / 0 FAIL / 7 BLOCKED / 3 NOT_RUN. Device identity in this report is the Google API 35 emulator.
+
+Evidence does not qualify physical HONOR behavior, MediaProjection grant/revoke, concurrent screen + microphone service lifecycle, actual provider/model round-trip, local inference performance, live report upload, partial streaming ASR, VAD/barge-in, timestamp-aligned AV, or durable background voice continuity. No real GitHub token/report was used; the repository is public and any eventual uploaded diagnostic will be publicly readable.

@@ -1,15 +1,15 @@
 # NEXUS Skydive
 
 **Product:** Android-first personal AI companion  
-**Current checkpoint:** Alpha.33 · MediaProjection screen-share and concurrent live-voice source integration (qualification pending)  
-**Inspected active branch:** `feature/live-camera-local-model-inspection`  
+**Current checkpoint:** Alpha.33 · M1.5 CI + Android 15 emulator qualification PASS on e88625ce; physical HONOR and live voice/provider qualification remain open  
+**Current follow-up PR:** [#57](https://github.com/Bochishido/nexus-skydive-project/pull/57) on `audit/engineering-companion-2026-12-28`, based on `feature/live-camera-local-model-inspection`  
 **Current screen-share work:** [PR #52](https://github.com/Bochishido/nexus-skydive-project/pull/52), stacked on the live-AV workstream. PR #52 metadata was corrected on 2026-12-28; the receiver lint fix and audit are in draft follow-up [PR #57](https://github.com/Bochishido/nexus-skydive-project/pull/57).  
 **Target:** HONOR ALI-AN00 · Android 15 · ARM64  
 **Policy:** Android-only, free-first; optional user-configured NEXUS Core for connected intelligence and optional local LiteRT-LM for offline inference; no automatic paid fallback.
 
 NEXUS Skydive is a native Kotlin/Jetpack Compose Android application. Android owns device permissions, local task state, process lifecycle, the device-action gate, emergency stop and approved local execution. NEXUS Core can provide connected intelligence when the user configures a Worker endpoint, but a cloud plan is only a proposal and never becomes an executable phone task automatically.
 
-The active implementation is on a stacked feature-branch chain. The default `main` branch remains at the Project Singularity archive-migration checkpoint; the Android implementation has not been merged to `main`. PRs remain drafts. This README describes source on the inspected PR #52 workstream, not a released or device-qualified app.
+The active implementation is on a stacked feature-branch chain. PR #57 is open/draft at source e88625ce90e084f503a84ac31855a47e2cfccbf1 (47 ahead / 0 behind its base); the Android implementation has not been merged to `main`. Exact-head Android build, 331 JVM tests, lint, 12/12 Android 15 emulator tests, Node CI, security and guardrails passed. This remains a debug/test candidate, not a released or physically device-qualified app.
 
 ## Implemented source capabilities
 
@@ -33,7 +33,7 @@ The active implementation is on a stacked feature-branch chain. The default `mai
 | M1.2 bounded native task graph | Implemented with JVM policy tests | Android end-to-end acceptance remains partial |
 | M1.3 durable task store | Implemented as bounded app-private JSON snapshots | Not a Room/SQLite encrypted database; process/device qualification remains incomplete |
 | M1.4 safe execution | One-shot task approval, ExecutionGate, registered tools and emergency stop are present | No generic taps/swipes/typing; live external app outcome verification and physical-device qualification remain incomplete |
-| M1.5 self-test and report bridge | Report, preview/export and optional direct GitHub upload are present in source | Exact-head Android 15 requalification is in progress; physical HONOR and live user-authorized upload are not run |
+| M1.5 self-test and report bridge | Report, preview/export and optional direct GitHub upload are present in source | Exact-head CI + Android 15 emulator qualification PASS; physical HONOR and live user-authorized upload remain NOT RUN |
 
 See [the Android-only acceptance register](docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md) for per-gate evidence and PASS/FAIL/BLOCKED/NOT RUN labels. No completion percentage is awarded from code presence alone.
 
@@ -61,6 +61,7 @@ A CI debug APK is a test artifact, not a production release or proof of HONOR co
 ## Canonical records
 
 - [Engineering Companion audit — 28 Dec 2026](docs/ENGINEERING_COMPANION_AUDIT_2026-12-28.md)
+- [Karen hybrid implementation plan](docs/voice-access-intelligence/KAREN_HYBRID_IMPLEMENTATION_PLAN_2027-01-01.md)
 - [Screen sharing + live voice requirements](docs/ANDROID_SCREEN_SHARE_LIVE_VOICE_REQUIREMENTS.md)
 - [Canonical continuation handoff](NEXUS_START_HERE.md)
 - [Android engineering guide](android/README.md)

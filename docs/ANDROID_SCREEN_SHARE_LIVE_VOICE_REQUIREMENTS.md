@@ -121,3 +121,19 @@ The current implementation is a safe capture-and-explicit-analysis foundation, n
 ### Session start ordering limitation
 
 In the current source snapshot, start **Listen** before **Share screen** when both inputs are required. The microphone foreground-service type is established when the screen-share service starts. If screen sharing is already active without that type, the app now rejects a late microphone start and explains the required restart order rather than attempting background microphone capture without the correct service type. Dynamic promotion of an existing projection service is not yet implemented.
+
+
+## 2027-01-01 — source and exact-head qualification overlay
+
+The current PR #57 source contains the MediaProjection screen-capture foundation: fresh Android consent handoff, ScreenCaptureService, bounded JPEG sampling, latest-frame delivery, explicit Analyze action and Stop/revocation cleanup. Exact-head PR #57 build/JVM/lint/ARM64 and the 12-test Android 15 instrumentation suite passed on e88625ce90e084f503a84ac31855a47e2cfccbf1.
+
+**Test boundary:** the passing suite includes the existing CameraX live-video frame/model bridge and YUV/JPEG encoder test. It does not include a dedicated MediaProjection consent/grant/deny/revoke/repeat-session test, nor a simultaneous MediaProjection + microphone foreground-service test. Therefore the 12/12 result is M1.5/general emulator evidence, not screen-share acceptance.
+
+- MediaProjection source: IMPLEMENTED; direct screen-share runtime acceptance: PARTIAL / NOT RUN in this exact-head suite.
+- Microphone source: user-started PCM capture; current ASR consumes completed chunks, not streaming partial results.
+- Concurrent screen + microphone background operation: source requires Listen-before-Share ordering; dedicated instrumentation and physical HONOR validation NOT RUN.
+- Shared monotonic AV timeline, partial ASR/VAD, turn detection, barge-in and echo handling: NOT IMPLEMENTED.
+- Real model/provider round-trip and model analysis over the shared screen: NOT RUN.
+- Physical HONOR ALI-AN00 / Android 15 / MagicOS 9: NOT RUN.
+
+Do not interpret the 12/12 instrumentation pass as a screen-share pass. Keep consent, permission, lifecycle, buffer-cleanup and no-silent-upload requirements unchanged.

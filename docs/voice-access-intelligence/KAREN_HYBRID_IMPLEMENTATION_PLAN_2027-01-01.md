@@ -4,7 +4,7 @@
 **Repository:** `Bochishido/nexus-skydive-project`  
 **Active implementation line:** PR [#57](https://github.com/Bochishido/nexus-skydive-project/pull/57), draft  
 **Target device:** HONOR X50 / ALI-AN00, Android 15, MagicOS 9, ARM64  
-**Status:** Source audit completed for planning; baseline defects and device qualification remain open.
+**Status:** P0 exact-head CI/emulator stabilization PASS on 2027-01-01; new VAI voice implementation not started; physical HONOR qualification remains open.
 
 This document records the current owner-approved direction. It supersedes the older cloud-first routing choice in ADR-0001 where that choice conflicts with the newer hybrid decision. It does not erase or rewrite the historical ADR.
 
@@ -204,3 +204,31 @@ Measure performance rather than claiming “50×” in advance. Track task compl
 ---
 
 **Current disposition:** the product direction and source map are recorded. P0 is the first implementation task. English streaming ASR is the first new capability after the baseline is stable. The physical HONOR X50 remains the acceptance device; emulator passes alone are not sufficient.
+
+
+## 9. 2027-01-01 milestone checkpoint
+
+### P0 — source and CI stabilization
+
+**Disposition: PASS for the current PR #57 baseline.** PR #57 remains open/draft at e88625ce90e084f503a84ac31855a47e2cfccbf1, 47 ahead / 0 behind feature/live-camera-local-model-inspection. Android workflow 53164770428 passed its build/JVM/lint/ARM64 candidate and Android 15 emulator jobs. JVM tests were 331/331 across 46 suites; Android instrumentation was 12/12. Node CI 53164770442, security 53164770496 and guardrails 53164770517 passed. Lint passed with 25 warnings and 2 hints. The exact-head ARM64 debug candidate is artifact 18412335946 with SHA-256 dc8630eda1ea10c65f0f82d74cc5b0bb593ef844388c43b7fbf0c3a7ab7bb630. It is debug-signed and side-by-side only.
+
+The emergency-stop test repair changes UI test scrolling/visibility only. It still requires the task to exist before continuing. Production approval, expiry, emergency-stop and no-replay rules were not weakened.
+
+### M1.5 — existing Android milestone
+
+**Disposition: CI + Android 15 emulator qualification PASS; overall milestone NOT COMPLETE.** Report generation/restoration, permission denial, task approval, emergency stop and process-recovery UI paths passed. The diagnostic reported 7 PASS / 0 FAIL / 7 BLOCKED / 3 NOT_RUN. Those blocked/not-run checks reflect an unconfigured emulator with no Core endpoint, imported local model or granted mic/camera permissions. No local model inference or real provider request occurred.
+
+Physical HONOR qualification, a real owner-authorized diagnostic upload to the public repository, broad visual QA and lint-warning triage remain open.
+
+### VAI workstream separation
+
+P0 stabilization is complete. VAI-M0 is **PARTIAL**, not complete: this checkpoint inspected the active PR/branch, media capture, Accessibility observation, microphone chunking, ASR/TTS runtimes, model runtime, task approval/safety code, manifest, build settings, selected tests and CI. Remaining M0 work includes the complete dependency/licence/version audit, unresolved architecture questions, a privacy-safe visual/action test corpus, and an explicit compatibility matrix.
+
+VAI-M1+ implementation has not started. No sherpa-onnx runtime dependency, English ASR model weights, VAD engine or background live-session service has been added. The English streaming Zipformer candidates remain research/benchmark candidates. Keep VAI phases separate from existing M1.0–M1.5.
+
+### Current next gates
+
+1. Finish VAI-M0 and record dependency, licence, Android lifecycle and model/device capability evidence.
+2. Complete owner-controlled physical HONOR testing; separately decide whether a public diagnostic upload is acceptable.
+3. After M0 review, benchmark English streaming ASR on HONOR before selecting a model.
+4. Keep screen capture, microphone recognition, model inference and speech output as separate states until a unified timestamped session coordinator is implemented and tested.

@@ -1,3 +1,41 @@
+## Current continuation overlay — 2027-01-01 (M1.5 exact-head emulator qualification passed)
+
+This is the newest operational checkpoint. Older dated snapshots below are historical.
+
+- **Repository:** Bochishido/nexus-skydive-project
+- **PR:** [#57](https://github.com/Bochishido/nexus-skydive-project/pull/57), open draft, not merged.
+- **Branch / head:** audit/engineering-companion-2026-12-28 / e88625ce90e084f503a84ac31855a47e2cfccbf1.
+- **Base:** feature/live-camera-local-model-inspection at 854590a78b82b22641bf12e4f73a1b0b1c85e4d9; compare 47 ahead / 0 behind.
+- **Product direction:** Karen / NEXUS hybrid Android companion; English first, local-first hybrid intelligence, screen sharing and voice as core capabilities; no silent cloud transmission and no automatic paid fallback.
+- **Plan:** [Karen hybrid implementation plan](docs/voice-access-intelligence/KAREN_HYBRID_IMPLEMENTATION_PLAN_2027-01-01.md).
+
+### Exact-head evidence
+
+| Gate | Evidence | State |
+|---|---|---|
+| Android JVM/unit | 331/331 pass, 46 suites; artifact 18411897157 | PASS |
+| Lint | 25 warnings, 2 hints | PASS WITH WARNINGS |
+| ARM64 debug candidate | Artifact 18412335946; SHA-256 dc8630eda1ea10c65f0f82d74cc5b0bb593ef844388c43b7fbf0c3a7ab7bb630 | PASS; debug signed |
+| Android 15 emulator | Run 53164770428; 12/12 passed; evidence artifact 18412806993 | PASS |
+| Node/Core CI | Run 53164770442 | PASS |
+| Security | Run 53164770496 | PASS |
+| Repository guardrails | Run 53164770517 | PASS |
+
+M1.5 CI + Android 15 emulator qualification is PASS. M1.5 overall remains NOT COMPLETE: physical HONOR qualification and an explicitly approved real diagnostic upload are still NOT RUN. Broad visual QA remains partial. The emulator diagnostic reported 7 PASS / 0 FAIL / 7 BLOCKED / 3 NOT_RUN checks; no local model or configured Core provider was present, and no inference or network request occurred.
+
+### Remaining work
+
+1. Physical-device gate: qualify the side-by-side debug candidate on HONOR ALI-AN00 / Android 15 / MagicOS 9. Do not replace the existing app package or its data.
+2. Privacy gate: decide separately whether to perform a real GitHub diagnostic upload. The repository is public, so uploaded reports are publicly readable; a configured token and explicit confirmation after preview are required.
+3. Triage the 25 lint warnings and 2 hints without blanket suppressions.
+4. Finish broad visual QA: landscape, small screens, increased font/display scaling, keyboard/IME and every interactive control.
+5. Complete VAI-M0 before VAI-M1+. English streaming ASR remains a model/runtime candidate only; sherpa-onnx and model weights have not been integrated.
+6. Keep PR #57 draft. No merge, production signing, release or branch cleanup is authorized.
+
+Canonical current records: docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md, docs/ENGINEERING_EVIDENCE_LEDGER.md, docs/ANDROID_SCREEN_SHARE_LIVE_VOICE_REQUIREMENTS.md and docs/voice-access-intelligence/KAREN_HYBRID_IMPLEMENTATION_PLAN_2027-01-01.md.
+
+---
+
 ## Current continuation overlay — 2026-12-31 (M1.5 emulator qualification passed)
 
 This is the operational handoff. Older dated snapshots below are historical.

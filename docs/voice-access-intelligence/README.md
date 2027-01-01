@@ -1,6 +1,6 @@
 # Voice Access-inspired Android Intelligence
 
-**Status:** Owner-approved English-first, local-first hybrid direction. Current source map and staged implementation plan are recorded; implementation and physical-device qualification remain in progress.
+**Status:** Owner-approved English-first, local-first hybrid direction. P0 exact-head CI/emulator stabilization passed; VAI-M0 remains partial, VAI-M1+ implementation has not started, and physical HONOR qualification is not run.
 
 ## Read these first in a new chat
 
@@ -29,3 +29,8 @@
 ## Important status boundary
 
 The implementation plan records verified source presence separately from missing functionality and test/device evidence. The latest PR #57 Android emulator failure remains open. Do not treat old emulator passes, a successful build, or an unmerged experimental branch as proof of current acceptance. No merge, production signing or release is authorized by this document.
+
+
+## Latest milestone checkpoint — 2027-01-01
+
+PR #57 exact-head CI and Android 15 emulator qualification passed on e88625ce90e084f503a84ac31855a47e2cfccbf1. This does not complete VAI-M0 or qualify the physical HONOR handset. No sherpa-onnx runtime or English streaming ASR model has been integrated. Read the hybrid implementation plan for verified baseline and remaining gates.

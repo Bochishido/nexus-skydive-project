@@ -519,3 +519,51 @@ Exact-head checks for this source SHA:
 | M15-11 physical HONOR ALI-AN00 | NOT RUN | No handset evidence |
 
 **M1.5 remains NOT COMPLETE.** Do not award a percentage until all required exact-head evidence and physical-device gates are satisfied. The current Android and Security workflows must be checked to completion before this table is superseded again.
+
+
+## 2027-01-01 — PR #57 exact-head M1.5 qualification update
+
+**PR:** [#57](https://github.com/Bochishido/nexus-skydive-project/pull/57), open draft, not merged.  
+**Branch / source:** audit/engineering-companion-2026-12-28 / e88625ce90e084f503a84ac31855a47e2cfccbf1.  
+**Base:** feature/live-camera-local-model-inspection at 854590a78b82b22641bf12e4f73a1b0b1c85e4d9.  
+**Compare:** 47 commits ahead / 0 behind.
+
+### Exact-head workflow evidence
+
+| Gate | Evidence | Status |
+|---|---|---|
+| Android JVM/unit | [Run 53164770428](https://github.com/Bochishido/nexus-skydive-project/actions/runs/53164770428); 46 XML suites / 331 tests / 331 passed / 0 failed / 0 errors / 0 skipped | PASS |
+| Android lint | Same run; 25 warnings and 2 hints remain | PASS WITH WARNINGS |
+| ARM64 candidate | Artifact 18412335946; package com.bochishido.nexus.skydive.m14test; version 0.1.0-alpha.33 / 33; min SDK 30 / target 35 / compile 36; arm64-v8a only | PASS |
+| APK identity, signature and checksum | SHA-256 dc8630eda1ea10c65f0f82d74cc5b0bb593ef844388c43b7fbf0c3a7ab7bb630; v2 signature verified; ephemeral debug certificate SHA-256 cc2eb868a3c8e60edb46515e192bb8ea23ea4f50be17056fecebaffb1493f26f | PASS; debug-only |
+| Emulator install bundle | Artifact 18411198882 | PASS |
+| Android 15 emulator | 12 tests / 12 passed / 0 failures / 0 errors / 0 skipped; artifact 18412806993 | PASS |
+| Node/Core CI | [Run 53164770442](https://github.com/Bochishido/nexus-skydive-project/actions/runs/53164770442) | PASS |
+| Security | [Run 53164770496](https://github.com/Bochishido/nexus-skydive-project/actions/runs/53164770496); Gitleaks, Dependency Review, and CodeQL Actions, Java/Kotlin, JavaScript/TypeScript succeeded | PASS |
+| Repository guardrails | [Run 53164770517](https://github.com/Bochishido/nexus-skydive-project/actions/runs/53164770517) | PASS |
+
+### Android 15 emulator coverage
+
+The 12 passing tests cover five navigation tests, emergency-stop revocation, microphone/camera permission denial, YUV/JPEG encoding and cleanup, the existing CameraX live-video frame/model bridge, process-recovery preparation, post-restart approval revocation, and Keystore report-credential storage/forget. The archive contains 25 screenshot images and sanitized logs. The emergency-stop test still checks actual task creation; the repair scrolls to the result before asserting. No production approval, expiry, emergency-stop or no-replay rule was loosened.
+
+The emulator produced a 4,226-byte nexus-device-self-test/v1 report. Runner checks for payload digest, field allowlist and privacy validation passed. Its diagnostic statuses were 7 PASS / 0 FAIL / 7 BLOCKED / 3 NOT_RUN. The device was Google sdk_gphone64_x86_64 / Android API 35, without an imported local model or configured Core endpoint. The diagnostic did not start microphone/camera/screen recording, make a network request, upload a report or dispatch a device action.
+
+### Updated M1.5 gate classification
+
+| Gate | Current classification | Evidence boundary |
+|---|---|---|
+| M15-01 branch ancestry / source identity | PASS | PR #57 is 47 ahead / 0 behind; remains draft and unmerged |
+| M15-02 JVM/unit, lint, ARM64 build | PASS WITH WARNINGS | 331/331 unit tests and build pass; 25 lint warnings / 2 hints remain |
+| M15-03 emulator install / APK bundle | PASS | Exact-head bundle produced and installed |
+| M15-04 Android 15 instrumentation | PASS | 12/12 exact-head tests pass |
+| M15-05 report schema, digest and persistence | PASS | Report generated, restored and validated; some device capability checks were blocked/not run |
+| M15-06 diagnostic privacy / permission denial | PASS | Field allowlist/privacy checks and denied-permission instrumentation pass; not a blanket audit of future features |
+| M15-07 report preview / Android Sharesheet | PASS for preview/open flow | Preview and Sharesheet were shown; no destination was selected or external share completed |
+| M15-08 direct GitHub report upload | PARTIAL — LIVE UPLOAD NOT RUN | Source, mocked HTTP tests and Keystore credential lifecycle exist; no real token/upload |
+| M15-09 safety / process recovery | PASS on emulator | Emergency stop and process-restart approval revocation passed; physical behavior untested |
+| M15-10 ARM64 qualification candidate | PASS | Exact package/version/ABI/signature/checksum verified; debug-only, not production |
+| M15-11 physical HONOR ALI-AN00 | NOT RUN | No physical handset evidence |
+
+**M1.5 disposition: CI + Android 15 emulator qualification PASS; M1.5 overall NOT COMPLETE.** Physical HONOR qualification and live report upload remain open. Broader visual QA is partial: a subset of the 25 screenshots was reviewed; landscape, font/display scaling, keyboard/IME and full control-by-control review remain open. No local-model inference or live provider round-trip is proven by this run.
+
+The previous exact-head failure on 0ffe45596f9116995726f1caa8e4688316357d03 and cancelled intermediate runs remain historical evidence. This overlay supersedes their gate classification only; it does not delete those failures.
