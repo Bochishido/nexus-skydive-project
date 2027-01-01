@@ -55,6 +55,29 @@ class AgentActionJournalTest {
     }
 
     @Test
+    fun expiredApprovalIsTerminalAndNeverDispatches() {
+        val file = tempFile()
+        try {
+            val journal = AgentActionJournal(file)
+            val actionId = id()
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.PROPOSED, 100)
+            val expired = journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.EXPIRED, 30_101)
+
+            assertEquals(AgentActionJournalStatus.EXPIRED, expired.last().status)
+            assertTrue(expired.last().summary.contains("expired"))
+            assertEquals(expired, journal.recoverInterrupted(40_000))
+            assertThrows(IllegalArgumentException::class.java) {
+                journal.append(actionId, "click_accessible_element", "com.example.app",
+                    AgentActionJournalStatus.APPROVED, 30_102)
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun proposalAndApprovalWithoutDispatchAreCancelledOnRestart() {
         val file = tempFile()
         try {
