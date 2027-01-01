@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.bochishido.nexus.skydive.accessibility.SkydiveAccessibilityService
 import com.bochishido.nexus.skydive.accessibility.ScreenObservationPolicy
+import com.bochishido.nexus.skydive.accessibility.AccessibilityClickTarget
 import com.bochishido.nexus.skydive.accessibility.ScreenObservationStore
 import com.bochishido.nexus.skydive.agent.AgentToolPolicy
 import com.bochishido.nexus.skydive.agent.AgentToolProposal
@@ -808,22 +809,28 @@ class MainActivity : ComponentActivity() {
             if (proposal != null && !proposalWasDenied &&
                 agentToolApprovalsThisTurn < AgentToolPolicy.MAX_TOOL_APPROVALS_PER_TURN
             ) {
+                // Bind any device action to the authorization epoch that exists
+                // when its approval card is shown. Emergency stop, service loss,
+                // or gate reset invalidates the pending proposal.
+                val approvalProposal = proposal.copy(
+                    approvalDispatchEpoch = ExecutionGate.snapshot().dispatchEpoch,
+                )
                 agentActionJournalEntries = withContext(Dispatchers.IO) {
                     agentActionJournal.append(
-                        proposal.approvalId,
-                        proposal.name,
-                        proposal.arguments["package_name"],
+                        approvalProposal.approvalId,
+                        approvalProposal.name,
+                        approvalProposal.arguments["package_name"],
                         AgentActionJournalStatus.PROPOSED,
                         System.currentTimeMillis(),
                     )
                 }
                 agentToolApprovalsThisTurn += 1
-                runtimeViewModel.setPendingAgentTool(proposal, responseId)
+                runtimeViewModel.setPendingAgentTool(approvalProposal, responseId)
                 runtimeViewModel.markChatContextHydrated()
                 agentToolStatus = "Waiting for your decision. No tool action has run."
                 runtimeViewModel.updateChatMessage(
                     responseId,
-                    "Approval required: ${proposal.title}. Nothing has been executed.",
+                    "Approval required: ${approvalProposal.title}. Nothing has been executed.",
                 )
                 return AgentTurnOutcome.AWAITING_APPROVAL
             }
@@ -999,12 +1006,50 @@ class MainActivity : ComponentActivity() {
                     append("Android-reported available memory: ").append(availableModelMemory)
                 }.take(1_200)
             }
+            "click_accessible_element" -> {
+                val currentGate = ExecutionGate.snapshot()
+                if (!currentGate.canDispatch ||
+                    currentGate.dispatchEpoch != proposal.approvalDispatchEpoch
+                ) {
+                    agentToolStatus = "Click blocked. The approved device-action session is no longer current."
+                    "ACCESSIBILITY_CLICK_NOT_EXECUTED: The device-action session is disarmed or changed after approval."
+                } else {
+                    val target = AccessibilityClickTarget(
+                        observationId = proposal.arguments["observation_id"].orEmpty(),
+                        packageName = proposal.arguments["package_name"].orEmpty(),
+                        targetKey = proposal.arguments["target_key"].orEmpty(),
+                        expectedLabel = proposal.arguments["expected_label"].orEmpty(),
+                        expectedClassName = proposal.arguments["expected_class"].orEmpty(),
+                    )
+                    val service = SkydiveAccessibilityService.instance
+                    if (service == null) {
+                        agentToolStatus = "Click blocked. The accessibility service is not connected."
+                        "ACCESSIBILITY_CLICK_NOT_EXECUTED: The accessibility service is disconnected. No action was dispatched."
+                    } else {
+                        val result = service.performApprovedClick(
+                            target = target,
+                            expectedDispatchEpoch = proposal.approvalDispatchEpoch,
+                        )
+                        agentToolStatus = when {
+                            result.startsWith("ACCESSIBILITY_CLICK_ACCEPTED_UNVERIFIED") ->
+                                "Android accepted the semantic click. NEXUS must observe the app again and verify the requested result."
+                            result.startsWith("ACCESSIBILITY_CLICK_OUTCOME_UNKNOWN") ->
+                                "Click outcome is unknown. Inspect the app manually; NEXUS will not retry."
+                            else ->
+                                "Semantic click was not completed. No automatic retry was attempted."
+                        }
+                        result
+                    }
+                }
+            }
             "open_installed_app" -> {
                 val packageName = proposal.arguments["package_name"].orEmpty()
                 val currentGate = ExecutionGate.snapshot()
-                if (!currentGate.canDispatch) {
-                    agentToolStatus = "App launch blocked. Arm the device-action session first."
-                    "BLOCKED: The device-action session is not armed. No app was opened."
+                if (!currentGate.canDispatch ||
+                    currentGate.dispatchEpoch != proposal.approvalDispatchEpoch
+                ) {
+                    agentToolStatus = "App launch blocked. The approved device-action session is no longer current."
+                    "BLOCKED: The device-action session is disarmed or changed after this approval was prepared. No app was opened."
                 } else if (packageName.isBlank() || packageName == this.packageName) {
                     agentToolStatus = "The requested app target is invalid."
                     "BLOCKED: NEXUS cannot launch itself or an invalid package."
