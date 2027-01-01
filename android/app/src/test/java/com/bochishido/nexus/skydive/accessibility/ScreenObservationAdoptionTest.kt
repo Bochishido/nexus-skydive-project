@@ -145,6 +145,21 @@ class ScreenObservationPolicyTest {
         assertTrue(prompt.contains("android.widget.Button"))
     }
 
+    @Test fun clickableContainerMayUseOneUniqueSafeDescendantLabel() {
+        assertEquals(
+            "Display",
+            ScreenObservationPolicy.selectActionLabel(null, null, listOf("Display")),
+        )
+        assertEquals(
+            "",
+            ScreenObservationPolicy.selectActionLabel(null, null, listOf("Display", "Brightness and display")),
+        )
+        assertEquals(
+            "Settings",
+            ScreenObservationPolicy.selectActionLabel("Settings", null, listOf("Display", "Apps")),
+        )
+    }
+
     @Test fun visibleLabelFallsBackToContentDescriptionWhenTextIsBlank() {
         val observation = ScreenObservationPolicy.create(
             "com.example.app",
