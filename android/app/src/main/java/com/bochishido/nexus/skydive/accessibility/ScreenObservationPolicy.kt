@@ -29,6 +29,7 @@ data class ScreenNodeObservation(
 data class ScreenObservation(
     val observationId: String, val packageName: String, val capturedAtElapsedRealtimeMs: Long,
     val windowGeneration: Long, val nodes: List<ScreenNodeObservation>, val truncated: Boolean,
+    val contentRevision: Long = 0L,
 )
 
 /** Pure policy boundary. It does not subscribe to events, capture, or execute device actions. */
@@ -46,6 +47,7 @@ object ScreenObservationPolicy {
         capturedAtElapsedRealtimeMs: Long,
         windowGeneration: Long,
         candidates: Iterable<ScreenNodeCandidate>,
+        contentRevision: Long = 0L,
     ): ScreenObservation {
         val safePackage = packageName.filter {
             it.isLetterOrDigit() || it == '.' || it == '_'
@@ -92,6 +94,7 @@ object ScreenObservationPolicy {
         return ScreenObservation(
             "$safePackage:$windowGeneration:$capturedAtElapsedRealtimeMs",
             safePackage, capturedAtElapsedRealtimeMs, windowGeneration, nodes.toList(), truncated,
+            contentRevision,
         )
     }
 

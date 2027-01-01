@@ -186,6 +186,7 @@ class MainActivity : ComponentActivity() {
     private var lastLocalInferenceFirstTokenDurationMs by mutableStateOf<Long?>(null)
     private var companionName by mutableStateOf(CompanionIdentity.DEFAULT_NAME)
     private var chatDraft by mutableStateOf("")
+    private var screenObservationDraftId by mutableStateOf<String?>(null)
     private var selectedChatImageUri: Uri? = null
     private var selectedChatImageName by mutableStateOf<String?>(null)
     private var chatStatus by mutableStateOf("Local chat is ready when a compatible model is initialized.")
@@ -608,7 +609,11 @@ class MainActivity : ComponentActivity() {
                 chatImageName = selectedChatImageName,
                 onChatImageSelected = ::selectChatImage,
                 onClearChatImage = ::clearChatImage,
-                onChatDraftChange = { chatDraft = ChatHistoryPolicy.boundedText(it, 4_000) },
+                onChatDraftChange = {
+                    val bounded = ChatHistoryPolicy.boundedText(it, 4_000)
+                    chatDraft = bounded
+                    if (bounded.isBlank()) screenObservationDraftId = null
+                },
                 onSendChat = ::sendChatMessage,
                 onCancelChat = ::cancelChatMessage,
                 ttsVoiceId = ttsVoiceId,
@@ -789,13 +794,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun prepareScreenObservationForLocalChat() {
-        val latest = ScreenObservationStore.latest(SystemClock.elapsedRealtime())
+        val latest = ScreenObservationStore.latestForModel(SystemClock.elapsedRealtime())
         if (latest == null) {
             refreshScreenObservationUi()
-            screenObservationStatus = "No current observation is available. Capture another app first."
+            screenObservationStatus = "No fresh observation is available for AI context. Capture the current screen again."
+            screenObservationDraftId = null
             return
         }
         chatDraft = ScreenObservationPolicy.formatForLocalChat(latest).take(3_900)
+        screenObservationDraftId = latest.observationId
         chatStatus = "Screen context prepared as a draft. Review it in Chat before pressing Send."
         screenObservationStatus = "Prepared a local-chat draft. Nothing has been sent."
     }
@@ -1014,7 +1021,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             "read_current_screen_observation" -> {
-                val latest = ScreenObservationStore.latest(SystemClock.elapsedRealtime())
+                val latest = ScreenObservationStore.latestForModel(SystemClock.elapsedRealtime())
                 if (latest == null) {
                     agentToolStatus = "No current screen observation is available."
                     "NO_OBSERVATION: The user must request and capture a screen observation first."
@@ -3311,6 +3318,17 @@ class MainActivity : ComponentActivity() {
         val typedPrompt = ChatHistoryPolicy.boundedText(chatDraft.trim(), 4_000)
         val imageUri = selectedChatImageUri
         if ((typedPrompt.isBlank() && imageUri == null) || isSendingChat) return
+        val preparedObservationId = screenObservationDraftId
+        if (preparedObservationId != null) {
+            val currentObservation = ScreenObservationStore.latestForModel(SystemClock.elapsedRealtime())
+            if (currentObservation?.observationId != preparedObservationId) {
+                screenObservationDraftId = null
+                refreshScreenObservationUi()
+                chatStatus =
+                    "The screen context changed or expired before sending. Capture and prepare the current screen again."
+                return
+            }
+        }
         if (!canStartLocalModelOperation()) {
             chatStatus = if (runtimeViewModel.pendingAgentToolProposal != null) {
                 "Approve or reject the pending AI tool request in the Approvals screen before starting another turn."
@@ -3346,6 +3364,7 @@ class MainActivity : ComponentActivity() {
             ),
         )
         chatDraft = ""
+        screenObservationDraftId = null
         isSendingChat = true
         chatStatus = if (imageUri != null) {
             "Preparing your photo on this phone · no upload · local LiteRT-LM only."

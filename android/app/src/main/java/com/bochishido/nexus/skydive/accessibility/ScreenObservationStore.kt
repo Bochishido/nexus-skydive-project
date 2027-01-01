@@ -15,6 +15,7 @@ object ScreenObservationStore {
     @Volatile private var pending: PendingRequest? = null
     @Volatile private var activeClaim: ScreenObservationClaim? = null
     @Volatile private var latestObservation: ScreenObservation? = null
+    @Volatile private var modelEligibleObservation: ScreenObservation? = null
     @Volatile private var currentStatus = "No screen observation requested."
     private var nextRequestId = 0L
 
@@ -27,6 +28,7 @@ object ScreenObservationStore {
         // A new request revokes any older capture that has not published yet.
         activeClaim = null
         latestObservation = null
+        modelEligibleObservation = null
         currentStatus = "Ready for one external app. Switch apps within 60 seconds."
         return true
     }
@@ -38,6 +40,7 @@ object ScreenObservationStore {
         ownPackageName: String,
         nowElapsedRealtimeMs: Long,
         windowGeneration: Long = 0L,
+        contentRevision: Long = 0L,
     ): ScreenObservationClaim? {
         expirePending(nowElapsedRealtimeMs)
         val request = pending ?: return null
@@ -48,11 +51,31 @@ object ScreenObservationStore {
             packageName = candidate,
             windowGeneration = windowGeneration,
             claimedAtElapsedRealtimeMs = nowElapsedRealtimeMs,
+            contentRevision = contentRevision,
         )
         pending = null
         activeClaim = claim
         currentStatus = "One external window selected. Reading a bounded text snapshot..."
         return claim
+    }
+
+    /** Refreshes a still-pending debounce claim after same-window content changes. */
+    @Synchronized
+    internal fun refreshPendingClaim(
+        claim: ScreenObservationClaim,
+        contentRevision: Long,
+        nowElapsedRealtimeMs: Long,
+    ): ScreenObservationClaim? {
+        if (activeClaim != claim) return null
+        if (claimAgeIsExpired(claim, nowElapsedRealtimeMs)) {
+            activeClaim = null
+            currentStatus = "The screen observation capture expired before it could be completed."
+            return null
+        }
+        val refreshed = claim.copy(contentRevision = contentRevision)
+        activeClaim = refreshed
+        currentStatus = "The selected screen is updating. Waiting for it to settle before capture..."
+        return refreshed
     }
 
     @Synchronized
@@ -78,15 +101,25 @@ object ScreenObservationStore {
         if (claimAgeIsExpired(claim, nowElapsedRealtimeMs) ||
             observationAge !in 0..ScreenObservationPolicy.MAX_OBSERVATION_AGE_MS ||
             observation.packageName != claim.packageName ||
-            observation.windowGeneration != claim.windowGeneration
+            observation.windowGeneration != claim.windowGeneration ||
+            observation.contentRevision != claim.contentRevision
         ) {
             activeClaim = null
             latestObservation = null
+            modelEligibleObservation = null
             currentStatus = "The selected app changed or the capture expired. No screen content was retained."
             return false
         }
         activeClaim = null
         latestObservation = observation
+        modelEligibleObservation = observation.takeIf {
+            ScreenObservationPolicy.isFresh(
+                it,
+                nowElapsedRealtimeMs,
+                expectedPackageName = claim.packageName,
+                expectedWindowGeneration = claim.windowGeneration,
+            ) && it.contentRevision == claim.contentRevision
+        }
         currentStatus = if (observation.nodes.isEmpty()) {
             "The selected app exposed no readable visible text."
         } else {
@@ -102,8 +135,71 @@ object ScreenObservationStore {
         pending = null
         activeClaim = null
         latestObservation = null
+        modelEligibleObservation = null
         currentStatus = reason.take(240)
         return true
+    }
+
+    /**
+     * Returns an observation only while its five-second model-context freshness
+     * window is valid. Display history is deliberately handled by [latest].
+     */
+    @Synchronized
+    fun latestForModel(nowElapsedRealtimeMs: Long): ScreenObservation? {
+        val value = modelEligibleObservation ?: return null
+        if (!ScreenObservationPolicy.isFresh(
+                value,
+                nowElapsedRealtimeMs,
+                expectedPackageName = value.packageName,
+                expectedWindowGeneration = value.windowGeneration,
+            )
+        ) {
+            modelEligibleObservation = null
+            if (latestObservation?.observationId == value.observationId) {
+                currentStatus =
+                    "The observation is retained for display only. Its five-second AI context window expired; capture again."
+            }
+            return null
+        }
+        return value
+    }
+
+    /** Invalidates a matching in-flight claim/model context but retains display history. */
+    @Synchronized
+    fun invalidateForContentChange(packageName: String, windowGeneration: Long): Boolean {
+        val claimMatches = activeClaim?.let {
+            it.packageName == packageName && it.windowGeneration == windowGeneration
+        } == true
+        val modelMatches = modelEligibleObservation?.let {
+            it.packageName == packageName && it.windowGeneration == windowGeneration
+        } == true
+        val displayMatches = latestObservation?.let {
+            it.packageName == packageName && it.windowGeneration == windowGeneration
+        } == true
+        if (claimMatches) activeClaim = null
+        if (modelMatches) modelEligibleObservation = null
+        if (claimMatches || modelMatches || displayMatches) {
+            currentStatus =
+                "Screen content changed. The previous snapshot remains for display only; capture again before model analysis."
+            return true
+        }
+        return false
+    }
+
+    /** Window changes revoke active claims and model context, but keep the old snapshot for display. */
+    @Synchronized
+    fun invalidateForWindowChange(): Boolean {
+        val hadClaim = activeClaim != null
+        val hadModelContext = modelEligibleObservation != null
+        val hadDisplaySnapshot = latestObservation != null
+        activeClaim = null
+        modelEligibleObservation = null
+        if (hadClaim || hadModelContext || hadDisplaySnapshot) {
+            currentStatus =
+                "The active window changed. The previous snapshot is display-only; capture again before model analysis."
+            return true
+        }
+        return false
     }
 
     @Synchronized
@@ -112,6 +208,7 @@ object ScreenObservationStore {
         val age = nowElapsedRealtimeMs - value.capturedAtElapsedRealtimeMs
         if (age !in 0..ScreenObservationPolicy.MAX_DISPLAY_AGE_MS) {
             latestObservation = null
+            modelEligibleObservation = null
             currentStatus = "The in-memory screen observation expired. Capture again when needed."
             return null
         }
@@ -127,11 +224,26 @@ object ScreenObservationStore {
                 currentStatus = "The screen observation capture expired before it could be completed."
             }
         }
+        val eligible = modelEligibleObservation
+        if (eligible != null && !ScreenObservationPolicy.isFresh(
+                eligible,
+                nowElapsedRealtimeMs,
+                expectedPackageName = eligible.packageName,
+                expectedWindowGeneration = eligible.windowGeneration,
+            )
+        ) {
+            modelEligibleObservation = null
+            if (latestObservation?.observationId == eligible.observationId) {
+                currentStatus =
+                    "The observation is retained for display only. Its five-second AI context window expired; capture again."
+            }
+        }
         val value = latestObservation
         if (value != null) {
             val age = nowElapsedRealtimeMs - value.capturedAtElapsedRealtimeMs
             if (age !in 0..ScreenObservationPolicy.MAX_DISPLAY_AGE_MS) {
                 latestObservation = null
+                modelEligibleObservation = null
                 currentStatus = "The in-memory screen observation expired. Capture again when needed."
             }
         }
@@ -144,6 +256,7 @@ object ScreenObservationStore {
         pending = null
         activeClaim = null
         latestObservation = null
+        modelEligibleObservation = null
         currentStatus = "Screen observation cleared from memory."
     }
 
@@ -152,6 +265,7 @@ object ScreenObservationStore {
         pending = null
         activeClaim = null
         latestObservation = null
+        modelEligibleObservation = null
         currentStatus = "No screen observation requested."
         nextRequestId = 0L
     }
