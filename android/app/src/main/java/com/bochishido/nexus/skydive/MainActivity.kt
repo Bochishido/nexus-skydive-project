@@ -2946,6 +2946,7 @@ class MainActivity : ComponentActivity() {
         if (::memoryVaultStore.isInitialized) {
             runCatching { memoryVaultStore.close() }
         }
+        memoryVaultUiState = MemoryVaultUiState()
 
         // The ViewModel retains native resources across configuration changes.
         // Its onCleared callback disposes them after permanent Activity removal.
@@ -3486,8 +3487,7 @@ class MainActivity : ComponentActivity() {
                 memoryVaultUiState = memoryVaultUiState.copy(
                     records = records,
                     canUndoForget = canUndo,
-                    status = memoryVaultUiState.status.takeIf { it.contains("unavailable", ignoreCase = true) }
-                        ?: "Encrypted on this phone · explicit saves only · no automatic model learning.",
+                    status = "Encrypted on this phone · explicit saves only · no automatic model learning.",
                 )
             }.onFailure { failure ->
                 val code = (failure as? MemoryVaultException)?.code ?: "MEMORY_READ_FAILED"
@@ -3637,8 +3637,9 @@ class MainActivity : ComponentActivity() {
                 val code = (failure as? MemoryVaultException)?.code ?: "MEMORY_FORGET_FAILED"
                 memoryVaultUiState = memoryVaultUiState.copy(
                     isBusy = false,
-                    status = "Memory was not deleted ($code).",
+                    status = "Forget encountered a cleanup error ($code). The vault is being refreshed.",
                 )
+                refreshMemoryVault()
             }
         }
     }
