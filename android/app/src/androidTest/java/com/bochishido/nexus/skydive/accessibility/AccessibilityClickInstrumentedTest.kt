@@ -161,7 +161,7 @@ class AccessibilityClickInstrumentedTest {
             ExecutionGate.emergencyStop()
             ScreenObservationStore.clear()
             if (receiverRegistered) {
-                runCatching { ContextCompat.unregisterReceiver(context, resultReceiver) }
+                runCatching { context.unregisterReceiver(resultReceiver) }
             }
             try {
                 if (oldEnabledServices == null) {
