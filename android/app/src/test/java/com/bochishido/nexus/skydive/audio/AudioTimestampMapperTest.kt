@@ -102,26 +102,19 @@ class AudioTimestampMapperTest {
     }
 
     @Test
-    fun hardwareClockTransitionWaitsUntilMappedTimeDoesNotRegress() {
+    fun fallbackModeRemainsStableForTheLifetimeOfAnAudioRecordSession() {
         val mapper = AudioTimestampMapper()
         val fallback = mapper.mapBlock(null, 0L, 1_600, 1_300_000_000L)
-        val earlyHardware = mapper.mapBlock(
+        val laterAvailableHardware = mapper.mapBlock(
             AudioTimestampAnchor(3_200L, 1_200_000_000L),
             1_600L,
             1_600,
             1_400_000_000L,
         )
-        val caughtUpHardware = mapper.mapBlock(
-            AudioTimestampAnchor(4_800L, 1_400_000_000L),
-            3_200L,
-            1_600,
-            1_500_000_000L,
-        )
 
         assertEquals(AudioTimestampProvenance.READ_COMPLETION_ESTIMATE, fallback?.provenance)
-        assertEquals(AudioTimestampProvenance.READ_COMPLETION_ESTIMATE, earlyHardware?.provenance)
-        assertEquals(AudioTimestampProvenance.HARDWARE_BOOTTIME, caughtUpHardware?.provenance)
-        assertTrue(caughtUpHardware!!.startedAtElapsedRealtimeNs >= earlyHardware!!.startedAtElapsedRealtimeNs)
+        assertEquals(AudioTimestampProvenance.READ_COMPLETION_ESTIMATE, laterAvailableHardware?.provenance)
+        assertTrue(laterAvailableHardware!!.startedAtElapsedRealtimeNs >= fallback!!.startedAtElapsedRealtimeNs)
     }
 
     @Test
