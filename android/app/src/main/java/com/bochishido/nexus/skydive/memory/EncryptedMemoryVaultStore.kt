@@ -104,6 +104,7 @@ class EncryptedMemoryVaultStore(
         val all = readAll(db)
         val previous = all.singleOrNull { it.id == id } ?: fail("MEMORY_NOT_FOUND")
         if (previous.state != MemoryRecordState.ACTIVE) fail("MEMORY_NOT_ACTIVE")
+        if (all.size >= MemoryVaultPolicy.MAX_RECORDS) fail("MEMORY_CAPACITY_EXCEEDED")
         val normalized = MemoryVaultPolicy.normalizeDraft(
             if (draft.source == null) draft.copy(source = previous.source) else draft,
         )
@@ -266,7 +267,12 @@ class EncryptedMemoryVaultStore(
                 while (cursor.moveToNext()) {
                     val id = cursor.getString(0) ?: fail("MEMORY_ROW_INVALID")
                     val payload = cursor.getBlob(1) ?: fail("MEMORY_ROW_INVALID")
-                    val record = decodeRecord(decrypt(payload, id))
+                    val clearText = decrypt(payload, id)
+                    val record = try {
+                        decodeRecord(clearText)
+                    } finally {
+                        clearText.fill(0)
+                    }
                     if (record.id != id) fail("MEMORY_ROW_ID_MISMATCH")
                     result += record
                 }
@@ -329,7 +335,10 @@ class EncryptedMemoryVaultStore(
             .put("source", source)
             .toString()
         val bytes = json.toByteArray(StandardCharsets.UTF_8)
-        if (bytes.size > MAX_ENCRYPTED_CLEAR_BYTES) fail("MEMORY_RECORD_TOO_LARGE")
+        if (bytes.size > MAX_ENCRYPTED_CLEAR_BYTES) {
+            bytes.fill(0)
+            fail("MEMORY_RECORD_TOO_LARGE")
+        }
         return bytes
     }
 
@@ -380,8 +389,13 @@ class EncryptedMemoryVaultStore(
         try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(recordId))
+            cipher.updateAAD(recordId.toByteArray(StandardCharsets.UTF_8))
             val iv = cipher.iv
-            val encrypted = cipher.doFinal(clearText)
+            val encrypted = try {
+                cipher.doFinal(clearText)
+            } finally {
+                clearText.fill(0)
+            }
             if (iv.isEmpty() || iv.size > 255) fail("MEMORY_CIPHER_IV_INVALID")
             return byteArrayOf(ENVELOPE_VERSION.toByte(), iv.size.toByte()) + iv + encrypted
         } catch (failure: MemoryVaultException) {
@@ -404,6 +418,7 @@ class EncryptedMemoryVaultStore(
             val ciphertext = envelope.copyOfRange(2 + ivLength, envelope.size)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, getExistingKey(recordId), GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.updateAAD(recordId.toByteArray(StandardCharsets.UTF_8))
             return cipher.doFinal(ciphertext)
         } catch (failure: MemoryVaultException) {
             throw failure
