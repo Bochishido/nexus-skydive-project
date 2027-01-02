@@ -90,6 +90,8 @@ import androidx.compose.ui.unit.sp
 import com.bochishido.nexus.skydive.chat.ChatHistoryPolicy
 import com.bochishido.nexus.skydive.chat.SkydiveChatMessage
 import com.bochishido.nexus.skydive.chat.SkydiveChatRole
+import com.bochishido.nexus.skydive.memory.PersonalMemoryCategory
+import com.bochishido.nexus.skydive.memory.PersonalMemoryRecord
 import com.bochishido.nexus.skydive.character.CompanionIdentity
 import com.bochishido.nexus.skydive.tts.NaraTtsVoiceCatalog
 import com.bochishido.nexus.skydive.model.LocalModelUiState
@@ -376,6 +378,18 @@ fun SkydiveDashboard(
     onSaveGitHubReportToken: () -> Unit,
     onForgetGitHubReportToken: () -> Unit,
     onUploadDeviceSelfTestReport: () -> Unit,
+    personalMemories: List<PersonalMemoryRecord>,
+    personalMemoryDraft: String,
+    personalMemoryStatus: String,
+    canUndoPersonalMemoryForget: Boolean,
+    isMutatingPersonalMemory: Boolean,
+    includeSavedMemoriesInChat: Boolean,
+    onPersonalMemoryDraftChange: (String) -> Unit,
+    onSavePersonalMemory: (PersonalMemoryCategory) -> Unit,
+    onUpdatePersonalMemory: (String, String) -> Unit,
+    onForgetPersonalMemory: (String) -> Unit,
+    onUndoPersonalMemoryForget: () -> Unit,
+    onIncludeSavedMemoriesInChatChange: (Boolean) -> Unit,
 ) {
     var destination by rememberSaveable { mutableStateOf(SkydiveDestination.CHAT) }
     var companionMinimal by rememberSaveable { mutableStateOf(false) }
@@ -740,6 +754,18 @@ fun SkydiveDashboard(
                         onSaveGitHubReportToken = onSaveGitHubReportToken,
                         onForgetGitHubReportToken = onForgetGitHubReportToken,
                         onUploadDeviceSelfTestReport = onUploadDeviceSelfTestReport,
+                        personalMemories = personalMemories,
+                        personalMemoryDraft = personalMemoryDraft,
+                        personalMemoryStatus = personalMemoryStatus,
+                        canUndoPersonalMemoryForget = canUndoPersonalMemoryForget,
+                        isMutatingPersonalMemory = isMutatingPersonalMemory,
+                        includeSavedMemoriesInChat = includeSavedMemoriesInChat,
+                        onPersonalMemoryDraftChange = onPersonalMemoryDraftChange,
+                        onSavePersonalMemory = onSavePersonalMemory,
+                        onUpdatePersonalMemory = onUpdatePersonalMemory,
+                        onForgetPersonalMemory = onForgetPersonalMemory,
+                        onUndoPersonalMemoryForget = onUndoPersonalMemoryForget,
+                        onIncludeSavedMemoriesInChatChange = onIncludeSavedMemoriesInChatChange,
                         inferenceStatus = inferenceStatus,
                         onRunInferenceSmokeTest = onRunInferenceSmokeTest,
                         onCancelInference = onCancelInference,
@@ -2660,6 +2686,18 @@ private fun SettingsPage(
     onSaveGitHubReportToken: () -> Unit,
     onForgetGitHubReportToken: () -> Unit,
     onUploadDeviceSelfTestReport: () -> Unit,
+    personalMemories: List<PersonalMemoryRecord>,
+    personalMemoryDraft: String,
+    personalMemoryStatus: String,
+    canUndoPersonalMemoryForget: Boolean,
+    isMutatingPersonalMemory: Boolean,
+    includeSavedMemoriesInChat: Boolean,
+    onPersonalMemoryDraftChange: (String) -> Unit,
+    onSavePersonalMemory: (PersonalMemoryCategory) -> Unit,
+    onUpdatePersonalMemory: (String, String) -> Unit,
+    onForgetPersonalMemory: (String) -> Unit,
+    onUndoPersonalMemoryForget: () -> Unit,
+    onIncludeSavedMemoriesInChatChange: (Boolean) -> Unit,
     inferenceStatus: String,
     onRunInferenceSmokeTest: () -> Unit,
     onCancelInference: () -> Unit,
@@ -2679,6 +2717,20 @@ private fun SettingsPage(
             "05 / PREFERENCES",
             "Settings",
             "Local models, private connections, voice and system access.",
+        )
+        PersonalMemoryVaultPanel(
+            memories = personalMemories,
+            draft = personalMemoryDraft,
+            status = personalMemoryStatus,
+            canUndoForget = canUndoPersonalMemoryForget,
+            isMutating = isMutatingPersonalMemory,
+            includeInLocalChat = includeSavedMemoriesInChat,
+            onDraftChange = onPersonalMemoryDraftChange,
+            onSave = onSavePersonalMemory,
+            onUpdate = onUpdatePersonalMemory,
+            onForget = onForgetPersonalMemory,
+            onUndoForget = onUndoPersonalMemoryForget,
+            onIncludeInLocalChatChange = onIncludeSavedMemoriesInChatChange,
         )
         Row(
             Modifier.fillMaxWidth(),
