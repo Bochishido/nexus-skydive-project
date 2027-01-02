@@ -1,3 +1,24 @@
+## VAI-M1 semantic-click implementation overlay — 2027-01-02
+
+**Implementation PR:** [#64](https://github.com/Bochishido/nexus-skydive-project/pull/64), OPEN / DRAFT.  
+**Branch:** `android/personal-sideload-action-foundation-2027-01-02`.  
+**Base:** PR #57 head `e0a18f5487dd8744628c0642a4b126b29850aa7b`.  
+**Tracking:** [Issue #63](https://github.com/Bochishido/nexus-skydive-project/issues/63).  
+**Current status:** IMPLEMENTED IN SOURCE; exact-head verification pending. NOT DEVICE-QUALIFIED.
+
+The first bounded action slice introduces a single `click_accessible_element` local-model proposal:
+- The model receives a user-requested, in-memory screen snapshot including exact non-sensitive target path and accessibility class identifiers; editable/password values remain withheld.
+- The proposal is bound to observation ID, package, exact tree path, label and class.
+- The existing armed ExecutionGate and a separate one-shot approval are required. Approval has a 30-second monotonic deadline and is invalidated by dispatch-epoch changes.
+- The AccessibilityService queues one approved click until the exact named app becomes foreground, then re-resolves that exact node and checks its current label, class, bounds, visibility, enabled/clickable state and non-sensitive status before one `ACTION_CLICK`.
+- The queued action is durably journaled before the service is allowed to dispatch. Process restart, service disconnect, emergency stop or deadline expiry never replays it.
+- There is no coordinate fallback, ancestor fallback, arbitrary swipe/type, credential entry, messaging, publishing, purchase, transfer, deletion or system-permission bypass.
+- Android acceptance is `ACCEPTED_UNVERIFIED`, never task completion. A fresh observation/postcondition check is required before claiming success.
+
+**Verification boundary:** exact-head Android JVM/lint/ARM64 build, Android 15 emulator service tests, Node CI, security analysis, guardrails and screenshot review are pending. Physical HONOR ALI-AN00/MagicOS 9, real cross-app action behavior and local-model inference remain NOT RUN. No phone installation, merge, production signing or release occurred.
+
+---
+
 ## Owner distribution decision overlay — 2027-01-02
 
 The owner has selected **private, personal-use APK sideloading** as the current product distribution scope. Google Play submission is not planned for this build. This resolves the earlier owner question about choosing Play versus private distribution; historical entries below that say "distribution route owner decision required" are superseded for the current scope.

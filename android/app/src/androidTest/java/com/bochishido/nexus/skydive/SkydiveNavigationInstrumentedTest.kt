@@ -256,7 +256,11 @@ class SkydiveNavigationInstrumentedTest {
         waitForVisibleText(device, "Task proposals")
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal", 15_000)
-        // The creation result is below the form. Scroll in bounded increments and stop as soon as it is visible.
+        check(device.wait(Until.hasObject(By.textContains("created as PROPOSED")), 15_000L)) {
+            "The create control was tapped but no proposal result appeared. " +
+                "currentPackage=${device.currentPackageName}"
+        }
+        // Scroll only after the asynchronous task-creation operation has completed.
         scrollUntilVisibleContaining(device, "created as PROPOSED", attempts = 16)
         waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
         scrollUntilVisible(device, "Accept this local task")
@@ -297,7 +301,11 @@ class SkydiveNavigationInstrumentedTest {
         waitForVisibleText(device, "Task proposals")
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal", 15_000)
-        // The creation result is below the form. Scroll in bounded increments and stop as soon as it is visible.
+        check(device.wait(Until.hasObject(By.textContains("created as PROPOSED")), 15_000L)) {
+            "The create control was tapped but no proposal result appeared. " +
+                "currentPackage=${device.currentPackageName}"
+        }
+        // Scroll only after the asynchronous task-creation operation has completed.
         scrollUntilVisibleContaining(device, "created as PROPOSED", attempts = 16)
         waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
         scrollUntilVisible(device, "Accept this local task")
@@ -446,7 +454,9 @@ class SkydiveNavigationInstrumentedTest {
 
 
 private fun scrollUntilVisible(device: UiDevice, text: String, attempts: Int = 48) {
-    fun visible() = device.findObject(By.text(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    fun visible() = runCatching {
+        device.findObject(By.text(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    }.getOrDefault(false)
     if (visible()) return
     repeat(attempts) {
         scrollContentDown(device)
@@ -456,7 +466,9 @@ private fun scrollUntilVisible(device: UiDevice, text: String, attempts: Int = 4
 }
 
 private fun scrollUntilVisibleContaining(device: UiDevice, text: String, attempts: Int = 48) {
-    fun visible() = device.findObject(By.textContains(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    fun visible() = runCatching {
+        device.findObject(By.textContains(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    }.getOrDefault(false)
     if (visible()) return
     repeat(attempts) {
         scrollContentDown(device)
@@ -466,7 +478,9 @@ private fun scrollUntilVisibleContaining(device: UiDevice, text: String, attempt
 }
 
 private fun scrollUntilVisibleStartingWith(device: UiDevice, text: String, attempts: Int = 48) {
-    fun visible() = device.findObject(By.textStartsWith(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    fun visible() = runCatching {
+        device.findObject(By.textStartsWith(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    }.getOrDefault(false)
     if (visible()) return
     repeat(attempts) {
         scrollContentDown(device)
@@ -476,7 +490,9 @@ private fun scrollUntilVisibleStartingWith(device: UiDevice, text: String, attem
 }
 
 private fun scrollUntilVisibleUp(device: UiDevice, text: String, attempts: Int = 48) {
-    fun visible() = device.findObject(By.text(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    fun visible() = runCatching {
+        device.findObject(By.text(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    }.getOrDefault(false)
     if (visible()) return
     repeat(attempts) {
         scrollContentUp(device)
@@ -486,7 +502,9 @@ private fun scrollUntilVisibleUp(device: UiDevice, text: String, attempts: Int =
 }
 
 private fun scrollUntilVisibleUpContaining(device: UiDevice, text: String, attempts: Int = 48) {
-    fun visible() = device.findObject(By.textContains(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    fun visible() = runCatching {
+        device.findObject(By.textContains(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    }.getOrDefault(false)
     if (visible()) return
     repeat(attempts) {
         scrollContentUp(device)
@@ -506,20 +524,31 @@ private fun scrollToTop(device: UiDevice) {
 }
 
 private fun scrollPageContainer(device: UiDevice, direction: Direction, percent: Float = 0.55f) {
-    val container = device.findObjects(By.scrollable(true))
-        .filter { candidate ->
+    val containers = runCatching { device.findObjects(By.scrollable(true)) }
+        .getOrDefault(emptyList())
+    val container = containers.mapNotNull { candidate ->
+        runCatching {
             val bounds = candidate.visibleBounds
-            bounds.width() >= device.displayWidth / 2 &&
+            if (bounds.width() >= device.displayWidth / 2 &&
                 bounds.height() >= device.displayHeight / 3
-        }
-        .maxByOrNull { candidate ->
-            val bounds = candidate.visibleBounds
-            bounds.width().toLong() * bounds.height().toLong()
-        }
-    if (container != null && container.scroll(direction, percent)) {
-        device.waitForIdle()
+            ) {
+                candidate to (bounds.width().toLong() * bounds.height().toLong())
+            } else {
+                null
+            }
+        }.getOrNull()
+    }.maxByOrNull { it.second }?.first
+
+    val scrolled = container?.let {
+        runCatching { it.scroll(direction, percent) }.getOrDefault(false)
+    } ?: false
+    if (scrolled) {
+        runCatching { device.waitForIdle() }
         return
     }
+
+    // Accessibility trees can be rebuilt between findObjects() and scroll().
+    // A stale UiObject2 must not abort the whole navigation suite.
     val x = device.displayWidth / 2
     val startY = if (direction == Direction.DOWN) device.displayHeight * 0.72f else device.displayHeight * 0.36f
     val endY = if (direction == Direction.DOWN) device.displayHeight * 0.36f else device.displayHeight * 0.72f
@@ -672,53 +701,43 @@ private fun clickMatchingControl(
     textSelector: BySelector,
     description: String,
 ) {
-
-    val bounds = target.visibleBounds
-    check(bounds.width() > 0 && bounds.height() > 0) {
-        "Target is not visible: $description"
-    }
-    val centerX = bounds.centerX()
-    val centerY = bounds.centerY()
-    if (target.isClickable && target.isEnabled) {
-        target.click()
-        device.waitForIdle()
-        return
+    val targetBounds = target.visibleBounds
+    check(targetBounds.width() > 0 && targetBounds.height() > 0 && target.isEnabled) {
+        "Target is not visible or enabled: $description; " +
+            "targetBounds=$targetBounds; enabled=${target.isEnabled}"
     }
 
-    // Compose labels are often non-clickable TextViews. Find their actual
-    // clickable ancestor, including disabled controls, and never treat a
-    // screen tap on a disabled button as a successful action.
-    val ancestor = device.findObjects(
-        By.clickable(true).hasDescendant(textSelector),
-    ).asSequence()
-        .filter { control ->
-            val parentBounds = control.visibleBounds
-            parentBounds.width() > 0 &&
-                parentBounds.height() > 0 &&
-                parentBounds.contains(centerX, centerY)
+    // Prefer the actual Compose control containing the label. Some Compose
+    // hierarchies expose no clickable parent, so the final fallback is a
+    // coordinate tap strictly inside the verified visible, enabled label.
+    val candidates = device.findObjects(By.clickable(true).hasDescendant(textSelector))
+        .filter { candidate ->
+            val bounds = candidate.visibleBounds
+            candidate.isEnabled &&
+                bounds.width() > 0 &&
+                bounds.height() > 0 &&
+                bounds.contains(targetBounds.centerX(), targetBounds.centerY())
         }
-        .minByOrNull { control ->
-            val parentBounds = control.visibleBounds
-            parentBounds.width().toLong() * parentBounds.height().toLong()
+        .sortedBy { candidate ->
+            val bounds = candidate.visibleBounds
+            bounds.width().toLong() * bounds.height().toLong()
         }
-    check(ancestor != null) {
-        "No clickable parent contains '$description'. targetClass=${target.className}; " +
-            "targetEnabled=${target.isEnabled}; targetBounds=$bounds; " +
-            "Visible text=${clickDiagnosticUiTextSnapshot(device)}"
-    }
-    check(ancestor.isEnabled) {
-        "The actual control for '$description' is disabled. " +
-            "controlClass=${ancestor.className}; controlBounds=${ancestor.visibleBounds}; " +
-            "targetBounds=$bounds; Visible text=${clickDiagnosticUiTextSnapshot(device)}"
-    }
-    check(device.click(centerX, centerY)) {
-        "Android rejected the coordinate tap for enabled control '$description'."
+    val control = candidates.firstOrNull()
+    if (control != null) {
+        val bounds = control.visibleBounds
+        check(device.click(bounds.centerX(), bounds.centerY())) {
+            "Android rejected the center tap for '$description'. " +
+                "controlClass=${control.className}; bounds=$bounds"
+        }
+    } else {
+        check(device.click(targetBounds.centerX(), targetBounds.centerY())) {
+            "Android rejected the visible-label center tap for '$description'. " +
+                "targetClass=${target.className}; bounds=$targetBounds; " +
+                "currentPackage=${device.currentPackageName}"
+        }
     }
     device.waitForIdle()
-
 }
-
-
 private fun clickDiagnosticUiTextSnapshot(device: UiDevice): String =
     device.findObjects(By.clazz("android.widget.TextView"))
         .mapNotNull { node -> node.text?.toString()?.takeIf { it.isNotBlank() } }

@@ -89,6 +89,119 @@ class ScreenObservationPolicyTest {
         assertFalse(ScreenObservationPolicy.isFresh(s, 2_000, expectedWindowGeneration = 8))
     }
 
+    @Test fun sameVisibleLayoutIgnoresCaptureGenerationButRejectsChangedPage() {
+        val original = ScreenObservationPolicy.create(
+            "com.example.app", 1_000, 3,
+            listOf(candidate("0", "Settings"), candidate("0.1", "Profile")),
+        )
+        val identicalOnReturn = ScreenObservationPolicy.create(
+            "com.example.app", 4_000, 12,
+            listOf(candidate("0", "Settings"), candidate("0.1", "Profile")),
+        )
+        val changedPage = ScreenObservationPolicy.create(
+            "com.example.app", 4_000, 12,
+            listOf(candidate("0", "Settings"), candidate("0.1", "Delete account")),
+        )
+        val changedControlRole = ScreenObservationPolicy.create(
+            "com.example.app", 4_000, 12,
+            listOf(
+                candidate("0", "Settings"),
+                candidate("0.1", "Profile").copy(isCheckable = true),
+            ),
+        )
+        val truncatedObservation = ScreenObservation(
+            observationId = "com.example.app:12:4000",
+            packageName = "com.example.app",
+            capturedAtElapsedRealtimeMs = 4_000,
+            windowGeneration = 12,
+            nodes = identicalOnReturn.nodes,
+            truncated = true,
+        )
+        val changedBounds = ScreenObservationPolicy.create(
+            "com.example.app", 4_000, 12,
+            listOf(
+                candidate("0", "Settings"),
+                ScreenNodeCandidate(
+                    targetKey = "0.1",
+                    className = "android.widget.Button",
+                    depth = 0,
+                    bounds = ScreenBounds(2, 2, 31, 40),
+                    text = "Profile",
+                    isClickable = true,
+                ),
+            ),
+        )
+
+        assertTrue(ScreenObservationPolicy.hasSameVisibleLayout(original, identicalOnReturn))
+        assertFalse(ScreenObservationPolicy.hasSameVisibleLayout(original, truncatedObservation))
+        assertFalse(ScreenObservationPolicy.hasSameVisibleLayout(original, changedPage))
+        assertFalse(ScreenObservationPolicy.hasSameVisibleLayout(original, changedControlRole))
+        assertFalse(ScreenObservationPolicy.hasSameVisibleLayout(original, changedBounds))
+        assertFalse(
+            ScreenObservationPolicy.hasSameVisibleLayout(
+                original,
+                ScreenObservationPolicy.create("com.other.app", 4_000, 12,
+                    listOf(candidate("0", "Settings"), candidate("0.1", "Profile"))),
+            ),
+        )
+    }
+
+    @Test fun displayAndLocalChatExposeExactSemanticTargetIdentifiers() {
+        val s = ScreenObservationPolicy.create(
+            "com.example.app", 1_000, 9,
+            listOf(candidate("0.1.2", "Settings")),
+        )
+        val display = ScreenObservationPolicy.formatForDisplay(s)
+        val prompt = ScreenObservationPolicy.formatForLocalChat(s)
+
+        assertTrue(display.contains("Observation: com.example.app:9:1000"))
+        assertTrue(display.contains("[target=0.1.2; class=android.widget.Button]"))
+        assertTrue(display.contains("[clickable]"))
+        assertTrue(prompt.contains("com.example.app:9:1000"))
+        assertTrue(prompt.contains("target=0.1.2"))
+        assertTrue(prompt.contains("android.widget.Button"))
+    }
+
+    @Test fun clickableContainerMayUseOneUniqueSafeDescendantLabel() {
+        assertEquals(
+            "Display",
+            ScreenObservationPolicy.selectActionLabel(null, null, listOf("Display")),
+        )
+        assertEquals(
+            "",
+            ScreenObservationPolicy.selectActionLabel(null, null, listOf("Display", "Brightness and display")),
+        )
+        assertEquals(
+            "Settings",
+            ScreenObservationPolicy.selectActionLabel("Settings", null, listOf("Display", "Apps")),
+        )
+    }
+
+    @Test fun visibleLabelFallsBackToContentDescriptionWhenTextIsBlank() {
+        val observation = ScreenObservationPolicy.create(
+            "com.example.app",
+            1_000,
+            1,
+            listOf(
+                ScreenNodeCandidate(
+                    targetKey = "0.1",
+                    className = "android.widget.Button",
+                    depth = 1,
+                    bounds = ScreenBounds(10, 20, 110, 70),
+                    text = "   ",
+                    contentDescription = "Settings",
+                    isClickable = true,
+                    isVisibleToUser = true,
+                ),
+            ),
+        )
+        assertEquals("Settings", observation.nodes.single().label)
+        assertEquals(
+            "Settings",
+            ScreenObservationPolicy.sanitizeVisibleLabel("   ", "Settings"),
+        )
+    }
+
     @Test fun localChatDraftMarksScreenTextAsUntrustedAndStaysBounded() {
         val s = ScreenObservationPolicy.create(
             "com.example.app", 1_000, 1,

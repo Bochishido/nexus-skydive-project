@@ -1,3 +1,9 @@
+## 2027-01-02 owner decision and next implementation
+
+NEXUS/Karen is intended **for personal use**, privately sideloaded to the owner's own Android phone, not Google Play/public distribution. Read [ADR-0002 — Private personal-use sideload distribution](docs/voice-access-intelligence/ADR-0002-PRIVATE-SIDELOAD-DISTRIBUTION.md). Android permission/consent, Accessibility enablement, foreground service, MediaProjection, privacy, secure-surface and emergency-stop rules remain mandatory.
+
+Current implementation branch: `android/personal-sideload-action-foundation-2027-01-02`. Tracking issue: [#63](https://github.com/Bochishido/nexus-skydive-project/issues/63). The first action is a bounded, snapshot-bound semantic click; exact-head CI and HONOR testing are still pending. PR #57 stays open/draft/unchanged. No installation, merge, signing or release is authorized.
+
 ## Latest verified milestone checkpoint — 2027-01-01 (Android 15 emulator PASS)
 
 This checkpoint supersedes earlier acceptance snapshots below. Previous document content and history are preserved.

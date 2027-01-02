@@ -167,10 +167,17 @@ run_instrumentation_suite() {
 
   echo "=== Android instrumentation suite: $suite_name ($class_name) ==="
   set +e
-  adb shell am instrument -w -r -e class "$class_name" \
-    "$test_package/androidx.test.runner.AndroidJUnitRunner" > "$output_file" 2>&1
-  command_exit=$?
+  if timeout --signal=TERM --kill-after=10s 300s \
+    adb shell am instrument -w -r -e class "$class_name" \
+      "$test_package/androidx.test.runner.AndroidJUnitRunner" > "$output_file" 2>&1; then
+    command_exit=0
+  else
+    command_exit=$?
+  fi
   set -e
+  if [[ "$command_exit" -eq 124 || "$command_exit" -eq 137 ]]; then
+    echo "INSTRUMENTATION_TIMEOUT[$suite_name]=300s"
+  fi
   cat "$output_file" | tee -a "$evidence_dir/instrumentation-output.txt"
   python3 "$workspace/scripts/ci/instrumentation-to-junit.py" "$output_file" "$xml_file"
 
@@ -184,6 +191,7 @@ run_instrumentation_suite() {
 }
 
 run_instrumentation_suite navigation "com.bochishido.nexus.skydive.SkydiveNavigationInstrumentedTest" "00-home.jpg,01-overview.jpg,02-tasks.jpg,03-activity.jpg,04-settings.jpg,20-new-local-task-section-below-fixed-header.jpg,21-local-task-records-above-navigation.jpg,05-device-self-test-report-preview.jpg,06-device-self-test-sharesheet.jpg,07-device-self-test.jpg,09-approvals.jpg"
+run_instrumentation_suite accessibility-semantic-click "com.bochishido.nexus.skydive.accessibility.AccessibilityClickInstrumentedTest"
 run_instrumentation_suite permission-denied "com.bochishido.nexus.skydive.PermissionDeniedInstrumentedTest" "15-microphone-permission-denied.jpg,16-camera-permission-denied.jpg,17-self-test-records-denied-permissions.jpg"
 run_instrumentation_suite yuv-jpeg-encoding "com.bochishido.nexus.skydive.camera.Yuv420888JpegEncoderInstrumentedTest"
 
@@ -263,7 +271,7 @@ suite = ET.Element("testsuite", {
     "errors": "0",
     "skipped": "0",
 })
-for name in ("navigation", "permission-denied", "yuv-jpeg-encoding", "live-video-model-bridge", "emergency-stop", "process-recovery-prepare", "process-recovery-verify", "github-report-credentials"):
+for name in ("navigation", "accessibility-semantic-click", "permission-denied", "yuv-jpeg-encoding", "live-video-model-bridge", "emergency-stop", "process-recovery-prepare", "process-recovery-verify", "github-report-credentials"):
     path = root_dir / f"instrumentation-{name}-results.xml"
     if not path.is_file():
         continue
@@ -284,8 +292,8 @@ print(
     f"tests={suite.get('tests')} failures={suite.get('failures')} "
     f"errors={suite.get('errors')} skipped={suite.get('skipped')}"
 )
-if int(suite.get("tests", "0")) != 12:
-    raise SystemExit("Expected exactly twelve Android instrumentation tests")
+if int(suite.get("tests", "0")) != 13:
+    raise SystemExit("Expected exactly thirteen Android instrumentation tests")
 if any(int(suite.get(field, "0")) for field in ("failures", "errors")):
     raise SystemExit("Android instrumentation failures or errors remain")
 PY

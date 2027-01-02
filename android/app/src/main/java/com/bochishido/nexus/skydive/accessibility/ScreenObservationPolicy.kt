@@ -18,12 +18,17 @@ data class ScreenNodeCandidate(
     val isFocusable: Boolean = false,
     val isScrollable: Boolean = false,
     val isVisibleToUser: Boolean = true,
+    val isCheckable: Boolean = false,
+    val isChecked: Boolean = false,
+    val isLongClickable: Boolean = false,
 )
 
 data class ScreenNodeObservation(
     val targetKey: String, val label: String, val className: String, val depth: Int,
     val bounds: ScreenBounds?, val isClickable: Boolean, val isFocusable: Boolean,
     val isScrollable: Boolean, val isSensitive: Boolean,
+    val isCheckable: Boolean = false, val isChecked: Boolean = false,
+    val isLongClickable: Boolean = false,
 )
 
 data class ScreenObservation(
@@ -64,9 +69,7 @@ object ScreenObservationPolicy {
             val label = when {
                 candidate.isPassword -> "[password value omitted]"
                 candidate.isEditable -> "[editable value omitted]"
-                else -> sanitizeLabel(candidate.text).ifBlank {
-                    sanitizeLabel(candidate.contentDescription)
-                }
+                else -> sanitizeVisibleLabel(candidate.text, candidate.contentDescription)
             }
             if (label.isBlank() && !candidate.isClickable &&
                 !candidate.isFocusable && !candidate.isScrollable
@@ -85,8 +88,18 @@ object ScreenObservationPolicy {
             }
             totalCharacters += cost
             nodes += ScreenNodeObservation(
-                safeTarget, safeLabel, safeClass, candidate.depth, candidate.bounds,
-                candidate.isClickable, candidate.isFocusable, candidate.isScrollable, sensitive,
+                targetKey = safeTarget,
+                label = safeLabel,
+                className = safeClass,
+                depth = candidate.depth,
+                bounds = candidate.bounds,
+                isClickable = candidate.isClickable,
+                isFocusable = candidate.isFocusable,
+                isScrollable = candidate.isScrollable,
+                isSensitive = sensitive,
+                isCheckable = candidate.isCheckable,
+                isChecked = candidate.isChecked,
+                isLongClickable = candidate.isLongClickable,
             )
         }
         return ScreenObservation(
@@ -94,6 +107,22 @@ object ScreenObservationPolicy {
             safePackage, capturedAtElapsedRealtimeMs, windowGeneration, nodes.toList(), truncated,
         )
     }
+
+    /**
+     * Confirms that the same bounded, privacy-filtered visible tree is still
+     * present. Observation time and window-generation IDs intentionally differ
+     * when the user leaves an app and returns to it; visible node identity,
+     * labels, bounds and affordances must still match exactly.
+     */
+    fun hasSameVisibleLayout(
+        expected: ScreenObservation,
+        current: ScreenObservation,
+    ): Boolean =
+        expected.packageName == current.packageName &&
+            expected.nodes.isNotEmpty() &&
+            !expected.truncated &&
+            !current.truncated &&
+            expected.nodes == current.nodes
 
     fun isFresh(
         observation: ScreenObservation,
@@ -119,8 +148,13 @@ object ScreenObservationPolicy {
         observation.nodes.forEach { node ->
             append("  ".repeat((node.depth + 1).coerceAtMost(MAX_DEPTH + 1)))
             append("• ").append(node.label)
+            append(" [target=").append(node.targetKey)
+                .append("; class=").append(node.className).append(']')
             if (node.isClickable) append(" [clickable]")
             if (node.isScrollable) append(" [scrollable]")
+            if (node.isCheckable) append(" [checkable]")
+            if (node.isChecked) append(" [checked]")
+            if (node.isLongClickable) append(" [long-clickable]")
             if (node.isSensitive) append(" [value withheld]")
             node.bounds?.let {
                 append(" @ ").append(it.left).append(',').append(it.top)
@@ -141,7 +175,29 @@ object ScreenObservationPolicy {
         return header + formatForDisplay(observation).take(budget) + footer
     }
 
-    private fun sanitizeLabel(value: String?): String {
+    internal fun sanitizeVisibleLabel(text: String?, contentDescription: String?): String =
+        sanitizeLabel(text).ifBlank { sanitizeLabel(contentDescription) }
+
+    /**
+     * A clickable container may expose its accessible name on one descendant
+     * TextView instead of on the container. Accept only a single unique,
+     * non-sensitive descendant label; ambiguous multi-label containers remain
+     * unnamed and therefore cannot be selected for action.
+     */
+    internal fun selectActionLabel(
+        text: String?,
+        contentDescription: String?,
+        descendantLabels: Iterable<String>,
+    ): String {
+        sanitizeVisibleLabel(text, contentDescription).takeIf { it.isNotBlank() }?.let { return it }
+        val labels = descendantLabels.map(::sanitizeLabel)
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(2)
+        return labels.singleOrNull().orEmpty()
+    }
+
+    internal fun sanitizeLabel(value: String?): String {
         if (value.isNullOrBlank()) return ""
         return UntrustedTextPolicy.stripBidiFormattingControls(value)
             .filter { !it.isISOControl() }

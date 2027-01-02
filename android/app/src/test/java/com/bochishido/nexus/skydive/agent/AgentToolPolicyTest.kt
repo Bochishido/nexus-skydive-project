@@ -8,6 +8,14 @@ class AgentToolPolicyTest {
         AgentToolPolicy.parse(name, args)
 
     @Test
+    fun directToolApprovalDeadlineUsesMonotonicThirtySecondExpiry() {
+        assertEquals(31_000L, AgentToolApprovalPolicy.expiryAt(1_000L))
+        assertFalse(AgentToolApprovalPolicy.isExpired(31_000L, 30_999L))
+        assertTrue(AgentToolApprovalPolicy.isExpired(31_000L, 31_000L))
+        assertTrue(AgentToolApprovalPolicy.isExpired(31_000L, 31_001L))
+    }
+
+    @Test
     fun allowsKnownNoArgumentTools() {
         val names = listOf(
             "request_screen_observation",
@@ -17,6 +25,41 @@ class AgentToolPolicyTest {
         )
         names.forEach { assertNotNull(parse(it)) }
         assertFalse(parse(names.first())!!.requiresArmedSession)
+    }
+
+    @Test
+    fun accessibleClickRequiresExactFreshSemanticSelectorAndArmedSession() {
+        val proposal = parse(
+            "click_accessible_element",
+            mapOf(
+                "observation_id" to "com.example.app:4:10000",
+                "package_name" to "com.example.app",
+                "target_key" to "0.1.2",
+                "expected_label" to "Settings",
+                "expected_class" to "android.widget.Button",
+            ),
+        )
+
+        assertNotNull(proposal)
+        assertTrue(proposal!!.requiresArmedSession)
+        assertEquals("com.example.app", proposal.arguments["package_name"])
+        assertEquals("0.1.2", proposal.arguments["target_key"])
+        assertTrue(proposal.summary.contains("Settings"))
+    }
+
+    @Test
+    fun accessibleClickRejectsDangerousLabelsMalformedPathsAndExtraArguments() {
+        val base = mapOf(
+            "observation_id" to "com.example.app:4:10000",
+            "package_name" to "com.example.app",
+            "target_key" to "0.1.2",
+            "expected_label" to "Settings",
+            "expected_class" to "android.widget.Button",
+        )
+        assertNull(parse("click_accessible_element", base + ("expected_label" to "Delete account")))
+        assertNull(parse("click_accessible_element", base + ("target_key" to "0.-1")))
+        assertNull(parse("click_accessible_element", base + ("unexpected" to "extra")))
+        assertNull(parse("click_accessible_element", base + ("expected_label" to 42)))
     }
 
     @Test

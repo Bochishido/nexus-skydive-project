@@ -55,6 +55,29 @@ class AgentActionJournalTest {
     }
 
     @Test
+    fun expiredApprovalIsTerminalAndNeverDispatches() {
+        val file = tempFile()
+        try {
+            val journal = AgentActionJournal(file)
+            val actionId = id()
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.PROPOSED, 100)
+            val expired = journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.EXPIRED, 30_101)
+
+            assertEquals(AgentActionJournalStatus.EXPIRED, expired.last().status)
+            assertTrue(expired.last().summary.contains("expired"))
+            assertEquals(expired, journal.recoverInterrupted(40_000))
+            assertThrows(IllegalArgumentException::class.java) {
+                journal.append(actionId, "click_accessible_element", "com.example.app",
+                    AgentActionJournalStatus.APPROVED, 30_102)
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun proposalAndApprovalWithoutDispatchAreCancelledOnRestart() {
         val file = tempFile()
         try {
@@ -157,6 +180,98 @@ class AgentActionJournalTest {
             assertTrue(accepted.last().summary.contains("observation pending"))
             val recovered = journal.recoverInterrupted(200)
             assertEquals(AgentActionJournalStatus.CANCELLED_AFTER_RESTART, recovered.last().status)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun queuedAccessibilityClickBecomesUnknownAfterProcessRestart() {
+        val file = tempFile()
+        try {
+            val journal = AgentActionJournal(file)
+            val actionId = id()
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.PROPOSED, 100)
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.APPROVED, 101)
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.ACTION_STARTED, 102)
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.ACTION_QUEUED_FOR_TARGET, 103)
+
+            val recovered = journal.recoverInterrupted(200)
+            assertEquals(AgentActionJournalStatus.OUTCOME_UNKNOWN, recovered.last().status)
+            assertTrue(recovered.last().summary.contains("never replayed"))
+            assertEquals(recovered, AgentActionJournal(file).recent())
+            assertThrows(IllegalArgumentException::class.java) {
+                journal.append(actionId, "click_accessible_element", "com.example.app",
+                    AgentActionJournalStatus.ACTION_STARTED, 201)
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun liveQueuedClickCanSurviveActivityRecreationButNotProcessRestart() {
+        val file = tempFile()
+        try {
+            val journal = AgentActionJournal(file)
+            val actionId = id()
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.PROPOSED, 100)
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.APPROVED, 101)
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.ACTION_STARTED, 102)
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.ACTION_QUEUED_FOR_TARGET, 103)
+
+            val duringActivityRecreation = journal.recoverInterrupted(
+                nowEpochMs = 200,
+                preservedApprovalId = actionId,
+            )
+            assertEquals(AgentActionJournalStatus.ACTION_QUEUED_FOR_TARGET,
+                duringActivityRecreation.last().status)
+
+            // A new process has no live AccessibilityService pending ID, so
+            // the same durable queue becomes unknown and is never replayed.
+            val afterProcessRestart = journal.recoverInterrupted(
+                nowEpochMs = 300,
+                preservedApprovalId = null,
+            )
+            assertEquals(AgentActionJournalStatus.OUTCOME_UNKNOWN,
+                afterProcessRestart.last().status)
+            assertTrue(afterProcessRestart.last().summary.contains("never replayed"))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun queuedAccessibilityClickCanOnlyFinishAsUnverifiedOrSafeTerminalResult() {
+        val file = tempFile()
+        try {
+            val journal = AgentActionJournal(file)
+            val actionId = id()
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.PROPOSED, 100)
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.APPROVED, 101)
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.ACTION_STARTED, 102)
+            journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.ACTION_QUEUED_FOR_TARGET, 103)
+            val accepted = journal.append(actionId, "click_accessible_element", "com.example.app",
+                AgentActionJournalStatus.ACCEPTED_UNVERIFIED, 104)
+
+            assertEquals(AgentActionJournalStatus.ACCEPTED_UNVERIFIED, accepted.last().status)
+            assertTrue(accepted.last().summary.contains("not verified"))
+            assertEquals(
+                AgentActionJournalStatus.OUTCOME_UNKNOWN,
+                journal.recoverInterrupted(200).last().status,
+            )
         } finally {
             file.delete()
         }

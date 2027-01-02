@@ -10,15 +10,23 @@ object AgentActionOutcomePolicy {
     fun statusFor(result: String): AgentActionJournalStatus {
         val marker = result.substringBefore(':', missingDelimiterValue = "").trim()
         return when (marker) {
-            "LAUNCH_ACCEPTED" -> AgentActionJournalStatus.ACCEPTED_UNVERIFIED
+            "LAUNCH_ACCEPTED",
+            "ACCESSIBILITY_CLICK_ACCEPTED_UNVERIFIED" -> AgentActionJournalStatus.ACCEPTED_UNVERIFIED
+
             "REQUEST_ARMED" -> AgentActionJournalStatus.ACCEPTED_PENDING_OBSERVATION
+            "ACCESSIBILITY_CLICK_QUEUED" -> AgentActionJournalStatus.ACTION_QUEUED_FOR_TARGET
+
             "OBSERVATION_READ",
             "STATUS_READ",
             "CLEARED" -> AgentActionJournalStatus.COMPLETED
+
             "BLOCKED",
             "NOT_EXECUTED",
             "LAUNCH_FAILED",
+            "ACCESSIBILITY_CLICK_FAILED",
+            "ACCESSIBILITY_CLICK_NOT_EXECUTED",
             "NO_OBSERVATION" -> AgentActionJournalStatus.FAILED
+
             else -> AgentActionJournalStatus.OUTCOME_UNKNOWN
         }
     }
