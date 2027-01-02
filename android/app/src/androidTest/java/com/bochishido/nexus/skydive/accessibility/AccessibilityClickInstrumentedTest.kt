@@ -212,13 +212,16 @@ class AccessibilityClickInstrumentedTest {
             val observationReady = waitUntil(8_000L) {
                 ScreenObservationStore.latest(SystemClock.elapsedRealtime()) != null
             }
+            val enabledServices = context
+                .getSystemService(AccessibilityManager::class.java)
+                .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+                .map { it.id }
             assertTrue(
                 "Android Settings did not produce a bounded screen observation. " +
                     "currentPackage=${device.currentPackageName}; " +
                     "storeStatus=${ScreenObservationStore.status(SystemClock.elapsedRealtime())}; " +
                     "serviceConnected=${SkydiveAccessibilityService.instance != null}; " +
-                    "enabledServices=${context.getSystemService(AccessibilityManager::class.java) " +
-                        ".getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK).map { it.id }}",
+                    "enabledServices=$enabledServices",
                 observationReady,
             )
             val observation = ScreenObservationStore.latest(SystemClock.elapsedRealtime())
