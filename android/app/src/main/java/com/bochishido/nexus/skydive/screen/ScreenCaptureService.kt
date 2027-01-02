@@ -242,12 +242,16 @@ class ScreenCaptureService : Service() {
                 lastAcceptedFrameAtNs = null
             }
         } catch (failure: Exception) {
-            // Restore the old identity if the new surface could not be installed.
-            val restored = captureReaderFence.replaceReader(sessionId, replacement, oldReader)
-            if (restored) {
-                synchronized(captureSessionLock) {
-                    if (captureSessionId == sessionId && !stopping) imageReader = oldReader
-                }
+            // Restore the reader field and identity under the same lock. If the session
+            // has already ended or been replaced, neither reader remains eligible.
+            val restored = synchronized(captureSessionLock) {
+                val didRestore = captureReaderFence.replaceReader(sessionId, replacement, oldReader)
+                if (didRestore) imageReader = oldReader
+                didRestore
+            }
+            if (!restored) {
+                runCatching { oldReader.setOnImageAvailableListener(null, null) }
+                runCatching { oldReader.close() }
             }
             replacement.setOnImageAvailableListener(null, null)
             replacement.close()
