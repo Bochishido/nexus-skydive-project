@@ -12,7 +12,7 @@ data class MemorySource(
     val title: String,
     val url: String? = null,
     val publishedAtEpochMs: Long? = null,
-    val retrievedAtEpochMs: Long? = null,
+    val attachedAtEpochMs: Long? = null,
     /** A user attestation, not independent verification of the cited source. */
     val userReviewed: Boolean = false,
 )
