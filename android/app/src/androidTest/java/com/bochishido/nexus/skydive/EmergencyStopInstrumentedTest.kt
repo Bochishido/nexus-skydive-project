@@ -1,10 +1,12 @@
 package com.bochishido.nexus.skydive
 
+import android.Manifest
 import android.app.UiAutomation
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.os.ParcelFileDescriptor
 import android.view.accessibility.AccessibilityManager
+import android.provider.Settings
 import com.bochishido.nexus.skydive.accessibility.SkydiveAccessibilityService
 import com.bochishido.nexus.skydive.runtime.ExecutionGate
 
@@ -29,20 +31,20 @@ class EmergencyStopInstrumentedTest {
         val originalUiAutomationFlags = configurator.getUiAutomationFlags()
         val testUiAutomationFlags = originalUiAutomationFlags or
             UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
-
+        val uiAutomation: UiAutomation
         configurator.setUiAutomationFlags(testUiAutomationFlags)
+        uiAutomation = checkNotNull(instrumentation.getUiAutomation(testUiAutomationFlags)) {
+            "UiAutomation could not connect with AccessibilityServices unsuppressed."
+        }
 
+        val resolver = instrumentation.targetContext.contentResolver
         var previousEnabledServices: String? = null
-        var previousAccessibilityEnabled = "0"
+        var previousAccessibilityEnabled: String? = null
         var previousSettingsCaptured = false
 
         try {
-            // Do not use uiAutomator { } here: UiAutomatorTestScope eagerly acquires a
-            // default UiAutomation before the lambda runs. Configure the connection first.
-            checkNotNull(instrumentation.getUiAutomation(testUiAutomationFlags)) {
-                "UiAutomation could not connect with AccessibilityServices unsuppressed."
-            }
-
+            // UiAutomation must be configured before UiDevice is created: the
+            // uiAutomator {} DSL eagerly acquires a default automation connection.
             val device = UiDevice.getInstance(instrumentation)
             val component = ComponentName(
                 instrumentation.targetContext,
@@ -56,41 +58,58 @@ class EmergencyStopInstrumentedTest {
                     "component=$component installedServices=$installedServiceIds"
             }
 
-            previousEnabledServices = shell(
-                instrumentation,
-                "settings get secure enabled_accessibility_services",
-            ).trim().takeUnless { it == "null" }
-            previousAccessibilityEnabled = shell(
-                instrumentation,
-                "settings get secure accessibility_enabled",
-            ).trim().takeUnless { it == "null" }.orEmpty().ifBlank { "0" }
+            previousEnabledServices = Settings.Secure.getString(
+                resolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            )
+            previousAccessibilityEnabled = Settings.Secure.getString(
+                resolver,
+                Settings.Secure.ACCESSIBILITY_ENABLED,
+            )
             previousSettingsCaptured = true
 
             SkydiveTestAppLauncher.launch(instrumentation.targetContext, device)
 
-            // Preserve any services already enabled on the emulator while adding NEXUS.
+            // Secure settings are writable only under a privileged identity. Adopt
+            // only WRITE_SECURE_SETTINGS for the setting changes; do not grant all
+            // shell permissions to this instrumentation test.
             val mergedServices = (previousEnabledServices.orEmpty().split(':') + component)
                 .filter { it.isNotBlank() }
                 .distinct()
                 .joinToString(":")
-            shell(
-                instrumentation,
-                "settings put secure enabled_accessibility_services '$mergedServices'",
-            )
-            shell(instrumentation, "settings put secure accessibility_enabled 1")
-
-            val persistedServices = shell(
-                instrumentation,
-                "settings get secure enabled_accessibility_services",
-            ).split(':').filter { it.isNotBlank() }
-            val persistedAccessibilityEnabled = shell(
-                instrumentation,
-                "settings get secure accessibility_enabled",
-            ).trim()
-            check(component in persistedServices && persistedAccessibilityEnabled == "1") {
-                "Accessibility settings did not persist. component=$component " +
-                    "persistedServices=$persistedServices " +
-                    "accessibilityEnabled=$persistedAccessibilityEnabled"
+            uiAutomation.adoptShellPermissionIdentity(Manifest.permission.WRITE_SECURE_SETTINGS)
+            try {
+                val servicesWritten = Settings.Secure.putString(
+                    resolver,
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                    mergedServices,
+                )
+                val accessibilityWritten = Settings.Secure.putString(
+                    resolver,
+                    Settings.Secure.ACCESSIBILITY_ENABLED,
+                    "1",
+                )
+                val persistedServices = Settings.Secure.getString(
+                    resolver,
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                ).orEmpty().split(':').filter { it.isNotBlank() }
+                val persistedAccessibilityEnabled = Settings.Secure.getString(
+                    resolver,
+                    Settings.Secure.ACCESSIBILITY_ENABLED,
+                )
+                check(
+                    servicesWritten &&
+                        accessibilityWritten &&
+                        component in persistedServices &&
+                        persistedAccessibilityEnabled == "1"
+                ) {
+                    "Accessibility settings did not persist. " +
+                        "servicesWritten=$servicesWritten accessibilityWritten=$accessibilityWritten " +
+                        "component=$component persistedServices=$persistedServices " +
+                        "accessibilityEnabled=$persistedAccessibilityEnabled"
+                }
+            } finally {
+                uiAutomation.dropShellPermissionIdentity()
             }
 
             val connected = waitUntil(30_000L) {
@@ -106,8 +125,6 @@ class EmergencyStopInstrumentedTest {
                 error(
                     "The emulator AccessibilityService did not connect. " +
                         "component=$component installedServices=$installedServiceIds " +
-                        "persistedServices=$persistedServices " +
-                        "accessibilityEnabled=$persistedAccessibilityEnabled " +
                         "managerServices=$managerServices " +
                         "automationFlags=$testUiAutomationFlags"
                 )
@@ -154,15 +171,11 @@ class EmergencyStopInstrumentedTest {
             }
             clickVisibleText(device, "Create local task proposal", 15_000)
             device.waitForIdle()
-            // The task result is lower on the scrollable Tasks page, after the
-            // proposal and task-record cards. Scroll to it rather than assuming it
-            // remains in the accessibility tree while off-screen.
             scrollUntilVisibleContaining(device, "created as PROPOSED", attempts = 48)
             waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
             captureEvidence(device, instrumentation, "10-local-task-create-result.jpg")
             scrollUntilVisible(device, "Accept this local task")
             clickVisibleText(device, "Accept this local task", 15_000)
-            // Acceptance is confirmed by the next actionable state, not a transient status sentence.
             scrollUntilVisibleStartingWith(device, "Request approval for:")
             clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
             scrollToTop(device)
@@ -190,18 +203,37 @@ class EmergencyStopInstrumentedTest {
             ExecutionGate.emergencyStop()
             try {
                 if (previousSettingsCaptured) {
-                    if (previousEnabledServices == null) {
-                        shell(instrumentation, "settings delete secure enabled_accessibility_services")
-                    } else {
-                        shell(
-                            instrumentation,
-                            "settings put secure enabled_accessibility_services '$previousEnabledServices'",
+                    // Restore the exact prior values, including null/unset state.
+                    uiAutomation.adoptShellPermissionIdentity(Manifest.permission.WRITE_SECURE_SETTINGS)
+                    try {
+                        val servicesRestored = Settings.Secure.putString(
+                            resolver,
+                            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                            previousEnabledServices,
                         )
+                        val accessibilityRestored = Settings.Secure.putString(
+                            resolver,
+                            Settings.Secure.ACCESSIBILITY_ENABLED,
+                            previousAccessibilityEnabled,
+                        )
+                        check(servicesRestored && accessibilityRestored) {
+                            "Could not restore the emulator's previous accessibility settings."
+                        }
+                        check(
+                            Settings.Secure.getString(
+                                resolver,
+                                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                            ) == previousEnabledServices &&
+                                Settings.Secure.getString(
+                                    resolver,
+                                    Settings.Secure.ACCESSIBILITY_ENABLED,
+                                ) == previousAccessibilityEnabled
+                        ) {
+                            "Restored accessibility settings do not match their previous values."
+                        }
+                    } finally {
+                        uiAutomation.dropShellPermissionIdentity()
                     }
-                    shell(
-                        instrumentation,
-                        "settings put secure accessibility_enabled $previousAccessibilityEnabled",
-                    )
                 }
             } finally {
                 // Restore the test runner's original UiAutomation connection mode.
