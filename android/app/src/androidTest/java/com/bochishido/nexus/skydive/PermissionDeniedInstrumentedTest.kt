@@ -226,50 +226,47 @@ private fun clickMatchingControl(
     textSelector: BySelector,
     description: String,
 ) {
-
-    val bounds = target.visibleBounds
-    check(bounds.width() > 0 && bounds.height() > 0) {
+    val targetBounds = target.visibleBounds
+    check(targetBounds.width() > 0 && targetBounds.height() > 0) {
         "Target is not visible: $description"
     }
-    val centerX = bounds.centerX()
-    val centerY = bounds.centerY()
-    if (target.isClickable && target.isEnabled) {
-        target.click()
-        device.waitForIdle()
-        return
-    }
 
-    // Compose labels are often non-clickable TextViews. Find their actual
-    // clickable ancestor, including disabled controls, and never treat a
-    // screen tap on a disabled button as a successful action.
-    val ancestor = device.findObjects(
-        By.clickable(true).hasDescendant(textSelector),
-    ).asSequence()
-        .filter { control ->
-            val parentBounds = control.visibleBounds
-            parentBounds.width() > 0 &&
-                parentBounds.height() > 0 &&
-                parentBounds.contains(centerX, centerY)
-        }
-        .minByOrNull { control ->
-            val parentBounds = control.visibleBounds
-            parentBounds.width().toLong() * parentBounds.height().toLong()
-        }
-    check(ancestor != null) {
-        "No clickable parent contains '$description'. targetClass=${target.className}; " +
-            "targetEnabled=${target.isEnabled}; targetBounds=$bounds; " +
-            "Visible text=${clickDiagnosticUiTextSnapshot(device)}"
+    // Always click the real enabled control, not a text node whose own
+    // accessibility click action may not invoke the Compose Button callback.
+    val control = if (target.isClickable) {
+        target
+    } else {
+        device.findObjects(By.clickable(true).hasDescendant(textSelector))
+            .asSequence()
+            .filter { candidate ->
+                val bounds = candidate.visibleBounds
+                candidate.isEnabled &&
+                    bounds.width() > 0 &&
+                    bounds.height() > 0 &&
+                    bounds.contains(targetBounds.centerX(), targetBounds.centerY())
+            }
+            .minByOrNull { candidate ->
+                val bounds = candidate.visibleBounds
+                bounds.width().toLong() * bounds.height().toLong()
+            }
     }
-    check(ancestor.isEnabled) {
+    check(control != null) {
+        "No enabled clickable control was found for '$description'. " +
+            "targetClass=${target.className}; targetClickable=${target.isClickable}; " +
+            "targetEnabled=${target.isEnabled}; targetBounds=$targetBounds; " +
+            "currentPackage=${device.currentPackageName}"
+    }
+    check(control.isEnabled) {
         "The actual control for '$description' is disabled. " +
-            "controlClass=${ancestor.className}; controlBounds=${ancestor.visibleBounds}; " +
-            "targetBounds=$bounds; Visible text=${clickDiagnosticUiTextSnapshot(device)}"
+            "controlClass=${control.className}; controlBounds=${control.visibleBounds}; " +
+            "currentPackage=${device.currentPackageName}"
     }
-    check(device.click(centerX, centerY)) {
-        "Android rejected the coordinate tap for enabled control '$description'."
+    val controlBounds = control.visibleBounds
+    check(device.click(controlBounds.centerX(), controlBounds.centerY())) {
+        "Android rejected the center tap for enabled control '$description'. " +
+            "controlBounds=$controlBounds"
     }
     device.waitForIdle()
-
 }
 
 
