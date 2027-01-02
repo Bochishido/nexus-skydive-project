@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -43,6 +44,8 @@ class ScreenCaptureService : Service() {
     private var captureDensityDpi: Int = 0
     private val captureSessionLock = Any()
     private val captureReaderFence = ScreenCaptureReaderFence()
+    private var nextMicrophoneStopRequestId = 0L
+    private var pendingMicrophoneStopRequestId: Long? = null
     @Volatile
     private var captureSessionId: Long? = null
     @Volatile
@@ -58,6 +61,11 @@ class ScreenCaptureService : Service() {
                 stopSelf(startId)
                 return START_NOT_STICKY
             }
+            ACTION_STOP_MICROPHONE -> {
+                // Keep the microphone foreground service until AudioRecord is released.
+                sendMicrophoneStopRequest()
+                return START_NOT_STICKY
+            }
             ACTION_START -> startCapture(intent)
             else -> stopSelf(startId)
         }
@@ -66,6 +74,7 @@ class ScreenCaptureService : Service() {
 
     private fun startMicrophoneForeground() {
         if (projection != null || stopping) return
+        pendingMicrophoneStopRequestId = null
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             sendCaptureStatus(false, "Microphone permission is required before live voice can continue in the background.")
             stopSelf()
@@ -119,6 +128,7 @@ class ScreenCaptureService : Service() {
                 startForeground(NOTIFICATION_ID, notification)
             }
 
+            if (microphoneAllowed) pendingMicrophoneStopRequestId = null
             // Android 14+ requires the foreground mediaProjection service to
             // exist before the one-use result token is converted into a projection.
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -340,10 +350,10 @@ class ScreenCaptureService : Service() {
     }
 
     private fun buildMicrophoneNotification(): Notification {
-        val stopIntent = Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP)
+        val stopIntent = Intent(this, ScreenCaptureService::class.java).setAction(ACTION_STOP_MICROPHONE)
         val stopPendingIntent = PendingIntent.getService(
             this,
-            STOP_REQUEST_CODE,
+            MICROPHONE_STOP_REQUEST_CODE,
             stopIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -406,6 +416,48 @@ class ScreenCaptureService : Service() {
                 ).build(),
             )
             .build()
+    }
+
+    private fun sendMicrophoneStopRequest() {
+        nextMicrophoneStopRequestId =
+            if (nextMicrophoneStopRequestId == Long.MAX_VALUE) 1L else nextMicrophoneStopRequestId + 1L
+        val requestId = nextMicrophoneStopRequestId
+        pendingMicrophoneStopRequestId = requestId
+
+        sendOrderedBroadcast(
+            Intent(ACTION_MICROPHONE_STOP_REQUESTED)
+                .setPackage(packageName)
+                .putExtra(EXTRA_MICROPHONE_STOP_REQUEST_ID, requestId),
+            null,
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    val completedRequestId =
+                        intent?.getLongExtra(EXTRA_MICROPHONE_STOP_REQUEST_ID, -1L) ?: -1L
+                    if (pendingMicrophoneStopRequestId != completedRequestId) return
+                    pendingMicrophoneStopRequestId = null
+
+                    if (projection == null) {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    } else {
+                        val notification = buildNotification()
+                        if (Build.VERSION.SDK_INT >= 29) {
+                            startForeground(
+                                NOTIFICATION_ID,
+                                notification,
+                                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
+                            )
+                        } else {
+                            startForeground(NOTIFICATION_ID, notification)
+                        }
+                    }
+                }
+            },
+            Handler(mainLooper),
+            Activity.RESULT_OK,
+            null,
+            null,
+        )
     }
 
     private fun sendCaptureStatus(
@@ -486,6 +538,9 @@ class ScreenCaptureService : Service() {
         const val ACTION_START = "com.bochishido.nexus.skydive.screen.START"
         const val ACTION_MICROPHONE_ONLY = "com.bochishido.nexus.skydive.screen.MICROPHONE_ONLY"
         const val ACTION_STOP = "com.bochishido.nexus.skydive.screen.STOP"
+        const val ACTION_STOP_MICROPHONE = "com.bochishido.nexus.skydive.screen.STOP_MICROPHONE"
+        const val ACTION_MICROPHONE_STOP_REQUESTED = "com.bochishido.nexus.skydive.screen.MICROPHONE_STOP_REQUESTED"
+        const val EXTRA_MICROPHONE_STOP_REQUEST_ID = "microphone_stop_request_id"
         const val ACTION_STATUS_CHANGED = "com.bochishido.nexus.skydive.screen.STATUS_CHANGED"
         const val EXTRA_ACTIVE = "screen_capture_active"
         const val EXTRA_SESSION_ID = "screen_capture_session_id"
@@ -496,6 +551,7 @@ class ScreenCaptureService : Service() {
         private const val CHANNEL_ID = "nexus_screen_sharing"
         private const val NOTIFICATION_ID = 2401
         private const val STOP_REQUEST_CODE = 2402
+        private const val MICROPHONE_STOP_REQUEST_CODE = 2403
 
         fun startIntent(
             context: Context,
