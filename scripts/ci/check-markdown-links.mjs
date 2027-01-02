@@ -6,7 +6,6 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 const repoRoot = process.cwd();
 
@@ -91,6 +90,11 @@ for (const file of markdownFiles) {
     const target = resolveLocalTarget(file, href);
     if (target === null) continue;
     checkedLinks += 1;
+    const relativeTarget = path.relative(repoRoot, target);
+    if (relativeTarget === '..' || relativeTarget.startsWith(`..${path.sep}`) || path.isAbsolute(relativeTarget)) {
+      failures.push(`${file}: local link target escapes the repository "${href}"`);
+      continue;
+    }
     if (!existsSync(target)) failures.push(`${file}: missing local link target "${href}"`);
   }
 }
