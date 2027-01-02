@@ -42,6 +42,19 @@ class AudioTimestampMapperTest {
     }
 
     @Test
+    fun mapsShortPartialReadUsingTheCumulativeFramePosition() {
+        val timing = AudioTimestampMapper().mapBlock(
+            anchor = AudioTimestampAnchor(framePosition = 2_000L, timestampNs = 1_200_000_000L),
+            framesReadBeforeBlock = 1_600L,
+            sampleCount = 400,
+            readCompletedAtNs = 1_300_000_000L,
+        )
+
+        assertEquals(1_175_000_000L, timing?.startedAtElapsedRealtimeNs)
+        assertEquals(AudioTimestampProvenance.HARDWARE_BOOTTIME, timing?.provenance)
+    }
+
+    @Test
     fun unavailableAnchorUsesExplicitReadCompletionEstimate() {
         val timing = AudioTimestampMapper().mapBlock(
             anchor = null,
@@ -51,6 +64,19 @@ class AudioTimestampMapperTest {
         )
 
         assertEquals(900_000_000L, timing?.startedAtElapsedRealtimeNs)
+        assertEquals(AudioTimestampProvenance.READ_COMPLETION_ESTIMATE, timing?.provenance)
+    }
+
+    @Test
+    fun futureHardwareTimestampFallsBackInsteadOfBeingAccepted() {
+        val timing = AudioTimestampMapper().mapBlock(
+            anchor = AudioTimestampAnchor(framePosition = 3_200L, timestampNs = 1_500_000_000L),
+            framesReadBeforeBlock = 1_600L,
+            sampleCount = 1_600,
+            readCompletedAtNs = 1_400_000_000L,
+        )
+
+        assertEquals(1_300_000_000L, timing?.startedAtElapsedRealtimeNs)
         assertEquals(AudioTimestampProvenance.READ_COMPLETION_ESTIMATE, timing?.provenance)
     }
 
