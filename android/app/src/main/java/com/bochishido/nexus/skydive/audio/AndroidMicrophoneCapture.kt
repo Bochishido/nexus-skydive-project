@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
+import android.media.AudioTimestamp
 import android.media.MediaRecorder
 import android.os.SystemClock
 import java.io.IOException
@@ -69,6 +70,9 @@ class AndroidMicrophoneCapture(private val context: Context) {
             }
 
             val samples = ShortArray(AudioCapturePolicy.SAMPLES_PER_FRAME)
+            val audioTimestamp = AudioTimestamp()
+            val timestampMapper = AudioTimestampMapper()
+            var framesRead = 0L
             var sequence = 0L
             while (currentCoroutineContext().isActive) {
                 val count = recorder.read(samples, 0, samples.size, AudioRecord.READ_BLOCKING)
@@ -81,17 +85,43 @@ class AndroidMicrophoneCapture(private val context: Context) {
                             }
                             .array()
                         val completedAtNs = SystemClock.elapsedRealtimeNanos()
-                        val startedAtNs = AudioCapturePolicy.frameStartTimestampNs(completedAtNs, count)
-                            ?: throw IOException("AudioRecord returned an invalid frame timestamp.")
+                        val nextFramesRead = try {
+                            Math.addExact(framesRead, count.toLong())
+                        } catch (failure: ArithmeticException) {
+                            throw IOException("AudioRecord frame counter overflowed.", failure)
+                        }
+                        val anchor = try {
+                            if (recorder.getTimestamp(audioTimestamp, AudioTimestamp.TIMEBASE_BOOTTIME) ==
+                                AudioRecord.SUCCESS
+                            ) {
+                                AudioTimestampAnchor(
+                                    framePosition = audioTimestamp.framePosition,
+                                    timestampNs = audioTimestamp.nanoTime,
+                                )
+                            } else {
+                                null
+                            }
+                        } catch (_: IllegalStateException) {
+                            // Timestamp support can be temporarily unavailable even while reads work.
+                            null
+                        }
+                        val timing = timestampMapper.mapBlock(
+                            anchor = anchor,
+                            framesReadBeforeBlock = framesRead,
+                            sampleCount = count,
+                            readCompletedAtNs = completedAtNs,
+                        ) ?: throw IOException("AudioRecord returned an invalid frame timestamp.")
+                        framesRead = nextFramesRead
                         emit(
                             AudioPcmFrame(
                                 sequenceNumber = sequence++,
-                                frameStartedAtElapsedRealtimeNs = startedAtNs,
+                                frameStartedAtElapsedRealtimeNs = timing.startedAtElapsedRealtimeNs,
                                 sampleRateHz = AudioCapturePolicy.SAMPLE_RATE_HZ,
                                 sampleCount = count,
                                 durationMs = count.toLong() * 1_000L / AudioCapturePolicy.SAMPLE_RATE_HZ,
                                 normalizedRms = normalizedRms(samples, count),
                                 pcm16le = bytes,
+                                timestampProvenance = timing.provenance,
                             ),
                         )
                     }
@@ -133,4 +163,5 @@ data class AudioPcmFrame(
     val durationMs: Long,
     val normalizedRms: Float,
     val pcm16le: ByteArray,
+    val timestampProvenance: AudioTimestampProvenance = AudioTimestampProvenance.READ_COMPLETION_ESTIMATE,
 )
