@@ -3,7 +3,6 @@ package com.bochishido.nexus.skydive.memory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -66,7 +65,13 @@ class NexusMemoryStoreInstrumentedTest {
                 )
                 assertEquals(MemoryOrigin.USER_EDITED, edited.origin)
                 assertEquals("Updated preference", store.get(saved.id)?.title)
-                assertFalse(store.setArchived(saved.id, archived = true, explicitlyApproved = false))
+                var archiveDenied = false
+                try {
+                    store.setArchived(saved.id, archived = true, explicitlyApproved = false)
+                } catch (failure: MemoryStoreException) {
+                    archiveDenied = failure.code == "MEMORY_REVIEW_REQUIRED"
+                }
+                assertTrue(archiveDenied)
                 assertTrue(store.setArchived(saved.id, archived = true, explicitlyApproved = true))
                 assertTrue(store.listRecent().isEmpty())
                 assertEquals(1, store.listRecent(includeArchived = true).size)
