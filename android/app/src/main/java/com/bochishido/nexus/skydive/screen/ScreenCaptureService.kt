@@ -48,6 +48,7 @@ class ScreenCaptureService : Service() {
     private var pendingMicrophoneStopRequestId: Long? = null
     private var nextScreenShareStopRequestId = 0L
     private var pendingScreenShareStopRequestId: Long? = null
+    private var microphoneStopRequestedWhileScreenStopPending = false
     @Volatile
     private var captureSessionId: Long? = null
     @Volatile
@@ -65,6 +66,10 @@ class ScreenCaptureService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_STOP_MICROPHONE -> {
+                // A later mic Stop must override an earlier screen-stop decision to keep Listen.
+                if (pendingScreenShareStopRequestId != null) {
+                    microphoneStopRequestedWhileScreenStopPending = true
+                }
                 // Keep the microphone foreground service until AudioRecord is released.
                 sendMicrophoneStopRequest()
                 return START_NOT_STICKY
@@ -449,8 +454,13 @@ class ScreenCaptureService : Service() {
                         return
                     }
 
-                    val keepMicrophone = getResultCode() == RESULT_KEEP_MICROPHONE &&
-                        checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                    val keepMicrophone = CaptureNotificationStopPolicy.shouldKeepMicrophoneAfterScreenShareStop(
+                        microphoneActive = getResultCode() == RESULT_KEEP_MICROPHONE &&
+                            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
+                        activityStarted = true,
+                        stopRequestedWhilePending = microphoneStopRequestedWhileScreenStopPending,
+                    )
+                    microphoneStopRequestedWhileScreenStopPending = false
                     stopCapture(stopProjection = true)
                     if (keepMicrophone) {
                         val notification = buildMicrophoneNotification()

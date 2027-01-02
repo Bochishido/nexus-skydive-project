@@ -22,6 +22,24 @@ class CaptureNotificationStopPolicyTest {
     }
 
     @Test
+    fun laterMicrophoneStopOverridesEarlierScreenStopKeepDecision() {
+        assertFalse(
+            CaptureNotificationStopPolicy.shouldKeepMicrophoneAfterScreenShareStop(
+                microphoneActive = true,
+                activityStarted = true,
+                stopRequestedWhilePending = true,
+            ),
+        )
+        assertTrue(
+            CaptureNotificationStopPolicy.shouldKeepMicrophoneAfterScreenShareStop(
+                microphoneActive = true,
+                activityStarted = true,
+                stopRequestedWhilePending = false,
+            ),
+        )
+    }
+
+    @Test
     fun screenShareStopRetainsMicrophoneOnlyWhenItIsActiveAndActivityIsForeground() {
         assertTrue(
             CaptureNotificationStopPolicy.shouldKeepMicrophoneAfterScreenShareStop(
