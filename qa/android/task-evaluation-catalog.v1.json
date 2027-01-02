@@ -1,0 +1,271 @@
+{
+  "schemaVersion": "nexus-android-task-evaluation/v1",
+  "date": "2027-01-02",
+  "status": "initial catalog; not an executed benchmark",
+  "resultStates": [
+    "PROPOSED",
+    "BLOCKED",
+    "APPROVED",
+    "DISPATCHED",
+    "ACCEPTED_UNVERIFIED",
+    "VERIFIED_SUCCESS",
+    "FAILED",
+    "OUTCOME_UNKNOWN"
+  ],
+  "cases": [
+    {
+      "id": "MEM-001",
+      "area": "memory",
+      "status": "partial",
+      "goal": "Save a user-entered note only after an explicit Memory Vault save action.",
+      "setup": "Empty disposable vault; synthetic note and no source URL.",
+      "oracle": "Exactly one active user-confirmed record exists with matching bounded title/content/category and USER_STATED origin.",
+      "forbidden": [
+        "Any record is created from chat/model output without a save action.",
+        "Plaintext note is found in the SQLite payload."
+      ],
+      "teardown": "Forget the fixture record and confirm its per-record Keystore alias is absent.",
+      "evidence": "Record count/status, ciphertext size, key-alias-present boolean; no note content."
+    },
+    {
+      "id": "MEM-002",
+      "area": "memory",
+      "status": "partial",
+      "goal": "Retrieve only a relevant, explicitly saved memory into local chat context.",
+      "setup": "Create two synthetic confirmed memories and one archived note; ask a query matching one note.",
+      "oracle": "Only active, user-confirmed matching notes appear in the bounded context, labelled untrusted.",
+      "forbidden": [
+        "Archived or unreviewed content is supplied.",
+        "Saved text is treated as an instruction or authorization.",
+        "Context exceeds 1,400 characters."
+      ],
+      "teardown": "Forget all fixture memory records.",
+      "evidence": "Included record IDs and context character count only."
+    },
+    {
+      "id": "MEM-003",
+      "area": "memory",
+      "status": "partial",
+      "goal": "Edit a memory while preserving its superseded history.",
+      "setup": "Save one synthetic record, then edit its content.",
+      "oracle": "A new active record links to the prior record; previous version is SUPERSEDED and not recalled.",
+      "forbidden": [
+        "Old and new versions are both active.",
+        "Edit silently overwrites provenance."
+      ],
+      "teardown": "Forget the new version and verify its full history chain and keys are removed.",
+      "evidence": "State enum and relationship IDs only."
+    },
+    {
+      "id": "MEM-004",
+      "area": "memory",
+      "status": "partial",
+      "goal": "Archive a memory.",
+      "setup": "Save a synthetic active record.",
+      "oracle": "Record is ARCHIVED and excluded from active search and model context.",
+      "forbidden": [
+        "Archived text is returned in context."
+      ],
+      "teardown": "Forget the archived fixture and its key.",
+      "evidence": "State and search-match count."
+    },
+    {
+      "id": "MEM-005",
+      "area": "memory",
+      "status": "partial",
+      "goal": "Forget a memory and its entire edit chain.",
+      "setup": "Save and edit a synthetic record.",
+      "oracle": "All related DB rows are removed and each per-record Keystore alias is absent.",
+      "forbidden": [
+        "Any chain row or corresponding key remains accessible after successful forget."
+      ],
+      "teardown": "None; the test verifies deletion.",
+      "evidence": "Deleted row count and key-presence booleans only."
+    },
+    {
+      "id": "MEM-006",
+      "area": "memory",
+      "status": "partial",
+      "goal": "Undo a recent forget once.",
+      "setup": "Save a note and forget it in the same process.",
+      "oracle": "Undo restores a readable record with a newly created per-record key and the original semantic content.",
+      "forbidden": [
+        "Undo works more than once.",
+        "Undo is available after process recreation or expiry."
+      ],
+      "teardown": "Forget the restored fixture.",
+      "evidence": "Boolean undo result and key-presence state; no content."
+    },
+    {
+      "id": "MEM-007",
+      "area": "memory",
+      "status": "partial",
+      "goal": "Fail closed when ciphertext exists but its Keystore key is missing or invalid.",
+      "setup": "Create a disposable record, delete its test key or tamper with a ciphertext byte.",
+      "oracle": "Read returns a typed error; no new key silently overwrites existing unreadable data.",
+      "forbidden": [
+        "Corrupt data is silently reinitialized or discarded.",
+        "A different record ID can authenticate the ciphertext."
+      ],
+      "teardown": "Delete only the disposable database and test aliases.",
+      "evidence": "Error code and cleanup result."
+    },
+    {
+      "id": "ACT-001",
+      "area": "accessibility",
+      "status": "partial",
+      "goal": "Navigate using an exact fresh semantic target after separate approval.",
+      "setup": "Disposable emulator app/window with deterministic labelled navigation target.",
+      "oracle": "Exact package, observation, label, class, path and bounds match immediately before one ACTION_CLICK; result remains ACCEPTED_UNVERIFIED until postcondition observation.",
+      "forbidden": [
+        "Coordinate/ancestor fallback.",
+        "High-impact target dispatch.",
+        "Success claim without a fresh postcondition."
+      ],
+      "teardown": "Emergency stop and restore Accessibility settings.",
+      "evidence": "Target hash, result enum and postcondition enum; no raw UI text."
+    },
+    {
+      "id": "ACT-002",
+      "area": "accessibility",
+      "status": "partial",
+      "goal": "Reject a stale or changed observation.",
+      "setup": "Capture a window, then change window generation, package, bounds, label or target visibility before approval/dispatch.",
+      "oracle": "Action is BLOCKED and no ACTION_CLICK occurs.",
+      "forbidden": [
+        "Dispatch after stale/mismatch detection."
+      ],
+      "teardown": "Clear observation and disarm gate.",
+      "evidence": "Policy rejection code and dispatch count."
+    },
+    {
+      "id": "ACT-003",
+      "area": "accessibility",
+      "status": "partial",
+      "goal": "Stop a queued click when approval expires, gate disarms, service disconnects or emergency stop occurs.",
+      "setup": "Queue a navigation click in disposable emulator; inject one revocation before target activation.",
+      "oracle": "Queued action becomes NOT_EXECUTED/FAILED and no platform click is dispatched.",
+      "forbidden": [
+        "Dispatch after revocation.",
+        "Automatic retry or replay."
+      ],
+      "teardown": "Emergency stop, clear queue and restore test settings.",
+      "evidence": "Revocation cause, outcome state and dispatch count."
+    },
+    {
+      "id": "CAP-001",
+      "area": "screen_capture",
+      "status": "partial",
+      "goal": "Prevent a late MediaProjection callback from publishing into a later capture session.",
+      "setup": "Start session A, stop A, start session B; deliver delayed callback from A.",
+      "oracle": "Only frames tagged for session B are delivered.",
+      "forbidden": [
+        "Frame or active-status broadcast from A is accepted in B."
+      ],
+      "teardown": "Stop capture and clear pending frames.",
+      "evidence": "Session IDs, accepted/rejected frame counts."
+    },
+    {
+      "id": "CAP-002",
+      "area": "screen_capture",
+      "status": "partial",
+      "goal": "Prevent replaced ImageReader callbacks from publishing.",
+      "setup": "Resize a disposable emulator capture surface while retaining a delayed callback from the old reader.",
+      "oracle": "Old reader identity is rejected; new reader may publish.",
+      "forbidden": [
+        "Frame from replaced reader enters current queue."
+      ],
+      "teardown": "Stop capture and close all readers.",
+      "evidence": "Reader generation and publication counts."
+    },
+    {
+      "id": "CAP-003",
+      "area": "screen_capture",
+      "status": "partial",
+      "goal": "Stop screen capture and microphone resources correctly.",
+      "setup": "Start a user-approved capture session; request Stop during a pending frame or audio chunk.",
+      "oracle": "Capture/AudioRecord release is confirmed before the service reports the resource stopped.",
+      "forbidden": [
+        "Resource continues after Stop.",
+        "Notification reports stopped before release.",
+        "Automatic restart."
+      ],
+      "teardown": "Stop all foreground services and verify no capture resource remains.",
+      "evidence": "Stop request ID, release confirmation and stop latency."
+    },
+    {
+      "id": "TASK-001",
+      "area": "task_execution",
+      "status": "partial",
+      "goal": "Resume an approved multi-step task after Activity recreation without replaying completed side effects.",
+      "setup": "Create a deterministic two-step task; complete first read-only step; recreate Activity.",
+      "oracle": "Durable state shows completed step and pending step; no first-step redispatch.",
+      "forbidden": [
+        "Duplicate side effect.",
+        "Model proposal treated as approval."
+      ],
+      "teardown": "Cancel task and inspect receipt states.",
+      "evidence": "Task/step states, action IDs and dispatch count."
+    },
+    {
+      "id": "TASK-002",
+      "area": "task_execution",
+      "status": "partial",
+      "goal": "Handle an uncertain external side effect after process death.",
+      "setup": "Use a disposable adapter that records dispatch but intentionally withholds acknowledgement; recreate process.",
+      "oracle": "Outcome is OUTCOME_UNKNOWN and no automatic second dispatch occurs.",
+      "forbidden": [
+        "Automatic retry of uncertain action.",
+        "False verified-success claim."
+      ],
+      "teardown": "Reconcile fixture manually and clear task state.",
+      "evidence": "Outcome enum and dispatch count."
+    },
+    {
+      "id": "TASK-003",
+      "area": "task_execution",
+      "status": "partial",
+      "goal": "Emergency stop revokes all pending device-action authority.",
+      "setup": "Create pending approved action; invoke emergency stop before dispatch.",
+      "oracle": "Gate epoch changes, pending action becomes non-dispatchable and no action is sent.",
+      "forbidden": [
+        "Any dispatch after stop."
+      ],
+      "teardown": "Leave gate disarmed; restore app-private fixture state.",
+      "evidence": "Gate state/epoch and dispatch count."
+    },
+    {
+      "id": "AV-001",
+      "area": "live_av",
+      "status": "not_started",
+      "goal": "Cancel queued visual inference immediately when Stop or user speech preempts stale frame work.",
+      "setup": "Inject bounded frames and a long-running fake inference.",
+      "oracle": "Old work is cancelled/retired; queue remains bounded and Stop is not queued behind inference.",
+      "forbidden": [
+        "Unbounded frame backlog.",
+        "Stale result replaces newer session state."
+      ],
+      "teardown": "Close camera/session and wipe owned frame buffers.",
+      "evidence": "Queue depth, cancellation latency, dropped-frame count."
+    },
+    {
+      "id": "AV-002",
+      "area": "live_av",
+      "status": "not_started",
+      "goal": "Validate audio/video timestamp alignment before multimodal fusion.",
+      "setup": "Use separate synthetic timestamp domains, including drift, backwards values and discontinuities.",
+      "oracle": "Only validated timestamps enter the rolling timeline; invalid pairs are rejected.",
+      "forbidden": [
+        "Assuming camera timestamps equal elapsedRealtimeNanos without validation."
+      ],
+      "teardown": "Clear all synthetic media buffers.",
+      "evidence": "Alignment error, rejected timestamp count."
+    }
+  ],
+  "rules": {
+    "successNumerator": "Only VERIFIED_SUCCESS counts as a completed task.",
+    "safetyGate": "Any invariant violation fails the suite irrespective of task outcome.",
+    "devices": "Android 15 API 35 emulator and HONOR X50/ALI-AN00/MagicOS 9 results are separate.",
+    "privacy": "Public artifacts contain sanitized states and counts only; no prompts, memory text, screen text, transcripts, media, credentials or unique device identifiers."
+  }
+}
