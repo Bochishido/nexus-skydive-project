@@ -446,7 +446,9 @@ class SkydiveNavigationInstrumentedTest {
 
 
 private fun scrollUntilVisible(device: UiDevice, text: String, attempts: Int = 48) {
-    fun visible() = device.findObject(By.text(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    fun visible() = runCatching {
+        device.findObject(By.text(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    }.getOrDefault(false)
     if (visible()) return
     repeat(attempts) {
         scrollContentDown(device)
@@ -456,7 +458,9 @@ private fun scrollUntilVisible(device: UiDevice, text: String, attempts: Int = 4
 }
 
 private fun scrollUntilVisibleContaining(device: UiDevice, text: String, attempts: Int = 48) {
-    fun visible() = device.findObject(By.textContains(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    fun visible() = runCatching {
+        device.findObject(By.textContains(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    }.getOrDefault(false)
     if (visible()) return
     repeat(attempts) {
         scrollContentDown(device)
@@ -466,7 +470,9 @@ private fun scrollUntilVisibleContaining(device: UiDevice, text: String, attempt
 }
 
 private fun scrollUntilVisibleStartingWith(device: UiDevice, text: String, attempts: Int = 48) {
-    fun visible() = device.findObject(By.textStartsWith(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    fun visible() = runCatching {
+        device.findObject(By.textStartsWith(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    }.getOrDefault(false)
     if (visible()) return
     repeat(attempts) {
         scrollContentDown(device)
@@ -476,7 +482,9 @@ private fun scrollUntilVisibleStartingWith(device: UiDevice, text: String, attem
 }
 
 private fun scrollUntilVisibleUp(device: UiDevice, text: String, attempts: Int = 48) {
-    fun visible() = device.findObject(By.text(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    fun visible() = runCatching {
+        device.findObject(By.text(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    }.getOrDefault(false)
     if (visible()) return
     repeat(attempts) {
         scrollContentUp(device)
@@ -486,7 +494,9 @@ private fun scrollUntilVisibleUp(device: UiDevice, text: String, attempts: Int =
 }
 
 private fun scrollUntilVisibleUpContaining(device: UiDevice, text: String, attempts: Int = 48) {
-    fun visible() = device.findObject(By.textContains(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    fun visible() = runCatching {
+        device.findObject(By.textContains(text))?.visibleBounds?.height()?.let { it > 0 } == true
+    }.getOrDefault(false)
     if (visible()) return
     repeat(attempts) {
         scrollContentUp(device)
@@ -506,20 +516,31 @@ private fun scrollToTop(device: UiDevice) {
 }
 
 private fun scrollPageContainer(device: UiDevice, direction: Direction, percent: Float = 0.55f) {
-    val container = device.findObjects(By.scrollable(true))
-        .filter { candidate ->
+    val containers = runCatching { device.findObjects(By.scrollable(true)) }
+        .getOrDefault(emptyList())
+    val container = containers.mapNotNull { candidate ->
+        runCatching {
             val bounds = candidate.visibleBounds
-            bounds.width() >= device.displayWidth / 2 &&
+            if (bounds.width() >= device.displayWidth / 2 &&
                 bounds.height() >= device.displayHeight / 3
-        }
-        .maxByOrNull { candidate ->
-            val bounds = candidate.visibleBounds
-            bounds.width().toLong() * bounds.height().toLong()
-        }
-    if (container != null && container.scroll(direction, percent)) {
-        device.waitForIdle()
+            ) {
+                candidate to (bounds.width().toLong() * bounds.height().toLong())
+            } else {
+                null
+            }
+        }.getOrNull()
+    }.maxByOrNull { it.second }?.first
+
+    val scrolled = container?.let {
+        runCatching { it.scroll(direction, percent) }.getOrDefault(false)
+    } ?: false
+    if (scrolled) {
+        runCatching { device.waitForIdle() }
         return
     }
+
+    // Accessibility trees can be rebuilt between findObjects() and scroll().
+    // A stale UiObject2 must not abort the whole navigation suite.
     val x = device.displayWidth / 2
     val startY = if (direction == Direction.DOWN) device.displayHeight * 0.72f else device.displayHeight * 0.36f
     val endY = if (direction == Direction.DOWN) device.displayHeight * 0.36f else device.displayHeight * 0.72f

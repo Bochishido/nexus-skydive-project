@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.view.accessibility.AccessibilityManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -72,16 +74,52 @@ class AccessibilityClickInstrumentedTest {
             )
             receiverRegistered = true
 
-            shell(instrumentation, "settings put secure enabled_accessibility_services $component")
+            shell(instrumentation, "settings put secure enabled_accessibility_services '$component'")
             shell(instrumentation, "settings put secure accessibility_enabled 1")
 
+            val enabledServicesAfterWrite =
+                shell(instrumentation, "settings get secure enabled_accessibility_services")
+            val accessibilityEnabledAfterWrite =
+                shell(instrumentation, "settings get secure accessibility_enabled")
             assertTrue(
-                "AccessibilityService did not connect after enabling it in the isolated emulator.",
-                waitUntil(12_000L) {
-                    SkydiveAccessibilityService.instance != null &&
-                        ExecutionGate.snapshot().serviceConnected
-                },
+                "Android did not persist the test service in enabled_accessibility_services. " +
+                    "Expected=$component actual=$enabledServicesAfterWrite",
+                enabledServicesAfterWrite.split(':').any { it.trim() == component },
             )
+            assertEquals("1", accessibilityEnabledAfterWrite)
+
+            val accessibilityManager =
+                context.getSystemService(AccessibilityManager::class.java)
+            fun managerListsService(): Boolean =
+                accessibilityManager.getEnabledAccessibilityServiceList(
+                    AccessibilityServiceInfo.FEEDBACK_ALL_MASK,
+                ).any { it.id == component }
+
+            val connected = waitUntil(30_000L) {
+                managerListsService() &&
+                    SkydiveAccessibilityService.instance != null &&
+                    ExecutionGate.snapshot().serviceConnected
+            }
+            if (!connected) {
+                val enabledByManager = accessibilityManager.getEnabledAccessibilityServiceList(
+                    AccessibilityServiceInfo.FEEDBACK_ALL_MASK,
+                ).map { it.id }
+                val accessibilityDump = shell(instrumentation, "dumpsys accessibility")
+                    .lineSequence()
+                    .filter {
+                        it.contains("SkydiveAccessibilityService", ignoreCase = true) ||
+                            it.contains("EnabledServices", ignoreCase = true) ||
+                            it.contains("BoundServices", ignoreCase = true)
+                    }
+                    .take(20)
+                    .joinToString(" | ")
+                throw AssertionError(
+                    "AccessibilityService did not connect. component=$component " +
+                        "secureEnabled=$accessibilityEnabledAfterWrite " +
+                        "secureServices=$enabledServicesAfterWrite " +
+                        "managerServices=$enabledByManager dump=$accessibilityDump",
+                )
+            }
 
             ExecutionGate.updateAccessibilityEnabled(true)
             assertTrue("ExecutionGate did not arm for the enabled test service.", ExecutionGate.armSession())
@@ -179,7 +217,6 @@ class AccessibilityClickInstrumentedTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val deadline = SystemClock.elapsedRealtime() + timeoutMs
         while (SystemClock.elapsedRealtime() < deadline) {
-            instrumentation.waitForIdleSync()
             if (condition()) return true
             SystemClock.sleep(100L)
         }
