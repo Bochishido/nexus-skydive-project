@@ -31,7 +31,7 @@ class MemoryVaultException(
 class EncryptedMemoryVaultStore(
     context: Context,
     databaseName: String = DEFAULT_DATABASE_NAME,
-    private val keyAlias: String = DEFAULT_KEY_ALIAS,
+    private val keyAliasPrefix: String = DEFAULT_KEY_ALIAS_PREFIX,
 ) : Closeable {
     private val lock = Any()
     private val helper = MemoryDatabaseHelper(context.applicationContext, databaseName)
@@ -171,6 +171,11 @@ class EncryptedMemoryVaultStore(
         }
         pendingUndo = removed
         pendingUndoUntilElapsedMs = SystemClock.elapsedRealtime() + UNDO_WINDOW_MS
+        try {
+            removed.forEach { deleteRecordKey(it.id) }
+        } catch (failure: Exception) {
+            throw MemoryVaultException("MEMORY_KEY_DELETE_FAILED", failure)
+        }
         true
     }
 
@@ -213,7 +218,11 @@ class EncryptedMemoryVaultStore(
         clearUndo()
         try {
             val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-            if (keyStore.containsAlias(keyAlias)) keyStore.deleteEntry(keyAlias)
+            val aliases = keyStore.aliases()
+            while (aliases.hasMoreElements()) {
+                val alias = aliases.nextElement()
+                if (alias.startsWith(keyAliasPrefix)) keyStore.deleteEntry(alias)
+            }
         } catch (failure: Exception) {
             throw MemoryVaultException("MEMORY_KEY_DELETE_FAILED", failure)
         }
@@ -257,7 +266,7 @@ class EncryptedMemoryVaultStore(
                 while (cursor.moveToNext()) {
                     val id = cursor.getString(0) ?: fail("MEMORY_ROW_INVALID")
                     val payload = cursor.getBlob(1) ?: fail("MEMORY_ROW_INVALID")
-                    val record = decodeRecord(decrypt(payload))
+                    val record = decodeRecord(decrypt(payload, id))
                     if (record.id != id) fail("MEMORY_ROW_ID_MISMATCH")
                     result += record
                 }
@@ -274,7 +283,7 @@ class EncryptedMemoryVaultStore(
         val values = ContentValues().apply {
             put(COLUMN_ID, record.id)
             put(COLUMN_CREATED_AT, record.createdAtEpochMs)
-            put(COLUMN_PAYLOAD, encrypt(encodeRecord(record)))
+            put(COLUMN_PAYLOAD, encrypt(encodeRecord(record), record.id))
         }
         try {
             db.insertOrThrow(TABLE_RECORDS, null, values)
@@ -288,7 +297,7 @@ class EncryptedMemoryVaultStore(
     private fun updateRecord(db: SQLiteDatabase, record: MemoryRecord) {
         val values = ContentValues().apply {
             put(COLUMN_CREATED_AT, record.createdAtEpochMs)
-            put(COLUMN_PAYLOAD, encrypt(encodeRecord(record)))
+            put(COLUMN_PAYLOAD, encrypt(encodeRecord(record), record.id))
         }
         val updated = db.update(TABLE_RECORDS, values, "id = ?", arrayOf(record.id))
         if (updated != 1) fail("MEMORY_UPDATE_NOT_FOUND")
@@ -367,10 +376,10 @@ class EncryptedMemoryVaultStore(
         }
     }
 
-    private fun encrypt(clearText: ByteArray): ByteArray {
+    private fun encrypt(clearText: ByteArray, recordId: String): ByteArray {
         try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(recordId))
             val iv = cipher.iv
             val encrypted = cipher.doFinal(clearText)
             if (iv.isEmpty() || iv.size > 255) fail("MEMORY_CIPHER_IV_INVALID")
@@ -382,7 +391,7 @@ class EncryptedMemoryVaultStore(
         }
     }
 
-    private fun decrypt(envelope: ByteArray): ByteArray {
+    private fun decrypt(envelope: ByteArray, recordId: String): ByteArray {
         if (envelope.size < MIN_ENVELOPE_BYTES ||
             envelope[0].toInt() != ENVELOPE_VERSION
         ) fail("MEMORY_CIPHERTEXT_INVALID")
@@ -394,7 +403,7 @@ class EncryptedMemoryVaultStore(
             val iv = envelope.copyOfRange(2, 2 + ivLength)
             val ciphertext = envelope.copyOfRange(2 + ivLength, envelope.size)
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, getExistingKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.init(Cipher.DECRYPT_MODE, getExistingKey(recordId), GCMParameterSpec(GCM_TAG_BITS, iv))
             return cipher.doFinal(ciphertext)
         } catch (failure: MemoryVaultException) {
             throw failure
@@ -403,10 +412,10 @@ class EncryptedMemoryVaultStore(
         }
     }
 
-    private fun getExistingKey(): SecretKey {
+    private fun getExistingKey(recordId: String): SecretKey {
         try {
             val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-            val key = keyStore.getKey(keyAlias, null) as? SecretKey
+            val key = keyStore.getKey(keyAliasFor(recordId), null) as? SecretKey
             return key ?: fail("MEMORY_KEY_MISSING")
         } catch (failure: MemoryVaultException) {
             throw failure
@@ -415,14 +424,15 @@ class EncryptedMemoryVaultStore(
         }
     }
 
-    private fun getOrCreateKey(): SecretKey {
-        val existing = runCatching { getExistingKey() }.getOrNull()
+    private fun getOrCreateKey(recordId: String): SecretKey {
+        val alias = keyAliasFor(recordId)
+        val existing = runCatching { getExistingKey(recordId) }.getOrNull()
         if (existing != null) return existing
         try {
             val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
             generator.init(
                 KeyGenParameterSpec.Builder(
-                    keyAlias,
+                    alias,
                     KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
                 ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                     .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
@@ -434,6 +444,17 @@ class EncryptedMemoryVaultStore(
         } catch (failure: Exception) {
             throw MemoryVaultException("MEMORY_KEY_CREATE_FAILED", failure)
         }
+    }
+
+    private fun deleteRecordKey(recordId: String) {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        val alias = keyAliasFor(recordId)
+        if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
+    }
+
+    private fun keyAliasFor(recordId: String): String {
+        if (!recordId.matches(Regex("^[0-9a-fA-F-]{36}$"))) fail("MEMORY_RECORD_ID_INVALID")
+        return keyAliasPrefix + recordId
     }
 
     private fun fail(code: String): Nothing = throw MemoryVaultException(code)
@@ -462,7 +483,7 @@ class EncryptedMemoryVaultStore(
     companion object {
         const val UNDO_WINDOW_MS = 10 * 60_000L
         const val DEFAULT_DATABASE_NAME = "nexus-memory-vault-v1.db"
-        const val DEFAULT_KEY_ALIAS = "nexus.skydive.memory.v1"
+        const val DEFAULT_KEY_ALIAS_PREFIX = "nexus.skydive.memory.record.v1."
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val TABLE_RECORDS = "memory_records"
         private const val COLUMN_ID = "id"
