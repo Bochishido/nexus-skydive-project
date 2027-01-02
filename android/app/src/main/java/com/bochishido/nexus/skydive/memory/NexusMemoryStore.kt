@@ -221,7 +221,7 @@ class NexusMemoryStore(
             memoryIds.distinct().take(MemoryPolicy.MAX_RECALL_RECORDS).forEach { id ->
                 db.execSQL(
                     "UPDATE memories SET last_accessed_at = ?, access_count = access_count + 1 WHERE id = ? AND status = ?",
-                    arrayOf(now, id, MemoryStatus.ACTIVE.name),
+                    arrayOf<Any?>(now, id, MemoryStatus.ACTIVE.name),
                 )
             }
             db.setTransactionSuccessful()
