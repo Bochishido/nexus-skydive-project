@@ -184,7 +184,7 @@ Record these before claiming an efficiency improvement:
 |---|---|---|
 | Time from PR push to required CI completion | Median from recent workflow runs | Lower without reducing coverage |
 | Unnecessary workflow runs | Runs triggered by irrelevant paths | Fewer |
-| PR queue size | 46 open / 45 draft in this snapshot | Fewer active duplicates and clearer states |
+| PR queue size | 48 open / 47 draft at the latest verified snapshot | Fewer active duplicates and clearer states |
 | First-pass check success | Exact-head checks by workflow | Higher |
 | Rework caused by wrong PR base | Base mismatch/conflict incidents | Near zero |
 | Android task completion | State-based test result on emulator and HONOR | Higher, with no false-success claims |
