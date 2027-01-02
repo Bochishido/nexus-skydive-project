@@ -13,7 +13,7 @@
 - Use the read-completion-minus-block-duration estimate only when hardware timestamps are unavailable or rejected.
 - Label each PCM block as `HARDWARE_BOOTTIME` or `READ_COMPLETION_ESTIMATE`.
 - Propagate provenance into WAV chunks. A chunk spanning both sources is marked `MIXED`.
-- Keep the clock source stable for one AudioRecord session. If the first usable block requires fallback, the mapper remains in fallback mode until reset. This avoids a mid-session timestamp jump because read-completion estimates cannot determine input-buffer latency.
+- Keep the clock source stable for one AudioRecord session. If the first usable block requires fallback, the mapper remains in fallback mode until reset. Anchor fallback time once from the first block, then advance it by delivered frame count so rapid buffered reads cannot compress the audio timeline.
 - Reject invalid frame positions, non-positive hardware timestamps, stale/far-away anchors, frame/time regressions, implausible anchor drift, future mappings and arithmetic overflow.
 - A failed or unavailable timestamp does not stop otherwise healthy PCM reads. AudioRecord read failures retain their existing error handling.
 
