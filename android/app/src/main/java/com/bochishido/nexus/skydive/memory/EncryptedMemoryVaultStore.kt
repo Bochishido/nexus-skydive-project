@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -35,12 +37,17 @@ class EncryptedMemoryVaultStore(
 ) : Closeable {
     private val lock = Any()
     private val helper = MemoryDatabaseHelper(context.applicationContext, databaseName)
+    private val undoExpiryHandler = Handler(Looper.getMainLooper())
     private var pendingUndo: List<MemoryRecord>? = null
     private var pendingUndoUntilElapsedMs: Long = 0L
+    private var pendingUndoExpiryCallback: Runnable? = null
 
     val canUndoForget: Boolean
         get() = synchronized(lock) {
-            pendingUndo != null && SystemClock.elapsedRealtime() < pendingUndoUntilElapsedMs
+            if (pendingUndo != null && SystemClock.elapsedRealtime() >= pendingUndoUntilElapsedMs) {
+                clearUndo()
+            }
+            pendingUndo != null
         }
 
     fun listActive(): List<MemoryRecord> = synchronized(lock) {
@@ -172,10 +179,12 @@ class EncryptedMemoryVaultStore(
         }
         pendingUndo = removed
         pendingUndoUntilElapsedMs = SystemClock.elapsedRealtime() + UNDO_WINDOW_MS
-        try {
-            removed.forEach { deleteRecordKey(it.id) }
-        } catch (failure: Exception) {
-            throw MemoryVaultException("MEMORY_KEY_DELETE_FAILED", failure)
+        scheduleUndoExpiry(pendingUndoUntilElapsedMs)
+        val keyDeletionFailures = removed.mapNotNull { record ->
+            runCatching { deleteRecordKey(record.id) }.exceptionOrNull()
+        }
+        if (keyDeletionFailures.isNotEmpty()) {
+            throw MemoryVaultException("MEMORY_KEY_DELETE_FAILED", keyDeletionFailures.first())
         }
         true
     }
@@ -196,6 +205,7 @@ class EncryptedMemoryVaultStore(
             records.forEach { insertRecord(db, it) }
             db.setTransactionSuccessful()
         } catch (failure: Exception) {
+            records.forEach { record -> runCatching { deleteRecordKey(record.id) } }
             throw MemoryVaultException("MEMORY_UNDO_FAILED", failure)
         } finally {
             db.endTransaction()
@@ -220,10 +230,18 @@ class EncryptedMemoryVaultStore(
         try {
             val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
             val aliases = keyStore.aliases()
+            val failures = mutableListOf<Throwable>()
             while (aliases.hasMoreElements()) {
                 val alias = aliases.nextElement()
-                if (alias.startsWith(keyAliasPrefix)) keyStore.deleteEntry(alias)
+                if (alias.startsWith(keyAliasPrefix)) {
+                    runCatching { keyStore.deleteEntry(alias) }.onFailure(failures::add)
+                }
             }
+            if (failures.isNotEmpty()) {
+                throw MemoryVaultException("MEMORY_KEY_DELETE_FAILED", failures.first())
+            }
+        } catch (failure: MemoryVaultException) {
+            throw failure
         } catch (failure: Exception) {
             throw MemoryVaultException("MEMORY_KEY_DELETE_FAILED", failure)
         }
@@ -236,7 +254,27 @@ class EncryptedMemoryVaultStore(
         }
     }
 
+    private fun scheduleUndoExpiry(deadlineElapsedMs: Long) {
+        pendingUndoExpiryCallback?.let(undoExpiryHandler::removeCallbacks)
+        val callback = Runnable {
+            synchronized(lock) {
+                if (pendingUndoUntilElapsedMs == deadlineElapsedMs &&
+                    SystemClock.elapsedRealtime() >= deadlineElapsedMs
+                ) {
+                    clearUndo()
+                }
+            }
+        }
+        pendingUndoExpiryCallback = callback
+        undoExpiryHandler.postDelayed(
+            callback,
+            (deadlineElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L),
+        )
+    }
+
     private fun clearUndo() {
+        pendingUndoExpiryCallback?.let(undoExpiryHandler::removeCallbacks)
+        pendingUndoExpiryCallback = null
         pendingUndo = null
         pendingUndoUntilElapsedMs = 0L
     }
@@ -294,8 +332,10 @@ class EncryptedMemoryVaultStore(
         try {
             db.insertOrThrow(TABLE_RECORDS, null, values)
         } catch (failure: MemoryVaultException) {
+            runCatching { deleteRecordKey(record.id) }
             throw failure
         } catch (failure: Exception) {
+            runCatching { deleteRecordKey(record.id) }
             throw MemoryVaultException("MEMORY_INSERT_FAILED", failure)
         }
     }
