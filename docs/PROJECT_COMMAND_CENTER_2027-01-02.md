@@ -15,14 +15,14 @@
 
 | Signal | Verified snapshot |
 |---|---:|
-| Open pull requests | 46 |
-| Draft pull requests | 45 |
+| Open pull requests | 48 |
+| Draft pull requests | 47 |
 | Non-draft open pull requests | 1 (#25) |
-| Remote branches | 72 |
+| Remote branches | 77 |
 | Repository rulesets returned by the connected GitHub read | 0 |
 | Branch-protection details | Not readable through the current connection; do not assume protection is configured |
 
-The high PR count is not 46 independent tasks. Most are stacked branches. Closing, retargeting, rebasing or deleting a parent can break children. The first cleanup action is classification, not deletion.
+The 48 open PRs are not 48 independent tasks. Most are stacked branches. Closing, retargeting, rebasing or deleting a parent can break children. The first cleanup action is classification, not deletion.
 
 ### Repository-maintenance PRs
 
@@ -30,9 +30,9 @@ The high PR count is not 46 independent tasks. Most are stacked branches. Closin
 |---|---|---|
 | [#72](https://github.com/Bochishido/nexus-skydive-project/pull/72) | Repository navigation and documentation cleanup | Draft; base #57; head `7443931682ce3d7356278a8fbeeccf1930dc0cc2`; guardrails passed |
 | [#74](https://github.com/Bochishido/nexus-skydive-project/pull/74) | This project command center and milestone map | Draft; child of #73; this page is its main deliverable. Check the live PR for its current head and exact-head checks. |
-| [#73](https://github.com/Bochishido/nexus-skydive-project/pull/73) | CI routing, issue forms, PR template, contributor guide, docs-link checks and language-scoped CodeQL | Draft; base #72; current head `01c77db6a8954c22661f181353167c184d099773`; Docs, guardrails, Node/Core and Security PASS; Android build/unit/lint/ARM64 still running |
+| [#73](https://github.com/Bochishido/nexus-skydive-project/pull/73) | CI routing, issue forms, PR template, contributor guide, docs-link checks and language-scoped CodeQL | Draft; base #72; current head `01c77db6a8954c22661f181353167c184d099773`; all five exact-head workflows PASS, including Android 15 emulator tests (12 tests, zero failures) |
 
-PR #73's earlier head `7333d82` had a successful Android build/unit/lint/ARM64 artifact job, but one Android 15 emulator instrumentation test failed while denying a camera permission dialog. The other 11 instrumentation tests passed. The permission-test source blob was identical to the earlier PR #57 run, where it passed. This points to a possible emulator/UI timing issue, but it is not yet proven. Its targeted rerun was cancelled by the next branch push because the workflow correctly cancels superseded runs. Recheck the latest head's result before calling this resolved. The latest PR #73 head `01c77db` adds a 7-case self-tested CodeQL scope detector. Its exact diff selected Actions and JavaScript/TypeScript CodeQL and skipped Java/Kotlin because no Android/JVM source changed. Gitleaks, Dependency Review, CodeQL Actions and CodeQL JavaScript/TypeScript all passed on that head. The latest Android build job was still running at this snapshot.
+PR #73's earlier head `7333d82` had one failed permission-dialog instrumentation test, but that was superseded. Its latest exact head `01c77db` passes all five required workflows, including the Android 15 emulator suite (12 tests, zero failures), ARM64 APK checks, Node CI, docs-link checks, guardrails and Security Analysis. Its 7-case CodeQL scope detector selected Actions and JavaScript/TypeScript for the changed files and skipped Java/Kotlin because no Android/JVM source changed. Do not carry the older failure forward as a current blocker.
 
 ## 3. Workstreams and dependencies
 
@@ -53,11 +53,12 @@ This is a dependency map, not an instruction to merge every PR. Several older br
 | [#37](https://github.com/Bochishido/nexus-skydive-project/pull/37) | CameraX Android 15 emulator test | Sibling of #38 on the #36 base; assess together with the camera stack. |
 | [#53](https://github.com/Bochishido/nexus-skydive-project/pull/53), [#54](https://github.com/Bochishido/nexus-skydive-project/pull/54) and [#55](https://github.com/Bochishido/nexus-skydive-project/pull/55) | Engineering loop and research-run evidence manifest/verifier | Separate work on the #39 base; review usefulness and integration cost before reviving. |
 | [#57](https://github.com/Bochishido/nexus-skydive-project/pull/57) | Current shared Android stabilization / audit base | Parent of the newer independent workstreams and PRs #72/#73. Preserve until children are reviewed. |
-| [#64](https://github.com/Bochishido/nexus-skydive-project/pull/64) → [#70](https://github.com/Bochishido/nexus-skydive-project/pull/70) | Approval-bound semantic click; encrypted Memory Vault branch built on it | Review #64 safety contract first; #70 cannot be considered independently of that parent. |
-| [#67](https://github.com/Bochishido/nexus-skydive-project/pull/67) → [#68](https://github.com/Bochishido/nexus-skydive-project/pull/68) | MediaProjection session isolation, microphone-stop handshake and fresh screen observations | Compare with #62. Also refresh/check #68's base because the base branch moved after its recorded base SHA. |
+| [#64](https://github.com/Bochishido/nexus-skydive-project/pull/64) → [#70](https://github.com/Bochishido/nexus-skydive-project/pull/70) | Approval-bound semantic click; encrypted Memory Vault branch built on it | #64 now contains a test-only fix for emulator AccessibilityService setup using only `WRITE_SECURE_SETTINGS` and exact settings restoration. Its Android build passed; its Android 15 emulator suite is still running. Node, Security and guardrails pass. #70 still has an older base snapshot and its last emulator run failed through the earlier parent test setup; revalidate it against the updated #64 parent before treating it as a candidate. |
+| [#67](https://github.com/Bochishido/nexus-skydive-project/pull/67) → [#68](https://github.com/Bochishido/nexus-skydive-project/pull/68) | MediaProjection session isolation, microphone-stop handshake and fresh screen observations | #67 current head passes all required workflows, including 12/12 Android 15 instrumentation tests. #68 now inherits the branchless Android PR trigger from #73 so stacked PR bases under `android/**` are tested. Its fresh Android and Java/Kotlin CodeQL builds are still running; guardrails and Node have passed. |
 | [#62](https://github.com/Bochishido/nexus-skydive-project/pull/62) | Earlier, separate MediaProjection session-isolation implementation on the #52 lineage | Diff comparison: all 6 changed paths also appear in #67; 4 shared-file patches are byte-identical and 2 differ, while #67 adds 8 more paths (reader fence, tests, emergency-stop coverage, docs and CI). Treat #67 as the integration candidate on #57; reconcile the two before deciding whether #62 is superseded. Do not merge both blindly. |
 | [#69](https://github.com/Bochishido/nexus-skydive-project/pull/69) vs [#70](https://github.com/Bochishido/nexus-skydive-project/pull/70) | Two different persistent-memory designs with overlapping MainActivity/runtime/dashboard integration points | **Preferred candidate: #70, pending gates.** Code inspection confirms encrypted record payloads, per-record Android Keystore AES-GCM keys, record ID as authenticated data, fail-closed missing-key reads, edit supersession history, and user-confirmed-only recall. #69 is simpler platform SQLite with richer core/episodic/procedural taxonomy and provenance, but record fields are stored as ordinary SQLite text and edits replace a record in place. #70 costs more Keystore/crypto work: its current read/search path decrypts the bounded record set. Benchmark cold/warm list/search and 300-record behavior on HONOR X50 before selection is final. Do not merge both. |
 | [#71](https://github.com/Bochishido/nexus-skydive-project/pull/71) | State-based Android task-evaluation protocol | Use as the QA acceptance plan after the test catalog is reconciled with actual product behavior. |
+| [#75](https://github.com/Bochishido/nexus-skydive-project/pull/75) | M2.1: anchor microphone PCM timestamps to Android BOOTTIME and retain timestamp-source provenance | Stacked on #68. Timestamp mapping, fallback continuity and WAV provenance tests are being checked on its current head. Android and Security workflows are running; physical HONOR X50 clock-alignment qualification remains required. The PR metadata still shows an older #68 base SHA than the current #68 branch head; verify the live base relationship before integration. |
 | [#61](https://github.com/Bochishido/nexus-skydive-project/pull/61) | Private sideload / Shizuku architecture note | Its recorded base SHA differs from the live audit branch; refresh the diff before integrating. |
 
 ### Older or blocked work
@@ -100,6 +101,16 @@ Exit only when:
 - Frames are tied to the current session at every handoff.
 - Stop/restart and microphone stop are verified by state, not just UI text.
 - Android 15 emulator tests pass on the exact head; HONOR X50 testing remains a separate gate.
+
+### M2.1 — Qualify microphone timestamp provenance
+**Scope:** #75 stacked on #68.
+
+Exit only when:
+- AudioRecord hardware timestamps are mapped to the BOOTTIME clock without accepting stale, regressing or implausible anchors.
+- The read-completion fallback is clearly labelled and remains stable for the AudioRecord session; it is not described as equivalent to hardware timestamp accuracy.
+- WAV chunks preserve timestamp provenance, including mixed-source chunks.
+- Exact-head Android, CodeQL/security and guardrail checks pass.
+- HONOR X50 measurements establish actual timestamp availability, alignment distribution, route-change behavior and stop latency. Until measured, synchronization remains best-effort, not a guarantee.
 
 ### M3 — Enforce safe Android actions
 **Scope:** #64 and its dependent work.
