@@ -159,12 +159,9 @@ object MemoryVaultPolicy {
         )
         eligible.forEach { record ->
             val source = record.source?.let {
-                if (it.url.isNullOrBlank()) {
-                    "Source label: ${it.title} (user supplied; not independently verified)."
-                } else {
-                    "Source: ${it.title} — ${it.url}" +
-                        if (it.userReviewed) " (user says reviewed; not independently verified)." else " (not marked reviewed)."
-                }
+                "User-attached source label: ${it.title}. The URL is retained locally and is not included in model context. " +
+                    if (it.userReviewed) "The user says it was reviewed; this is not independent verification."
+                    else "The source was not marked as reviewed and is not independently verified."
             }
             val entry = buildString {
                 append("\n- ${record.title} [${record.category}; confidence ${record.confidence.name.lowercase(Locale.ROOT)}]: ")
