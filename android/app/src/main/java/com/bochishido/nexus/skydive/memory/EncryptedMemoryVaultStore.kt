@@ -76,7 +76,7 @@ class EncryptedMemoryVaultStore(
             confidence = normalized.confidence,
             verification = MemoryVerification.USER_CONFIRMED,
             origin = MemoryOrigin.USER_STATED,
-            source = normalized.source?.copy(retrievedAtEpochMs = nowEpochMs),
+            source = normalized.source?.copy(attachedAtEpochMs = nowEpochMs),
         )
         db.beginTransaction()
         try {
@@ -119,7 +119,7 @@ class EncryptedMemoryVaultStore(
             verification = MemoryVerification.USER_CONFIRMED,
             origin = MemoryOrigin.USER_EDITED,
             supersedesId = previous.id,
-            source = normalized.source?.copy(retrievedAtEpochMs = nowEpochMs),
+            source = normalized.source?.copy(attachedAtEpochMs = nowEpochMs),
         )
         db.beginTransaction()
         try {
@@ -315,7 +315,7 @@ class EncryptedMemoryVaultStore(
                 .put("title", it.title)
                 .put("url", it.url)
                 .put("publishedAtEpochMs", it.publishedAtEpochMs)
-                .put("retrievedAtEpochMs", it.retrievedAtEpochMs)
+                .put("attachedAtEpochMs", it.attachedAtEpochMs)
                 .put("userReviewed", it.userReviewed)
         }
         val json = JSONObject()
@@ -353,7 +353,7 @@ class EncryptedMemoryVaultStore(
                     title = it.getString("title"),
                     url = it.optString("url").takeIf { value -> value.isNotBlank() && value != "null" },
                     publishedAtEpochMs = if (it.isNull("publishedAtEpochMs")) null else it.getLong("publishedAtEpochMs"),
-                    retrievedAtEpochMs = if (it.isNull("retrievedAtEpochMs")) null else it.getLong("retrievedAtEpochMs"),
+                    attachedAtEpochMs = if (it.isNull("attachedAtEpochMs")) null else it.getLong("attachedAtEpochMs"),
                     userReviewed = it.optBoolean("userReviewed", false),
                 )
             }
