@@ -1,0 +1,18 @@
+package com.bochishido.nexus.skydive.screen
+
+/** Identifies which capture control the user invoked from a persistent notification. */
+enum class CaptureNotificationAction {
+    MICROPHONE_STOP,
+    SCREEN_SHARE_STOP,
+}
+
+/** Keeps visible Listen independent from screen sharing while making mic Stop unconditional. */
+object CaptureNotificationStopPolicy {
+    fun shouldStopMicrophone(
+        action: CaptureNotificationAction,
+        activityStarted: Boolean,
+    ): Boolean = when (action) {
+        CaptureNotificationAction.MICROPHONE_STOP -> true
+        CaptureNotificationAction.SCREEN_SHARE_STOP -> !activityStarted
+    }
+}
