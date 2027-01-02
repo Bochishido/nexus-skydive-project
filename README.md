@@ -1,15 +1,37 @@
 # NEXUS Skydive
 
-**Product:** Android-first personal AI companion  
-**Current checkpoint:** Alpha.33 · M1.5 CI + Android 15 emulator qualification PASS on e88625ce; physical HONOR and live voice/provider qualification remain open  
-**Current follow-up PR:** [#57](https://github.com/Bochishido/nexus-skydive-project/pull/57) on `audit/engineering-companion-2026-12-28`, based on `feature/live-camera-local-model-inspection`  
-**Current screen-share work:** [PR #52](https://github.com/Bochishido/nexus-skydive-project/pull/52), stacked on the live-AV workstream. PR #52 metadata was corrected on 2026-12-28; the receiver lint fix and audit are in draft follow-up [PR #57](https://github.com/Bochishido/nexus-skydive-project/pull/57).  
-**Target:** HONOR ALI-AN00 · Android 15 · ARM64  
-**Policy:** Android-only, free-first; optional user-configured NEXUS Core for connected intelligence and optional local LiteRT-LM for offline inference; no automatic paid fallback.
+**Product:** private, personal Android AI companion  
+**Primary device:** HONOR X50 / ALI-AN00 · Android 15 · MagicOS 9 · ARM64  
+**Distribution:** private personal-use APK sideload; Google Play distribution is not planned for the current scope  
+**Architecture:** local-first hybrid; online intelligence is explicit and configured, local inference supports private/offline work, and there is no automatic paid fallback  
+**Active M1.5 follow-up:** [PR #57](https://github.com/Bochishido/nexus-skydive-project/pull/57), open/draft/unmerged; branch `audit/engineering-companion-2026-12-28`; current head `e0a18f5487dd8744628c0642a4b126b29850aa7b`  
+**Latest verified code/test checkpoint:** `d5b46c2a66573fe428e6cf4a4fa5cd7107fbaa4e` — 331/331 JVM tests and 12/12 Android 15 emulator tests passed. PR #57's later docs head `e0a18f5` passed Android, Node/Core, Security and repository-guardrail workflows. Physical HONOR qualification remains NOT RUN.
 
 NEXUS Skydive is a native Kotlin/Jetpack Compose Android application. Android owns device permissions, local task state, process lifecycle, the device-action gate, emergency stop and approved local execution. NEXUS Core can provide connected intelligence when the user configures a Worker endpoint, but a cloud plan is only a proposal and never becomes an executable phone task automatically.
 
-The active implementation is on a stacked feature-branch chain. PR #57 is open/draft at source e88625ce90e084f503a84ac31855a47e2cfccbf1 (47 ahead / 0 behind its base); the Android implementation has not been merged to `main`. Exact-head Android build, 331 JVM tests, lint, 12/12 Android 15 emulator tests, Node CI, security and guardrails passed. This remains a debug/test candidate, not a released or physically device-qualified app.
+The active implementation is maintained on stacked pull-request branches. The PR #57 code checkpoint is tested, but the Android implementation is not merged to `main`. The six commits from the verified code checkpoint to the current PR #57 head are documentation-only; they do not change production Android source or build scripts. Exact current branch and CI state must still be checked from GitHub before acting.
+
+## Quick navigation
+
+- **New to the project:** this README, then the [documentation guide](docs/README.md).
+- **Resume ongoing work:** [canonical continuation handoff](NEXUS_START_HERE.md).
+- **Change repository-wide behavior:** [agent/contributor rules](AGENTS.md).
+- **Change the Android app:** [Android engineering guide](android/README.md) and [Android-specific rules](android/AGENTS.md).
+- **Understand the directory boundaries:** [repository layout and maintenance](docs/REPOSITORY_LAYOUT.md).
+- **Check what is accepted:** [Android-only acceptance register](docs/ANDROID_ONLY_ACCEPTANCE_REGISTER.md) and [engineering evidence ledger](docs/ENGINEERING_EVIDENCE_LEDGER.md).
+
+## Active draft workstreams — 2027-01-02
+
+These are separate review branches. They are open, draft and unmerged; source presence or a previous branch's passing tests does not qualify a newer head.
+
+| Workstream | Current draft | What it covers | Boundary |
+|---|---|---|---|
+| Screen capture and observation lifecycle | [PR #67](https://github.com/Bochishido/nexus-skydive-project/pull/67) → [PR #68](https://github.com/Bochishido/nexus-skydive-project/pull/68) | MediaProjection session/reader isolation, microphone-stop handshake and fresh screen observations | Exact-head validation and physical-device behavior remain separate gates |
+| Approval-bound Android action | [PR #64](https://github.com/Bochishido/nexus-skydive-project/pull/64) | One narrowly scoped semantic Accessibility click with exact target/observation binding and one-shot approval | Not a general cross-app executor; remains a draft |
+| Local persistent memory | [PR #69](https://github.com/Bochishido/nexus-skydive-project/pull/69) and [PR #70](https://github.com/Bochishido/nexus-skydive-project/pull/70) | Two separate SQLite-based memory proposals, with different protection and lifecycle designs | Reconcile the two approaches before selecting an integration path |
+| Task-evaluation protocol | [PR #71](https://github.com/Bochishido/nexus-skydive-project/pull/71) | An 18-case state-based Android task catalog and evaluation protocol | A test plan, not evidence that all scenarios have run |
+
+PR #57 remains the shared base for several of these branches. Do not rebase, retarget, merge or delete branch history as part of routine cleanup.
 
 ## Implemented source capabilities
 
@@ -59,6 +81,9 @@ gradle -p android testDebugUnitTest lintDebug assembleDebug --no-daemon
 A CI debug APK is a test artifact, not a production release or proof of HONOR compatibility. Always tie evidence to the exact source SHA. The latest status is recorded in the acceptance register and evidence ledger.
 
 ## Canonical records
+
+- [Documentation guide](docs/README.md)
+- [Repository layout and maintenance](docs/REPOSITORY_LAYOUT.md)
 
 - [Engineering Companion audit — 28 Dec 2026](docs/ENGINEERING_COMPANION_AUDIT_2026-12-28.md)
 - [Karen hybrid implementation plan](docs/voice-access-intelligence/KAREN_HYBRID_IMPLEMENTATION_PLAN_2027-01-01.md)
