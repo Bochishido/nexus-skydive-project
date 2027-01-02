@@ -24,8 +24,8 @@ class MemoryVaultStoreInstrumentedTest {
         context = ApplicationProvider.getApplicationContext()
         val suffix = UUID.randomUUID().toString().replace("-", "")
         databaseName = "memory-vault-test-$suffix.db"
-        keyAlias = "nexus.skydive.memory.test.$suffix"
-        store = EncryptedMemoryVaultStore(context, databaseName, keyAlias)
+        keyAlias = "nexus.skydive.memory.test.$suffix."
+        store = EncryptedMemoryVaultStore(context, databaseName, keyAliasPrefix = keyAlias)
     }
 
     @After
@@ -34,7 +34,11 @@ class MemoryVaultStoreInstrumentedTest {
         context.deleteDatabase(databaseName)
         runCatching {
             val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-            if (keyStore.containsAlias(keyAlias)) keyStore.deleteEntry(keyAlias)
+            val aliases = keyStore.aliases()
+            while (aliases.hasMoreElements()) {
+                val alias = aliases.nextElement()
+                if (alias.startsWith(keyAlias)) keyStore.deleteEntry(alias)
+            }
         }
     }
 
