@@ -1,0 +1,56 @@
+name: Repository documentation checks
+
+on:
+  pull_request:
+    paths:
+      - "*.md"
+      - "**/*.md"
+      - "*.markdown"
+      - "**/*.markdown"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
+      - ".github/workflows/repository-ux.yml"
+      - "scripts/ci/check-markdown-links.mjs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexus-docs-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changed-markdown-links:
+    name: Changed Markdown links
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch exact PR base and head
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA"
+
+      - name: Self-test the Markdown link checker
+        run: node scripts/ci/check-markdown-links.mjs --self-test
+
+      - name: Check local links in changed Markdown files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t markdown_files < <(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- '*.md' '*.markdown')
+          if (("${#markdown_files[@]}" == 0)); then
+            echo "No Markdown source files changed."
+            exit 0
+          fi
+          node scripts/ci/check-markdown-links.mjs "${markdown_files[@]}"

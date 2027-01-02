@@ -1,0 +1,66 @@
+name: Bug report
+description: Report a reproducible defect in NEXUS
+title: "[bug] "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report one issue per form. Do not attach unredacted phone screenshots, raw media, logs containing personal data, credentials or access tokens.
+  - type: input
+    id: summary
+    attributes:
+      label: What is broken?
+      description: A short, specific description.
+      placeholder: "Screen sharing stops after..."
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Android application
+        - NEXUS Core
+        - Legacy Skydive Node package
+        - GitHub Actions / CI
+        - Documentation
+        - Other / unsure
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Number the steps and include the smallest reliable reproduction.
+      placeholder: "1. Open...\n2. Tap...\n3. Observe..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment and exact revision
+      description: Include branch/commit, app version, Android version and device only when relevant. Do not include device identifiers.
+      placeholder: "Branch/PR; commit SHA; app version; Android version; HONOR X50 / emulator"
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Sanitized evidence
+      description: Paste relevant error text or workflow run links. Redact personal data, tokens, paths and identifiers.
+    validations:
+      required: false

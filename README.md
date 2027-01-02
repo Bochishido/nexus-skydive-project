@@ -14,6 +14,7 @@ The active implementation is maintained on stacked pull-request branches. The PR
 ## Quick navigation
 
 - **New to the project:** this README, then the [documentation guide](docs/README.md).
+- **Contribute or open work:** [contribution and GitHub workflow guide](CONTRIBUTING.md).
 - **Resume ongoing work:** [canonical continuation handoff](NEXUS_START_HERE.md).
 - **Change repository-wide behavior:** [agent/contributor rules](AGENTS.md).
 - **Change the Android app:** [Android engineering guide](android/README.md) and [Android-specific rules](android/AGENTS.md).

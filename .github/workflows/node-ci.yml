@@ -2,14 +2,29 @@ name: NEXUS Skydive Project — Node CI
 
 on:
   push:
-    # Feature branch validation runs on the pull_request event; avoid duplicate push CI.
     branches: [main]
+    paths:
+      - "core/**"
+      - "skydive/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/node-ci.yml"
   pull_request:
-    branches: [main, "feature/**"]
+    # Stacked PRs may target audit/* or another feature branch. File paths, not base names, select this suite.
+    paths:
+      - "core/**"
+      - "skydive/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/node-ci.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: nexus-node-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   node-tests:
