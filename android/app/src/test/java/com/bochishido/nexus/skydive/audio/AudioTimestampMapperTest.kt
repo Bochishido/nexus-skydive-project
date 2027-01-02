@@ -76,15 +76,15 @@ class AudioTimestampMapperTest {
     }
 
     @Test
-    fun regressingFramePositionOrClockFallsBackAndDoesNotPoisonAnchorHistory() {
+    fun regressingFramePositionFallsBackForTheRestOfTheRecorderSession() {
         val mapper = AudioTimestampMapper()
         val first = mapper.mapBlock(AudioTimestampAnchor(3_200L, 1_200_000_000L), 1_600L, 1_600, 1_400_000_000L)
         val regressing = mapper.mapBlock(AudioTimestampAnchor(3_000L, 1_250_000_000L), 3_200L, 1_600, 1_500_000_000L)
-        val recovered = mapper.mapBlock(AudioTimestampAnchor(4_800L, 1_300_000_000L), 3_200L, 1_600, 1_500_000_000L)
+        val laterHardware = mapper.mapBlock(AudioTimestampAnchor(4_800L, 1_300_000_000L), 4_800L, 1_600, 1_700_000_000L)
 
         assertEquals(AudioTimestampProvenance.HARDWARE_BOOTTIME, first?.provenance)
         assertEquals(AudioTimestampProvenance.READ_COMPLETION_ESTIMATE, regressing?.provenance)
-        assertEquals(AudioTimestampProvenance.HARDWARE_BOOTTIME, recovered?.provenance)
+        assertEquals(AudioTimestampProvenance.READ_COMPLETION_ESTIMATE, laterHardware?.provenance)
     }
 
     @Test
