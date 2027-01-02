@@ -29,4 +29,3 @@ object ScreenShareStopRequestPolicy {
     fun shouldApply(requestedSessionId: Long?, currentSessionId: Long?): Boolean =
         currentSessionId == requestedSessionId
 }
-}
