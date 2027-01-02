@@ -75,6 +75,9 @@ import com.bochishido.nexus.skydive.camera.CameraXLiveAnalysisSession
 import com.bochishido.nexus.skydive.camera.LatestOnlyLiveVideoFrameBuffer
 import com.bochishido.nexus.skydive.camera.LiveVideoFrame
 import com.bochishido.nexus.skydive.camera.Yuv420888JpegEncoder
+import com.bochishido.nexus.skydive.screen.CaptureNotificationAction
+import com.bochishido.nexus.skydive.screen.CaptureNotificationStopPolicy
+import com.bochishido.nexus.skydive.screen.ScreenShareStopRequestPolicy
 import com.bochishido.nexus.skydive.screen.ScreenCapturePolicy
 import com.bochishido.nexus.skydive.screen.ScreenCaptureService
 import com.bochishido.nexus.skydive.screen.ScreenFrame
@@ -184,6 +187,7 @@ class MainActivity : ComponentActivity() {
     private var lastLocalInferenceFirstTokenDurationMs by mutableStateOf<Long?>(null)
     private var companionName by mutableStateOf(CompanionIdentity.DEFAULT_NAME)
     private var chatDraft by mutableStateOf("")
+    private var screenObservationDraftId by mutableStateOf<String?>(null)
     private var selectedChatImageUri: Uri? = null
     private var selectedChatImageName by mutableStateOf<String?>(null)
     private var chatStatus by mutableStateOf("Local chat is ready when a compatible model is initialized.")
@@ -231,11 +235,87 @@ class MainActivity : ComponentActivity() {
     private var screenFrameCollectorJob: Job? = null
     private var screenAnalysisJob: Job? = null
     private var screenShareReceiverRegistered = false
+    private var pendingScreenShareStopResult: BroadcastReceiver.PendingResult? = null
+    private var screenShareStopInFlight by mutableStateOf(false)
+    private var pendingScreenShareStopSessionId by mutableStateOf<Long?>(null)
     private val screenShareStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
-            if (intent?.action != ScreenCaptureService.ACTION_STATUS_CHANGED) return
-            val active = intent.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false)
-            val reportedSessionId = intent.getLongExtra(
+            val receivedIntent = intent ?: return
+            when (receivedIntent.action) {
+                ScreenCaptureService.ACTION_SCREEN_SHARE_STOP_REQUESTED -> {
+                    val pendingResult = goAsync()
+                    pendingScreenShareStopResult = pendingResult
+                    screenShareStopInFlight = true
+                    pendingScreenShareStopSessionId = activeScreenFrameSessionId
+                    val activityStarted =
+                        lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                    val shouldStopMicrophone = CaptureNotificationStopPolicy.shouldStopMicrophone(
+                        action = CaptureNotificationAction.SCREEN_SHARE_STOP,
+                        activityStarted = activityStarted,
+                    )
+                    val keepMicrophone =
+                        CaptureNotificationStopPolicy.shouldKeepMicrophoneAfterScreenShareStop(
+                            microphoneActive = isCapturingAudio &&
+                                checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
+                            activityStarted = activityStarted,
+                        )
+                    pendingResult.setResultCode(
+                        if (keepMicrophone) {
+                            ScreenCaptureService.RESULT_KEEP_MICROPHONE
+                        } else {
+                            android.app.Activity.RESULT_OK
+                        },
+                    )
+
+                    val captureJobToJoin = if (shouldStopMicrophone) audioCaptureJob else null
+                    if (shouldStopMicrophone) {
+                        stopMicrophoneCapture(
+                            flushPartial = false,
+                            stopReason = "Microphone stopped because screen sharing was stopped.",
+                        )
+                    }
+                    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                        try {
+                            captureJobToJoin?.join()
+                        } finally {
+                            if (pendingScreenShareStopResult === pendingResult) {
+                                pendingScreenShareStopResult = null
+                            }
+                            pendingResult.finish()
+                        }
+                    }
+                    return
+                }
+                ScreenCaptureService.ACTION_MICROPHONE_STOP_REQUESTED -> {
+                    val pendingResult = goAsync()
+                    val captureJobToJoin = audioCaptureJob
+                    if (
+                        CaptureNotificationStopPolicy.shouldStopMicrophone(
+                            action = CaptureNotificationAction.MICROPHONE_STOP,
+                            activityStarted = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED),
+                        )
+                    ) {
+                        stopMicrophoneCapture(
+                            flushPartial = false,
+                            stopReason = "Microphone stopped from the notification.",
+                        )
+                    }
+                    // The ordered result is completed only after AudioRecord.release().
+                    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                        try {
+                            captureJobToJoin?.join()
+                        } finally {
+                            pendingResult.finish()
+                        }
+                    }
+                    return
+                }
+                ScreenCaptureService.ACTION_STATUS_CHANGED -> Unit
+                else -> return
+            }
+
+            val active = receivedIntent.getBooleanExtra(ScreenCaptureService.EXTRA_ACTIVE, false)
+            val reportedSessionId = receivedIntent.getLongExtra(
                 ScreenCaptureService.EXTRA_SESSION_ID,
                 -1L,
             ).takeIf { it > 0L }
@@ -252,6 +332,7 @@ class MainActivity : ComponentActivity() {
                         (deliverySessionId != null || activitySessionId != null))
                 ) return
             }
+
             if (active && activeScreenFrameSessionId != reportedSessionId) {
                 screenFrameCollectorJob?.cancel()
                 screenFrameCollectorJob = null
@@ -265,12 +346,28 @@ class MainActivity : ComponentActivity() {
             }
             activeScreenFrameSessionId = if (active) reportedSessionId else null
             isScreenSharing = active
-            if (!active) screenShareStartedWithMicrophone = false
+            if (active &&
+                ScreenShareStopRequestPolicy.shouldClearForNewSession(
+                    pendingStopSessionId = pendingScreenShareStopSessionId,
+                    observedSessionId = reportedSessionId,
+                )
+            ) {
+                screenShareStopInFlight = false
+                pendingScreenShareStopSessionId = null
+            }
+            if (!active) {
+                screenShareStartedWithMicrophone = false
+                screenShareStopInFlight = false
+                pendingScreenShareStopSessionId = null
+            }
             if (active && isCapturingAudio && !screenShareStartedWithMicrophone) {
-                stopMicrophoneCapture(flushPartial = false)
+                stopMicrophoneCapture(
+                    flushPartial = false,
+                    stopReason = "Screen sharing started without the microphone foreground-service type.",
+                )
                 audioCaptureStatus = "Screen sharing started without the microphone foreground-service type. Restart sharing after starting Listen to use voice in the background."
             }
-            screenShareStatus = intent.getStringExtra(ScreenCaptureService.EXTRA_STATUS)
+            screenShareStatus = receivedIntent.getStringExtra(ScreenCaptureService.EXTRA_STATUS)
                 ?: if (active) "Screen sharing active." else "Screen sharing stopped."
             if (active) {
                 startScreenFrameCollector()
@@ -281,8 +378,17 @@ class MainActivity : ComponentActivity() {
                 latestScreenFrame = null
                 hasLatestScreenFrame = false
                 ScreenFrameDelivery.clearPending()
-                if (isCapturingAudio && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                    stopMicrophoneCapture(flushPartial = false)
+                if (
+                    isCapturingAudio &&
+                    CaptureNotificationStopPolicy.shouldStopMicrophone(
+                        action = CaptureNotificationAction.SCREEN_SHARE_STOP,
+                        activityStarted = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED),
+                    )
+                ) {
+                    stopMicrophoneCapture(
+                        flushPartial = false,
+                        stopReason = "Microphone stopped because screen sharing ended while the app was in the background.",
+                    )
                 }
             }
         }
@@ -595,7 +701,11 @@ class MainActivity : ComponentActivity() {
                 chatImageName = selectedChatImageName,
                 onChatImageSelected = ::selectChatImage,
                 onClearChatImage = ::clearChatImage,
-                onChatDraftChange = { chatDraft = ChatHistoryPolicy.boundedText(it, 4_000) },
+                onChatDraftChange = {
+                    val bounded = ChatHistoryPolicy.boundedText(it, 4_000)
+                    chatDraft = bounded
+                    if (bounded.isBlank()) screenObservationDraftId = null
+                },
                 onSendChat = ::sendChatMessage,
                 onCancelChat = ::cancelChatMessage,
                 ttsVoiceId = ttsVoiceId,
@@ -776,13 +886,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun prepareScreenObservationForLocalChat() {
-        val latest = ScreenObservationStore.latest(SystemClock.elapsedRealtime())
+        val latest = ScreenObservationStore.latestForModel(SystemClock.elapsedRealtime())
         if (latest == null) {
             refreshScreenObservationUi()
-            screenObservationStatus = "No current observation is available. Capture another app first."
+            screenObservationStatus = "No fresh observation is available for AI context. Capture the current screen again."
+            screenObservationDraftId = null
             return
         }
         chatDraft = ScreenObservationPolicy.formatForLocalChat(latest).take(3_900)
+        screenObservationDraftId = latest.observationId
         chatStatus = "Screen context prepared as a draft. Review it in Chat before pressing Send."
         screenObservationStatus = "Prepared a local-chat draft. Nothing has been sent."
     }
@@ -1001,7 +1113,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             "read_current_screen_observation" -> {
-                val latest = ScreenObservationStore.latest(SystemClock.elapsedRealtime())
+                val latest = ScreenObservationStore.latestForModel(SystemClock.elapsedRealtime())
                 if (latest == null) {
                     agentToolStatus = "No current screen observation is available."
                     "NO_OBSERVATION: The user must request and capture a screen observation first."
@@ -1646,23 +1758,34 @@ class MainActivity : ComponentActivity() {
         stopMicrophoneCapture(flushPartial = true)
     }
 
-    private fun stopMicrophoneCapture(flushPartial: Boolean) {
+    private fun stopMicrophoneCapture(
+        flushPartial: Boolean,
+        stopReason: String = "Microphone capture stopped.",
+    ) {
+        if (!flushPartial) {
+            audioTranscriptionJob?.cancel()
+            audioTranscriptionCheckJob?.cancel()
+            clearPendingOfflineAudioChunks()
+            audioTranscriptionStatus =
+                "$stopReason Pending transcription was cancelled and queued offline audio was wiped. " +
+                    "A request already transmitted to a cloud provider may not be recallable."
+        }
+
         val job = audioCaptureJob
         if (job == null || !job.isActive) return
         audioStopRequested = true
         flushPartialAudioOnStop = flushPartial
         audioCaptureStatus = "Stopping microphone capture…"
-        if (!flushPartial) {
-            audioTranscriptionJob?.cancel()
-            audioTranscriptionCheckJob?.cancel()
-            audioTranscriptionStatus = "App left the foreground. Pending cloud transcription was cancelled; no audio queue is retained."
-        }
         job.cancel()
     }
 
     private fun registerScreenShareStatusReceiver() {
         if (screenShareReceiverRegistered) return
-        val filter = IntentFilter(ScreenCaptureService.ACTION_STATUS_CHANGED)
+        val filter = IntentFilter().apply {
+            addAction(ScreenCaptureService.ACTION_STATUS_CHANGED)
+            addAction(ScreenCaptureService.ACTION_MICROPHONE_STOP_REQUESTED)
+            addAction(ScreenCaptureService.ACTION_SCREEN_SHARE_STOP_REQUESTED)
+        }
         // Use the AndroidX compatibility API on every supported API level so
         // this app-private status broadcast is never exported to other apps.
         ContextCompat.registerReceiver(
@@ -2705,11 +2828,40 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        // Screen sharing is an explicit MediaProjection foreground-service session.
-        // Its optional microphone remains active only when the service also holds
-        // the microphone foreground-service type.
+        val microphoneWasActive = isCapturingAudio || audioCaptureJob?.isActive == true
+        val screenStopWasInFlight = screenShareStopInFlight
+
+        // A screen-share Stop may already have been accepted while Listen is
+        // still active. If the Activity leaves now, force the pending result
+        // not to preserve the microphone and ask the service to wait for release.
+        if (screenStopWasInFlight && microphoneWasActive) {
+            pendingScreenShareStopResult?.setResultCode(
+                ScreenCaptureService.RESULT_STOP_MICROPHONE_PENDING,
+            )
+            stopMicrophoneCapture(
+                flushPartial = false,
+                stopReason = "Microphone stopped because the app left during screen-share shutdown.",
+            )
+            runCatching {
+                startService(ScreenCaptureService.stopMicrophoneIntent(this))
+            }
+        }
+
         if (!isScreenSharing && !isScreenShareConsentPending) {
-            stopMicrophoneCapture(flushPartial = false)
+            if (!screenStopWasInFlight) {
+                stopMicrophoneCapture(
+                    flushPartial = false,
+                    stopReason = "Microphone stopped because the app left the foreground.",
+                )
+                val pendingScreenStop = pendingScreenShareStopResult
+                if (pendingScreenStop != null) {
+                    pendingScreenStop.setResultCode(android.app.Activity.RESULT_OK)
+                } else if (microphoneWasActive) {
+                    runCatching {
+                        startService(ScreenCaptureService.stopMicrophoneIntent(this))
+                    }
+                }
+            }
             stopTtsPlayback()
             audioTranscriptionJob?.cancel()
             clearPendingOfflineAudioChunks()
@@ -3301,6 +3453,18 @@ class MainActivity : ComponentActivity() {
         val typedPrompt = ChatHistoryPolicy.boundedText(chatDraft.trim(), 4_000)
         val imageUri = selectedChatImageUri
         if ((typedPrompt.isBlank() && imageUri == null) || isSendingChat) return
+        val preparedObservationId = screenObservationDraftId
+        if (preparedObservationId != null) {
+            val currentObservation = ScreenObservationStore.latestForModel(SystemClock.elapsedRealtime())
+            if (currentObservation?.observationId != preparedObservationId) {
+                // Keep the provenance marker so repeated Send attempts cannot
+                // bypass this guard while stale screenshot text remains in the draft.
+                refreshScreenObservationUi()
+                chatStatus =
+                    "The screen context changed or expired before sending. Capture and prepare the current screen again, or clear the old screen text from the draft."
+                return
+            }
+        }
         if (!canStartLocalModelOperation()) {
             chatStatus = if (runtimeViewModel.pendingAgentToolProposal != null) {
                 "Approve or reject the pending AI tool request in the Approvals screen before starting another turn."
@@ -3336,6 +3500,7 @@ class MainActivity : ComponentActivity() {
             ),
         )
         chatDraft = ""
+        screenObservationDraftId = null
         isSendingChat = true
         chatStatus = if (imageUri != null) {
             "Preparing your photo on this phone · no upload · local LiteRT-LM only."
