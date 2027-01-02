@@ -77,6 +77,7 @@ import com.bochishido.nexus.skydive.camera.LiveVideoFrame
 import com.bochishido.nexus.skydive.camera.Yuv420888JpegEncoder
 import com.bochishido.nexus.skydive.screen.CaptureNotificationAction
 import com.bochishido.nexus.skydive.screen.CaptureNotificationStopPolicy
+import com.bochishido.nexus.skydive.screen.ScreenShareStopRequestPolicy
 import com.bochishido.nexus.skydive.screen.ScreenCapturePolicy
 import com.bochishido.nexus.skydive.screen.ScreenCaptureService
 import com.bochishido.nexus.skydive.screen.ScreenFrame
