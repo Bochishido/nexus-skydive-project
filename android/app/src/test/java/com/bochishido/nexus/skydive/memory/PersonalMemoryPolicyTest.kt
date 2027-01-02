@@ -23,11 +23,11 @@ class PersonalMemoryPolicyTest {
     }
 
     @Test
-    fun preservesBurmeseAndUnicodeWithoutSplittingSurrogatePairs() {
+    fun preservesBurmeseAndUnicodeAndRejectsUnpairedSurrogates() {
         val source = "မြန်မာစာ — hello 😀"
         assertEquals(source, PersonalMemoryPolicy.normalizeContent(source))
-        val truncatedAtPair = "a".repeat(PersonalMemoryPolicy.MAX_CONTENT_CHARACTERS - 1) + "😀"
-        assertNull(PersonalMemoryPolicy.normalizeContent(truncatedAtPair))
+        assertNull(PersonalMemoryPolicy.normalizeContent("bad\uD83D"))
+        assertNull(PersonalMemoryPolicy.normalizeContent("bad\uDE00"))
     }
 
     @Test
