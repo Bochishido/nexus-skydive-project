@@ -237,7 +237,10 @@ class EncryptedMemoryVaultStore(
         do {
             changed = false
             records.forEach { record ->
-                if (record.id in ids || record.supersedesId in ids || record.supersededBy in ids) {
+                if (record.id in ids ||
+                    record.supersedesId?.let { it in ids } == true ||
+                    record.supersededBy?.let { it in ids } == true
+                ) {
                     if (ids.add(record.id)) changed = true
                     record.supersedesId?.let { if (ids.add(it)) changed = true }
                     record.supersededBy?.let { if (ids.add(it)) changed = true }
