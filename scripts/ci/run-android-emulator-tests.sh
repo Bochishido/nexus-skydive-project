@@ -75,6 +75,28 @@ collect_evidence() {
 trap collect_evidence EXIT
 
 verify_log_sanitizer
+ensure_adb_ready() {
+  local attempt devices serial boot_completed
+  echo "=== Verify Android emulator ADB readiness ==="
+  for attempt in $(seq 1 15); do
+    timeout 5s adb start-server >/dev/null 2>&1 || true
+    devices="$(timeout 10s adb devices -l 2>&1 || true)"
+    printf '%s\n' "$devices"
+    serial="$(awk '$1 ~ /^emulator-[0-9]+$/ && $2 == "device" { print $1; exit }' <<< "$devices")"
+    if [[ -n "$serial" ]]; then
+      boot_completed="$(timeout 10s adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+      if [[ "$boot_completed" == "1" ]]; then
+        echo "ADB_DEVICE_READY=$serial"
+        return 0
+      fi
+    fi
+    sleep 2
+  done
+  echo "ADB_DEVICE_NOT_READY: Android emulator did not expose a booted ADB device after bounded retries."
+  timeout 10s adb devices -l || true
+  return 1
+}
+ensure_adb_ready
 echo "Resolved explicit workspace: $workspace"
 echo "Action working directory: $PWD"
 test -d "$bundle_dir"
@@ -191,6 +213,7 @@ run_instrumentation_suite() {
 }
 
 run_instrumentation_suite navigation "com.bochishido.nexus.skydive.SkydiveNavigationInstrumentedTest" "00-home.jpg,01-overview.jpg,02-tasks.jpg,03-activity.jpg,04-settings.jpg,20-new-local-task-section-below-fixed-header.jpg,21-local-task-records-above-navigation.jpg,05-device-self-test-report-preview.jpg,06-device-self-test-sharesheet.jpg,07-device-self-test.jpg,09-approvals.jpg"
+run_instrumentation_suite memory-vault "com.bochishido.nexus.skydive.memory.MemoryVaultStoreInstrumentedTest"
 run_instrumentation_suite accessibility-semantic-click "com.bochishido.nexus.skydive.accessibility.AccessibilityClickInstrumentedTest"
 run_instrumentation_suite permission-denied "com.bochishido.nexus.skydive.PermissionDeniedInstrumentedTest" "15-microphone-permission-denied.jpg,16-camera-permission-denied.jpg,17-self-test-records-denied-permissions.jpg"
 run_instrumentation_suite yuv-jpeg-encoding "com.bochishido.nexus.skydive.camera.Yuv420888JpegEncoderInstrumentedTest"
@@ -271,11 +294,27 @@ suite = ET.Element("testsuite", {
     "errors": "0",
     "skipped": "0",
 })
-for name in ("navigation", "accessibility-semantic-click", "permission-denied", "yuv-jpeg-encoding", "live-video-model-bridge", "emergency-stop", "process-recovery-prepare", "process-recovery-verify", "github-report-credentials"):
+expected_suites = {
+    "navigation": 5,
+    "memory-vault": 6,
+    "accessibility-semantic-click": 1,
+    "permission-denied": 1,
+    "yuv-jpeg-encoding": 1,
+    "live-video-model-bridge": 1,
+    "emergency-stop": 1,
+    "process-recovery-prepare": 1,
+    "process-recovery-verify": 1,
+    "github-report-credentials": 1,
+}
+for name, expected_tests in expected_suites.items():
     path = root_dir / f"instrumentation-{name}-results.xml"
     if not path.is_file():
-        continue
+        raise SystemExit(f"Missing Android instrumentation result: {name}")
     source = ET.parse(path).getroot()
+    if int(source.get("tests", "0")) != expected_tests:
+        raise SystemExit(
+            f"{name}: expected {expected_tests} tests, got {source.get('tests', '0')}"
+        )
     for field in ("tests", "failures", "errors", "skipped"):
         suite.set(field, str(int(suite.get(field, "0")) + int(source.get(field, "0"))))
     for case in list(source):
@@ -292,10 +331,13 @@ print(
     f"tests={suite.get('tests')} failures={suite.get('failures')} "
     f"errors={suite.get('errors')} skipped={suite.get('skipped')}"
 )
-if int(suite.get("tests", "0")) != 13:
-    raise SystemExit("Expected exactly thirteen Android instrumentation tests")
-if any(int(suite.get(field, "0")) for field in ("failures", "errors")):
-    raise SystemExit("Android instrumentation failures or errors remain")
+expected_total = sum(expected_suites.values())
+if int(suite.get("tests", "0")) != expected_total:
+    raise SystemExit(
+        f"Expected exactly {expected_total} Android instrumentation tests, got {suite.get('tests', '0')}"
+    )
+if any(int(suite.get(field, "0")) for field in ("failures", "errors", "skipped")):
+    raise SystemExit("Android instrumentation failures, errors or skipped tests remain")
 PY
 merge_exit=$?
 set -e

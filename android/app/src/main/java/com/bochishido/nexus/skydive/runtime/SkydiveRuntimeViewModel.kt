@@ -8,6 +8,7 @@ import com.bochishido.nexus.skydive.agent.AgentToolProposal
 import androidx.lifecycle.ViewModel
 import com.bochishido.nexus.skydive.chat.ChatHistoryPolicy
 import com.bochishido.nexus.skydive.chat.SkydiveChatMessage
+import com.bochishido.nexus.skydive.memory.MemoryContextPromptPolicy
 import com.bochishido.nexus.skydive.model.LiteRtMultimodalRuntime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,8 +60,20 @@ class SkydiveRuntimeViewModel : ViewModel() {
      * native Conversation already owns the history, so no duplicate prefix is
      * added to later turns.
      */
-    fun promptWithRestoredContext(currentPrompt: String): String {
-        if (chatContextHydrated) return currentPrompt
+    fun promptWithRestoredContext(
+        currentPrompt: String,
+        memoryContext: String = "",
+    ): String {
+        val boundedMemoryContext = memoryContext.take(MAX_MEMORY_CONTEXT_CHARACTERS)
+        if (chatContextHydrated) {
+            if (boundedMemoryContext.isBlank()) return currentPrompt
+            return buildString {
+                append(MemoryContextPromptPolicy.prefix(boundedMemoryContext))
+                append("Current user message:")
+                append('\n')
+                append(currentPrompt)
+            }
+        }
         val previous = chatMessages.dropLast(2).takeLast(MAX_CONTEXT_MESSAGES)
         val context = buildString {
             previous.forEach { message ->
@@ -84,13 +97,17 @@ class SkydiveRuntimeViewModel : ViewModel() {
             append("For click_accessible_element, use only an exact target from the latest user-requested observation: observation ID, package, target path, visible label and class must all be copied exactly. Never guess a target path or label. ")
             append("A click requires an armed device-action session and a separate, short-lived user approval. It is limited to visible, enabled, non-sensitive navigation controls. Never use it to send, submit, purchase, transfer, delete, install, publish, share, change accounts, enter credentials or bypass a system prompt. ")
             append("After an approved click is queued, clearly tell the user to switch to the named app before the short deadline. Report only that the click was queued or Android accepted it; request a fresh observation and verify the postcondition before claiming the task succeeded. Never retry an uncertain click. ")
-            append("Do not claim an Android action succeeded unless its result explicitly confirms the request was accepted.\\n\\n")
+            append("Do not claim an Android action succeeded unless its result explicitly confirms the request was accepted.")
+            append('\n').append('\n')
+            append(MemoryContextPromptPolicy.prefix(boundedMemoryContext))
             if (boundedContext.isNotBlank()) {
-                append("Previous conversation context:\n")
+                append("Previous conversation context:")
+                append('\n')
                 append(boundedContext)
-                append("\n")
+                append('\n')
             }
-            append("Current user message:\n")
+            append("Current user message:")
+            append('\n')
             append(currentPrompt)
         }
     }
@@ -130,6 +147,7 @@ class SkydiveRuntimeViewModel : ViewModel() {
     companion object {
         private const val MAX_CONTEXT_MESSAGES = 12
         private const val MAX_CONTEXT_CHARACTERS = 6_000
+        private const val MAX_MEMORY_CONTEXT_CHARACTERS = 1_400
     }
 
     override fun onCleared() {

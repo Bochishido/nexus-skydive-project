@@ -105,6 +105,9 @@ import com.bochishido.nexus.skydive.agent.AgentTaskExecutionReceipt
 import com.bochishido.nexus.skydive.agent.AgentTaskRisk
 import com.bochishido.nexus.skydive.agent.AgentTaskStepStatus
 import com.bochishido.nexus.skydive.agent.AgentTaskStatus
+import com.bochishido.nexus.skydive.memory.MemoryConfidence
+import com.bochishido.nexus.skydive.memory.MemoryVaultPolicy
+import com.bochishido.nexus.skydive.memory.MemoryVaultUiState
 import java.util.Locale
 
 private val Ink = Color(0xFF0A0D12)
@@ -338,6 +341,20 @@ fun SkydiveDashboard(
     onSaveCoreSettings: () -> Unit,
     onTestCoreConnection: () -> Unit,
     onClearCoreSettings: () -> Unit,
+    memoryVaultState: MemoryVaultUiState,
+    onMemoryTitleChange: (String) -> Unit,
+    onMemoryContentChange: (String) -> Unit,
+    onMemoryCategoryChange: (String) -> Unit,
+    onMemorySourceTitleChange: (String) -> Unit,
+    onMemorySourceUrlChange: (String) -> Unit,
+    onMemorySourceReviewChange: (Boolean) -> Unit,
+    onMemoryConfidenceChange: (MemoryConfidence) -> Unit,
+    onSaveMemory: () -> Unit,
+    onCancelMemoryEdit: () -> Unit,
+    onEditMemory: (String) -> Unit,
+    onArchiveMemory: (String) -> Unit,
+    onForgetMemory: (String) -> Unit,
+    onUndoForgetMemory: () -> Unit,
     planObjective: String,
     planStatus: String,
     planOutput: String,
@@ -711,6 +728,20 @@ fun SkydiveDashboard(
                         onSaveCoreSettings = onSaveCoreSettings,
                         onTestCoreConnection = onTestCoreConnection,
                         onClearCoreSettings = onClearCoreSettings,
+                        memoryVaultState = memoryVaultState,
+                        onMemoryTitleChange = onMemoryTitleChange,
+                        onMemoryContentChange = onMemoryContentChange,
+                        onMemoryCategoryChange = onMemoryCategoryChange,
+                        onMemorySourceTitleChange = onMemorySourceTitleChange,
+                        onMemorySourceUrlChange = onMemorySourceUrlChange,
+                        onMemorySourceReviewChange = onMemorySourceReviewChange,
+                        onMemoryConfidenceChange = onMemoryConfidenceChange,
+                        onSaveMemory = onSaveMemory,
+                        onCancelMemoryEdit = onCancelMemoryEdit,
+                        onEditMemory = onEditMemory,
+                        onArchiveMemory = onArchiveMemory,
+                        onForgetMemory = onForgetMemory,
+                        onUndoForgetMemory = onUndoForgetMemory,
                         ttsVoiceId = ttsVoiceId,
                         ttsVoiceInstalled = ttsVoiceInstalled,
                         autoSpeakReplies = autoSpeakReplies,
@@ -2634,6 +2665,20 @@ private fun SettingsPage(
     onSaveCoreSettings: () -> Unit,
     onTestCoreConnection: () -> Unit,
     onClearCoreSettings: () -> Unit,
+    memoryVaultState: MemoryVaultUiState,
+    onMemoryTitleChange: (String) -> Unit,
+    onMemoryContentChange: (String) -> Unit,
+    onMemoryCategoryChange: (String) -> Unit,
+    onMemorySourceTitleChange: (String) -> Unit,
+    onMemorySourceUrlChange: (String) -> Unit,
+    onMemorySourceReviewChange: (Boolean) -> Unit,
+    onMemoryConfidenceChange: (MemoryConfidence) -> Unit,
+    onSaveMemory: () -> Unit,
+    onCancelMemoryEdit: () -> Unit,
+    onEditMemory: (String) -> Unit,
+    onArchiveMemory: (String) -> Unit,
+    onForgetMemory: (String) -> Unit,
+    onUndoForgetMemory: () -> Unit,
     ttsVoiceId: String,
     ttsVoiceInstalled: Boolean,
     autoSpeakReplies: Boolean,
@@ -2668,6 +2713,7 @@ private fun SettingsPage(
     var showDeviceSelfTestReportPreview by rememberSaveable { mutableStateOf(false) }
     var githubReportExpanded by rememberSaveable { mutableStateOf(false) }
     var coreExpanded by rememberSaveable { mutableStateOf(false) }
+    var memoryExpanded by rememberSaveable { mutableStateOf(true) }
     var modelExpanded by rememberSaveable { mutableStateOf(true) }
     var voiceExpanded by rememberSaveable { mutableStateOf(false) }
     var accessExpanded by rememberSaveable { mutableStateOf(false) }
@@ -2809,6 +2855,30 @@ private fun SettingsPage(
                 enabled = isRunningInference,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
             ) { Text("Cancel local inference", fontSize = 11.sp) }
+        }
+
+        SettingGroup(
+            title = "LOCAL MEMORY VAULT",
+            summary = "${memoryVaultState.records.size} encrypted notes · explicit saves only",
+            expanded = memoryExpanded,
+            onToggle = { memoryExpanded = !memoryExpanded },
+        ) {
+            MemoryVaultEditor(
+                state = memoryVaultState,
+                onTitleChange = onMemoryTitleChange,
+                onContentChange = onMemoryContentChange,
+                onCategoryChange = onMemoryCategoryChange,
+                onSourceTitleChange = onMemorySourceTitleChange,
+                onSourceUrlChange = onMemorySourceUrlChange,
+                onSourceReviewChange = onMemorySourceReviewChange,
+                onConfidenceChange = onMemoryConfidenceChange,
+                onSave = onSaveMemory,
+                onCancelEdit = onCancelMemoryEdit,
+                onEdit = onEditMemory,
+                onArchive = onArchiveMemory,
+                onForget = onForgetMemory,
+                onUndoForget = onUndoForgetMemory,
+            )
         }
 
         SettingGroup(
@@ -3101,6 +3171,237 @@ private fun SettingsPage(
             StateLine("Network", "HTTPS only · Keystore credentials")
             StateLine("Signing", if (BuildConfig.DEBUG) "Debug certificate" else "Release signing")
         }
+    }
+}
+
+
+@Composable
+private fun MemoryVaultEditor(
+    state: MemoryVaultUiState,
+    onTitleChange: (String) -> Unit,
+    onContentChange: (String) -> Unit,
+    onCategoryChange: (String) -> Unit,
+    onSourceTitleChange: (String) -> Unit,
+    onSourceUrlChange: (String) -> Unit,
+    onSourceReviewChange: (Boolean) -> Unit,
+    onConfidenceChange: (MemoryConfidence) -> Unit,
+    onSave: () -> Unit,
+    onCancelEdit: () -> Unit,
+    onEdit: (String) -> Unit,
+    onArchive: (String) -> Unit,
+    onForget: (String) -> Unit,
+    onUndoForget: () -> Unit,
+) {
+    var search by rememberSaveable { mutableStateOf("") }
+    var pendingForgetId by remember { mutableStateOf<String?>(null) }
+    val visibleRecords = remember(state.records, search) {
+        MemoryVaultPolicy.search(state.records, search, MemoryVaultPolicy.MAX_RECORDS)
+    }
+
+    Text(
+        "Save only facts or preferences you choose. Nothing is extracted from chats or model output automatically. Saved text is encrypted on this phone and may be supplied as untrusted context to local chat.",
+        color = Muted,
+        fontSize = 10.sp,
+        lineHeight = 15.sp,
+    )
+    StateLine("Vault", state.status)
+    OutlinedTextField(
+        value = state.titleInput,
+        onValueChange = onTitleChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Memory title") },
+        singleLine = true,
+    )
+    OutlinedTextField(
+        value = state.contentInput,
+        onValueChange = onContentChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Memory content") },
+        minLines = 2,
+        maxLines = 5,
+    )
+    OutlinedTextField(
+        value = state.categoryInput,
+        onValueChange = onCategoryChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Category") },
+        singleLine = true,
+    )
+    Text("Confidence", color = Paper, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MemoryConfidence.values().forEach { confidence ->
+            Row(
+                Modifier.weight(1f).clickable { onConfidenceChange(confidence) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(
+                    selected = state.confidence == confidence,
+                    onClick = { onConfidenceChange(confidence) },
+                )
+                Text(
+                    confidence.name.lowercase(Locale.ROOT),
+                    color = Muted,
+                    fontSize = 10.sp,
+                )
+            }
+        }
+    }
+    DividerLine()
+    Text("Optional source provenance", color = Paper, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    OutlinedTextField(
+        value = state.sourceTitleInput,
+        onValueChange = onSourceTitleChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Source title") },
+        singleLine = true,
+    )
+    OutlinedTextField(
+        value = state.sourceUrlInput,
+        onValueChange = onSourceUrlChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("HTTPS source URL") },
+        singleLine = true,
+    )
+    Row(
+        Modifier.fillMaxWidth().clickable { onSourceReviewChange(!state.sourceReviewedByUser) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(
+            checked = state.sourceReviewedByUser,
+            onCheckedChange = onSourceReviewChange,
+        )
+        Text(
+            "I opened and reviewed this source",
+            color = Muted,
+            fontSize = 10.sp,
+        )
+    }
+    Text(
+        "This checkbox stores your attestation only. NEXUS does not independently verify the source.",
+        color = Muted,
+        fontSize = 9.sp,
+        lineHeight = 13.sp,
+    )
+    Button(
+        onClick = onSave,
+        modifier = Modifier.fillMaxWidth(),
+        enabled = !state.isBusy && state.titleInput.isNotBlank() && state.contentInput.isNotBlank(),
+        colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
+    ) {
+        Text(
+            if (state.isBusy) "Saving…" else if (state.editingId != null) "Save new version" else "Save memory",
+            fontSize = 11.sp,
+        )
+    }
+    if (state.editingId != null) {
+        OutlinedButton(
+            onClick = onCancelEdit,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !state.isBusy,
+        ) { Text("Cancel edit", fontSize = 11.sp) }
+    }
+    if (state.canUndoForget) {
+        OutlinedButton(
+            onClick = onUndoForget,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !state.isBusy,
+        ) { Text("Undo last forget", fontSize = 11.sp) }
+    }
+
+    DividerLine()
+    Text("Saved memories", color = Paper, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    OutlinedTextField(
+        value = search,
+        onValueChange = { search = it.take(MemoryVaultPolicy.MAX_SEARCH_CHARACTERS) },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Search saved memories") },
+        singleLine = true,
+    )
+    if (visibleRecords.isEmpty()) {
+        Text(
+            if (state.records.isEmpty()) "No memories saved. Add one above when you decide it should be remembered."
+            else "No saved memory matches this search.",
+            color = Muted,
+            fontSize = 10.sp,
+        )
+    } else {
+        visibleRecords.forEach { record ->
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = PanelRaised,
+                shape = RoundedCornerShape(12.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(11.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Text(record.title, color = Paper, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(record.content, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+                    StateLine(
+                        "Metadata",
+                        "${record.category} · ${record.confidence.name.lowercase(Locale.ROOT)} · ${record.origin.name.lowercase(Locale.ROOT)}",
+                    )
+                    val sourceLabel = record.source?.let { source ->
+                        if (source.url.isNullOrBlank()) source.title
+                        else source.title + if (source.userReviewed) " · user reviewed" else " · not marked reviewed"
+                    } ?: "User-stated · no external source"
+                    StateLine("Source", sourceLabel)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { onEdit(record.id) },
+                            modifier = Modifier.weight(1f),
+                            enabled = !state.isBusy,
+                        ) { Text("Edit", fontSize = 9.sp) }
+                        OutlinedButton(
+                            onClick = { onArchive(record.id) },
+                            modifier = Modifier.weight(1f),
+                            enabled = !state.isBusy,
+                        ) { Text("Archive", fontSize = 9.sp) }
+                        OutlinedButton(
+                            onClick = { pendingForgetId = record.id },
+                            modifier = Modifier.weight(1f),
+                            enabled = !state.isBusy,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+                        ) { Text("Forget", fontSize = 9.sp) }
+                    }
+                }
+            }
+        }
+    }
+
+    if (pendingForgetId != null) {
+        AlertDialog(
+            onDismissRequest = { pendingForgetId = null },
+            title = { Text("Forget this memory?") },
+            text = {
+                Text(
+                    "This deletes the selected memory and its superseded edit history. A single undo is available for ten minutes in this app process; process death ends that undo window.",
+                    color = Muted,
+                    fontSize = 12.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val id = pendingForgetId ?: return@TextButton
+                        pendingForgetId = null
+                        onForget(id)
+                    },
+                    enabled = !state.isBusy,
+                ) { Text("Forget", color = Danger) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingForgetId = null }) { Text("Cancel") }
+            },
+        )
     }
 }
 

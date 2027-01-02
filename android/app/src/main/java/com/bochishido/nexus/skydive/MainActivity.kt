@@ -150,6 +150,13 @@ import com.bochishido.nexus.skydive.diagnostics.GitHubDeviceReportClient
 import com.bochishido.nexus.skydive.diagnostics.GitHubDeviceReportException
 import com.bochishido.nexus.skydive.diagnostics.GitHubReportCredentialStore
 import com.bochishido.nexus.skydive.diagnostics.GitHubReportPolicy
+import com.bochishido.nexus.skydive.memory.EncryptedMemoryVaultStore
+import com.bochishido.nexus.skydive.memory.MemoryConfidence
+import com.bochishido.nexus.skydive.memory.MemoryDraft
+import com.bochishido.nexus.skydive.memory.MemorySource
+import com.bochishido.nexus.skydive.memory.MemoryVaultException
+import com.bochishido.nexus.skydive.memory.MemoryVaultPolicy
+import com.bochishido.nexus.skydive.memory.MemoryVaultUiState
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -190,6 +197,7 @@ class MainActivity : ComponentActivity() {
     private var selectedChatImageName by mutableStateOf<String?>(null)
     private var chatStatus by mutableStateOf("Local chat is ready when a compatible model is initialized.")
     private var isSendingChat by mutableStateOf(false)
+    private var memoryVaultUiState by mutableStateOf(MemoryVaultUiState())
     private var ttsVoiceId by mutableStateOf("shoon")
     private var ttsVoiceInstalled by mutableStateOf(false)
     private var autoSpeakReplies by mutableStateOf(false)
@@ -404,6 +412,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var agentTaskGraphStore: AgentTaskGraphStore
     private lateinit var agentTaskExecutionCoordinator: AgentTaskExecutionCoordinator
     private lateinit var agentTaskExecutionJournal: AgentTaskExecutionJournal
+    private lateinit var memoryVaultStore: EncryptedMemoryVaultStore
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val nativeCleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var naraSarCleanupJob: Job? = null
@@ -428,6 +437,7 @@ class MainActivity : ComponentActivity() {
         agentActionJournal = AgentActionJournal(File(filesDir, "activity/agent-actions.v1.json"))
         agentTaskGraphStore = AgentTaskGraphStore(File(filesDir, "agent/tasks.v1.json"))
         agentTaskExecutionJournal = AgentTaskExecutionJournal(File(filesDir, "agent/task-execution-receipts.v1.json"))
+        memoryVaultStore = EncryptedMemoryVaultStore(applicationContext)
         agentTaskExecutionCoordinator = AgentTaskExecutionCoordinator(
             taskStore = agentTaskGraphStore,
             capabilityStore = AgentApprovalCapabilityStore(File(filesDir, "agent/approvals.v1.json")),
@@ -618,6 +628,7 @@ class MainActivity : ComponentActivity() {
         restoreRetainedRuntimeState()
         cleanupStaleCameraFiles()
         refreshAccessibilityState()
+        refreshMemoryVault()
 
         gateSubscription = ExecutionGate.observe { snapshot ->
             runOnUiThread {
@@ -744,6 +755,20 @@ class MainActivity : ComponentActivity() {
                 onSaveCoreSettings = ::saveCoreSettings,
                 onTestCoreConnection = ::testCoreConnection,
                 onClearCoreSettings = ::clearCoreSettings,
+                memoryVaultState = memoryVaultUiState,
+                onMemoryTitleChange = { memoryVaultUiState = memoryVaultUiState.copy(titleInput = it.take(MemoryVaultPolicy.MAX_TITLE_CHARACTERS)) },
+                onMemoryContentChange = { memoryVaultUiState = memoryVaultUiState.copy(contentInput = it.take(MemoryVaultPolicy.MAX_CONTENT_CHARACTERS)) },
+                onMemoryCategoryChange = { memoryVaultUiState = memoryVaultUiState.copy(categoryInput = it.take(MemoryVaultPolicy.MAX_CATEGORY_CHARACTERS)) },
+                onMemorySourceTitleChange = { memoryVaultUiState = memoryVaultUiState.copy(sourceTitleInput = it.take(MemoryVaultPolicy.MAX_SOURCE_TITLE_CHARACTERS)) },
+                onMemorySourceUrlChange = { memoryVaultUiState = memoryVaultUiState.copy(sourceUrlInput = it.take(MemoryVaultPolicy.MAX_SOURCE_URL_CHARACTERS)) },
+                onMemorySourceReviewChange = { memoryVaultUiState = memoryVaultUiState.copy(sourceReviewedByUser = it) },
+                onMemoryConfidenceChange = { memoryVaultUiState = memoryVaultUiState.copy(confidence = it) },
+                onSaveMemory = ::saveMemoryNote,
+                onCancelMemoryEdit = ::cancelMemoryEdit,
+                onEditMemory = ::editMemoryNote,
+                onArchiveMemory = ::archiveMemoryNote,
+                onForgetMemory = ::forgetMemoryNote,
+                onUndoForgetMemory = ::undoMemoryForget,
                 planObjective = planObjective,
                 planStatus = planStatus,
                 planOutput = planOutput,
@@ -792,6 +817,7 @@ class MainActivity : ComponentActivity() {
         refreshDeviceMemory()
         refreshAccessibilityState()
         refreshScreenObservationUi()
+        refreshMemoryVault()
     }
 
     private fun requestOneShotScreenObservation() {
@@ -2917,6 +2943,10 @@ class MainActivity : ComponentActivity() {
         audioChunker?.clear()
         gateSubscription?.close()
         gateSubscription = null
+        if (::memoryVaultStore.isInitialized) {
+            runCatching { memoryVaultStore.close() }
+        }
+        memoryVaultUiState = MemoryVaultUiState()
 
         // The ViewModel retains native resources across configuration changes.
         // Its onCleared callback disposes them after permanent Activity removal.
@@ -3446,6 +3476,200 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+
+    private fun refreshMemoryVault() {
+        if (!::memoryVaultStore.isInitialized || isFinishing || isDestroyed) return
+        activityScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { memoryVaultStore.listActive() to memoryVaultStore.canUndoForget }
+            }
+            result.onSuccess { (records, canUndo) ->
+                memoryVaultUiState = memoryVaultUiState.copy(
+                    records = records,
+                    canUndoForget = canUndo,
+                    status = "Encrypted on this phone · explicit saves only · no automatic model learning.",
+                )
+            }.onFailure { failure ->
+                val code = (failure as? MemoryVaultException)?.code ?: "MEMORY_READ_FAILED"
+                memoryVaultUiState = memoryVaultUiState.copy(
+                    status = "Memory vault unavailable ($code). Existing encrypted records were not overwritten.",
+                )
+            }
+        }
+    }
+
+    private fun saveMemoryNote() {
+        val current = memoryVaultUiState
+        val sourceTitle = current.sourceTitleInput.trim()
+        val sourceUrl = current.sourceUrlInput.trim()
+        val source = if (sourceTitle.isBlank() && sourceUrl.isBlank()) {
+            null
+        } else {
+            MemorySource(
+                title = sourceTitle,
+                url = sourceUrl.takeIf { it.isNotBlank() },
+                userReviewed = current.sourceReviewedByUser,
+            )
+        }
+        val draft = MemoryDraft(
+            title = current.titleInput,
+            content = current.contentInput,
+            category = current.categoryInput,
+            confidence = current.confidence,
+            source = source,
+        )
+        val validation = MemoryVaultPolicy.validateDraft(draft, explicitlyConfirmed = true)
+        if (validation != null) {
+            memoryVaultUiState = current.copy(status = "Memory was not saved ($validation).", isBusy = false)
+            return
+        }
+        memoryVaultUiState = current.copy(
+            isBusy = true,
+            status = if (current.editingId == null) "Encrypting and saving this note locally…" else "Saving a new version of this note…",
+        )
+        activityScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val saved = if (current.editingId == null) {
+                        memoryVaultStore.save(draft, explicitlyConfirmed = true)
+                    } else {
+                        memoryVaultStore.replace(current.editingId, draft, explicitlyConfirmed = true)
+                    }
+                    Triple(saved, memoryVaultStore.listActive(), memoryVaultStore.canUndoForget)
+                }
+            }
+            result.onSuccess { (saved, records, canUndo) ->
+                memoryVaultUiState = MemoryVaultUiState(
+                    records = records,
+                    status = if (current.editingId == null) {
+                        "Saved locally and encrypted: ${saved.title}."
+                    } else {
+                        "Updated as a new version. The previous version is retained as superseded."
+                    },
+                    canUndoForget = canUndo,
+                )
+            }.onFailure { failure ->
+                val code = (failure as? MemoryVaultException)?.code ?: "MEMORY_SAVE_FAILED"
+                memoryVaultUiState = current.copy(
+                    isBusy = false,
+                    status = "Memory was not saved ($code). Existing records were preserved.",
+                )
+            }
+        }
+    }
+
+    private fun editMemoryNote(id: String) {
+        val record = memoryVaultUiState.records.singleOrNull { it.id == id } ?: return
+        memoryVaultUiState = memoryVaultUiState.copy(
+            titleInput = record.title,
+            contentInput = record.content,
+            categoryInput = record.category,
+            sourceTitleInput = record.source?.title.orEmpty(),
+            sourceUrlInput = record.source?.url.orEmpty(),
+            sourceReviewedByUser = record.source?.userReviewed == true,
+            confidence = record.confidence,
+            editingId = record.id,
+            status = "Editing a local note. Saving creates a new version and preserves the superseded record.",
+        )
+    }
+
+    private fun cancelMemoryEdit() {
+        memoryVaultUiState = memoryVaultUiState.copy(
+            titleInput = "",
+            contentInput = "",
+            categoryInput = "general",
+            sourceTitleInput = "",
+            sourceUrlInput = "",
+            sourceReviewedByUser = false,
+            confidence = MemoryConfidence.MEDIUM,
+            editingId = null,
+            status = "Edit cancelled. No memory record was changed.",
+        )
+    }
+
+    private fun archiveMemoryNote(id: String) {
+        memoryVaultUiState = memoryVaultUiState.copy(isBusy = true, status = "Archiving memory…")
+        activityScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    memoryVaultStore.archive(id)
+                    memoryVaultStore.listActive() to memoryVaultStore.canUndoForget
+                }
+            }
+            result.onSuccess { (records, canUndo) ->
+                memoryVaultUiState = memoryVaultUiState.copy(
+                    records = records,
+                    canUndoForget = canUndo,
+                    isBusy = false,
+                    status = "Memory archived. It will no longer be supplied to the local model.",
+                )
+            }.onFailure { failure ->
+                val code = (failure as? MemoryVaultException)?.code ?: "MEMORY_ARCHIVE_FAILED"
+                memoryVaultUiState = memoryVaultUiState.copy(
+                    isBusy = false,
+                    status = "Memory was not archived ($code).",
+                )
+            }
+        }
+    }
+
+    private fun forgetMemoryNote(id: String) {
+        memoryVaultUiState = memoryVaultUiState.copy(isBusy = true, status = "Forgetting memory and its edit history…")
+        activityScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val deleted = memoryVaultStore.forget(id)
+                    Triple(deleted, memoryVaultStore.listActive(), memoryVaultStore.canUndoForget)
+                }
+            }
+            result.onSuccess { (deleted, records, canUndo) ->
+                memoryVaultUiState = memoryVaultUiState.copy(
+                    records = records,
+                    canUndoForget = canUndo,
+                    isBusy = false,
+                    status = if (deleted) {
+                        "Memory and its superseded versions were deleted. Undo is available for ten minutes while this Memory Vault instance remains open; closing/recreating the screen clears it."
+                    } else {
+                        "That memory was already absent."
+                    },
+                )
+            }.onFailure { failure ->
+                val code = (failure as? MemoryVaultException)?.code ?: "MEMORY_FORGET_FAILED"
+                memoryVaultUiState = memoryVaultUiState.copy(
+                    isBusy = false,
+                    status = "Forget encountered a cleanup error ($code). The vault is being refreshed.",
+                )
+                refreshMemoryVault()
+            }
+        }
+    }
+
+    private fun undoMemoryForget() {
+        memoryVaultUiState = memoryVaultUiState.copy(isBusy = true, status = "Restoring the last forgotten memory…")
+        activityScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val restored = memoryVaultStore.undoForget()
+                    Triple(restored, memoryVaultStore.listActive(), memoryVaultStore.canUndoForget)
+                }
+            }
+            result.onSuccess { (restored, records, canUndo) ->
+                memoryVaultUiState = memoryVaultUiState.copy(
+                    records = records,
+                    canUndoForget = canUndo,
+                    isBusy = false,
+                    status = if (restored) "The last memory deletion was undone." else "The undo window expired or no deletion is available.",
+                )
+            }.onFailure { failure ->
+                val code = (failure as? MemoryVaultException)?.code ?: "MEMORY_UNDO_FAILED"
+                memoryVaultUiState = memoryVaultUiState.copy(
+                    isBusy = false,
+                    status = "The memory could not be restored ($code).",
+                )
+            }
+        }
+    }
+
     private fun sendChatMessage() {
         val typedPrompt = ChatHistoryPolicy.boundedText(chatDraft.trim(), 4_000)
         val imageUri = selectedChatImageUri
@@ -3492,13 +3716,23 @@ class MainActivity : ComponentActivity() {
             "Thinking on this phone · local LiteRT-LM only · no automatic cloud fallback."
         }
         val runtime = checkNotNull(modelRuntime)
-        val runtimePrompt = runtimeViewModel.promptWithRestoredContext(prompt)
         val accumulator = LocalInferenceResponseAccumulator()
 
         chatJob = activityScope.launch {
             var completedNormally = false
             var modelImageFile: File? = null
             try {
+                val memoryContextResult = withContext(Dispatchers.IO) {
+                    runCatching { memoryVaultStore.modelContext(prompt) }
+                }
+                val memoryContext = memoryContextResult.getOrElse { failure ->
+                    val code = (failure as? MemoryVaultException)?.code ?: "MEMORY_CONTEXT_UNAVAILABLE"
+                    memoryVaultUiState = memoryVaultUiState.copy(
+                        status = "Saved memory is unavailable ($code). Chat is continuing without memory context.",
+                    )
+                    ""
+                }
+                val runtimePrompt = runtimeViewModel.promptWithRestoredContext(prompt, memoryContext)
                 val preparedImage = if (imageUri != null) {
                     prepareChatImageForLocalModel(imageUri).also { modelImageFile = it }
                 } else null
