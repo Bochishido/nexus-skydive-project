@@ -64,7 +64,6 @@ class PersonalMemoryVaultStore(private val file: File) {
             confidencePermille = USER_CONFIDENCE_PERMILLE,
         )
         writeRecords(records + record)
-        undoTicket = null
         record
     }
 
