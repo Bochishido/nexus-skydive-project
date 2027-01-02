@@ -24,9 +24,9 @@ object AudioCapturePolicy {
     }
 
     /**
-     * Estimate a frame-start timestamp from the monotonic read-completion time.
-     * The audio pipeline may later replace this estimate with AudioTimestamp
-     * hardware timing where the device provides it.
+     * Fallback frame-start estimate when AudioRecord hardware timing is unavailable.
+     * Callers must retain READ_COMPLETION_ESTIMATE provenance; this is not equivalent
+     * to an AudioTimestamp capture-time measurement.
      */
     fun frameStartTimestampNs(readCompletedAtElapsedRealtimeNs: Long, sampleCount: Int): Long? {
         if (readCompletedAtElapsedRealtimeNs < 0L || sampleCount !in 1..SAMPLES_PER_FRAME) return null
