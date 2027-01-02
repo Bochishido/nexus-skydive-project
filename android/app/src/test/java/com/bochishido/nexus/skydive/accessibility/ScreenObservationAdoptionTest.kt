@@ -132,6 +132,32 @@ class ScreenObservationStoreTest {
         assertNull(ScreenObservationStore.claimForExternalWindow("com.example.browser", own, 1_004))
     }
 
+    @Test fun excludesCurrentInputMethodWithoutConsumingOneShotRequest() {
+        assertTrue(ScreenObservationStore.requestOneShot(10L))
+        val own = "com.bochishido.nexus.skydive"
+        val inputMethodPackage = "com.example.keyboard"
+
+        assertNull(
+            ScreenObservationStore.claimForExternalWindow(
+                inputMethodPackage,
+                own,
+                11L,
+                windowGeneration = 1L,
+                excludedPackageNames = setOf(inputMethodPackage),
+            ),
+        )
+
+        val appClaim = ScreenObservationStore.claimForExternalWindow(
+            "com.example.browser",
+            own,
+            12L,
+            windowGeneration = 2L,
+            excludedPackageNames = setOf(inputMethodPackage),
+        )
+        assertNotNull(appClaim)
+        assertEquals("com.example.browser", appClaim?.packageName)
+    }
+
     @Test fun ignoresLauncherAndSystemUiWithoutConsumingRequest() {
         assertTrue(ScreenObservationStore.requestOneShot(10))
         val own = "com.bochishido.nexus.skydive"
