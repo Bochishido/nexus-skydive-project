@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const repoRoot = process.cwd();
 
-function resolveLocalTarget(markdownFile, href) {
+function resolveLocalTarget(markdownFile, href, rootDirectory = repoRoot) {
   const value = href.trim();
   if (
     !value ||
@@ -26,12 +26,12 @@ function resolveLocalTarget(markdownFile, href) {
   try {
     decoded = decodeURIComponent(withoutQueryOrFragment);
   } catch {
-    return path.resolve(path.dirname(path.resolve(repoRoot, markdownFile)), withoutQueryOrFragment);
+    return path.resolve(path.dirname(path.resolve(rootDirectory, markdownFile)), withoutQueryOrFragment);
   }
 
   return decoded.startsWith('/')
-    ? path.resolve(repoRoot, decoded.slice(1))
-    : path.resolve(path.dirname(path.resolve(repoRoot, markdownFile)), decoded);
+    ? path.resolve(rootDirectory, decoded.slice(1))
+    : path.resolve(path.dirname(path.resolve(rootDirectory, markdownFile)), decoded);
 }
 
 function extractLinks(markdown) {

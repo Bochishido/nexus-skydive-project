@@ -35,11 +35,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            core/package.json
-            core/integrations/agent-workflow-0.16.1/package.json
-            skydive/package.json
       - name: Skydive normal and strict suites
         run: |
           npm --prefix skydive run check
