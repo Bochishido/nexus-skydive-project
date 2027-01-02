@@ -217,21 +217,38 @@ class ScreenCaptureService : Service() {
             2,
         )
         replacement.setOnImageAvailableListener({ source -> onImageAvailable(source, sessionId) }, handler)
-        try {
-            display.resize(bounded.width, bounded.height, captureDensityDpi)
-            display.setSurface(replacement.surface)
-            if (!captureReaderFence.replaceReader(sessionId, oldReader, replacement)) {
+        if (!captureReaderFence.replaceReader(sessionId, oldReader, replacement)) {
+            replacement.setOnImageAvailableListener(null, null)
+            replacement.close()
+            return
+        }
+        // Invalidate the old reader before the VirtualDisplay surface changes.
+        // Callbacks already queued by the old ImageReader now fail the identity fence.
+        synchronized(captureSessionLock) {
+            if (captureSessionId != sessionId || stopping) {
+                captureReaderFence.replaceReader(sessionId, replacement, oldReader)
                 replacement.setOnImageAvailableListener(null, null)
                 replacement.close()
                 return
             }
             imageReader = replacement
+        }
+        try {
+            display.resize(bounded.width, bounded.height, captureDensityDpi)
+            display.setSurface(replacement.surface)
             oldReader.setOnImageAvailableListener(null, null)
             oldReader.close()
             synchronized(captureSessionLock) {
                 lastAcceptedFrameAtNs = null
             }
         } catch (failure: Exception) {
+            // Restore the old identity if the new surface could not be installed.
+            val restored = captureReaderFence.replaceReader(sessionId, replacement, oldReader)
+            if (restored) {
+                synchronized(captureSessionLock) {
+                    if (captureSessionId == sessionId && !stopping) imageReader = oldReader
+                }
+            }
             replacement.setOnImageAvailableListener(null, null)
             replacement.close()
         }

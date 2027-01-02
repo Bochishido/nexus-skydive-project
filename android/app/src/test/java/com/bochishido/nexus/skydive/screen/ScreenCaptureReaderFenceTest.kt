@@ -47,6 +47,23 @@ class ScreenCaptureReaderFenceTest {
     }
 
     @Test
+    fun failedResizeCanRestoreTheOriginalReaderWithoutAcceptingStaleReplacement() {
+        val fence = ScreenCaptureReaderFence()
+        val oldReader = Any()
+        val replacement = Any()
+
+        fence.beginSession(41L)
+        assertTrue(fence.installReader(41L, oldReader))
+        assertTrue(fence.replaceReader(41L, oldReader, replacement))
+        assertFalse(fence.isCurrent(41L, oldReader))
+        assertTrue(fence.isCurrent(41L, replacement))
+
+        assertTrue(fence.replaceReader(41L, replacement, oldReader))
+        assertTrue(fence.isCurrent(41L, oldReader))
+        assertFalse(fence.isCurrent(41L, replacement))
+    }
+
+    @Test
     fun endingPreviousSessionCannotClearCurrentReader() {
         val fence = ScreenCaptureReaderFence()
         val oldReader = Any()
