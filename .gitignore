@@ -21,3 +21,15 @@ venv/
 Thumbs.db
 .idea/
 .vscode/
+
+# Android / Gradle local state
+.gradle/
+**/build/
+local.properties
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local IDE and emulator output
+*.hprof
