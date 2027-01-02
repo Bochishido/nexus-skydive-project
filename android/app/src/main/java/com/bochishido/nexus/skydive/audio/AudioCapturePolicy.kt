@@ -5,6 +5,14 @@ package com.bochishido.nexus.skydive.audio
  * Model availability is deliberately not required: capture and inference are
  * separate permissions/capabilities.
  */
+/** Clock source used to establish an audio frame or chunk's first-sample time. */
+enum class AudioTimestampProvenance {
+    /** AudioRecord frame-position mapping using AudioTimestamp.TIMEBASE_BOOTTIME. */
+    AUDIORECORD_BOOTTIME,
+    /** Estimate derived from SystemClock.elapsedRealtimeNanos() after AudioRecord.read(). */
+    READ_COMPLETION_ESTIMATE,
+}
+
 object AudioCapturePolicy {
     const val SAMPLE_RATE_HZ = 16_000
     const val CHANNEL_COUNT = 1
@@ -24,9 +32,8 @@ object AudioCapturePolicy {
     }
 
     /**
-     * Estimate a frame-start timestamp from the monotonic read-completion time.
-     * The audio pipeline may later replace this estimate with AudioTimestamp
-     * hardware timing where the device provides it.
+     * Explicit fallback estimate used only when AudioRecord.getTimestamp() reports
+     * ERROR_INVALID_OPERATION. It is not interchangeable with an AudioRecord anchor.
      */
     fun frameStartTimestampNs(readCompletedAtElapsedRealtimeNs: Long, sampleCount: Int): Long? {
         if (readCompletedAtElapsedRealtimeNs < 0L || sampleCount !in 1..SAMPLES_PER_FRAME) return null

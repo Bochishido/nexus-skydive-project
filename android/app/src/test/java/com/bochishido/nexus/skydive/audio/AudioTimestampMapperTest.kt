@@ -124,13 +124,22 @@ class AudioTimestampMapperTest {
 
     @Test
     fun rejectsStaleFutureAndNegativeMappedTimestamps() {
-        val staleAnchor = AudioTimestampMapper().mapFrameStartTimestampNs(
+        val staleAnchor = AudioTimestampMapper(maxRecorderBufferBytes = 64_000).mapFrameStartTimestampNs(
             AudioTimestampAnchor(0L, 1_000_000_000L),
-            firstFramePosition = 32_016L,
+            firstFramePosition = 33_601L,
             sampleCount = 1_600,
             readCompletedAtElapsedRealtimeNs = 3_200_000_000L,
         )
         assertNull(staleAnchor)
+
+        val staleCaptureTime = AudioTimestampMapper(maxRecorderBufferBytes = 64_000)
+            .mapFrameStartTimestampNs(
+                AudioTimestampAnchor(30_000L, 3_000_000_000L),
+                firstFramePosition = 0L,
+                sampleCount = 1_600,
+                readCompletedAtElapsedRealtimeNs = 3_600_000_000L,
+            )
+        assertNull(staleCaptureTime)
 
         val futureTimestamp = AudioTimestampMapper().mapFrameStartTimestampNs(
             AudioTimestampAnchor(0L, 1_000_000_000L),
@@ -147,6 +156,20 @@ class AudioTimestampMapperTest {
             readCompletedAtElapsedRealtimeNs = 200_000_000L,
         )
         assertNull(negativeTimestamp)
+    }
+
+    @Test
+    fun acceptsOffsetsWithinTheConfiguredRecorderBufferBudget() {
+        val mapper = AudioTimestampMapper(maxRecorderBufferBytes = 64_000)
+
+        val result = mapper.mapFrameStartTimestampNs(
+            anchor = AudioTimestampAnchor(0L, 1_000_000_000L),
+            firstFramePosition = 33_600L,
+            sampleCount = 1_600,
+            readCompletedAtElapsedRealtimeNs = 3_400_000_000L,
+        )
+
+        assertEquals(3_100_000_000L, result)
     }
 
     @Test

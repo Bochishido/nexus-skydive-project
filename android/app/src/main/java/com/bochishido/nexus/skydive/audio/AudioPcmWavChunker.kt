@@ -19,6 +19,7 @@ class AudioPcmWavChunker(
     private val pcmBuffer: ByteArray
     private var samplesInBuffer = 0
     private var chunkStartedAtNs = 0L
+    private var chunkTimestampProvenance: AudioTimestampProvenance? = null
     private var nextChunkIndex = 0L
     private var lastFrameSequence: Long? = null
     private var lastFrameTimestampNs: Long? = null
@@ -66,6 +67,8 @@ class AudioPcmWavChunker(
                 chunkStartedAtNs = frame.frameStartedAtElapsedRealtimeNs +
                     sourceSampleOffset.toLong() * 1_000_000_000L /
                     AudioCapturePolicy.SAMPLE_RATE_HZ
+                // Provenance belongs to the first-sample timestamp exposed by this chunk.
+                chunkTimestampProvenance = frame.timestampProvenance
             }
 
             val count = minOf(frame.sampleCount - sourceSampleOffset, chunkSamples - samplesInBuffer)
@@ -136,6 +139,9 @@ class AudioPcmWavChunker(
             chunkIndex = nextChunkIndex++,
             startedAtElapsedRealtimeNs = chunkStartedAtNs,
             sampleCount = sampleCount,
+            timestampProvenance = checkNotNull(chunkTimestampProvenance) {
+                "MISSING_CHUNK_TIMESTAMP_PROVENANCE"
+            },
             durationMs = sampleCount.toLong() * 1_000L / AudioCapturePolicy.SAMPLE_RATE_HZ,
             wavPcm16Mono = wav.array(),
         )
@@ -145,6 +151,7 @@ class AudioPcmWavChunker(
         pcmBuffer.fill(0)
         samplesInBuffer = 0
         chunkStartedAtNs = 0L
+        chunkTimestampProvenance = null
     }
 
     companion object {
@@ -161,4 +168,7 @@ data class AudioPcmWavChunk(
     val sampleCount: Int,
     val durationMs: Long,
     val wavPcm16Mono: ByteArray,
+    /** Clock source used for the first sample timestamp of this chunk. */
+    val timestampProvenance: AudioTimestampProvenance =
+        AudioTimestampProvenance.READ_COMPLETION_ESTIMATE,
 )

@@ -110,6 +110,31 @@ class AudioPcmWavChunkerTest {
     }
 
     @Test
+    fun preservesTheTimestampProvenanceOfEachChunkStart() {
+        val chunker = AudioPcmWavChunker(chunkDurationMs = 1_000)
+        val chunks = ArrayList<AudioPcmWavChunk>()
+
+        repeat(20) { index ->
+            val provenance = if (index == 0) {
+                AudioTimestampProvenance.AUDIORECORD_BOOTTIME
+            } else {
+                AudioTimestampProvenance.READ_COMPLETION_ESTIMATE
+            }
+            chunker.append(
+                frame(
+                    sequence = index.toLong(),
+                    timestampNs = index * 100_000_000L,
+                    timestampProvenance = provenance,
+                ),
+            )?.let(chunks::add)
+        }
+
+        assertEquals(2, chunks.size)
+        assertEquals(AudioTimestampProvenance.AUDIORECORD_BOOTTIME, chunks[0].timestampProvenance)
+        assertEquals(AudioTimestampProvenance.READ_COMPLETION_ESTIMATE, chunks[1].timestampProvenance)
+    }
+
+    @Test
     fun rejectsOutOfOrderOrDuplicatedFrames() {
         val chunker = AudioPcmWavChunker()
         // Keep the accepted baseline timestamp positive so the later
@@ -142,7 +167,12 @@ class AudioPcmWavChunkerTest {
         assertNull(chunker.append(frame(0L, 0L)))
     }
 
-    private fun frame(sequence: Long, timestampNs: Long): AudioPcmFrame {
+    private fun frame(
+        sequence: Long,
+        timestampNs: Long,
+        timestampProvenance: AudioTimestampProvenance =
+            AudioTimestampProvenance.READ_COMPLETION_ESTIMATE,
+    ): AudioPcmFrame {
         val samples = ShortArray(1_600) { index -> ((index % 100) * 100).toShort() }
         val bytes = ByteBuffer.allocate(samples.size * 2).order(ByteOrder.LITTLE_ENDIAN)
             .apply { samples.forEach(::putShort) }
@@ -155,6 +185,7 @@ class AudioPcmWavChunkerTest {
             durationMs = 100,
             normalizedRms = 0.1f,
             pcm16le = bytes,
+            timestampProvenance = timestampProvenance,
         )
     }
 
