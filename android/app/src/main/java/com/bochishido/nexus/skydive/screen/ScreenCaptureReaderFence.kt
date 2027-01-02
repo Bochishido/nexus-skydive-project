@@ -35,6 +35,14 @@ internal class ScreenCaptureReaderFence {
     fun isCurrent(sessionId: Long, reader: Any): Boolean =
         activeSessionId == sessionId && activeReader === reader
 
+    /**
+     * Runs publication while the reader identity is still current. This makes
+     * the final reader check and queue handoff atomic with respect to resize/end.
+     */
+    @Synchronized
+    fun offerIfCurrent(sessionId: Long, reader: Any, publish: () -> Boolean): Boolean =
+        if (activeSessionId == sessionId && activeReader === reader) publish() else false
+
     @Synchronized
     fun endSession(sessionId: Long): Boolean {
         if (activeSessionId != sessionId) return false

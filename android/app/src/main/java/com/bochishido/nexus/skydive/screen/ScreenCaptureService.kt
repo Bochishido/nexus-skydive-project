@@ -256,7 +256,10 @@ class ScreenCaptureService : Service() {
                     capturedAtNs = nowNs,
                     jpegBytes = frameBytes,
                 )
-                ScreenFrameDelivery.offer(frame)
+                val offered = captureReaderFence.offerIfCurrent(sessionId, reader) {
+                    ScreenFrameDelivery.offer(frame)
+                }
+                if (!offered) frame.close()
             } finally {
                 frameBytes.fill(0)
             }

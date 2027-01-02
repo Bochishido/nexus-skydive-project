@@ -16,6 +16,14 @@ class ScreenCaptureReaderFenceTest {
         assertTrue(fence.replaceReader(11L, oldReader, newReader))
 
         assertFalse(fence.isCurrent(11L, oldReader))
+        var staleFramePublished = false
+        assertFalse(
+            fence.offerIfCurrent(11L, oldReader) {
+                staleFramePublished = true
+                true
+            },
+        )
+        assertFalse(staleFramePublished)
         assertTrue(fence.isCurrent(11L, newReader))
     }
 
