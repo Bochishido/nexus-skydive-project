@@ -105,6 +105,8 @@ import com.bochishido.nexus.skydive.agent.AgentTaskExecutionReceipt
 import com.bochishido.nexus.skydive.agent.AgentTaskRisk
 import com.bochishido.nexus.skydive.agent.AgentTaskStepStatus
 import com.bochishido.nexus.skydive.agent.AgentTaskStatus
+import com.bochishido.nexus.skydive.memory.MemoryKind
+import com.bochishido.nexus.skydive.memory.MemoryRecord
 import java.util.Locale
 
 private val Ink = Color(0xFF0A0D12)
@@ -222,12 +224,13 @@ private enum class SkydiveDestination(val title: String, val glyph: String) {
     CHAT("Chat", "◉"),
     DASHBOARD("Overview", "⌂"),
     TASKS("Tasks", "▤"),
+    MEMORY("Memory", "✦"),
     APPROVALS("Approvals", "◇"),
     ACTIVITY("Activity", "≋"),
     SETTINGS("Settings", "⚙");
 
     companion object {
-        val primary = listOf(CHAT, DASHBOARD, TASKS, ACTIVITY, SETTINGS)
+        val primary = listOf(CHAT, DASHBOARD, TASKS, MEMORY, ACTIVITY, SETTINGS)
     }
 }
 
@@ -376,6 +379,17 @@ fun SkydiveDashboard(
     onSaveGitHubReportToken: () -> Unit,
     onForgetGitHubReportToken: () -> Unit,
     onUploadDeviceSelfTestReport: () -> Unit,
+    memoryRecords: List<MemoryRecord>,
+    memoryStatus: String,
+    memorySearchQuery: String,
+    onMemorySearchChange: (String) -> Unit,
+    onRefreshMemories: () -> Unit,
+    onSaveMemory: (String, String, MemoryKind) -> Unit,
+    onUpdateMemory: (String, String, String, MemoryKind) -> Unit,
+    onArchiveMemory: (String) -> Unit,
+    onForgetMemory: (String) -> Unit,
+    canUndoMemoryForget: Boolean,
+    onUndoMemoryForget: () -> Unit,
 ) {
     var destination by rememberSaveable { mutableStateOf(SkydiveDestination.CHAT) }
     var companionMinimal by rememberSaveable { mutableStateOf(false) }
@@ -681,6 +695,19 @@ fun SkydiveDashboard(
                         onDenyAgentTool = onDenyAgentTool,
                         onApproveTaskStep = onApproveTaskStep,
                         onDenyTaskStep = onDenyTaskStep,
+                    )
+                    SkydiveDestination.MEMORY -> MemoryPage(
+                        records = memoryRecords,
+                        status = memoryStatus,
+                        searchQuery = memorySearchQuery,
+                        onSearchChange = onMemorySearchChange,
+                        onRefresh = onRefreshMemories,
+                        onSave = onSaveMemory,
+                        onUpdate = onUpdateMemory,
+                        onArchive = onArchiveMemory,
+                        onForget = onForgetMemory,
+                        canUndoForget = canUndoMemoryForget,
+                        onUndoForget = onUndoMemoryForget,
                     )
                     SkydiveDestination.ACTIVITY -> ActivityPage(
                         gate, localModel, inferenceStatus, agentActionJournalEntries, taskExecutionReceipts,
@@ -3101,6 +3128,253 @@ private fun SettingsPage(
             StateLine("Network", "HTTPS only · Keystore credentials")
             StateLine("Signing", if (BuildConfig.DEBUG) "Debug certificate" else "Release signing")
         }
+    }
+}
+
+@Composable
+private fun MemoryPage(
+    records: List<MemoryRecord>,
+    status: String,
+    searchQuery: String,
+    onSearchChange: (String) -> Unit,
+    onRefresh: () -> Unit,
+    onSave: (String, String, MemoryKind) -> Unit,
+    onUpdate: (String, String, String, MemoryKind) -> Unit,
+    onArchive: (String) -> Unit,
+    onForget: (String) -> Unit,
+    canUndoForget: Boolean,
+    onUndoForget: () -> Unit,
+) {
+    var newTitle by rememberSaveable { mutableStateOf("") }
+    var newContent by rememberSaveable { mutableStateOf("") }
+    var newKindName by rememberSaveable { mutableStateOf(MemoryKind.CORE.name) }
+    var approveNewSave by rememberSaveable { mutableStateOf(false) }
+    var editingRecord by remember { mutableStateOf<MemoryRecord?>(null) }
+    var editingTitle by remember { mutableStateOf("") }
+    var editingContent by remember { mutableStateOf("") }
+    var editingKindName by remember { mutableStateOf(MemoryKind.CORE.name) }
+    var approveEdit by remember { mutableStateOf(false) }
+    var forgettingRecord by remember { mutableStateOf<MemoryRecord?>(null) }
+
+    ScrollPage {
+        PageIntro(
+            "06",
+            "Memory Vault",
+            "Private, editable notes stored on this phone. Nothing is saved from a model suggestion unless you explicitly review and approve it.",
+        )
+        PanelCard {
+            SectionHeading("LOCAL MEMORY", "Search and manage only the notes stored in this app's private database.")
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Search saved memories") },
+                placeholder = { Text("A preference, project, decision…") },
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(status, Modifier.weight(1f), color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                TextButton(onClick = onRefresh) { Text("Refresh", color = SeaGlass) }
+            }
+            if (canUndoForget) {
+                OutlinedButton(onClick = onUndoForget, modifier = Modifier.fillMaxWidth()) {
+                    Text("Undo most recent forget · 10 min window")
+                }
+            }
+        }
+        PanelCard {
+            SectionHeading("SAVE A MEMORY", "Use this for stable facts, useful experiences or procedures. AI-generated guesses must be checked before saving.")
+            OutlinedTextField(
+                value = newTitle,
+                onValueChange = { newTitle = it.take(120) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Title") },
+                placeholder = { Text("For example: Work preferences") },
+            )
+            OutlinedTextField(
+                value = newContent,
+                onValueChange = { newContent = it.take(3_500) },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 3,
+                maxLines = 6,
+                label = { Text("Memory") },
+                placeholder = { Text("Write the fact or experience to remember…") },
+            )
+            Text("TYPE", color = Copper, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.1.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                MemoryKind.values().forEach { item ->
+                    TextButton(
+                        onClick = { newKindName = item.name },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            item.name.lowercase().replaceFirstChar(Char::uppercase),
+                            color = if (newKindName == item.name) SeaGlass else Muted,
+                            fontSize = 10.sp,
+                            fontWeight = if (newKindName == item.name) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = approveNewSave, onCheckedChange = { approveNewSave = it })
+                Text(
+                    "I reviewed this note and approve storing it on this phone.",
+                    color = Paper,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                )
+            }
+            Button(
+                onClick = {
+                    onSave(newTitle.trim(), newContent.trim(), MemoryKind.valueOf(newKindName))
+                    approveNewSave = false
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = approveNewSave && newTitle.isNotBlank() && newContent.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = SeaGlass, contentColor = Ink),
+            ) { Text("Save reviewed memory") }
+        }
+
+        SectionHeading("SAVED NOTES", "${records.size} matching active record(s). Unreviewed imported/model notes are visible but are not added to AI context.")
+        if (records.isEmpty()) {
+            PanelCard {
+                EmptyStateMark("✦", Iris)
+                Text(
+                    "No saved memories match this search. Add a reviewed note above; saving is always a separate user action.",
+                    color = Muted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                )
+            }
+        }
+        records.forEach { record ->
+            PanelCard {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(record.title, Modifier.weight(1f), color = Paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(6.dp))
+                    StatusPill(record.kind.name, SeaGlass)
+                }
+                Text(record.content, color = Paper, fontSize = 11.sp, lineHeight = 16.sp)
+                StateLine("Origin", record.origin.name.replace('_', ' '))
+                StateLine("Verification", record.verification.name.replace('_', ' '))
+                StateLine("Confidence", record.confidence.name)
+                if (record.sources.isNotEmpty()) {
+                    Text(
+                        "Sources: " + record.sources.joinToString { it.label }.take(360),
+                        color = Muted,
+                        fontSize = 9.sp,
+                        lineHeight = 13.sp,
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            editingRecord = record
+                            editingTitle = record.title
+                            editingContent = record.content
+                            editingKindName = record.kind.name
+                            approveEdit = false
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Edit", fontSize = 10.sp) }
+                    OutlinedButton(
+                        onClick = { onArchive(record.id) },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Archive", fontSize = 10.sp) }
+                    OutlinedButton(
+                        onClick = { forgettingRecord = record },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Danger),
+                    ) { Text("Forget", fontSize = 10.sp) }
+                }
+            }
+        }
+    }
+
+    forgettingRecord?.let { record ->
+        AlertDialog(
+            onDismissRequest = { forgettingRecord = null },
+            title = { Text("Forget this memory?") },
+            text = {
+                Text(
+                    "The database row and its source links will be deleted. A private undo copy is held in memory for up to ten minutes and is lost if the app process ends.\n\n${record.title}",
+                    color = Muted,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onForget(record.id)
+                    forgettingRecord = null
+                }) { Text("Forget", color = Danger) }
+            },
+            dismissButton = { TextButton(onClick = { forgettingRecord = null }) { Text("Cancel") } },
+            containerColor = Panel,
+        )
+    }
+
+    editingRecord?.let { record ->
+        AlertDialog(
+            onDismissRequest = { editingRecord = null },
+            title = { Text("Edit memory") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editingTitle,
+                        onValueChange = { editingTitle = it.take(120) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Title") },
+                    )
+                    OutlinedTextField(
+                        value = editingContent,
+                        onValueChange = { editingContent = it.take(3_500) },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3,
+                        maxLines = 6,
+                        label = { Text("Memory") },
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        MemoryKind.values().forEach { item ->
+                            TextButton(
+                                onClick = { editingKindName = item.name },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    item.name.lowercase().replaceFirstChar(Char::uppercase),
+                                    color = if (editingKindName == item.name) SeaGlass else Muted,
+                                    fontSize = 9.sp,
+                                )
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = approveEdit, onCheckedChange = { approveEdit = it })
+                        Text("I approve this edit.", color = Paper, fontSize = 11.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = approveEdit && editingTitle.isNotBlank() && editingContent.isNotBlank(),
+                    onClick = {
+                        onUpdate(record.id, editingTitle.trim(), editingContent.trim(), MemoryKind.valueOf(editingKindName))
+                        editingRecord = null
+                    },
+                ) { Text("Save edit", color = SeaGlass) }
+            },
+            dismissButton = { TextButton(onClick = { editingRecord = null }) { Text("Cancel") } },
+            containerColor = Panel,
+        )
     }
 }
 
