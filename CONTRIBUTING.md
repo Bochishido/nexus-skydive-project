@@ -52,7 +52,7 @@ Workflows are selected by changed paths, not by the PR's target branch. This is 
 |---|---|---|
 | Android build and emulator | Android source, one of the three Android-specific CI helper scripts, or the listed Android acceptance/evidence documents change | Gradle unit tests, lint, ARM64 debug APK/manifest/signature checks and Android 15 emulator instrumentation |
 | Node/Core CI | `core/**`, `skydive/**`, root Node package metadata or its workflow changes | Skydive, Core, Agent Workflow and Core–Skydive integration suites |
-| Security Analysis | Android, Core, Skydive, CI scripts, package metadata, workflow or Gitleaks configuration changes | CodeQL, dependency review and Gitleaks |
+| Security Analysis | Android, Core, Skydive, CI scripts, package metadata, workflow or Gitleaks configuration changes | Change-scoped CodeQL for the affected language(s), plus dependency review and Gitleaks |
 | Repository engineering guardrails | Every pull request | actionlint and zizmor on GitHub Actions workflows |
 | Documentation links | Markdown, issue/PR templates or the link-checker workflow/script changes | Local relative Markdown links in changed Markdown files |
 
