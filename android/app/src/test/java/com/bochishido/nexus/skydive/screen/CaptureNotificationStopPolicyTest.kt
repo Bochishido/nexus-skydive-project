@@ -30,6 +30,17 @@ class CaptureNotificationStopPolicyTest {
     }
 
     @Test
+    fun activityLeavingDuringScreenStopKeepsForegroundUntilMicrophoneRelease() {
+        assertTrue(
+            ScreenShareStopReleasePolicy.shouldDeferServiceShutdown(
+                stopRequestedWhilePending = false,
+                microphoneStopRequestPending = false,
+                forceStopPending = true,
+            ),
+        )
+    }
+
+    @Test
     fun screenStopShutdownWaitsForPendingMicrophoneReleaseAcknowledgement() {
         assertTrue(
             ScreenShareStopReleasePolicy.shouldDeferServiceShutdown(

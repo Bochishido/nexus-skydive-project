@@ -480,6 +480,7 @@ class ScreenCaptureService : Service() {
                     val deferServiceShutdown = ScreenShareStopReleasePolicy.shouldDeferServiceShutdown(
                         stopRequestedWhilePending = stopRequestedWhilePending,
                         microphoneStopRequestPending = pendingMicrophoneStopRequestId != null,
+                        forceStopPending = getResultCode() == RESULT_STOP_MICROPHONE_PENDING,
                     )
                     val keepMicrophone = CaptureNotificationStopPolicy.shouldKeepMicrophoneAfterScreenShareStop(
                         microphoneActive = getResultCode() == RESULT_KEEP_MICROPHONE &&
@@ -489,8 +490,18 @@ class ScreenCaptureService : Service() {
                     )
                     stopCapture(stopProjection = true)
                     if (deferServiceShutdown) {
-                        // The microphone Stop ordered broadcast owns foreground-service
-                        // removal and completes only after AudioRecord.release().
+                        // Projection has ended, but keep a visible microphone-only
+                        // foreground service until AudioRecord.release() is confirmed.
+                        val notification = buildMicrophoneNotification()
+                        if (Build.VERSION.SDK_INT >= 29) {
+                            startForeground(
+                                NOTIFICATION_ID,
+                                notification,
+                                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+                            )
+                        } else {
+                            startForeground(NOTIFICATION_ID, notification)
+                        }
                         return
                     }
                     if (keepMicrophone) {
@@ -641,6 +652,7 @@ class ScreenCaptureService : Service() {
         const val ACTION_SCREEN_SHARE_STOP_REQUESTED = "com.bochishido.nexus.skydive.screen.SCREEN_SHARE_STOP_REQUESTED"
         const val EXTRA_SCREEN_SHARE_STOP_REQUEST_ID = "screen_share_stop_request_id"
         const val RESULT_KEEP_MICROPHONE = Activity.RESULT_FIRST_USER + 1
+        const val RESULT_STOP_MICROPHONE_PENDING = Activity.RESULT_FIRST_USER + 2
         const val ACTION_MICROPHONE_STOP_REQUESTED = "com.bochishido.nexus.skydive.screen.MICROPHONE_STOP_REQUESTED"
         const val EXTRA_MICROPHONE_STOP_REQUEST_ID = "microphone_stop_request_id"
         const val ACTION_STATUS_CHANGED = "com.bochishido.nexus.skydive.screen.STATUS_CHANGED"

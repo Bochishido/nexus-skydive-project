@@ -43,5 +43,8 @@ object ScreenShareStopReleasePolicy {
     fun shouldDeferServiceShutdown(
         stopRequestedWhilePending: Boolean,
         microphoneStopRequestPending: Boolean,
-    ): Boolean = stopRequestedWhilePending && microphoneStopRequestPending
+        forceStopPending: Boolean = false,
+    ): Boolean =
+        forceStopPending ||
+            (stopRequestedWhilePending && microphoneStopRequestPending)
 }

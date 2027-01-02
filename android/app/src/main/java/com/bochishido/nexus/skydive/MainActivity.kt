@@ -2834,7 +2834,9 @@ class MainActivity : ComponentActivity() {
         // still active. If the Activity leaves now, force the pending result
         // not to preserve the microphone and ask the service to wait for release.
         if (screenStopWasInFlight && microphoneWasActive) {
-            pendingScreenShareStopResult?.setResultCode(android.app.Activity.RESULT_OK)
+            pendingScreenShareStopResult?.setResultCode(
+                ScreenCaptureService.RESULT_STOP_MICROPHONE_PENDING,
+            )
             stopMicrophoneCapture(
                 flushPartial = false,
                 stopReason = "Microphone stopped because the app left during screen-share shutdown.",
