@@ -31,9 +31,12 @@ object PersonalMemoryPolicy {
     const val MAX_CONTEXT_CHARACTERS = 3_000
     const val MAX_DRAFT_CHARACTERS = MAX_CONTENT_CHARACTERS + 1
 
-    fun boundedDraft(raw: String): String {
-        if (raw.length <= MAX_DRAFT_CHARACTERS) return raw
-        var end = MAX_DRAFT_CHARACTERS
+    fun boundedDraft(raw: String): String = boundedText(raw, MAX_DRAFT_CHARACTERS)
+
+    fun boundedText(raw: String, maxCharacters: Int): String {
+        require(maxCharacters > 0)
+        if (raw.length <= maxCharacters) return raw
+        var end = maxCharacters
         if (end > 0 && Character.isHighSurrogate(raw[end - 1]) &&
             end < raw.length && Character.isLowSurrogate(raw[end])
         ) {

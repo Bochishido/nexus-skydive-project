@@ -116,6 +116,18 @@ class PersonalMemoryVaultStoreTest {
     }
 
     @Test
+    fun genericStopwordOnlyQueryDoesNotPullUnrelatedMemoriesIntoContext() {
+        val file = tempFile()
+        try {
+            val store = PersonalMemoryVaultStore(file)
+            store.save("My project is about astronomy", PersonalMemoryCategory.PROJECT, now)
+            assertEquals("", store.promptContextFor("what is it about the"))
+        } finally {
+            file.parentFile?.parentFile?.deleteRecursively()
+        }
+    }
+
+    @Test
     fun forgetDeletesImmediatelyAndUndoRestoresOnlyWithinWindow() {
         val file = tempFile()
         try {
@@ -171,7 +183,7 @@ class PersonalMemoryVaultStoreTest {
         try {
             PersonalMemoryVaultStore(file).save("Keep the snapshot", PersonalMemoryCategory.FACT, now)
             val original = file.readText()
-            val digestMarker = "SHA256\\t"
+            val digestMarker = "SHA256\t"
             val digestStart = original.lastIndexOf(digestMarker) + digestMarker.length
             val replacement = if (original[digestStart] == 'a') 'b' else 'a'
             file.writeText(original.substring(0, digestStart) + replacement + original.substring(digestStart + 1))
