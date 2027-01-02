@@ -163,4 +163,37 @@ class NexusMemoryStoreInstrumentedTest {
             context.deleteDatabase(databaseName)
         }
     }
+    @Test
+    fun recordAccessUpdatesOnlyActiveDistinctIdsAndHonorsRecallLimit() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "memory-test-${UUID.randomUUID()}.db"
+        var clock = 10_000L
+        try {
+            NexusMemoryStore(context, databaseName, wallClockMs = { clock }).use { store ->
+                val records = (0 until MemoryPolicy.MAX_RECALL_RECORDS + 1).map { index ->
+                    store.save(draft(title = "Access record $index"))
+                }
+                val archived = store.save(draft(title = "Archived access record"))
+                assertTrue(store.setArchived(archived.id, archived = true, explicitlyApproved = true))
+
+                clock = 20_000L
+                store.recordAccess(records.map { it.id } + archived.id + records.first().id)
+
+                records.forEachIndexed { index, record ->
+                    val updated = store.get(record.id)!!
+                    assertEquals(if (index < MemoryPolicy.MAX_RECALL_RECORDS) 1 else 0, updated.accessCount)
+                    assertEquals(
+                        if (index < MemoryPolicy.MAX_RECALL_RECORDS) clock else null,
+                        updated.lastAccessedAtEpochMillis,
+                    )
+                }
+                val archivedRecord = store.get(archived.id)!!
+                assertEquals(0, archivedRecord.accessCount)
+                assertNull(archivedRecord.lastAccessedAtEpochMillis)
+            }
+        } finally {
+            context.deleteDatabase(databaseName)
+        }
+    }
+
 }
