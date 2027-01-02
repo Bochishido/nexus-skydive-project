@@ -88,8 +88,12 @@ class MemoryVaultStoreInstrumentedTest {
         assertTrue(store.forget(second.id))
         assertTrue(store.listActive().isEmpty())
         assertTrue(store.canUndoForget)
+        val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        assertFalse(keyStore.containsAlias(keyAlias + first.id))
+        assertFalse(keyStore.containsAlias(keyAlias + second.id))
         assertTrue(store.undoForget())
         assertEquals(second.id, store.listActive().single().id)
+        assertTrue(keyStore.containsAlias(keyAlias + second.id))
     }
 
     @Test
