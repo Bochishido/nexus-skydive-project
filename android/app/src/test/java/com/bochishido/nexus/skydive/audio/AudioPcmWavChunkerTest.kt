@@ -144,6 +144,22 @@ class AudioPcmWavChunkerTest {
     }
 
     @Test
+    fun completedChunkWipeClearsPcmAndIsIdempotent() {
+        val chunker = AudioPcmWavChunker(chunkDurationMs = 1_000)
+        var chunk: AudioPcmWavChunk? = null
+        repeat(10) { index ->
+            chunk = chunker.append(frame(index.toLong(), index * 100_000_000L))
+        }
+        val output = assertNotNullAndReturn(chunk)
+        assertTrue(output.wavPcm16Mono.any { it.toInt() != 0 })
+
+        output.wipePcm()
+        assertTrue(output.wavPcm16Mono.all { it.toInt() == 0 })
+        output.wipePcm()
+        assertTrue(output.wavPcm16Mono.all { it.toInt() == 0 })
+    }
+
+    @Test
     fun chunkerOwnsPcmBeforeCaptureCanWipeTheTransportFrame() {
         val chunker = AudioPcmWavChunker(chunkDurationMs = 1_000)
         val originalSample = 12_345.toShort()
