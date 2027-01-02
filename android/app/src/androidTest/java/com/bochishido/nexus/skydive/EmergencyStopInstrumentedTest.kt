@@ -1,4 +1,6 @@
 package com.bochishido.nexus.skydive
+
+import android.app.UiAutomation
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.os.ParcelFileDescriptor
@@ -8,6 +10,7 @@ import com.bochishido.nexus.skydive.runtime.ExecutionGate
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
@@ -23,135 +26,152 @@ class EmergencyStopInstrumentedTest {
     @Test
     fun emergencyStopRevokesPendingApprovalBeforeAnyDispatch() = uiAutomator {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val appPackage = instrumentation.targetContext.packageName
-        val device = UiDevice.getInstance(instrumentation)
-        val component = ComponentName(
-            instrumentation.targetContext,
-            SkydiveAccessibilityService::class.java,
-        ).flattenToString()
-        val oldEnabledServices = shell(
-            instrumentation,
-            "settings get secure enabled_accessibility_services",
-        ).trim().takeUnless { it == "null" }
-        val oldAccessibilityEnabled = shell(
-            instrumentation,
-            "settings get secure accessibility_enabled",
-        ).trim().takeUnless { it == "null" } ?: "0"
-
+        val configurator = Configurator.getInstance()
+        val originalUiAutomationFlags = configurator.getUiAutomationFlags()
         try {
-            SkydiveTestAppLauncher.launch(instrumentation.targetContext, device)
-            shell(instrumentation, "settings put secure enabled_accessibility_services '$component'")
-            shell(instrumentation, "settings put secure accessibility_enabled 1")
+            // UiAutomation suppresses AccessibilityServices by default. This test must keep
+            // the application service running while UI Automator controls the emulator.
+            val testUiAutomationFlags = originalUiAutomationFlags or
+                UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+            configurator.setUiAutomationFlags(testUiAutomationFlags)
+            checkNotNull(instrumentation.getUiAutomation(testUiAutomationFlags)) {
+                "UiAutomation could not connect with AccessibilityServices unsuppressed."
+            }
+            val appPackage = instrumentation.targetContext.packageName
+            val device = UiDevice.getInstance(instrumentation)
+            val component = ComponentName(
+                instrumentation.targetContext,
+                SkydiveAccessibilityService::class.java,
+            ).flattenToString()
+            val oldEnabledServices = shell(
+                instrumentation,
+                "settings get secure enabled_accessibility_services",
+            ).trim().takeUnless { it == "null" }
+            val oldAccessibilityEnabled = shell(
+                instrumentation,
+                "settings get secure accessibility_enabled",
+            ).trim().takeUnless { it == "null" } ?: "0"
 
-            val manager = instrumentation.targetContext.getSystemService(AccessibilityManager::class.java)
-            val connected = waitUntil(30_000L) {
-                manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-                    .any { it.id == component } &&
-                    SkydiveAccessibilityService.instance != null &&
-                    ExecutionGate.snapshot().serviceConnected
-            }
-            if (!connected) {
-                val managerServices = manager.getEnabledAccessibilityServiceList(
-                    AccessibilityServiceInfo.FEEDBACK_ALL_MASK,
-                ).map { it.id }
-                val enabledServices = shell(
-                    instrumentation,
-                    "settings get secure enabled_accessibility_services",
-                )
-                error(
-                    "The emulator AccessibilityService did not connect. component=$component " +
-                        "enabledServices=$enabledServices managerServices=$managerServices"
-                )
-            }
-            ExecutionGate.updateAccessibilityEnabled(true)
-            check(ExecutionGate.armSession()) {
-                "ExecutionGate could not arm after the emulator AccessibilityService connected."
-            }
-            check(ExecutionGate.snapshot().canDispatch) {
-                "The emulator device-action session did not become dispatchable."
-            }
-        clickVisibleText(device, "Tasks")
-        waitForVisibleText(device, "Task proposals")
-        // A prior test may have left this remember-saveable scroll page mid-list.
-        // Normalize to the top before looking for the proposal form.
-        scrollToTop(device)
-        // A pending approval must come from a device-control operation, not the
-        // read-only get_skydive_status tool (which correctly needs no approval).
-        scrollUntilVisible(device, "Open one installed app")
-        clickVisibleText(device, "Open one installed app")
-        scrollUntilVisible(device, "Create local task proposal")
-        val createTaskButton = device.wait(
-            Until.findObject(By.text("Create local task proposal")),
-            15_000,
-        ) ?: error("Local task creation button was not present. | Visible text: ${uiTextSnapshot(device)}")
-        val createTaskBounds = createTaskButton.visibleBounds
-        check(createTaskBounds.width() > 0 && createTaskBounds.height() > 0) {
-            "Local task creation button is not visible."
-        }
-        val createParent = device.findObjects(
-            By.clickable(true).hasDescendant(By.text("Create local task proposal")),
-        ).filter { it.visibleBounds.contains(createTaskBounds.centerX(), createTaskBounds.centerY()) }
-            .minByOrNull { it.visibleBounds.width().toLong() * it.visibleBounds.height().toLong() }
-        check(createParent != null && createParent.isEnabled) {
-            "The actual local-task submit button is not enabled. " +
-                "labelEnabled=${createTaskButton.isEnabled}; " +
-                "parentEnabled=${createParent?.isEnabled}; " +
-                "Visible text=${uiTextSnapshot(device)}"
-        }
-        check(createTaskButton.isEnabled) {
-            "Local task creation label became disabled before the tap."
-        }
-        clickVisibleText(device, "Create local task proposal", 15_000)
-        device.waitForIdle()
-        // The task result is lower on the scrollable Tasks page, after the
-        // proposal and task-record cards. Scroll to it rather than assuming it
-        // remains in the accessibility tree while off-screen.
-        scrollUntilVisibleContaining(device, "created as PROPOSED", attempts = 48)
-        waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
-        captureEvidence(device, instrumentation, "10-local-task-create-result.jpg")
-        scrollUntilVisible(device, "Accept this local task")
-        clickVisibleText(device, "Accept this local task", 15_000)
-        // Acceptance is confirmed by the next actionable state, not a transient status sentence.
-        // This remains stable if the status text is off-screen or replaced by a later operation.
-        scrollUntilVisibleStartingWith(device, "Request approval for:")
-        clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
-        // The pending-approval card is the durable UI signal and opens the canonical Safety page.
-        scrollToTop(device)
-        scrollUntilVisible(device, "Review pending approval")
-        clickVisibleText(device, "Review pending approval", 15_000)
-        // "Approvals" is an internal destination enum, not displayed UI text.
-        // The actual page uses the "Control stays yours" heading beneath SAFETY.
-        waitForVisibleText(device, "Control stays yours")
-        scrollUntilVisible(device, "WAITING FOR YOUR DECISION", attempts = 16)
-        waitForVisibleText(device, "WAITING FOR YOUR DECISION")
-        captureEvidence(device, instrumentation, "10-pending-approval-before-emergency-stop.jpg")
-
-        scrollUntilVisibleUp(device, "Emergency stop")
-        clickVisibleText(device, "Emergency stop")
-        scrollUntilVisibleUp(device, "Emergency stop is active")
-        waitForVisibleText(device, "Emergency stop is active")
-        waitForVisibleText(device, "STOPPED")
-        captureEvidence(device, instrumentation, "11-emergency-stop-session-disarmed.jpg")
-
-        scrollUntilVisible(device, "No pending native task approval")
-        waitForVisibleText(device, "No pending native task approval")
-        check(device.findObject(By.text("WAITING FOR YOUR DECISION")) == null) {
-            "Emergency stop did not revoke the pending approval from the Approvals UI."
-        }
-        captureEvidence(device, instrumentation, "11-emergency-stop-revoked-approval.jpg")
-        } finally {
-            ExecutionGate.emergencyStop()
             try {
-                if (oldEnabledServices == null) {
-                    shell(instrumentation, "settings delete secure enabled_accessibility_services")
-                } else {
-                    shell(
+                SkydiveTestAppLauncher.launch(instrumentation.targetContext, device)
+                shell(instrumentation, "settings put secure enabled_accessibility_services '$component'")
+                shell(instrumentation, "settings put secure accessibility_enabled 1")
+
+                val manager = instrumentation.targetContext.getSystemService(AccessibilityManager::class.java)
+                val connected = waitUntil(30_000L) {
+                    manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+                        .any { it.id == component } &&
+                        SkydiveAccessibilityService.instance != null &&
+                        ExecutionGate.snapshot().serviceConnected
+                }
+                if (!connected) {
+                    val managerServices = manager.getEnabledAccessibilityServiceList(
+                        AccessibilityServiceInfo.FEEDBACK_ALL_MASK,
+                    ).map { it.id }
+                    val enabledServices = shell(
                         instrumentation,
-                        "settings put secure enabled_accessibility_services '$oldEnabledServices'",
+                        "settings get secure enabled_accessibility_services",
+                    )
+                    error(
+                        "The emulator AccessibilityService did not connect. component=$component " +
+                            "enabledServices=$enabledServices managerServices=$managerServices"
                     )
                 }
+                ExecutionGate.updateAccessibilityEnabled(true)
+                check(ExecutionGate.armSession()) {
+                    "ExecutionGate could not arm after the emulator AccessibilityService connected."
+                }
+                check(ExecutionGate.snapshot().canDispatch) {
+                    "The emulator device-action session did not become dispatchable."
+                }
+            clickVisibleText(device, "Tasks")
+            waitForVisibleText(device, "Task proposals")
+            // A prior test may have left this remember-saveable scroll page mid-list.
+            // Normalize to the top before looking for the proposal form.
+            scrollToTop(device)
+            // A pending approval must come from a device-control operation, not the
+            // read-only get_skydive_status tool (which correctly needs no approval).
+            scrollUntilVisible(device, "Open one installed app")
+            clickVisibleText(device, "Open one installed app")
+            scrollUntilVisible(device, "Create local task proposal")
+            val createTaskButton = device.wait(
+                Until.findObject(By.text("Create local task proposal")),
+                15_000,
+            ) ?: error("Local task creation button was not present. | Visible text: ${uiTextSnapshot(device)}")
+            val createTaskBounds = createTaskButton.visibleBounds
+            check(createTaskBounds.width() > 0 && createTaskBounds.height() > 0) {
+                "Local task creation button is not visible."
+            }
+            val createParent = device.findObjects(
+                By.clickable(true).hasDescendant(By.text("Create local task proposal")),
+            ).filter { it.visibleBounds.contains(createTaskBounds.centerX(), createTaskBounds.centerY()) }
+                .minByOrNull { it.visibleBounds.width().toLong() * it.visibleBounds.height().toLong() }
+            check(createParent != null && createParent.isEnabled) {
+                "The actual local-task submit button is not enabled. " +
+                    "labelEnabled=${createTaskButton.isEnabled}; " +
+                    "parentEnabled=${createParent?.isEnabled}; " +
+                    "Visible text=${uiTextSnapshot(device)}"
+            }
+            check(createTaskButton.isEnabled) {
+                "Local task creation label became disabled before the tap."
+            }
+            clickVisibleText(device, "Create local task proposal", 15_000)
+            device.waitForIdle()
+            // The task result is lower on the scrollable Tasks page, after the
+            // proposal and task-record cards. Scroll to it rather than assuming it
+            // remains in the accessibility tree while off-screen.
+            scrollUntilVisibleContaining(device, "created as PROPOSED", attempts = 48)
+            waitForVisibleTextContaining(device, "created as PROPOSED", 15_000)
+            captureEvidence(device, instrumentation, "10-local-task-create-result.jpg")
+            scrollUntilVisible(device, "Accept this local task")
+            clickVisibleText(device, "Accept this local task", 15_000)
+            // Acceptance is confirmed by the next actionable state, not a transient status sentence.
+            // This remains stable if the status text is off-screen or replaced by a later operation.
+            scrollUntilVisibleStartingWith(device, "Request approval for:")
+            clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
+            // The pending-approval card is the durable UI signal and opens the canonical Safety page.
+            scrollToTop(device)
+            scrollUntilVisible(device, "Review pending approval")
+            clickVisibleText(device, "Review pending approval", 15_000)
+            // "Approvals" is an internal destination enum, not displayed UI text.
+            // The actual page uses the "Control stays yours" heading beneath SAFETY.
+            waitForVisibleText(device, "Control stays yours")
+            scrollUntilVisible(device, "WAITING FOR YOUR DECISION", attempts = 16)
+            waitForVisibleText(device, "WAITING FOR YOUR DECISION")
+            captureEvidence(device, instrumentation, "10-pending-approval-before-emergency-stop.jpg")
+
+            scrollUntilVisibleUp(device, "Emergency stop")
+            clickVisibleText(device, "Emergency stop")
+            scrollUntilVisibleUp(device, "Emergency stop is active")
+            waitForVisibleText(device, "Emergency stop is active")
+            waitForVisibleText(device, "STOPPED")
+            captureEvidence(device, instrumentation, "11-emergency-stop-session-disarmed.jpg")
+
+            scrollUntilVisible(device, "No pending native task approval")
+            waitForVisibleText(device, "No pending native task approval")
+            check(device.findObject(By.text("WAITING FOR YOUR DECISION")) == null) {
+                "Emergency stop did not revoke the pending approval from the Approvals UI."
+            }
+            captureEvidence(device, instrumentation, "11-emergency-stop-revoked-approval.jpg")
             } finally {
-                shell(instrumentation, "settings put secure accessibility_enabled $oldAccessibilityEnabled")
+                ExecutionGate.emergencyStop()
+                try {
+                    if (oldEnabledServices == null) {
+                        shell(instrumentation, "settings delete secure enabled_accessibility_services")
+                    } else {
+                        shell(
+                            instrumentation,
+                            "settings put secure enabled_accessibility_services '$oldEnabledServices'",
+                        )
+                    }
+                } finally {
+                    shell(instrumentation, "settings put secure accessibility_enabled $oldAccessibilityEnabled")
+                }
+            }
+        } finally {
+            configurator.setUiAutomationFlags(originalUiAutomationFlags)
+            checkNotNull(instrumentation.getUiAutomation(originalUiAutomationFlags)) {
+                "UiAutomation could not restore its original flags."
             }
         }
     }
