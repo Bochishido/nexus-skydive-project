@@ -167,10 +167,14 @@ run_instrumentation_suite() {
 
   echo "=== Android instrumentation suite: $suite_name ($class_name) ==="
   set +e
-  adb shell am instrument -w -r -e class "$class_name" \
-    "$test_package/androidx.test.runner.AndroidJUnitRunner" > "$output_file" 2>&1
+  timeout --signal=TERM --kill-after=10s 300s \
+    adb shell am instrument -w -r -e class "$class_name" \
+      "$test_package/androidx.test.runner.AndroidJUnitRunner" > "$output_file" 2>&1
   command_exit=$?
   set -e
+  if [[ "$command_exit" -eq 124 || "$command_exit" -eq 137 ]]; then
+    echo "INSTRUMENTATION_TIMEOUT[$suite_name]=300s"
+  fi
   cat "$output_file" | tee -a "$evidence_dir/instrumentation-output.txt"
   python3 "$workspace/scripts/ci/instrumentation-to-junit.py" "$output_file" "$xml_file"
 
