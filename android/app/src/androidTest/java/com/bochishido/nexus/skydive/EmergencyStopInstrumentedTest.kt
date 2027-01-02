@@ -1,4 +1,10 @@
 package com.bochishido.nexus.skydive
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.ComponentName
+import android.os.ParcelFileDescriptor
+import android.view.accessibility.AccessibilityManager
+import com.bochishido.nexus.skydive.accessibility.SkydiveAccessibilityService
+import com.bochishido.nexus.skydive.runtime.ExecutionGate
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -19,13 +25,60 @@ class EmergencyStopInstrumentedTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val appPackage = instrumentation.targetContext.packageName
         val device = UiDevice.getInstance(instrumentation)
+        val component = ComponentName(
+            instrumentation.targetContext,
+            SkydiveAccessibilityService::class.java,
+        ).flattenToString()
+        val oldEnabledServices = shell(
+            instrumentation,
+            "settings get secure enabled_accessibility_services",
+        ).trim().takeUnless { it == "null" }
+        val oldAccessibilityEnabled = shell(
+            instrumentation,
+            "settings get secure accessibility_enabled",
+        ).trim().takeUnless { it == "null" } ?: "0"
 
-        SkydiveTestAppLauncher.launch(instrumentation.targetContext, device)
+        try {
+            SkydiveTestAppLauncher.launch(instrumentation.targetContext, device)
+            shell(instrumentation, "settings put secure enabled_accessibility_services '$component'")
+            shell(instrumentation, "settings put secure accessibility_enabled 1")
+
+            val manager = instrumentation.targetContext.getSystemService(AccessibilityManager::class.java)
+            val connected = waitUntil(30_000L) {
+                manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+                    .any { it.id == component } &&
+                    SkydiveAccessibilityService.instance != null &&
+                    ExecutionGate.snapshot().serviceConnected
+            }
+            if (!connected) {
+                val managerServices = manager.getEnabledAccessibilityServiceList(
+                    AccessibilityServiceInfo.FEEDBACK_ALL_MASK,
+                ).map { it.id }
+                val enabledServices = shell(
+                    instrumentation,
+                    "settings get secure enabled_accessibility_services",
+                )
+                error(
+                    "The emulator AccessibilityService did not connect. component=$component " +
+                        "enabledServices=$enabledServices managerServices=$managerServices"
+                )
+            }
+            ExecutionGate.updateAccessibilityEnabled(true)
+            check(ExecutionGate.armSession()) {
+                "ExecutionGate could not arm after the emulator AccessibilityService connected."
+            }
+            check(ExecutionGate.snapshot().canDispatch) {
+                "The emulator device-action session did not become dispatchable."
+            }
         clickVisibleText(device, "Tasks")
         waitForVisibleText(device, "Task proposals")
         // A prior test may have left this remember-saveable scroll page mid-list.
         // Normalize to the top before looking for the proposal form.
         scrollToTop(device)
+        // A pending approval must come from a device-control operation, not the
+        // read-only get_skydive_status tool (which correctly needs no approval).
+        scrollUntilVisible(device, "Open one installed app")
+        clickVisibleText(device, "Open one installed app")
         scrollUntilVisible(device, "Create local task proposal")
         val createTaskButton = device.wait(
             Until.findObject(By.text("Create local task proposal")),
@@ -66,7 +119,8 @@ class EmergencyStopInstrumentedTest {
         scrollToTop(device)
         scrollUntilVisible(device, "Review pending approval")
         clickVisibleText(device, "Review pending approval", 15_000)
-        waitForVisibleText(device, "Approvals")
+        // "Approvals" is an internal destination enum, not displayed UI text.
+        waitForVisibleText(device, "Control stays yours")
         scrollUntilVisible(device, "WAITING FOR YOUR DECISION", attempts = 16)
         waitForVisibleText(device, "WAITING FOR YOUR DECISION")
         captureEvidence(device, instrumentation, "10-pending-approval-before-emergency-stop.jpg")
@@ -84,9 +138,43 @@ class EmergencyStopInstrumentedTest {
             "Emergency stop did not revoke the pending approval from the Approvals UI."
         }
         captureEvidence(device, instrumentation, "11-emergency-stop-revoked-approval.jpg")
+        } finally {
+            ExecutionGate.emergencyStop()
+            try {
+                if (oldEnabledServices == null) {
+                    shell(instrumentation, "settings delete secure enabled_accessibility_services")
+                } else {
+                    shell(
+                        instrumentation,
+                        "settings put secure enabled_accessibility_services '$oldEnabledServices'",
+                    )
+                }
+            } finally {
+                shell(instrumentation, "settings put secure accessibility_enabled $oldAccessibilityEnabled")
+            }
+        }
     }
 
         
+private fun waitUntil(timeoutMs: Long, condition: () -> Boolean): Boolean {
+    val deadline = android.os.SystemClock.elapsedRealtime() + timeoutMs
+    while (android.os.SystemClock.elapsedRealtime() < deadline) {
+        if (condition()) return true
+        android.os.SystemClock.sleep(100L)
+    }
+    return condition()
+}
+
+private fun shell(
+    instrumentation: android.app.Instrumentation,
+    command: String,
+): String =
+    instrumentation.uiAutomation.executeShellCommand(command).use { descriptor ->
+        ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().use { reader ->
+            reader.readText()
+        }
+    }.trim()
+
 private fun scrollUntilVisible(device: UiDevice, text: String, attempts: Int = 48) {
     fun visible() = device.findObject(By.text(text))?.visibleBounds?.height()?.let { it > 0 } == true
     if (visible()) return
