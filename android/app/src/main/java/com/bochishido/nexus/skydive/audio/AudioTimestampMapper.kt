@@ -38,6 +38,7 @@ class AudioTimestampMapper(
     private var lastAnchorFramePosition: Long? = null
     private var lastAnchorTimestampNs: Long? = null
     private var lastMappedStartNs: Long? = null
+    private var fallbackSessionStartNs: Long? = null
     private var sessionProvenance: AudioTimestampProvenance? = null
 
     init {
@@ -60,8 +61,20 @@ class AudioTimestampMapper(
         if (framesReadBeforeBlock < 0L || sampleCount !in 1..AudioCapturePolicy.SAMPLES_PER_FRAME) {
             return null
         }
-        val fallbackStart = AudioCapturePolicy.frameStartTimestampNs(readCompletedAtNs, sampleCount)
+        val fallbackBase = fallbackSessionStartNs
+            ?: AudioCapturePolicy.frameStartTimestampNs(readCompletedAtNs, sampleCount)?.also {
+                fallbackSessionStartNs = it
+            }
             ?: return null
+        // Anchor the fallback clock once, then advance by the number of samples
+        // actually delivered. AudioRecord can drain buffered reads faster than
+        // real time; per-read completion times would compress the audio timeline.
+        val fallbackOffset = framesToNs(framesReadBeforeBlock) ?: return null
+        val fallbackStart = try {
+            Math.addExact(fallbackBase, fallbackOffset)
+        } catch (_: ArithmeticException) {
+            return null
+        }
         val blockEndFrame = try {
             Math.addExact(framesReadBeforeBlock, sampleCount.toLong())
         } catch (_: ArithmeticException) {
@@ -105,6 +118,7 @@ class AudioTimestampMapper(
         lastAnchorFramePosition = null
         lastAnchorTimestampNs = null
         lastMappedStartNs = null
+        fallbackSessionStartNs = null
         sessionProvenance = null
     }
 
