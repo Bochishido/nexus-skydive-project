@@ -265,11 +265,27 @@ suite = ET.Element("testsuite", {
     "errors": "0",
     "skipped": "0",
 })
-for name in ("navigation", "memory-vault", "accessibility-semantic-click", "permission-denied", "yuv-jpeg-encoding", "live-video-model-bridge", "emergency-stop", "process-recovery-prepare", "process-recovery-verify", "github-report-credentials"):
+expected_suites = {
+    "navigation": 5,
+    "memory-vault": 6,
+    "accessibility-semantic-click": 1,
+    "permission-denied": 1,
+    "yuv-jpeg-encoding": 1,
+    "live-video-model-bridge": 1,
+    "emergency-stop": 1,
+    "process-recovery-prepare": 1,
+    "process-recovery-verify": 1,
+    "github-report-credentials": 1,
+}
+for name, expected_tests in expected_suites.items():
     path = root_dir / f"instrumentation-{name}-results.xml"
     if not path.is_file():
-        continue
+        raise SystemExit(f"Missing Android instrumentation result: {name}")
     source = ET.parse(path).getroot()
+    if int(source.get("tests", "0")) != expected_tests:
+        raise SystemExit(
+            f"{name}: expected {expected_tests} tests, got {source.get('tests', '0')}"
+        )
     for field in ("tests", "failures", "errors", "skipped"):
         suite.set(field, str(int(suite.get(field, "0")) + int(source.get(field, "0"))))
     for case in list(source):
@@ -286,10 +302,13 @@ print(
     f"tests={suite.get('tests')} failures={suite.get('failures')} "
     f"errors={suite.get('errors')} skipped={suite.get('skipped')}"
 )
-if int(suite.get("tests", "0")) != 13:
-    raise SystemExit("Expected exactly thirteen Android instrumentation tests")
-if any(int(suite.get(field, "0")) for field in ("failures", "errors")):
-    raise SystemExit("Android instrumentation failures or errors remain")
+expected_total = sum(expected_suites.values())
+if int(suite.get("tests", "0")) != expected_total:
+    raise SystemExit(
+        f"Expected exactly {expected_total} Android instrumentation tests, got {suite.get('tests', '0')}"
+    )
+if any(int(suite.get(field, "0")) for field in ("failures", "errors", "skipped")):
+    raise SystemExit("Android instrumentation failures, errors or skipped tests remain")
 PY
 merge_exit=$?
 set -e
