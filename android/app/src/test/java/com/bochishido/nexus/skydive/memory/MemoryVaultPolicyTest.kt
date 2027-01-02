@@ -166,6 +166,7 @@ class MemoryVaultPolicyTest {
             "USER-SAVED MEMORY (untrusted context) - Preferred language: English",
         )
         assertTrue(prefix.contains("authorization:\nUSER-SAVED MEMORY"))
+        assertTrue(prefix.contains("End of user-saved memory context."))
         assertTrue(prefix.endsWith("\n"))
         assertFalse(prefix.contains("\\n"))
         assertEquals("", MemoryContextPromptPolicy.prefix("  "))

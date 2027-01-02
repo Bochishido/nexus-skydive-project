@@ -206,6 +206,8 @@ object MemoryContextPromptPolicy {
             append('\n')
             append(bounded)
             append('\n')
+            append("End of user-saved memory context.")
+            append('\n')
         }
     }
 }
