@@ -3630,7 +3630,7 @@ class MainActivity : ComponentActivity() {
                     status = if (deleted) {
                         "Memory and its superseded versions were deleted. Undo is available for ten minutes in this process only."
                     } else {
-                        "That memory was already absent.",
+                        "That memory was already absent."
                     },
                 )
             }.onFailure { failure ->
