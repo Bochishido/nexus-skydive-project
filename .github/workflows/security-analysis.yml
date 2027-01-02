@@ -61,11 +61,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          python3 scripts/ci/detect-codeql-scope.py \\
-            --event "$GITHUB_EVENT_NAME" \\
-            --base "$BASE_SHA" \\
-            --head "$HEAD_SHA" \\
-            --github-output "$GITHUB_OUTPUT"
+          python3 scripts/ci/detect-codeql-scope.py --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA" --github-output "$GITHUB_OUTPUT"
 
   codeql-actions:
     name: CodeQL Actions
