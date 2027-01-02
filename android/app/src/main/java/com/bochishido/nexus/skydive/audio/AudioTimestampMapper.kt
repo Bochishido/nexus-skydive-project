@@ -38,6 +38,7 @@ class AudioTimestampMapper(
     private var lastAnchorFramePosition: Long? = null
     private var lastAnchorTimestampNs: Long? = null
     private var lastMappedStartNs: Long? = null
+    private var sessionProvenance: AudioTimestampProvenance? = null
 
     init {
         require(sampleRateHz > 0)
@@ -67,22 +68,31 @@ class AudioTimestampMapper(
             return null
         }
 
-        val hardwareStart = anchor?.let {
-            mapHardwareAnchor(
-                it,
-                framesReadBeforeBlock,
-                blockEndFrame,
-                readCompletedAtNs,
-            )
+        // Keep one clock source for the lifetime of an AudioRecord session.
+        // Switching between hardware and read-completion estimates mid-stream can
+        // move timestamps backwards because the fallback cannot know input latency.
+        val hardwareStart = if (sessionProvenance == AudioTimestampProvenance.READ_COMPLETION_ESTIMATE) {
+            null
+        } else {
+            anchor?.let {
+                mapHardwareAnchor(
+                    it,
+                    framesReadBeforeBlock,
+                    blockEndFrame,
+                    readCompletedAtNs,
+                )
+            }
         }
 
         val previousMapped = lastMappedStartNs
         val selected = if (hardwareStart != null &&
             (previousMapped == null || hardwareStart >= previousMapped)
         ) {
+            sessionProvenance = AudioTimestampProvenance.HARDWARE_BOOTTIME
             AudioFrameTiming(hardwareStart, AudioTimestampProvenance.HARDWARE_BOOTTIME)
         } else {
             if (previousMapped != null && fallbackStart < previousMapped) return null
+            sessionProvenance = AudioTimestampProvenance.READ_COMPLETION_ESTIMATE
             AudioFrameTiming(fallbackStart, AudioTimestampProvenance.READ_COMPLETION_ESTIMATE)
         }
 
@@ -95,6 +105,7 @@ class AudioTimestampMapper(
         lastAnchorFramePosition = null
         lastAnchorTimestampNs = null
         lastMappedStartNs = null
+        sessionProvenance = null
     }
 
     private fun mapHardwareAnchor(
