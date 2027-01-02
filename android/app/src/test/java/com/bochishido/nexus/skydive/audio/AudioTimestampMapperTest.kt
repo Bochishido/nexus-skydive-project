@@ -1,0 +1,152 @@
+package com.bochishido.nexus.skydive.audio
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AudioTimestampMapperTest {
+    @Test
+    fun mapsAudioRecordFramePositionIntoElapsedRealtimeBoottime() {
+        val mapper = AudioTimestampMapper()
+        val timing = mapper.mapBlock(
+            anchor = AudioTimestampAnchor(framePosition = 3_200L, timestampNs = 1_200_000_000L),
+            framesReadBeforeBlock = 1_600L,
+            sampleCount = 1_600,
+            readCompletedAtNs = 1_400_000_000L,
+        )
+
+        assertEquals(1_100_000_000L, timing?.startedAtElapsedRealtimeNs)
+        assertEquals(AudioTimestampProvenance.HARDWARE_BOOTTIME, timing?.provenance)
+    }
+
+    @Test
+    fun successiveAnchorsProduceMonotonicBlockStarts() {
+        val mapper = AudioTimestampMapper()
+        val first = mapper.mapBlock(
+            AudioTimestampAnchor(3_200L, 1_200_000_000L),
+            1_600L,
+            1_600,
+            1_400_000_000L,
+        )
+        val second = mapper.mapBlock(
+            AudioTimestampAnchor(4_800L, 1_300_000_000L),
+            3_200L,
+            1_600,
+            1_500_000_000L,
+        )
+
+        assertEquals(1_100_000_000L, first?.startedAtElapsedRealtimeNs)
+        assertEquals(1_200_000_000L, second?.startedAtElapsedRealtimeNs)
+        assertEquals(AudioTimestampProvenance.HARDWARE_BOOTTIME, second?.provenance)
+    }
+
+    @Test
+    fun unavailableAnchorUsesExplicitReadCompletionEstimate() {
+        val timing = AudioTimestampMapper().mapBlock(
+            anchor = null,
+            framesReadBeforeBlock = 0L,
+            sampleCount = 1_600,
+            readCompletedAtNs = 1_000_000_000L,
+        )
+
+        assertEquals(900_000_000L, timing?.startedAtElapsedRealtimeNs)
+        assertEquals(AudioTimestampProvenance.READ_COMPLETION_ESTIMATE, timing?.provenance)
+    }
+
+    @Test
+    fun invalidAndNegativeAnchorsFallBackWithoutThrowing() {
+        val invalidAnchors = listOf(
+            AudioTimestampAnchor(-1L, 1_200_000_000L),
+            AudioTimestampAnchor(3_200L, -1L),
+            AudioTimestampAnchor(3_200L, 0L),
+            AudioTimestampAnchor(100_000L, 1_200_000_000L),
+        )
+
+        invalidAnchors.forEach { anchor ->
+            val timing = AudioTimestampMapper().mapBlock(
+                anchor,
+                1_600L,
+                1_600,
+                1_400_000_000L,
+            )
+            assertEquals(AudioTimestampProvenance.READ_COMPLETION_ESTIMATE, timing?.provenance)
+            assertEquals(1_300_000_000L, timing?.startedAtElapsedRealtimeNs)
+        }
+    }
+
+    @Test
+    fun regressingFramePositionOrClockFallsBackAndDoesNotPoisonAnchorHistory() {
+        val mapper = AudioTimestampMapper()
+        val first = mapper.mapBlock(AudioTimestampAnchor(3_200L, 1_200_000_000L), 1_600L, 1_600, 1_400_000_000L)
+        val regressing = mapper.mapBlock(AudioTimestampAnchor(3_000L, 1_250_000_000L), 3_200L, 1_600, 1_500_000_000L)
+        val recovered = mapper.mapBlock(AudioTimestampAnchor(4_800L, 1_300_000_000L), 3_200L, 1_600, 1_500_000_000L)
+
+        assertEquals(AudioTimestampProvenance.HARDWARE_BOOTTIME, first?.provenance)
+        assertEquals(AudioTimestampProvenance.READ_COMPLETION_ESTIMATE, regressing?.provenance)
+        assertEquals(AudioTimestampProvenance.HARDWARE_BOOTTIME, recovered?.provenance)
+    }
+
+    @Test
+    fun implausibleAnchorClockDriftFallsBack() {
+        val mapper = AudioTimestampMapper()
+        mapper.mapBlock(AudioTimestampAnchor(3_200L, 1_200_000_000L), 1_600L, 1_600, 1_400_000_000L)
+        val timing = mapper.mapBlock(
+            AudioTimestampAnchor(4_800L, 1_900_000_000L),
+            3_200L,
+            1_600,
+            2_000_000_000L,
+        )
+
+        assertEquals(AudioTimestampProvenance.READ_COMPLETION_ESTIMATE, timing?.provenance)
+    }
+
+    @Test
+    fun hardwareClockTransitionWaitsUntilMappedTimeDoesNotRegress() {
+        val mapper = AudioTimestampMapper()
+        val fallback = mapper.mapBlock(null, 0L, 1_600, 1_300_000_000L)
+        val earlyHardware = mapper.mapBlock(
+            AudioTimestampAnchor(3_200L, 1_200_000_000L),
+            1_600L,
+            1_600,
+            1_400_000_000L,
+        )
+        val caughtUpHardware = mapper.mapBlock(
+            AudioTimestampAnchor(4_800L, 1_300_000_000L),
+            3_200L,
+            1_600,
+            1_500_000_000L,
+        )
+
+        assertEquals(AudioTimestampProvenance.READ_COMPLETION_ESTIMATE, fallback?.provenance)
+        assertEquals(AudioTimestampProvenance.READ_COMPLETION_ESTIMATE, earlyHardware?.provenance)
+        assertEquals(AudioTimestampProvenance.HARDWARE_BOOTTIME, caughtUpHardware?.provenance)
+        assertTrue(caughtUpHardware!!.startedAtElapsedRealtimeNs >= earlyHardware!!.startedAtElapsedRealtimeNs)
+    }
+
+    @Test
+    fun resetAllowsFramePositionAndClockToRestartForNewRecorderSession() {
+        val mapper = AudioTimestampMapper()
+        val first = mapper.mapBlock(AudioTimestampAnchor(3_200L, 1_200_000_000L), 1_600L, 1_600, 1_400_000_000L)
+        mapper.reset()
+        val nextSession = mapper.mapBlock(
+            AudioTimestampAnchor(1_600L, 500_000_000L),
+            0L,
+            1_600,
+            700_000_000L,
+        )
+
+        assertEquals(AudioTimestampProvenance.HARDWARE_BOOTTIME, first?.provenance)
+        assertEquals(400_000_000L, nextSession?.startedAtElapsedRealtimeNs)
+        assertEquals(AudioTimestampProvenance.HARDWARE_BOOTTIME, nextSession?.provenance)
+    }
+
+    @Test
+    fun rejectsInvalidReadMetadataAndArithmeticOverflow() {
+        val mapper = AudioTimestampMapper()
+        assertNull(mapper.mapBlock(null, -1L, 1_600, 1_000_000_000L))
+        assertNull(mapper.mapBlock(null, 0L, 0, 1_000_000_000L))
+        assertNull(mapper.mapBlock(null, 0L, 1_601, 1_000_000_000L))
+        assertNull(mapper.mapBlock(null, Long.MAX_VALUE, 1, 1_000_000_000L))
+    }
+}
