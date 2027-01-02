@@ -14,6 +14,7 @@ The policy intentionally distinguishes a direct microphone Stop from a screen-sh
 - Model eligibility expires after five seconds; display history remains bounded separately.
 - Drafts prepared from a screen observation retain the originating observation ID and are rejected at send time if the observation is stale or replaced.
 - Accessibility event handling is debounced so a burst of content-change notifications does not repeatedly publish snapshots.
+- The currently selected input method (IME) is excluded from one-shot window claims. An IME window transition invalidates prior model context but leaves an unclaimed one-shot request available for the intended app; the selected IME is resolved from Android's `Settings.Secure.DEFAULT_INPUT_METHOD` component ID.
 
 ## Integration boundaries
 
