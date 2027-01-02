@@ -256,9 +256,7 @@ class SkydiveNavigationInstrumentedTest {
         waitForVisibleText(device, "Task proposals")
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal", 15_000)
-        check(waitUntil(15_000L) {
-            device.findObject(By.textContains("created as PROPOSED")) != null
-        }) {
+        check(device.wait(Until.hasObject(By.textContains("created as PROPOSED")), 15_000L)) {
             "The create control was tapped but no proposal result appeared. " +
                 "currentPackage=${device.currentPackageName}"
         }
@@ -303,9 +301,7 @@ class SkydiveNavigationInstrumentedTest {
         waitForVisibleText(device, "Task proposals")
         scrollUntilVisible(device, "Create local task proposal")
         clickVisibleText(device, "Create local task proposal", 15_000)
-        check(waitUntil(15_000L) {
-            device.findObject(By.textContains("created as PROPOSED")) != null
-        }) {
+        check(device.wait(Until.hasObject(By.textContains("created as PROPOSED")), 15_000L)) {
             "The create control was tapped but no proposal result appeared. " +
                 "currentPackage=${device.currentPackageName}"
         }
