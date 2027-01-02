@@ -28,7 +28,7 @@
 
 ## Test coverage
 
-The pure JVM mapper tests cover hardware mapping, successive anchors, unavailable timestamps, invalid values, out-of-range anchors, frame/time regression, implausible drift, stable fallback mode, recorder-session reset and arithmetic overflow.
+The pure JVM mapper tests cover hardware mapping, successive anchors, partial reads, unavailable timestamps, invalid and future values, out-of-range anchors, frame/time regression, implausible drift, buffered-read fallback continuity, stable fallback mode, recorder-session reset and arithmetic overflow.
 
 WAV chunker tests cover provenance preservation and mixed-source chunks. Existing PCM sequence, chunk-boundary, partial-read and buffer-clear tests remain in place.
 
@@ -36,7 +36,7 @@ WAV chunker tests cover provenance preservation and mixed-source chunks. Existin
 
 1. Exact-head JVM tests, lint and ARM64 debug APK build pass.
 2. Android 15 emulator instrumentation passes.
-3. Security analysis, Node CI and repository guardrails pass.
+3. Security analysis and repository guardrails pass. Node CI is scope-skipped because no Node source or Node workflow changes are included.
 4. Read the committed source and diff back from GitHub after CI.
 5. Physical HONOR X50 qualification measures timestamp availability, p50/p95 alignment against a device-side reference, sample continuity, route changes, memory, thermal load and stop latency.
 
