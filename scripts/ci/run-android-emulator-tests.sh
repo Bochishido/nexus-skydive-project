@@ -75,6 +75,29 @@ collect_evidence() {
 trap collect_evidence EXIT
 
 verify_log_sanitizer
+ensure_adb_ready() {
+  local attempt devices serial boot_completed
+  echo "=== Verify Android emulator ADB readiness ==="
+  for attempt in $(seq 1 15); do
+    timeout 5s adb start-server >/dev/null 2>&1 || true
+    devices="$(timeout 10s adb devices -l 2>&1 || true)"
+    printf '%s\n' "$devices"
+    serial="$(awk '$1 ~ /^emulator-[0-9]+$/ && $2 == "device" { print $1; exit }' <<< "$devices")"
+    if [[ -n "$serial" ]]; then
+      boot_completed="$(timeout 10s adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+      if [[ "$boot_completed" == "1" ]]; then
+        echo "ADB_DEVICE_READY=$serial"
+        return 0
+      fi
+    fi
+    sleep 2
+  done
+  echo "ADB_DEVICE_NOT_READY: Android emulator did not expose a booted ADB device after bounded retries."
+  timeout 10s adb devices -l || true
+  return 1
+}
+
+ensure_adb_ready
 echo "Resolved explicit workspace: $workspace"
 echo "Action working directory: $PWD"
 test -d "$bundle_dir"

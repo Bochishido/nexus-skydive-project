@@ -235,21 +235,42 @@ class ScreenCaptureService : Service() {
             2,
         )
         replacement.setOnImageAvailableListener({ source -> onImageAvailable(source, sessionId) }, handler)
-        try {
-            display.resize(bounded.width, bounded.height, captureDensityDpi)
-            display.setSurface(replacement.surface)
-            if (!captureReaderFence.replaceReader(sessionId, oldReader, replacement)) {
+        if (!captureReaderFence.replaceReader(sessionId, oldReader, replacement)) {
+            replacement.setOnImageAvailableListener(null, null)
+            replacement.close()
+            return
+        }
+        // Invalidate the old reader before the VirtualDisplay surface changes.
+        // Callbacks already queued by the old ImageReader now fail the identity fence.
+        synchronized(captureSessionLock) {
+            if (captureSessionId != sessionId || stopping) {
+                captureReaderFence.replaceReader(sessionId, replacement, oldReader)
                 replacement.setOnImageAvailableListener(null, null)
                 replacement.close()
                 return
             }
             imageReader = replacement
+        }
+        try {
+            display.resize(bounded.width, bounded.height, captureDensityDpi)
+            display.setSurface(replacement.surface)
             oldReader.setOnImageAvailableListener(null, null)
             oldReader.close()
             synchronized(captureSessionLock) {
                 lastAcceptedFrameAtNs = null
             }
         } catch (failure: Exception) {
+            // Restore the reader field and identity under the same lock. If the session
+            // has already ended or been replaced, neither reader remains eligible.
+            val restored = synchronized(captureSessionLock) {
+                val didRestore = captureReaderFence.replaceReader(sessionId, replacement, oldReader)
+                if (didRestore) imageReader = oldReader
+                didRestore
+            }
+            if (!restored) {
+                runCatching { oldReader.setOnImageAvailableListener(null, null) }
+                runCatching { oldReader.close() }
+            }
             replacement.setOnImageAvailableListener(null, null)
             replacement.close()
         }
