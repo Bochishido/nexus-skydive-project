@@ -16,7 +16,7 @@ on:
       - "docs/M1_5_ANDROID_SELF_TEST_BRIDGE.md"
       - "scripts/ci/**"
   pull_request:
-    branches: [main, "feature/**", "audit/**"]
+    branches: [main, "feature/**", "audit/**", "android/**"]
     paths:
       - "android/**"
       - ".github/workflows/android-build.yml"
