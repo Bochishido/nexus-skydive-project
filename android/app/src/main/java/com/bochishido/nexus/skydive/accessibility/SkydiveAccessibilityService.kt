@@ -1,11 +1,13 @@
 package com.bochishido.nexus.skydive.accessibility
 
 import android.accessibilityservice.AccessibilityService
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.bochishido.nexus.skydive.runtime.ExecutionGate
@@ -43,7 +45,13 @@ class SkydiveAccessibilityService : AccessibilityService() {
     private fun onWindowChanged(observedPackageName: String?) {
         windowGeneration = if (windowGeneration == Long.MAX_VALUE) 1L else windowGeneration + 1L
         contentRevision = 0L
-        activePackageName = observedPackageName
+        val currentImePackage = currentInputMethodPackageName()
+        val candidate = observedPackageName?.trim().orEmpty()
+        // A keyboard is a separate accessibility window. Never let its window
+        // consume the user's one-shot request or become the observed app.
+        activePackageName = candidate.takeIf {
+            it.isNotBlank() && it != currentImePackage
+        }
         pendingCaptureRunnable?.let(handler::removeCallbacks)
         pendingCaptureRunnable = null
         claimedObservation = null
@@ -51,15 +59,29 @@ class SkydiveAccessibilityService : AccessibilityService() {
         // consume a one-shot request that is still waiting for an external app.
         ScreenObservationStore.invalidateForWindowChange()
 
+        if (activePackageName == null) return
+
         val claim = ScreenObservationStore.claimForExternalWindow(
-            observedPackageName,
+            candidate,
             packageName,
             SystemClock.elapsedRealtime(),
             windowGeneration,
             contentRevision,
+            excludedPackageNames = setOfNotNull(currentImePackage),
         ) ?: return
         claimedObservation = claim
         scheduleClaimedCapture(claim)
+    }
+
+    /** Reads the system-selected IME package without relying on installed-IME enumeration. */
+    private fun currentInputMethodPackageName(): String? {
+        val selectedInputMethodId = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.DEFAULT_INPUT_METHOD,
+        ) ?: return null
+        return ComponentName.unflattenFromString(selectedInputMethodId)
+            ?.packageName
+            ?.takeIf { it.isNotBlank() }
     }
 
     private fun onWindowContentChanged(observedPackageName: String?) {
