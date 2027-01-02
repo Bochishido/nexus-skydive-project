@@ -29,9 +29,10 @@ The high PR count is not 46 independent tasks. Most are stacked branches. Closin
 | PR | Role | Current state |
 |---|---|---|
 | [#72](https://github.com/Bochishido/nexus-skydive-project/pull/72) | Repository navigation and documentation cleanup | Draft; base #57; head `7443931682ce3d7356278a8fbeeccf1930dc0cc2`; guardrails passed |
-| [#73](https://github.com/Bochishido/nexus-skydive-project/pull/73) | CI routing, issue forms, PR template, contributor guide and docs-link checks | Draft; base #72; current head `60b2d5b44e8b5eca514b8a5303417ee9aaf83a2d`; documentation and guardrail checks passed, other exact-head workflows were still running at snapshot time |
+| [#74](https://github.com/Bochishido/nexus-skydive-project/pull/74) | Project command center, PR dependency map and milestone gates | Draft; child of #73; head `14146c5e07076acf654ffba157deedc2db9ca645`; docs link and guardrail checks passed |
+| [#73](https://github.com/Bochishido/nexus-skydive-project/pull/73) | CI routing, issue forms, PR template, contributor guide, docs-link checks and language-scoped CodeQL | Draft; base #72; current head `01c77db6a8954c22661f181353167c184d099773`; Docs, guardrails, Node/Core and Security PASS; Android build/unit/lint/ARM64 still running |
 
-PR #73's earlier head `7333d82` had a successful Android build/unit/lint/ARM64 artifact job, but one Android 15 emulator instrumentation test failed while denying a camera permission dialog. The other 11 instrumentation tests passed. The permission-test source blob was identical to the earlier PR #57 run, where it passed. This points to a possible emulator/UI timing issue, but it is not yet proven. Its targeted rerun was cancelled by the next branch push because the workflow correctly cancels superseded runs. Recheck the latest head's result before calling this resolved.
+PR #73's earlier head `7333d82` had a successful Android build/unit/lint/ARM64 artifact job, but one Android 15 emulator instrumentation test failed while denying a camera permission dialog. The other 11 instrumentation tests passed. The permission-test source blob was identical to the earlier PR #57 run, where it passed. This points to a possible emulator/UI timing issue, but it is not yet proven. Its targeted rerun was cancelled by the next branch push because the workflow correctly cancels superseded runs. Recheck the latest head's result before calling this resolved. The latest PR #73 head `01c77db` adds a 7-case self-tested CodeQL scope detector. Its exact diff selected Actions and JavaScript/TypeScript CodeQL and skipped Java/Kotlin because no Android/JVM source changed. Gitleaks, Dependency Review, CodeQL Actions and CodeQL JavaScript/TypeScript all passed on that head. The latest Android build job was still running at this snapshot.
 
 ## 3. Workstreams and dependencies
 
@@ -43,7 +44,7 @@ The current repository-maintenance work then stacks on top:
 
 `#57 → #72 → #73`
 
-This is a dependency map, not an instruction to merge every PR. Several older branches need review and possible consolidation before any integration decision.
+This is a dependency map, not an instruction to merge every PR. Several older branches need review and possible consolidation before any integration decision. The M0–M7 gates below are project milestones documented here, not configured GitHub Milestone objects or calendar deadlines.
 
 | PR group | What it contains | Decision / next action |
 |---|---|---|
