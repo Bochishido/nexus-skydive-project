@@ -31,3 +31,11 @@ object ScreenShareStopRequestPolicy {
     fun shouldApply(requestedSessionId: Long?, currentSessionId: Long?): Boolean =
         currentSessionId == requestedSessionId
 }
+
+/** Keep the foreground microphone service alive until its own ordered stop acknowledgement. */
+object ScreenShareStopReleasePolicy {
+    fun shouldDeferServiceShutdown(
+        stopRequestedWhilePending: Boolean,
+        microphoneStopRequestPending: Boolean,
+    ): Boolean = stopRequestedWhilePending && microphoneStopRequestPending
+}

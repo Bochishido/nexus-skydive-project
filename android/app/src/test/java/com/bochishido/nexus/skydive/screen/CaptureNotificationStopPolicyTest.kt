@@ -22,6 +22,28 @@ class CaptureNotificationStopPolicyTest {
     }
 
     @Test
+    fun screenStopShutdownWaitsForPendingMicrophoneReleaseAcknowledgement() {
+        assertTrue(
+            ScreenShareStopReleasePolicy.shouldDeferServiceShutdown(
+                stopRequestedWhilePending = true,
+                microphoneStopRequestPending = true,
+            ),
+        )
+        assertFalse(
+            ScreenShareStopReleasePolicy.shouldDeferServiceShutdown(
+                stopRequestedWhilePending = true,
+                microphoneStopRequestPending = false,
+            ),
+        )
+        assertFalse(
+            ScreenShareStopReleasePolicy.shouldDeferServiceShutdown(
+                stopRequestedWhilePending = false,
+                microphoneStopRequestPending = true,
+            ),
+        )
+    }
+
+    @Test
     fun laterMicrophoneStopOverridesEarlierScreenStopKeepDecision() {
         assertFalse(
             CaptureNotificationStopPolicy.shouldKeepMicrophoneAfterScreenShareStop(

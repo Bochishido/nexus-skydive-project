@@ -235,6 +235,7 @@ class MainActivity : ComponentActivity() {
     private var screenAnalysisJob: Job? = null
     private var screenShareReceiverRegistered = false
     private var pendingScreenShareStopResult: BroadcastReceiver.PendingResult? = null
+    private var screenShareStopInFlight by mutableStateOf(false)
     private val screenShareStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             val receivedIntent = intent ?: return
@@ -242,6 +243,7 @@ class MainActivity : ComponentActivity() {
                 ScreenCaptureService.ACTION_SCREEN_SHARE_STOP_REQUESTED -> {
                     val pendingResult = goAsync()
                     pendingScreenShareStopResult = pendingResult
+                    screenShareStopInFlight = true
                     val activityStarted =
                         lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
                     val shouldStopMicrophone = CaptureNotificationStopPolicy.shouldStopMicrophone(
@@ -341,7 +343,10 @@ class MainActivity : ComponentActivity() {
             }
             activeScreenFrameSessionId = if (active) reportedSessionId else null
             isScreenSharing = active
-            if (!active) screenShareStartedWithMicrophone = false
+            if (!active) {
+                screenShareStartedWithMicrophone = false
+                screenShareStopInFlight = false
+            }
             if (active && isCapturingAudio && !screenShareStartedWithMicrophone) {
                 stopMicrophoneCapture(
                     flushPartial = false,
@@ -2811,23 +2816,35 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         val microphoneWasActive = isCapturingAudio || audioCaptureJob?.isActive == true
-        // Screen sharing is an explicit MediaProjection foreground-service session.
-        // Its optional microphone remains active only when the service also holds
-        // the microphone foreground-service type.
-        if (!isScreenSharing && !isScreenShareConsentPending) {
+        val screenStopWasInFlight = screenShareStopInFlight
+
+        // A screen-share Stop may already have been accepted while Listen is
+        // still active. If the Activity leaves now, force the pending result
+        // not to preserve the microphone and ask the service to wait for release.
+        if (screenStopWasInFlight && microphoneWasActive) {
+            pendingScreenShareStopResult?.setResultCode(android.app.Activity.RESULT_OK)
             stopMicrophoneCapture(
                 flushPartial = false,
-                stopReason = "Microphone stopped because the app left the foreground.",
+                stopReason = "Microphone stopped because the app left during screen-share shutdown.",
             )
-            // If a screen-share Stop broadcast is still awaiting the Activity,
-            // revoke its foreground-microphone keep decision. Otherwise ask the
-            // already-running microphone service to finish its ordered stop handshake.
-            val pendingScreenStop = pendingScreenShareStopResult
-            if (pendingScreenStop != null) {
-                pendingScreenStop.setResultCode(android.app.Activity.RESULT_OK)
-            } else if (microphoneWasActive) {
-                runCatching {
-                    startService(ScreenCaptureService.stopMicrophoneIntent(this))
+            runCatching {
+                startService(ScreenCaptureService.stopMicrophoneIntent(this))
+            }
+        }
+
+        if (!isScreenSharing && !isScreenShareConsentPending) {
+            if (!screenStopWasInFlight) {
+                stopMicrophoneCapture(
+                    flushPartial = false,
+                    stopReason = "Microphone stopped because the app left the foreground.",
+                )
+                val pendingScreenStop = pendingScreenShareStopResult
+                if (pendingScreenStop != null) {
+                    pendingScreenStop.setResultCode(android.app.Activity.RESULT_OK)
+                } else if (microphoneWasActive) {
+                    runCatching {
+                        startService(ScreenCaptureService.stopMicrophoneIntent(this))
+                    }
                 }
             }
             stopTtsPlayback()

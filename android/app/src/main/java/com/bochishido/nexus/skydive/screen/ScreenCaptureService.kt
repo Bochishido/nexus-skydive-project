@@ -477,6 +477,10 @@ class ScreenCaptureService : Service() {
                         return
                     }
 
+                    val deferServiceShutdown = ScreenShareStopReleasePolicy.shouldDeferServiceShutdown(
+                        stopRequestedWhilePending = stopRequestedWhilePending,
+                        microphoneStopRequestPending = pendingMicrophoneStopRequestId != null,
+                    )
                     val keepMicrophone = CaptureNotificationStopPolicy.shouldKeepMicrophoneAfterScreenShareStop(
                         microphoneActive = getResultCode() == RESULT_KEEP_MICROPHONE &&
                             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
@@ -484,6 +488,11 @@ class ScreenCaptureService : Service() {
                         stopRequestedWhilePending = stopRequestedWhilePending,
                     )
                     stopCapture(stopProjection = true)
+                    if (deferServiceShutdown) {
+                        // The microphone Stop ordered broadcast owns foreground-service
+                        // removal and completes only after AudioRecord.release().
+                        return
+                    }
                     if (keepMicrophone) {
                         val notification = buildMicrophoneNotification()
                         if (Build.VERSION.SDK_INT >= 29) {
