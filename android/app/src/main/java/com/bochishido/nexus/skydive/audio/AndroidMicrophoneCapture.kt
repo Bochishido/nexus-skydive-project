@@ -181,4 +181,7 @@ data class AudioPcmFrame(
     val durationMs: Long,
     val normalizedRms: Float,
     val pcm16le: ByteArray,
+    /** Clock source used for frameStartedAtElapsedRealtimeNs. */
+    val timestampProvenance: AudioTimestampProvenance =
+        AudioTimestampProvenance.READ_COMPLETION_ESTIMATE,
 )
