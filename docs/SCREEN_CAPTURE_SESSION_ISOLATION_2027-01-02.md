@@ -33,3 +33,7 @@ Prevent a delayed MediaProjection callback, queued frame, analysis task, or stat
 This change requires exact-head JVM tests, lint, ARM64 packaging, Android 15 emulator tests, Node CI, repository guardrails, and security analysis. Passing emulator checks does not establish physical HONOR X50 behavior. The physical-device capture/restart/resize checks remain separate acceptance work.
 
 No merge, production signing, release, or handset installation is implied by this record.
+
+## Atomic publication boundary
+
+The final frame handoff executes while the reader-identity fence is held. A resize/end transition therefore cannot interleave between the final reader identity check and the capacity-one queue offer. The queue independently checks the session ID, so an ended session is still rejected even if its callback had completed image encoding before shutdown.
