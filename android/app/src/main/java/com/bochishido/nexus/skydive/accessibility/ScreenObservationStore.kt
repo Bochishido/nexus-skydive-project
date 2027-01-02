@@ -42,11 +42,14 @@ object ScreenObservationStore {
         nowElapsedRealtimeMs: Long,
         windowGeneration: Long = 0L,
         contentRevision: Long = 0L,
+        excludedPackageNames: Set<String> = emptySet(),
     ): ScreenObservationClaim? {
         expirePending(nowElapsedRealtimeMs)
         val request = pending ?: return null
         val candidate = observedPackageName?.trim().orEmpty()
-        if (candidate.isBlank() || candidate == ownPackageName || isSystemSurface(candidate)) return null
+        if (candidate.isBlank() || candidate == ownPackageName ||
+            candidate in excludedPackageNames || isSystemSurface(candidate)
+        ) return null
         val claim = ScreenObservationClaim(
             requestId = request.requestId,
             packageName = candidate,
