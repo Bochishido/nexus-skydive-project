@@ -28,7 +28,8 @@ data class AudioFrameTiming(
  *
  * Create one mapper per AudioRecord session. Reset it when that recorder is replaced.
  * Invalid, stale, discontinuous or unavailable hardware anchors fall back to the
- * read-completion estimate. The mapper never silently clamps a regressing timestamp.
+ * read-completion estimate. Fallback estimates are advanced to the previous block end when
+ * needed to prevent overlap; that continuity adjustment is not a capture-time measurement.
  */
 class AudioTimestampMapper(
     private val sampleRateHz: Int = AudioCapturePolicy.SAMPLE_RATE_HZ,
@@ -37,7 +38,7 @@ class AudioTimestampMapper(
 ) {
     private var lastAnchorFramePosition: Long? = null
     private var lastAnchorTimestampNs: Long? = null
-    private var lastMappedStartNs: Long? = null
+    private var lastMappedEndNs: Long? = null
     private var sessionProvenance: AudioTimestampProvenance? = null
 
     init {
@@ -86,19 +87,26 @@ class AudioTimestampMapper(
             }
         }
 
-        val previousMapped = lastMappedStartNs
+        val previousBlockEnd = lastMappedEndNs
         val selected = if (hardwareStart != null &&
-            (previousMapped == null || hardwareStart >= previousMapped)
+            (previousBlockEnd == null || hardwareStart >= previousBlockEnd)
         ) {
             sessionProvenance = AudioTimestampProvenance.HARDWARE_BOOTTIME
             AudioFrameTiming(hardwareStart, AudioTimestampProvenance.HARDWARE_BOOTTIME)
         } else {
-            if (previousMapped != null && fallbackStart < previousMapped) return null
+            // A read may drain audio already queued in AudioRecord. Keep blocks
+            // contiguous rather than compressing or regressing the sample timeline.
+            val monotonicFallback = maxOf(fallbackStart, previousBlockEnd ?: fallbackStart)
             sessionProvenance = AudioTimestampProvenance.READ_COMPLETION_ESTIMATE
-            AudioFrameTiming(fallbackStart, AudioTimestampProvenance.READ_COMPLETION_ESTIMATE)
+            AudioFrameTiming(monotonicFallback, AudioTimestampProvenance.READ_COMPLETION_ESTIMATE)
         }
 
-        lastMappedStartNs = selected.startedAtElapsedRealtimeNs
+        val blockDurationNs = framesToNs(sampleCount.toLong()) ?: return null
+        lastMappedEndNs = try {
+            Math.addExact(selected.startedAtElapsedRealtimeNs, blockDurationNs)
+        } catch (_: ArithmeticException) {
+            return null
+        }
         return selected
     }
 
@@ -106,7 +114,7 @@ class AudioTimestampMapper(
     fun reset() {
         lastAnchorFramePosition = null
         lastAnchorTimestampNs = null
-        lastMappedStartNs = null
+        lastMappedEndNs = null
         sessionProvenance = null
     }
 
