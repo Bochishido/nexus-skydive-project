@@ -5,6 +5,7 @@ Use this page to find the authoritative project material without reading the chr
 ## Start and continue
 
 - [Project overview](../README.md) — what NEXUS is, current product boundaries and active workstreams.
+- [Project command center and milestone gates](PROJECT_COMMAND_CENTER_2027-01-02.md) — open-PR map, dependency order, risks and acceptance gates.
 - [Canonical continuation handoff](../NEXUS_START_HERE.md) — detailed project history, current milestone evidence and handoff context.
 - [Repository-wide agent rules](../AGENTS.md) — source-of-truth, branch, safety, verification and evidence requirements.
 - [Contribution and GitHub workflow](../CONTRIBUTING.md) — issue forms, branch/base selection, CI routing and PR expectations.
