@@ -4,7 +4,9 @@
   "private": true,
   "description": "NEXUS Core and integrated Skydive computer-use system.",
   "type": "module",
-  "engines": { "node": ">=22.13.0" },
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "check:skydive": "npm --prefix skydive run check",
     "check:strict": "npm --prefix skydive run check:strict",
@@ -17,6 +19,7 @@
     "check:agent-workflow": "npm --prefix core/integrations/agent-workflow-0.16.1 run check",
     "check:native-model": "python -m unittest discover -s core/native_model/tests -v",
     "check:native-v019": "python -m unittest discover -s core/native_model/tests_v019 -v",
-    "check:all-node": "npm run check:skydive && npm run check:strict && npm run check:durable && npm run check:desktop && npm run check:desktop:durable && npm run check:integration && npm run check:core && npm run check:agent-workflow"
+    "check:all-node": "npm run check:skydive && npm run check:strict && npm run check:durable && npm run check:desktop && npm run check:desktop:durable && npm run check:integration && npm run check:core && npm run check:agent-workflow && npm run check:android-task-catalog",
+    "check:android-task-catalog": "node scripts/ci/validate-android-task-evaluation.mjs"
   }
 }
