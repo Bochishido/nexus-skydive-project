@@ -1,0 +1,61 @@
+name: Feature or improvement
+description: Propose a capability, workflow improvement or design change
+title: "[proposal] "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Focus on the outcome and user problem first. Separate independent proposals so each can be evaluated and implemented clearly.
+  - type: input
+    id: outcome
+    attributes:
+      label: Desired outcome
+      description: What should become possible or easier?
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Current problem
+      description: What is difficult, slow, unreliable or missing today?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Primary area
+      options:
+        - Android application
+        - Voice, screen or multimodal interaction
+        - Memory and context
+        - Task execution and safety
+        - NEXUS Core
+        - GitHub / developer workflow
+        - Documentation / QA
+        - Other / unsure
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: What observable result would prove this is done?
+      placeholder: "- [ ] ...\n- [ ] ..."
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Constraints and trade-offs
+      description: Include privacy, offline/free-first, HONOR X50 performance, compatibility and safety considerations where relevant.
+    validations:
+      required: false
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Is there a simpler way to reach the same outcome?
+    validations:
+      required: false

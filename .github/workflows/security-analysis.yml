@@ -6,13 +6,14 @@ on:
     paths:
       - "android/**"
       - "core/**"
+      - "skydive/**"
       - "scripts/**"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/**"
       - ".gitleaks*"
   pull_request:
-    branches: [main, "feature/**"]
+    # Stacked PR bases are intentionally not limited to main or feature/*.
     paths:
       - "android/**"
       - "core/**"
