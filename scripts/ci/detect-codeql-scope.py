@@ -23,7 +23,9 @@ def classify_paths(paths: Iterable[str]) -> dict[str, bool]:
     java_kotlin = False
 
     for raw_path in paths:
-        path = raw_path.replace("\\", "/")[2:] if raw_path.replace("\\\\", "/").startswith("./") else raw_path.replace("\\\\", "/")
+        path = raw_path.replace("\\", "/")
+        if path.startswith("./"):
+            path = path[2:]
         if not path:
             continue
 
