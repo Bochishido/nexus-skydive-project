@@ -50,7 +50,10 @@ object MemoryPolicy {
     }
 
     fun isRecallEligible(record: MemoryRecord): Boolean {
-        if (record.status != MemoryStatus.ACTIVE || record.verification == MemoryVerification.DISPUTED) {
+        if (record.status != MemoryStatus.ACTIVE ||
+            record.verification == MemoryVerification.DISPUTED ||
+            record.verification == MemoryVerification.UNVERIFIED
+        ) {
             return false
         }
         return when (record.origin) {

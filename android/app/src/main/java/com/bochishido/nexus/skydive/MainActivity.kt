@@ -284,6 +284,7 @@ class MainActivity : ComponentActivity() {
     private var memoryUndoToken: String? = null
     private var canUndoMemoryForget by mutableStateOf(false)
     private var memoryLoadJob: Job? = null
+    private var memoryOperationJob: Job? = null
     private lateinit var ttsVoiceStore: NaraTtsVoiceStore
     private var ttsRuntime: NaraTtsRuntime? = null
     private var ttsDownloadJob: Job? = null
@@ -2709,7 +2710,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (::memoryStore.isInitialized) memoryStore.close()
+        val pendingMemoryLoad = memoryLoadJob
+        val pendingMemoryOperation = memoryOperationJob
+        val pendingChat = chatJob
+        memoryLoadJob?.cancel()
+        memoryOperationJob?.cancel()
         importJob?.cancel()
         initializationJob?.cancel()
         inferenceJob?.cancel()
@@ -2752,6 +2757,15 @@ class MainActivity : ComponentActivity() {
         // The ViewModel retains native resources across configuration changes.
         // Its onCleared callback disposes them after permanent Activity removal.
         activityScope.cancel()
+        if (::memoryStore.isInitialized) {
+            val store = memoryStore
+            nativeCleanupScope.launch {
+                pendingChat?.cancelAndJoin()
+                pendingMemoryLoad?.cancelAndJoin()
+                pendingMemoryOperation?.cancelAndJoin()
+                store.close()
+            }
+        }
         super.onDestroy()
     }
 
@@ -3308,7 +3322,8 @@ class MainActivity : ComponentActivity() {
             memoryStatus = "Enter both a title and memory text."
             return
         }
-        activityScope.launch {
+        if (memoryOperationJob?.isActive == true) return
+        memoryOperationJob = activityScope.launch {
             try {
                 val saved = withContext(Dispatchers.IO) {
                     memoryStore.save(
@@ -3338,7 +3353,8 @@ class MainActivity : ComponentActivity() {
             memoryStatus = "Enter both a title and memory text."
             return
         }
-        activityScope.launch {
+        if (memoryOperationJob?.isActive == true) return
+        memoryOperationJob = activityScope.launch {
             try {
                 withContext(Dispatchers.IO) {
                     memoryStore.update(
@@ -3365,7 +3381,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun archiveMemory(memoryId: String) {
-        activityScope.launch {
+        if (memoryOperationJob?.isActive == true) return
+        memoryOperationJob = activityScope.launch {
             try {
                 val archived = withContext(Dispatchers.IO) {
                     memoryStore.setArchived(memoryId, archived = true, explicitlyApproved = true)
@@ -3381,7 +3398,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun forgetMemory(memoryId: String) {
-        activityScope.launch {
+        if (memoryOperationJob?.isActive == true) return
+        memoryOperationJob = activityScope.launch {
             try {
                 val receipt = withContext(Dispatchers.IO) {
                     memoryStore.forget(memoryId, explicitlyApproved = true)
@@ -3404,8 +3422,9 @@ class MainActivity : ComponentActivity() {
 
     private fun undoMemoryForget() {
         val token = memoryUndoToken ?: return
+        if (memoryOperationJob?.isActive == true) return
         canUndoMemoryForget = false
-        activityScope.launch {
+        memoryOperationJob = activityScope.launch {
             try {
                 val restored = withContext(Dispatchers.IO) {
                     memoryStore.undoForget(token, explicitlyApproved = true)

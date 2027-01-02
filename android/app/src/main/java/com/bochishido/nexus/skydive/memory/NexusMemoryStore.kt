@@ -117,6 +117,9 @@ class NexusMemoryStore(
         validate(draft)
         val db = helper.writableDatabase
         val existing = getLocked(db, memoryId) ?: throw MemoryStoreException("MEMORY_NOT_FOUND")
+        if (draft.sources.size >= MemoryPolicy.MAX_SOURCES) {
+            throw MemoryStoreException("MEMORY_SOURCE_LIMIT")
+        }
         val now = wallClockMs()
         val editedSource = MemorySource(
             type = MemorySourceType.USER_EDIT,
@@ -132,7 +135,7 @@ class NexusMemoryStore(
             verification = MemoryVerification.USER_STATED,
             status = MemoryStatus.ACTIVE,
             updatedAtEpochMillis = now,
-            sources = (draft.sources + editedSource).take(MemoryPolicy.MAX_SOURCES),
+            sources = draft.sources + editedSource,
         )
         db.beginTransaction()
         try {

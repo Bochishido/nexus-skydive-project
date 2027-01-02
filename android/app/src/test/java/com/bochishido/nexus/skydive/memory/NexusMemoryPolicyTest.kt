@@ -87,6 +87,7 @@ class NexusMemoryPolicyTest {
     fun archivedAndDisputedMemoriesAreNeverRecalled() {
         assertFalse(MemoryPolicy.isRecallEligible(record(status = MemoryStatus.ARCHIVED)))
         assertFalse(MemoryPolicy.isRecallEligible(record(verification = MemoryVerification.DISPUTED)))
+        assertFalse(MemoryPolicy.isRecallEligible(record(verification = MemoryVerification.UNVERIFIED)))
     }
 
     @Test
@@ -100,7 +101,7 @@ class NexusMemoryPolicyTest {
             "work preference verification",
         )
         assertTrue(score > contentOnly)
-        assertEquals(MemoryPolicy.MAX_QUERY_TOKENS, MemoryPolicy.queryTokens("word ".repeat(100)).size)
+        assertEquals(MemoryPolicy.MAX_QUERY_TOKENS, MemoryPolicy.queryTokens((1..100).joinToString(" ") { "word$it" }).size)
     }
 
     @Test
