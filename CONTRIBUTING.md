@@ -50,7 +50,7 @@ Workflows are selected by changed paths, not by the PR's target branch. This is 
 
 | Workflow | When it runs | What it checks |
 |---|---|---|
-| Android build and emulator | Android source, Android CI helpers or the listed Android acceptance/evidence documents change | Gradle unit tests, lint, ARM64 debug APK/manifest/signature checks and Android 15 emulator instrumentation |
+| Android build and emulator | Android source, one of the three Android-specific CI helper scripts, or the listed Android acceptance/evidence documents change | Gradle unit tests, lint, ARM64 debug APK/manifest/signature checks and Android 15 emulator instrumentation |
 | Node/Core CI | `core/**`, `skydive/**`, root Node package metadata or its workflow changes | Skydive, Core, Agent Workflow and Core–Skydive integration suites |
 | Security Analysis | Android, Core, Skydive, CI scripts, package metadata, workflow or Gitleaks configuration changes | CodeQL, dependency review and Gitleaks |
 | Repository engineering guardrails | Every pull request | actionlint and zizmor on GitHub Actions workflows |
