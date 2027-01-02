@@ -84,6 +84,11 @@ import com.bochishido.nexus.skydive.chat.ChatImageAttachmentPolicy
 import com.bochishido.nexus.skydive.chat.SkydiveChatHistoryStore
 import com.bochishido.nexus.skydive.chat.SkydiveChatMessage
 import com.bochishido.nexus.skydive.chat.SkydiveChatRole
+import com.bochishido.nexus.skydive.memory.PersonalMemoryCategory
+import com.bochishido.nexus.skydive.memory.PersonalMemoryRecord
+import com.bochishido.nexus.skydive.memory.PersonalMemoryPolicy
+import com.bochishido.nexus.skydive.memory.PersonalMemoryVaultStore
+import com.bochishido.nexus.skydive.memory.PersonalMemoryVaultStoreException
 import com.bochishido.nexus.skydive.audio.AndroidMicrophoneCapture
 import com.bochishido.nexus.skydive.asr.NaraSarAsrPolicy
 import com.bochishido.nexus.skydive.asr.NaraSarAsrRuntime
@@ -272,6 +277,13 @@ class MainActivity : ComponentActivity() {
     private var cameraImageJob: Job? = null
     private var chatJob: Job? = null
     private lateinit var chatHistoryStore: SkydiveChatHistoryStore
+    private lateinit var personalMemoryVaultStore: PersonalMemoryVaultStore
+    private var personalMemories by mutableStateOf<List<PersonalMemoryRecord>>(emptyList())
+    private var personalMemoryDraft by mutableStateOf("")
+    private var personalMemoryStatus by mutableStateOf("Personal memory vault is initializing.")
+    private var canUndoPersonalMemoryForget by mutableStateOf(false)
+    private var isMutatingPersonalMemory by mutableStateOf(false)
+    private var includeSavedMemoriesInChat by mutableStateOf(false)
     private lateinit var ttsVoiceStore: NaraTtsVoiceStore
     private var ttsRuntime: NaraTtsRuntime? = null
     private var ttsDownloadJob: Job? = null
@@ -469,6 +481,10 @@ class MainActivity : ComponentActivity() {
             ?: CompanionIdentity.DEFAULT_NAME
         chatHistoryStore = SkydiveChatHistoryStore(File(filesDir, "chat/history.v1"))
         runtimeViewModel.restoreChatMessages(chatHistoryStore.read())
+        personalMemoryVaultStore = PersonalMemoryVaultStore(File(filesDir, "memory/personal-memory.v1"))
+        includeSavedMemoriesInChat = getSharedPreferences(MEMORY_PREFERENCES, MODE_PRIVATE)
+            .getBoolean(INCLUDE_SAVED_MEMORIES_IN_CHAT_KEY, false)
+        refreshPersonalMemoryVault()
         if (runtimeViewModel.pendingAgentToolProposal == null) {
             val interruptedApproval = runtimeViewModel.chatMessages.lastOrNull()
                 ?.takeIf { it.role != SkydiveChatRole.USER && it.text.startsWith("Approval required:") }
@@ -711,6 +727,18 @@ class MainActivity : ComponentActivity() {
                 onSaveGitHubReportToken = ::saveGitHubReportToken,
                 onForgetGitHubReportToken = ::forgetGitHubReportToken,
                 onUploadDeviceSelfTestReport = ::uploadDeviceSelfTestReport,
+                personalMemories = personalMemories,
+                personalMemoryDraft = personalMemoryDraft,
+                personalMemoryStatus = personalMemoryStatus,
+                canUndoPersonalMemoryForget = canUndoPersonalMemoryForget,
+                isMutatingPersonalMemory = isMutatingPersonalMemory,
+                includeSavedMemoriesInChat = includeSavedMemoriesInChat,
+                onPersonalMemoryDraftChange = { personalMemoryDraft = PersonalMemoryPolicy.boundedDraft(it) },
+                onSavePersonalMemory = ::savePersonalMemory,
+                onUpdatePersonalMemory = ::updatePersonalMemory,
+                onForgetPersonalMemory = ::forgetPersonalMemory,
+                onUndoPersonalMemoryForget = ::undoForgetPersonalMemory,
+                onIncludeSavedMemoriesInChatChange = ::setIncludeSavedMemoriesInChat,
             )
         }
     }
@@ -2198,6 +2226,131 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun refreshPersonalMemoryVault(message: String? = null) {
+        activityScope.launch {
+            try {
+                val records = withContext(Dispatchers.IO) { personalMemoryVaultStore.list() }
+                personalMemories = records
+                canUndoPersonalMemoryForget = withContext(Dispatchers.IO) {
+                    personalMemoryVaultStore.canUndo(System.currentTimeMillis())
+                }
+                personalMemoryStatus = message ?: when {
+                    records.isEmpty() -> "No personal memories saved. Add only notes you explicitly want Karen to retain."
+                    else -> "${records.size} user-entered memory record(s) stored locally on this phone."
+                }
+            } catch (failure: PersonalMemoryVaultStoreException) {
+                personalMemories = emptyList()
+                canUndoPersonalMemoryForget = false
+                personalMemoryStatus =
+                    "Memory vault unavailable (${failure.code}). Existing data was preserved; nothing was reset."
+            } catch (_: Exception) {
+                personalMemoryStatus =
+                    "Memory vault could not be read. Existing data was preserved; no replacement was written."
+            }
+        }
+    }
+
+    private fun savePersonalMemory(category: PersonalMemoryCategory) {
+        if (isMutatingPersonalMemory) return
+        val content = PersonalMemoryPolicy.normalizeContent(personalMemoryDraft)
+        if (content == null) {
+            personalMemoryStatus = "Enter a non-empty note of at most ${PersonalMemoryPolicy.MAX_CONTENT_CHARACTERS} characters."
+            return
+        }
+        isMutatingPersonalMemory = true
+        activityScope.launch {
+            try {
+                val saved = withContext(Dispatchers.IO) {
+                    personalMemoryVaultStore.save(content, category, System.currentTimeMillis())
+                }
+                personalMemoryDraft = ""
+                refreshPersonalMemoryVault("Saved one ${saved.category.name.lowercase()} note. It came directly from your input.")
+            } catch (failure: PersonalMemoryVaultStoreException) {
+                personalMemoryStatus = "Memory was not saved (${failure.code}). The existing vault was preserved."
+            } catch (_: Exception) {
+                personalMemoryStatus = "Memory was not saved. The existing vault was preserved."
+            } finally {
+                isMutatingPersonalMemory = false
+            }
+        }
+    }
+
+    private fun updatePersonalMemory(id: String, content: String) {
+        if (isMutatingPersonalMemory) return
+        isMutatingPersonalMemory = true
+        activityScope.launch {
+            try {
+                val updated = withContext(Dispatchers.IO) {
+                    personalMemoryVaultStore.update(id, content, System.currentTimeMillis())
+                }
+                refreshPersonalMemoryVault("Updated the ${updated.category.name.lowercase()} note and refreshed its confirmation time.")
+            } catch (failure: PersonalMemoryVaultStoreException) {
+                personalMemoryStatus = "Memory was not updated (${failure.code}). The existing vault was preserved."
+            } catch (_: Exception) {
+                personalMemoryStatus = "Memory was not updated. The existing vault was preserved."
+            } finally {
+                isMutatingPersonalMemory = false
+            }
+        }
+    }
+
+    private fun forgetPersonalMemory(id: String) {
+        if (isMutatingPersonalMemory) return
+        isMutatingPersonalMemory = true
+        activityScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    personalMemoryVaultStore.forget(id, System.currentTimeMillis())
+                }
+                refreshPersonalMemoryVault(
+                    "Memory deleted from the active vault. One-item undo is available for up to 10 minutes in this app session.",
+                )
+            } catch (failure: PersonalMemoryVaultStoreException) {
+                personalMemoryStatus = "Memory was not deleted (${failure.code}). The existing vault was preserved."
+            } catch (_: Exception) {
+                personalMemoryStatus = "Memory was not deleted. The existing vault was preserved."
+            } finally {
+                isMutatingPersonalMemory = false
+            }
+        }
+    }
+
+    private fun undoForgetPersonalMemory() {
+        if (isMutatingPersonalMemory) return
+        isMutatingPersonalMemory = true
+        activityScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    personalMemoryVaultStore.undoForget(System.currentTimeMillis())
+                }
+                refreshPersonalMemoryVault("The most recently deleted note was restored.")
+            } catch (failure: PersonalMemoryVaultStoreException) {
+                personalMemoryStatus = when (failure.code) {
+                    "MEMORY_UNDO_EXPIRED" -> "Undo expired. The deleted note remains removed."
+                    "MEMORY_UNDO_CONFLICT" -> "Undo blocked because an identical note now exists."
+                    else -> "Undo unavailable (${failure.code}). No memory was restored."
+                }
+                refreshPersonalMemoryVault(personalMemoryStatus)
+            } catch (_: Exception) {
+                personalMemoryStatus = "Undo failed. No memory was restored."
+            } finally {
+                isMutatingPersonalMemory = false
+            }
+        }
+    }
+
+    private fun setIncludeSavedMemoriesInChat(enabled: Boolean) {
+        getSharedPreferences(MEMORY_PREFERENCES, MODE_PRIVATE).edit()
+            .putBoolean(INCLUDE_SAVED_MEMORIES_IN_CHAT_KEY, enabled)
+            .apply()
+        includeSavedMemoriesInChat = enabled
+        personalMemoryStatus = if (enabled) {
+            "Relevant saved notes may be added only to local on-device chat context. This switch does not send them to NEXUS Core."
+        } else {
+            "Saved notes are excluded from local chat context."
+        }
+    }
+
     private fun forgetGitHubReportToken() {
         if (isSavingGitHubReportToken || isUploadingGitHubReport) return
         activityScope.launch {
@@ -3297,7 +3450,6 @@ class MainActivity : ComponentActivity() {
             "Thinking on this phone · local LiteRT-LM only · no automatic cloud fallback."
         }
         val runtime = checkNotNull(modelRuntime)
-        val runtimePrompt = runtimeViewModel.promptWithRestoredContext(prompt)
         val accumulator = LocalInferenceResponseAccumulator()
 
         chatJob = activityScope.launch {
@@ -3307,6 +3459,23 @@ class MainActivity : ComponentActivity() {
                 val preparedImage = if (imageUri != null) {
                     prepareChatImageForLocalModel(imageUri).also { modelImageFile = it }
                 } else null
+                val baseRuntimePrompt = runtimeViewModel.promptWithRestoredContext(prompt)
+                val savedMemoryContext = if (includeSavedMemoriesInChat) {
+                    try {
+                        withContext(Dispatchers.IO) { personalMemoryVaultStore.promptContextFor(prompt) }
+                    } catch (failure: PersonalMemoryVaultStoreException) {
+                        personalMemoryStatus = "Saved context was skipped (${failure.code}); local chat continues without memory."
+                        ""
+                    } catch (_: Exception) {
+                        personalMemoryStatus = "Saved context was skipped; local chat continues without memory."
+                        ""
+                    }
+                } else ""
+                val runtimePrompt = if (savedMemoryContext.isBlank()) {
+                    baseRuntimePrompt
+                } else {
+                    baseRuntimePrompt + "\n\n" + savedMemoryContext
+                }
                 if (preparedImage != null) {
                     chatStatus = "Analyzing the selected photo locally · temporary input · no network request."
                 }
@@ -3575,6 +3744,8 @@ class MainActivity : ComponentActivity() {
         const val MAX_REJECTED_AGENT_TOOL_ROUNDS = 2
         const val MAX_AGENT_TOOL_BATCH_SIZE = 4
         const val TTS_PREFERENCES = "nexus_tts_settings"
+        const val MEMORY_PREFERENCES = "nexus_personal_memory_settings"
+        const val INCLUDE_SAVED_MEMORIES_IN_CHAT_KEY = "include_in_local_chat"
         const val TTS_VOICE_KEY = "voice_id"
         const val AUTO_SPEAK_KEY = "auto_speak_replies"
         const val MAX_TTS_TEXT_CHARACTERS = 3_000
