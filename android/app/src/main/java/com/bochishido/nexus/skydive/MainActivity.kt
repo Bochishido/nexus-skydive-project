@@ -1627,11 +1627,11 @@ class MainActivity : ComponentActivity() {
         runtime: NaraSarAsrRuntime?,
     ) {
         if (!offlineAudioTranscriptionEnabled) {
-            chunk.wavPcm16Mono.fill(0)
+            chunk.wipePcm()
             return
         }
         if (runtime == null) {
-            chunk.wavPcm16Mono.fill(0)
+            chunk.wipePcm()
             audioChunksDropped += 1L
             audioTranscriptionStatus = "Offline Nara SAR runtime was unavailable. This audio chunk was discarded locally."
             return
@@ -1639,7 +1639,7 @@ class MainActivity : ComponentActivity() {
         if (!offlineAudioChunkQueue.offer(chunk)) {
             // One active decode plus one waiting chunk is the hard memory bound.
             // Rejecting the newest chunk preserves FIFO ordering for accepted audio.
-            chunk.wavPcm16Mono.fill(0)
+            chunk.wipePcm()
             audioChunksDropped += 1L
             audioTranscriptionStatus =
                 "Nara SAR is behind. One pending chunk is buffered; this newer chunk was discarded to keep memory bounded."
@@ -1694,7 +1694,7 @@ class MainActivity : ComponentActivity() {
                             "Offline Nara SAR failed: ${failure.message ?: failure.javaClass.simpleName}"
                     } finally {
                         // PCM is sensitive transient data; zero it after success, failure or cancellation.
-                        nextChunk.wavPcm16Mono.fill(0)
+                        nextChunk.wipePcm()
                     }
                 }
             } finally {
@@ -1706,14 +1706,18 @@ class MainActivity : ComponentActivity() {
 
     private fun clearPendingOfflineAudioChunks() {
         offlineAudioChunkQueue.drain().forEach { pending ->
-            pending.wavPcm16Mono.fill(0)
+            pending.wipePcm()
         }
     }
 
     private fun submitAudioChunk(chunk: AudioPcmWavChunk) {
-        if (!cloudAudioTranscriptionEnabled) return
+        if (!cloudAudioTranscriptionEnabled) {
+            chunk.wipePcm()
+            return
+        }
         val config = savedCoreConfig
         if (!coreConnectionReady || config == null) {
+            chunk.wipePcm()
             audioTranscriptionStatus = "Core connection is not ready. This chunk was discarded without upload."
             audioChunksDropped += 1L
             return
@@ -1721,13 +1725,14 @@ class MainActivity : ComponentActivity() {
         if (audioTranscriptionJob?.isActive == true) {
             // Keep memory and network use bounded: never queue microphone audio
             // behind a slow provider request.
+            chunk.wipePcm()
             audioChunksDropped += 1L
             audioTranscriptionStatus = "A previous transcription is still running. This chunk was discarded (no queue)."
             return
         }
 
         audioTranscriptionStatus = "Sending audio chunk ${chunk.chunkIndex + 1} (${chunk.durationMs} ms) to your NEXUS Core Worker…"
-        audioTranscriptionJob = activityScope.launch {
+        val job = activityScope.launch {
             try {
                 val result = runInterruptible(Dispatchers.IO) {
                     NexusCoreApiClient(config).transcribeAudioChunk(
@@ -1749,9 +1754,13 @@ class MainActivity : ComponentActivity() {
                 audioTranscriptionStatus =
                     "Cloud transcription failed: ${failure.message ?: failure.javaClass.simpleName}"
             } finally {
+                chunk.wipePcm()
                 audioTranscriptionJob = null
             }
         }
+        audioTranscriptionJob = job
+        // Also cover cancellation before the coroutine body starts executing.
+        job.invokeOnCompletion { chunk.wipePcm() }
     }
 
     private fun stopMicrophoneCapture() {
