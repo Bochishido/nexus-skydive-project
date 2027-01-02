@@ -410,13 +410,14 @@ private fun clickMatchingControl(
     description: String,
 ) {
     val targetBounds = target.visibleBounds
-    check(targetBounds.width() > 0 && targetBounds.height() > 0) {
-        "Target is not visible: $description"
+    check(targetBounds.width() > 0 && targetBounds.height() > 0 && target.isEnabled) {
+        "Target is not visible or enabled: $description; " +
+            "targetBounds=$targetBounds; enabled=${target.isEnabled}"
     }
 
-    // Prefer the actual Compose control that contains the label. Some
-    // accessibility trees also mark the nested TextView clickable; clicking
-    // that child can leave the Button callback untouched.
+    // Prefer the actual Compose control containing the label. Some Compose
+    // hierarchies expose no clickable parent, so the final fallback is a
+    // coordinate tap strictly inside the verified visible, enabled label.
     val candidates = device.findObjects(By.clickable(true).hasDescendant(textSelector))
         .filter { candidate ->
             val bounds = candidate.visibleBounds
@@ -437,14 +438,10 @@ private fun clickMatchingControl(
                 "controlClass=${control.className}; bounds=$bounds"
         }
     } else {
-        check(target.isClickable && target.isEnabled) {
-            "No enabled clickable parent exists for '$description'. " +
-                "targetClass=${target.className}; targetClickable=${target.isClickable}; " +
-                "targetEnabled=${target.isEnabled}; targetBounds=$targetBounds; " +
-                "currentPackage=${device.currentPackageName}"
-        }
         check(device.click(targetBounds.centerX(), targetBounds.centerY())) {
-            "Android rejected the target center tap for '$description'. bounds=$targetBounds"
+            "Android rejected the visible-label center tap for '$description'. " +
+                "targetClass=${target.className}; bounds=$targetBounds; " +
+                "currentPackage=${device.currentPackageName}"
         }
     }
     device.waitForIdle()
