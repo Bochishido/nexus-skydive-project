@@ -112,6 +112,11 @@ import com.bochishido.nexus.skydive.model.ModelInputProvider
 import com.bochishido.nexus.skydive.runtime.ExecutionGate
 import com.bochishido.nexus.skydive.runtime.SkydiveRuntimeViewModel
 import com.bochishido.nexus.skydive.runtime.ExecutionGateSnapshot
+import com.bochishido.nexus.skydive.memory.MemoryDraft
+import com.bochishido.nexus.skydive.memory.MemoryKind
+import com.bochishido.nexus.skydive.memory.MemoryRecord
+import com.bochishido.nexus.skydive.memory.MemoryStoreException
+import com.bochishido.nexus.skydive.memory.NexusMemoryStore
 import com.bochishido.nexus.skydive.ui.SkydiveDashboard
 import com.bochishido.nexus.skydive.tts.NaraTtsDownloadProgress
 import com.bochishido.nexus.skydive.tts.NaraTtsRuntime
@@ -272,6 +277,14 @@ class MainActivity : ComponentActivity() {
     private var cameraImageJob: Job? = null
     private var chatJob: Job? = null
     private lateinit var chatHistoryStore: SkydiveChatHistoryStore
+    private lateinit var memoryStore: NexusMemoryStore
+    private var memoryRecords by mutableStateOf<List<MemoryRecord>>(emptyList())
+    private var memoryStatus by mutableStateOf("Local memory is initializing.")
+    private var memorySearchQuery by mutableStateOf("")
+    private var memoryUndoToken: String? = null
+    private var canUndoMemoryForget by mutableStateOf(false)
+    private var memoryLoadJob: Job? = null
+    private var memoryOperationJob: Job? = null
     private lateinit var ttsVoiceStore: NaraTtsVoiceStore
     private var ttsRuntime: NaraTtsRuntime? = null
     private var ttsDownloadJob: Job? = null
@@ -468,6 +481,8 @@ class MainActivity : ComponentActivity() {
             ?.takeIf(CompanionIdentity::isValidName)
             ?: CompanionIdentity.DEFAULT_NAME
         chatHistoryStore = SkydiveChatHistoryStore(File(filesDir, "chat/history.v1"))
+        memoryStore = NexusMemoryStore(applicationContext)
+        refreshMemoryRecords()
         runtimeViewModel.restoreChatMessages(chatHistoryStore.read())
         if (runtimeViewModel.pendingAgentToolProposal == null) {
             val interruptedApproval = runtimeViewModel.chatMessages.lastOrNull()
@@ -711,6 +726,17 @@ class MainActivity : ComponentActivity() {
                 onSaveGitHubReportToken = ::saveGitHubReportToken,
                 onForgetGitHubReportToken = ::forgetGitHubReportToken,
                 onUploadDeviceSelfTestReport = ::uploadDeviceSelfTestReport,
+                memoryRecords = memoryRecords,
+                memoryStatus = memoryStatus,
+                memorySearchQuery = memorySearchQuery,
+                onMemorySearchChange = ::searchMemories,
+                onRefreshMemories = ::refreshMemoryRecords,
+                onSaveMemory = ::saveMemory,
+                onUpdateMemory = ::updateMemory,
+                onArchiveMemory = ::archiveMemory,
+                onForgetMemory = ::forgetMemory,
+                canUndoMemoryForget = canUndoMemoryForget,
+                onUndoMemoryForget = ::undoMemoryForget,
             )
         }
     }
@@ -2684,6 +2710,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        val pendingMemoryLoad = memoryLoadJob
+        val pendingMemoryOperation = memoryOperationJob
+        val pendingChat = chatJob
+        memoryLoadJob?.cancel()
+        memoryOperationJob?.cancel()
         importJob?.cancel()
         initializationJob?.cancel()
         inferenceJob?.cancel()
@@ -2726,6 +2757,15 @@ class MainActivity : ComponentActivity() {
         // The ViewModel retains native resources across configuration changes.
         // Its onCleared callback disposes them after permanent Activity removal.
         activityScope.cancel()
+        if (::memoryStore.isInitialized) {
+            val store = memoryStore
+            nativeCleanupScope.launch {
+                pendingChat?.cancelAndJoin()
+                pendingMemoryLoad?.cancelAndJoin()
+                pendingMemoryOperation?.cancelAndJoin()
+                store.close()
+            }
+        }
         super.onDestroy()
     }
 
@@ -3251,6 +3291,161 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun refreshMemoryRecords() {
+        val query = memorySearchQuery
+        memoryLoadJob?.cancel()
+        memoryStatus = "Loading local memories…"
+        memoryLoadJob = activityScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    if (query.isBlank()) memoryStore.listRecent() else memoryStore.search(query)
+                }
+                memoryRecords = result
+                memoryStatus = "Loaded ${result.size} local record(s). Only reviewed memories are included in model context."
+            } catch (failure: MemoryStoreException) {
+                memoryRecords = emptyList()
+                memoryStatus = "Local memory is unavailable (${failure.code})."
+            } catch (_: Exception) {
+                memoryRecords = emptyList()
+                memoryStatus = "Local memory could not be read. Existing records were not changed."
+            }
+        }
+    }
+
+    private fun searchMemories(query: String) {
+        memorySearchQuery = query.take(160)
+        refreshMemoryRecords()
+    }
+
+    private fun saveMemory(title: String, content: String, kind: MemoryKind) {
+        if (title.isBlank() || content.isBlank()) {
+            memoryStatus = "Enter both a title and memory text."
+            return
+        }
+        if (memoryOperationJob?.isActive == true) return
+        memoryOperationJob = activityScope.launch {
+            try {
+                val saved = withContext(Dispatchers.IO) {
+                    memoryStore.save(
+                        MemoryDraft(
+                            title = title,
+                            content = content,
+                            kind = kind,
+                            origin = com.bochishido.nexus.skydive.memory.MemoryOrigin.USER_STATED,
+                            confidence = com.bochishido.nexus.skydive.memory.MemoryConfidence.UNRATED,
+                            verification = com.bochishido.nexus.skydive.memory.MemoryVerification.USER_STATED,
+                            explicitlyApproved = true,
+                        ),
+                    )
+                }
+                memoryStatus = "Saved locally: ${saved.title}. No network request was made."
+                refreshMemoryRecords()
+            } catch (failure: MemoryStoreException) {
+                memoryStatus = "Memory was not saved (${failure.code})."
+            } catch (_: Exception) {
+                memoryStatus = "Memory was not saved. Existing records were preserved."
+            }
+        }
+    }
+
+    private fun updateMemory(memoryId: String, title: String, content: String, kind: MemoryKind) {
+        if (title.isBlank() || content.isBlank()) {
+            memoryStatus = "Enter both a title and memory text."
+            return
+        }
+        if (memoryOperationJob?.isActive == true) return
+        memoryOperationJob = activityScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    memoryStore.update(
+                        memoryId,
+                        MemoryDraft(
+                            title = title,
+                            content = content,
+                            kind = kind,
+                            origin = com.bochishido.nexus.skydive.memory.MemoryOrigin.USER_EDITED,
+                            confidence = com.bochishido.nexus.skydive.memory.MemoryConfidence.UNRATED,
+                            verification = com.bochishido.nexus.skydive.memory.MemoryVerification.USER_STATED,
+                            explicitlyApproved = true,
+                        ),
+                    )
+                }
+                memoryStatus = "Memory updated. Previous source links were replaced by an edit provenance record."
+                refreshMemoryRecords()
+            } catch (failure: MemoryStoreException) {
+                memoryStatus = "Memory was not updated (${failure.code})."
+            } catch (_: Exception) {
+                memoryStatus = "Memory was not updated. Existing content was preserved."
+            }
+        }
+    }
+
+    private fun archiveMemory(memoryId: String) {
+        if (memoryOperationJob?.isActive == true) return
+        memoryOperationJob = activityScope.launch {
+            try {
+                val archived = withContext(Dispatchers.IO) {
+                    memoryStore.setArchived(memoryId, archived = true, explicitlyApproved = true)
+                }
+                memoryStatus = if (archived) "Memory archived and excluded from recall." else "Memory was not found."
+                refreshMemoryRecords()
+            } catch (failure: MemoryStoreException) {
+                memoryStatus = "Memory was not archived (${failure.code})."
+            } catch (_: Exception) {
+                memoryStatus = "Memory was not archived. Existing records were preserved."
+            }
+        }
+    }
+
+    private fun forgetMemory(memoryId: String) {
+        if (memoryOperationJob?.isActive == true) return
+        memoryOperationJob = activityScope.launch {
+            try {
+                val receipt = withContext(Dispatchers.IO) {
+                    memoryStore.forget(memoryId, explicitlyApproved = true)
+                }
+                if (receipt == null) {
+                    memoryStatus = "Memory was not found."
+                    return@launch
+                }
+                memoryUndoToken = receipt.token
+                canUndoMemoryForget = true
+                memoryStatus = "Memory and source links deleted. One-time undo is available in memory for up to ten minutes."
+                refreshMemoryRecords()
+            } catch (failure: MemoryStoreException) {
+                memoryStatus = "Memory was not deleted (${failure.code})."
+            } catch (_: Exception) {
+                memoryStatus = "Memory was not deleted. Existing records were preserved."
+            }
+        }
+    }
+
+    private fun undoMemoryForget() {
+        val token = memoryUndoToken ?: return
+        if (memoryOperationJob?.isActive == true) return
+        canUndoMemoryForget = false
+        memoryOperationJob = activityScope.launch {
+            try {
+                val restored = withContext(Dispatchers.IO) {
+                    memoryStore.undoForget(token, explicitlyApproved = true)
+                }
+                memoryUndoToken = null
+                memoryStatus = if (restored != null) {
+                    "Memory restored. Its original provenance and source links were recovered."
+                } else {
+                    "Undo expired or was already used. The forgotten memory remains deleted."
+                }
+                refreshMemoryRecords()
+            } catch (failure: MemoryStoreException) {
+                memoryStatus = "Undo was not applied (${failure.code})."
+                canUndoMemoryForget = true
+            } catch (_: Exception) {
+                memoryStatus = "Undo failed. The current memory database was not overwritten."
+                canUndoMemoryForget = true
+            }
+        }
+    }
+
     private fun sendChatMessage() {
         val typedPrompt = ChatHistoryPolicy.boundedText(chatDraft.trim(), 4_000)
         val imageUri = selectedChatImageUri
@@ -3297,13 +3492,16 @@ class MainActivity : ComponentActivity() {
             "Thinking on this phone · local LiteRT-LM only · no automatic cloud fallback."
         }
         val runtime = checkNotNull(modelRuntime)
-        val runtimePrompt = runtimeViewModel.promptWithRestoredContext(prompt)
         val accumulator = LocalInferenceResponseAccumulator()
 
         chatJob = activityScope.launch {
             var completedNormally = false
             var modelImageFile: File? = null
             try {
+                val memoryContext = withContext(Dispatchers.IO) {
+                    memoryStore.recallContext(prompt)
+                }
+                val runtimePrompt = runtimeViewModel.promptWithRestoredContext(prompt, memoryContext)
                 val preparedImage = if (imageUri != null) {
                     prepareChatImageForLocalModel(imageUri).also { modelImageFile = it }
                 } else null
