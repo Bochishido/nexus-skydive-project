@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const repoRoot = process.cwd();
@@ -85,7 +86,7 @@ for (const file of markdownFiles) {
     continue;
   }
   if (!existsSync(absoluteFile)) continue; // Deleted Markdown files have no links to inspect.
-  const source = await import('node:fs/promises').then(fs => fs.readFile(absoluteFile, 'utf8'));
+  const source = await readFile(absoluteFile, 'utf8');
   for (const href of extractLinks(source)) {
     const target = resolveLocalTarget(file, href);
     if (target === null) continue;
