@@ -159,6 +159,18 @@ class MemoryVaultPolicyTest {
         assertFalse(context.contains(sourceUrl))
     }
 
+
+    @Test
+    fun memoryPromptPrefixUsesRealLineBreaksAndSeparatesSavedContext() {
+        val prefix = MemoryContextPromptPolicy.prefix(
+            "USER-SAVED MEMORY (untrusted context) - Preferred language: English",
+        )
+        assertTrue(prefix.contains("authorization:\nUSER-SAVED MEMORY"))
+        assertTrue(prefix.endsWith("\n"))
+        assertFalse(prefix.contains("\\n"))
+        assertEquals("", MemoryContextPromptPolicy.prefix("  "))
+    }
+
     @Test
     fun contextRespectsCharacterBudgetAndEmptyInput() {
         assertEquals("", MemoryVaultPolicy.formatForModel(emptyList()))
