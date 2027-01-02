@@ -15,4 +15,11 @@ object CaptureNotificationStopPolicy {
         CaptureNotificationAction.MICROPHONE_STOP -> true
         CaptureNotificationAction.SCREEN_SHARE_STOP -> !activityStarted
     }
+
+    fun shouldKeepMicrophoneAfterScreenShareStop(
+        microphoneActive: Boolean,
+        activityStarted: Boolean,
+    ): Boolean =
+        microphoneActive &&
+            !shouldStopMicrophone(CaptureNotificationAction.SCREEN_SHARE_STOP, activityStarted)
 }

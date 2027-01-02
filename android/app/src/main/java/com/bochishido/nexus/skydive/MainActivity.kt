@@ -238,6 +238,44 @@ class MainActivity : ComponentActivity() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             val receivedIntent = intent ?: return
             when (receivedIntent.action) {
+                ScreenCaptureService.ACTION_SCREEN_SHARE_STOP_REQUESTED -> {
+                    val pendingResult = goAsync()
+                    val activityStarted =
+                        lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                    val shouldStopMicrophone = CaptureNotificationStopPolicy.shouldStopMicrophone(
+                        action = CaptureNotificationAction.SCREEN_SHARE_STOP,
+                        activityStarted = activityStarted,
+                    )
+                    val keepMicrophone =
+                        CaptureNotificationStopPolicy.shouldKeepMicrophoneAfterScreenShareStop(
+                            microphoneActive = isCapturingAudio &&
+                                checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
+                            activityStarted = activityStarted,
+                        )
+                    pendingResult.setResultCode(
+                        if (keepMicrophone) {
+                            ScreenCaptureService.RESULT_KEEP_MICROPHONE
+                        } else {
+                            android.app.Activity.RESULT_OK
+                        },
+                    )
+
+                    val captureJobToJoin = if (shouldStopMicrophone) audioCaptureJob else null
+                    if (shouldStopMicrophone) {
+                        stopMicrophoneCapture(
+                            flushPartial = false,
+                            stopReason = "Microphone stopped because screen sharing was stopped.",
+                        )
+                    }
+                    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                        try {
+                            captureJobToJoin?.join()
+                        } finally {
+                            pendingResult.finish()
+                        }
+                    }
+                    return
+                }
                 ScreenCaptureService.ACTION_MICROPHONE_STOP_REQUESTED -> {
                     val pendingResult = goAsync()
                     val captureJobToJoin = audioCaptureJob
@@ -1723,6 +1761,7 @@ class MainActivity : ComponentActivity() {
         val filter = IntentFilter().apply {
             addAction(ScreenCaptureService.ACTION_STATUS_CHANGED)
             addAction(ScreenCaptureService.ACTION_MICROPHONE_STOP_REQUESTED)
+            addAction(ScreenCaptureService.ACTION_SCREEN_SHARE_STOP_REQUESTED)
         }
         // Use the AndroidX compatibility API on every supported API level so
         // this app-private status broadcast is never exported to other apps.
