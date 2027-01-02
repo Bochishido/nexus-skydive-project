@@ -60,6 +60,18 @@ class AndroidMicrophoneCapture(private val context: Context) {
             recorder.release()
             throw IOException("Android AudioRecord did not initialize.")
         }
+        if (recorder.sampleRate != AudioCapturePolicy.SAMPLE_RATE_HZ ||
+            recorder.channelCount != AudioCapturePolicy.CHANNEL_COUNT
+        ) {
+            val actualSampleRate = recorder.sampleRate
+            val actualChannelCount = recorder.channelCount
+            recorder.release()
+            throw IOException(
+                "Android AudioRecord format mismatch. " +
+                    "Expected ${AudioCapturePolicy.SAMPLE_RATE_HZ} Hz mono; " +
+                    "received ${actualSampleRate} Hz, ${actualChannelCount} channels.",
+            )
+        }
 
         var started = false
         try {
@@ -71,7 +83,7 @@ class AndroidMicrophoneCapture(private val context: Context) {
 
             val samples = ShortArray(AudioCapturePolicy.SAMPLES_PER_FRAME)
             val audioTimestamp = AudioTimestamp()
-            val timestampMapper = AudioTimestampMapper()
+            val timestampMapper = AudioTimestampMapper(sampleRateHz = recorder.sampleRate)
             var framesRead = 0L
             var sequence = 0L
             while (currentCoroutineContext().isActive) {
