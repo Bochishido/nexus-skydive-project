@@ -30,6 +30,12 @@ object CaptureNotificationStopPolicy {
 object ScreenShareStopRequestPolicy {
     fun shouldApply(requestedSessionId: Long?, currentSessionId: Long?): Boolean =
         currentSessionId == requestedSessionId
+
+    fun shouldClearForNewSession(
+        pendingStopSessionId: Long?,
+        observedSessionId: Long?,
+    ): Boolean =
+        observedSessionId != null && observedSessionId != pendingStopSessionId
 }
 
 /** Keep the foreground microphone service alive until its own ordered stop acknowledgement. */

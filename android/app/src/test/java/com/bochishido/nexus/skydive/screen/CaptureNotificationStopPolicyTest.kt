@@ -22,6 +22,14 @@ class CaptureNotificationStopPolicyTest {
     }
 
     @Test
+    fun newProjectionSessionClearsAnOlderPendingScreenStopState() {
+        assertTrue(ScreenShareStopRequestPolicy.shouldClearForNewSession(11L, 12L))
+        assertTrue(ScreenShareStopRequestPolicy.shouldClearForNewSession(null, 12L))
+        assertFalse(ScreenShareStopRequestPolicy.shouldClearForNewSession(12L, 12L))
+        assertFalse(ScreenShareStopRequestPolicy.shouldClearForNewSession(12L, null))
+    }
+
+    @Test
     fun screenStopShutdownWaitsForPendingMicrophoneReleaseAcknowledgement() {
         assertTrue(
             ScreenShareStopReleasePolicy.shouldDeferServiceShutdown(

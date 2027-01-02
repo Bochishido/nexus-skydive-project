@@ -236,6 +236,7 @@ class MainActivity : ComponentActivity() {
     private var screenShareReceiverRegistered = false
     private var pendingScreenShareStopResult: BroadcastReceiver.PendingResult? = null
     private var screenShareStopInFlight by mutableStateOf(false)
+    private var pendingScreenShareStopSessionId by mutableStateOf<Long?>(null)
     private val screenShareStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             val receivedIntent = intent ?: return
@@ -244,6 +245,7 @@ class MainActivity : ComponentActivity() {
                     val pendingResult = goAsync()
                     pendingScreenShareStopResult = pendingResult
                     screenShareStopInFlight = true
+                    pendingScreenShareStopSessionId = activeScreenFrameSessionId
                     val activityStarted =
                         lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
                     val shouldStopMicrophone = CaptureNotificationStopPolicy.shouldStopMicrophone(
@@ -343,9 +345,19 @@ class MainActivity : ComponentActivity() {
             }
             activeScreenFrameSessionId = if (active) reportedSessionId else null
             isScreenSharing = active
+            if (active &&
+                ScreenShareStopRequestPolicy.shouldClearForNewSession(
+                    pendingStopSessionId = pendingScreenShareStopSessionId,
+                    observedSessionId = reportedSessionId,
+                )
+            ) {
+                screenShareStopInFlight = false
+                pendingScreenShareStopSessionId = null
+            }
             if (!active) {
                 screenShareStartedWithMicrophone = false
                 screenShareStopInFlight = false
+                pendingScreenShareStopSessionId = null
             }
             if (active && isCapturingAudio && !screenShareStartedWithMicrophone) {
                 stopMicrophoneCapture(
