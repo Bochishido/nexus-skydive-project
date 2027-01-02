@@ -176,6 +176,13 @@ class EmergencyStopInstrumentedTest {
             captureEvidence(device, instrumentation, "10-local-task-create-result.jpg")
             scrollUntilVisible(device, "Accept this local task")
             clickVisibleText(device, "Accept this local task", 15_000)
+            check(waitUntil(15_000L) {
+                device.findObject(By.textContains("accepted locally")) != null ||
+                    device.findObject(By.textStartsWith("Request approval for:")) != null
+            }) {
+                "The Accept control was tapped but the task did not leave PROPOSED. " +
+                    "currentPackage=${device.currentPackageName}"
+            }
             scrollUntilVisibleStartingWith(device, "Request approval for:")
             clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
             scrollToTop(device)
@@ -402,35 +409,45 @@ private fun clickMatchingControl(
     textSelector: BySelector,
     description: String,
 ) {
-    val textBounds = target.visibleBounds
-    check(textBounds.width() > 0 && textBounds.height() > 0) {
+    val targetBounds = target.visibleBounds
+    check(targetBounds.width() > 0 && targetBounds.height() > 0) {
         "Target is not visible: $description"
     }
-    val centerX = textBounds.centerX()
-    val centerY = textBounds.centerY()
-    // Compose exposes button labels as non-clickable TextView nodes. Resolve
-    // the smallest clickable ancestor that contains the text node and click
-    // that control instead of calling UiObject2.click() on the label.
-    val clickableControl = device.findObjects(
-        By.clickable(true).hasDescendant(textSelector),
-    ).asSequence()
-        .filter { control ->
-            val bounds = control.visibleBounds
-            control.isEnabled &&
-                bounds.width() > 0 &&
-                bounds.height() > 0 &&
-                bounds.contains(centerX, centerY)
-        }
-        .minByOrNull { control ->
-            val bounds = control.visibleBounds
-            bounds.width().toLong() * bounds.height().toLong()
-        }
-    when {
-        clickableControl != null -> clickableControl.click()
-        target.isClickable && target.isEnabled -> target.click()
-        else -> check(device.click(centerX, centerY)) {
-            "Clickable parent and coordinate tap were unavailable: $description"
-        }
+
+    // Always click the real enabled control, not a text node whose own
+    // accessibility click action may not invoke the Compose Button callback.
+    val control = if (target.isClickable) {
+        target
+    } else {
+        device.findObjects(By.clickable(true).hasDescendant(textSelector))
+            .asSequence()
+            .filter { candidate ->
+                val bounds = candidate.visibleBounds
+                candidate.isEnabled &&
+                    bounds.width() > 0 &&
+                    bounds.height() > 0 &&
+                    bounds.contains(targetBounds.centerX(), targetBounds.centerY())
+            }
+            .minByOrNull { candidate ->
+                val bounds = candidate.visibleBounds
+                bounds.width().toLong() * bounds.height().toLong()
+            }
+    }
+    check(control != null) {
+        "No enabled clickable control was found for '$description'. " +
+            "targetClass=${target.className}; targetClickable=${target.isClickable}; " +
+            "targetEnabled=${target.isEnabled}; targetBounds=$targetBounds; " +
+            "currentPackage=${device.currentPackageName}"
+    }
+    check(control.isEnabled) {
+        "The actual control for '$description' is disabled. " +
+            "controlClass=${control.className}; controlBounds=${control.visibleBounds}; " +
+            "currentPackage=${device.currentPackageName}"
+    }
+    val controlBounds = control.visibleBounds
+    check(device.click(controlBounds.centerX(), controlBounds.centerY())) {
+        "Android rejected the center tap for enabled control '$description'. " +
+            "controlBounds=$controlBounds"
     }
     device.waitForIdle()
 }
