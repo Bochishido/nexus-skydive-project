@@ -402,34 +402,42 @@ private fun clickMatchingControl(
     textSelector: BySelector,
     description: String,
 ) {
-    val textBounds = target.visibleBounds
-    check(textBounds.width() > 0 && textBounds.height() > 0) {
+    val targetBounds = target.visibleBounds
+    check(targetBounds.width() > 0 && targetBounds.height() > 0) {
         "Target is not visible: $description"
     }
-    val centerX = textBounds.centerX()
-    val centerY = textBounds.centerY()
-    // Compose exposes button labels as non-clickable TextView nodes. Resolve
-    // the smallest clickable ancestor that contains the text node and click
-    // that control instead of calling UiObject2.click() on the label.
-    val clickableControl = device.findObjects(
-        By.clickable(true).hasDescendant(textSelector),
-    ).asSequence()
-        .filter { control ->
-            val bounds = control.visibleBounds
-            control.isEnabled &&
+
+    // Prefer the actual Compose control that contains the label. Some
+    // accessibility trees also mark the nested TextView clickable; clicking
+    // that child can leave the Button callback untouched.
+    val candidates = device.findObjects(By.clickable(true).hasDescendant(textSelector))
+        .filter { candidate ->
+            val bounds = candidate.visibleBounds
+            candidate.isEnabled &&
                 bounds.width() > 0 &&
                 bounds.height() > 0 &&
-                bounds.contains(centerX, centerY)
+                bounds.contains(targetBounds.centerX(), targetBounds.centerY())
         }
-        .minByOrNull { control ->
-            val bounds = control.visibleBounds
+        .sortedBy { candidate ->
+            val bounds = candidate.visibleBounds
             bounds.width().toLong() * bounds.height().toLong()
         }
-    when {
-        clickableControl != null -> clickableControl.click()
-        target.isClickable && target.isEnabled -> target.click()
-        else -> check(device.click(centerX, centerY)) {
-            "Clickable parent and coordinate tap were unavailable: $description"
+    val control = candidates.firstOrNull()
+    if (control != null) {
+        val bounds = control.visibleBounds
+        check(device.click(bounds.centerX(), bounds.centerY())) {
+            "Android rejected the center tap for '$description'. " +
+                "controlClass=${control.className}; bounds=$bounds"
+        }
+    } else {
+        check(target.isClickable && target.isEnabled) {
+            "No enabled clickable parent exists for '$description'. " +
+                "targetClass=${target.className}; targetClickable=${target.isClickable}; " +
+                "targetEnabled=${target.isEnabled}; targetBounds=$targetBounds; " +
+                "currentPackage=${device.currentPackageName}"
+        }
+        check(device.click(targetBounds.centerX(), targetBounds.centerY())) {
+            "Android rejected the target center tap for '$description'. bounds=$targetBounds"
         }
     }
     device.waitForIdle()
