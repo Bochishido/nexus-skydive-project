@@ -64,7 +64,8 @@ class CaptureNotificationStopPolicyTest {
         assertFalse(ScreenShareStopRequestPolicy.shouldApply(11L, 12L))
         assertFalse(ScreenShareStopRequestPolicy.shouldApply(null, 12L))
         assertTrue(ScreenShareStopRequestPolicy.shouldApply(11L, 11L))
-        assertTrue(ScreenShareStopRequestPolicy.shouldApply(11L, null))
+        assertFalse(ScreenShareStopRequestPolicy.shouldApply(11L, null))
+        assertFalse(ScreenShareStopRequestPolicy.shouldApply(null, 12L))
         assertTrue(ScreenShareStopRequestPolicy.shouldApply(null, null))
     }
 }

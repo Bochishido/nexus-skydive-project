@@ -27,6 +27,6 @@ object CaptureNotificationStopPolicy {
 /** Rejects a delayed Stop tap if a newer projection session has already started. */
 object ScreenShareStopRequestPolicy {
     fun shouldApply(requestedSessionId: Long?, currentSessionId: Long?): Boolean =
-        currentSessionId == null || currentSessionId == requestedSessionId
+        currentSessionId == requestedSessionId
 }
 }
