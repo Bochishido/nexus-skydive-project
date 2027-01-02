@@ -47,16 +47,27 @@ class SkydiveAccessibilityService : AccessibilityService() {
         contentRevision = 0L
         val currentImePackage = currentInputMethodPackageName()
         val candidate = observedPackageName?.trim().orEmpty()
+        val isInputMethodWindow = candidate.isNotBlank() && candidate == currentImePackage
+        val interruptedClaim = claimedObservation
+
         // A keyboard is a separate accessibility window. Never let its window
-        // consume the user's one-shot request or become the observed app.
+        // consume the user's one-shot request or become the observed app. If it
+        // interrupts a selected app's debounce, restore that same request with
+        // its original expiry so the next eligible app can claim it.
         activePackageName = candidate.takeIf {
-            it.isNotBlank() && it != currentImePackage
+            it.isNotBlank() && !isInputMethodWindow
         }
         pendingCaptureRunnable?.let(handler::removeCallbacks)
         pendingCaptureRunnable = null
         claimedObservation = null
-        // A window transition invalidates prior model context but does not
-        // consume a one-shot request that is still waiting for an external app.
+        if (isInputMethodWindow && interruptedClaim != null) {
+            ScreenObservationStore.releaseClaimForExcludedWindow(
+                interruptedClaim,
+                SystemClock.elapsedRealtime(),
+            )
+        }
+        // A window transition invalidates prior model context. The IME-specific
+        // release above happens first, so only that still-pending request survives.
         ScreenObservationStore.invalidateForWindowChange()
 
         if (activePackageName == null) return
