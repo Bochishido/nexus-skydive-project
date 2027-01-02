@@ -2,7 +2,7 @@
 
 ## M1.6: microphone stop handshake
 
-The microphone notification now sends a dedicated ACTION_STOP_MICROPHONE request. The service keeps its microphone foreground-service state until the Activity confirms that the capture coroutine has completed and AudioRecord.release() has run. The Activity joins the capture job before completing the ordered broadcast. When screen projection remains active, the service downgrades to the media-projection foreground-service type; otherwise it removes the foreground notification and stops.
+The microphone notification now sends a dedicated ACTION_STOP_MICROPHONE request. The screen-share notification stop is bound to the projection session that existed when the user tapped it; a delayed request cannot stop a newer session. The service keeps or removes its microphone foreground-service state only after the Activity confirms the capture policy and, when stopping, the capture coroutine has completed and AudioRecord.release() has run. The Activity joins the capture job before completing the ordered broadcast. When screen projection remains active, the service downgrades to the media-projection foreground-service type; otherwise it removes the foreground notification and stops.
 
 The policy intentionally distinguishes a direct microphone Stop from a screen-share Stop: the direct microphone action always stops the microphone, while stopping screen sharing preserves a foreground Listen session and stops it when the Activity is in the background.
 

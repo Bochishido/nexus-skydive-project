@@ -22,4 +22,11 @@ object CaptureNotificationStopPolicy {
     ): Boolean =
         microphoneActive &&
             !shouldStopMicrophone(CaptureNotificationAction.SCREEN_SHARE_STOP, activityStarted)
+
+
+/** Rejects a delayed Stop tap if a newer projection session has already started. */
+object ScreenShareStopRequestPolicy {
+    fun shouldApply(requestedSessionId: Long?, currentSessionId: Long?): Boolean =
+        currentSessionId == null || currentSessionId == requestedSessionId
+}
 }

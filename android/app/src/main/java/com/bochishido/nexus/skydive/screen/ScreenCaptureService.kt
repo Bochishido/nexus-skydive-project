@@ -422,6 +422,9 @@ class ScreenCaptureService : Service() {
     }
 
     private fun sendScreenShareStopRequest() {
+        // Bind this notification action to the projection that existed when the user tapped Stop.
+        // If a new session starts before the ordered broadcast returns, ignore the stale request.
+        val requestedSessionId = captureSessionId
         nextScreenShareStopRequestId =
             if (nextScreenShareStopRequestId == Long.MAX_VALUE) 1L else nextScreenShareStopRequestId + 1L
         val requestId = nextScreenShareStopRequestId
@@ -438,6 +441,13 @@ class ScreenCaptureService : Service() {
                         intent?.getLongExtra(EXTRA_SCREEN_SHARE_STOP_REQUEST_ID, -1L) ?: -1L
                     if (pendingScreenShareStopRequestId != completedRequestId) return
                     pendingScreenShareStopRequestId = null
+                    if (!ScreenShareStopRequestPolicy.shouldApply(
+                            requestedSessionId = requestedSessionId,
+                            currentSessionId = captureSessionId,
+                        )
+                    ) {
+                        return
+                    }
 
                     val keepMicrophone = getResultCode() == RESULT_KEEP_MICROPHONE &&
                         checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED

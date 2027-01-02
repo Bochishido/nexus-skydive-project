@@ -59,3 +59,12 @@ class CaptureNotificationStopPolicyTest {
         )
     }
 }
+    @Test
+    fun delayedScreenShareStopCannotTerminateANewerProjectionSession() {
+        assertFalse(ScreenShareStopRequestPolicy.shouldApply(11L, 12L))
+        assertFalse(ScreenShareStopRequestPolicy.shouldApply(null, 12L))
+        assertTrue(ScreenShareStopRequestPolicy.shouldApply(11L, 11L))
+        assertTrue(ScreenShareStopRequestPolicy.shouldApply(11L, null))
+        assertTrue(ScreenShareStopRequestPolicy.shouldApply(null, null))
+    }
+
