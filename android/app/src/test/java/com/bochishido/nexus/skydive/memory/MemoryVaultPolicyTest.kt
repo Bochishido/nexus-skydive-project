@@ -27,6 +27,7 @@ class MemoryVaultPolicyTest {
         confidence = confidence,
         verification = verification,
         origin = MemoryOrigin.USER_STATED,
+        state = state,
     )
 
     @Test
