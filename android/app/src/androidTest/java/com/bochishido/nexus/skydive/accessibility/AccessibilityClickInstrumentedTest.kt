@@ -189,8 +189,14 @@ class AccessibilityClickInstrumentedTest {
                 "The test could not request a one-shot external screen observation.",
                 ScreenObservationStore.requestOneShot(SystemClock.elapsedRealtime()),
             )
-            instrumentation.startActivitySync(
-                Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            // Settings is a separate system package. Launch it through the
+            // emulator shell instead of Instrumentation.startActivitySync(), which
+            // rejects activities that resolve outside the target application.
+            val settingsLaunch = shell(instrumentation, "am start -a android.settings.SETTINGS")
+            assertTrue(
+                "Android Settings launch failed: $settingsLaunch",
+                settingsLaunch.contains("Starting: Intent") ||
+                    settingsLaunch.contains("Warning: Activity not started"),
             )
 
             assertTrue(
