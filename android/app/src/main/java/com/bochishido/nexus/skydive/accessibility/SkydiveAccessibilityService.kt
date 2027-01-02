@@ -13,7 +13,10 @@ import com.bochishido.nexus.skydive.runtime.ExecutionGate
 /** User-initiated one-shot screen observer. No gestures, clicks, typing, or global actions. */
 class SkydiveAccessibilityService : AccessibilityService() {
     @Volatile private var windowGeneration = 0L
+    @Volatile private var contentRevision = 0L
+    @Volatile private var activePackageName: String? = null
     @Volatile private var claimedObservation: ScreenObservationClaim? = null
+    private var pendingCaptureRunnable: Runnable? = null
     private val handler = Handler(Looper.getMainLooper())
 
     override fun onServiceConnected() {
@@ -23,16 +26,82 @@ class SkydiveAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        val generation = ++windowGeneration
+        val observedEvent = event ?: return
+        when (observedEvent.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> onWindowChanged(
+                observedEvent.packageName?.toString(),
+            )
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
+            AccessibilityEvent.TYPE_VIEW_SCROLLED,
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> onWindowContentChanged(
+                observedEvent.packageName?.toString(),
+            )
+        }
+    }
+
+    private fun onWindowChanged(observedPackageName: String?) {
+        windowGeneration = if (windowGeneration == Long.MAX_VALUE) 1L else windowGeneration + 1L
+        contentRevision = 0L
+        activePackageName = observedPackageName
+        pendingCaptureRunnable?.let(handler::removeCallbacks)
+        pendingCaptureRunnable = null
+        claimedObservation = null
+        // A window transition invalidates prior model context but does not
+        // consume a one-shot request that is still waiting for an external app.
+        ScreenObservationStore.invalidateForWindowChange()
+
         val claim = ScreenObservationStore.claimForExternalWindow(
-            event.packageName?.toString(),
+            observedPackageName,
             packageName,
             SystemClock.elapsedRealtime(),
-            generation,
+            windowGeneration,
+            contentRevision,
         ) ?: return
         claimedObservation = claim
-        handler.postDelayed({ captureClaimedWindow(claim) }, CAPTURE_SETTLE_DELAY_MS)
+        scheduleClaimedCapture(claim)
+    }
+
+    private fun onWindowContentChanged(observedPackageName: String?) {
+        val candidate = observedPackageName?.trim().orEmpty()
+        if (candidate.isBlank() || candidate != activePackageName) return
+        if (contentRevision < Long.MAX_VALUE) contentRevision += 1L
+        val now = SystemClock.elapsedRealtime()
+        val pendingClaim = claimedObservation
+        if (
+            pendingClaim != null &&
+            pendingClaim.packageName == candidate &&
+            pendingClaim.windowGeneration == windowGeneration
+        ) {
+            val refreshed = ScreenObservationStore.refreshPendingClaim(
+                pendingClaim,
+                contentRevision,
+                now,
+            )
+            if (refreshed != null) {
+                claimedObservation = refreshed
+                scheduleClaimedCapture(refreshed)
+                return
+            }
+            claimedObservation = null
+            pendingCaptureRunnable?.let(handler::removeCallbacks)
+            pendingCaptureRunnable = null
+        }
+
+        // Once the delayed capture has begun or a snapshot has been published,
+        // any content event makes that version ineligible for model context.
+        ScreenObservationStore.invalidateForContentChange(candidate, windowGeneration)
+    }
+
+    private fun scheduleClaimedCapture(claim: ScreenObservationClaim) {
+        pendingCaptureRunnable?.let(handler::removeCallbacks)
+        val task = Runnable {
+            if (claimedObservation != claim) return@Runnable
+            pendingCaptureRunnable = null
+            captureClaimedWindow(claim)
+        }
+        pendingCaptureRunnable = task
+        handler.postDelayed(task, CAPTURE_SETTLE_DELAY_MS)
     }
 
     private fun captureClaimedWindow(claim: ScreenObservationClaim) {
@@ -42,7 +111,10 @@ class SkydiveAccessibilityService : AccessibilityService() {
 
         val captureStartedAt = SystemClock.elapsedRealtime()
         if (!ScreenObservationStore.isClaimActive(claim, captureStartedAt)) return
-        if (windowGeneration != claim.windowGeneration) {
+        if (
+            windowGeneration != claim.windowGeneration ||
+            contentRevision != claim.contentRevision
+        ) {
             ScreenObservationStore.markFailure(
                 "The selected app changed before capture. No screen content was retained.",
                 claim,
@@ -86,7 +158,9 @@ class SkydiveAccessibilityService : AccessibilityService() {
             root.recycle()
         }
 
-        if (windowGeneration != claim.windowGeneration ||
+        if (
+            windowGeneration != claim.windowGeneration ||
+            contentRevision != claim.contentRevision ||
             !ScreenObservationStore.isClaimActive(claim, SystemClock.elapsedRealtime())
         ) {
             candidates.clear()
@@ -102,6 +176,7 @@ class SkydiveAccessibilityService : AccessibilityService() {
             capturedAt,
             claim.windowGeneration,
             candidates,
+            claim.contentRevision,
         )
         candidates.clear()
         // Clear/new-request races are rejected by the claim check inside publish().
@@ -147,6 +222,8 @@ class SkydiveAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
+        pendingCaptureRunnable?.let(handler::removeCallbacks)
+        pendingCaptureRunnable = null
         claimedObservation = null
         ScreenObservationStore.markFailure("Accessibility observation interrupted.")
         ExecutionGate.onServiceDisconnected()
@@ -154,6 +231,8 @@ class SkydiveAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         if (instance === this) instance = null
+        pendingCaptureRunnable?.let(handler::removeCallbacks)
+        pendingCaptureRunnable = null
         claimedObservation = null
         ScreenObservationStore.markFailure("Accessibility service disconnected; observation was discarded.")
         ExecutionGate.onServiceDisconnected()
@@ -162,6 +241,7 @@ class SkydiveAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        pendingCaptureRunnable = null
         claimedObservation = null
         if (instance === this) instance = null
         ScreenObservationStore.markFailure("Accessibility service stopped; observation was discarded.")
