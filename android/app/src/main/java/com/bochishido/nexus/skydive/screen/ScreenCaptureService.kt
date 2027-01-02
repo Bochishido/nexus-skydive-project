@@ -446,6 +446,8 @@ class ScreenCaptureService : Service() {
                         intent?.getLongExtra(EXTRA_SCREEN_SHARE_STOP_REQUEST_ID, -1L) ?: -1L
                     if (pendingScreenShareStopRequestId != completedRequestId) return
                     pendingScreenShareStopRequestId = null
+                    val stopRequestedWhilePending = microphoneStopRequestedWhileScreenStopPending
+                    microphoneStopRequestedWhileScreenStopPending = false
                     if (!ScreenShareStopRequestPolicy.shouldApply(
                             requestedSessionId = requestedSessionId,
                             currentSessionId = captureSessionId,
@@ -458,9 +460,8 @@ class ScreenCaptureService : Service() {
                         microphoneActive = getResultCode() == RESULT_KEEP_MICROPHONE &&
                             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
                         activityStarted = true,
-                        stopRequestedWhilePending = microphoneStopRequestedWhileScreenStopPending,
+                        stopRequestedWhilePending = stopRequestedWhilePending,
                     )
-                    microphoneStopRequestedWhileScreenStopPending = false
                     stopCapture(stopProjection = true)
                     if (keepMicrophone) {
                         val notification = buildMicrophoneNotification()
