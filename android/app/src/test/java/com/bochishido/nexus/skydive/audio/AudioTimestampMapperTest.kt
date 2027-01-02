@@ -2,6 +2,7 @@ package com.bochishido.nexus.skydive.audio
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AudioTimestampMapperTest {
@@ -170,6 +171,42 @@ class AudioTimestampMapperTest {
         )
 
         assertEquals(3_100_000_000L, result)
+    }
+
+    @Test
+    fun rejectsLargeDriftOnShortSuccessiveAnchors() {
+        val mapper = AudioTimestampMapper()
+        assertEquals(
+            900_000_000L,
+            mapper.mapFrameStartTimestampNs(
+                AudioTimestampAnchor(1_600L, 1_000_000_000L),
+                firstFramePosition = 0L,
+                sampleCount = 1_600,
+                readCompletedAtElapsedRealtimeNs = 1_200_000_000L,
+            ),
+        )
+
+        // The sample-position delta represents 100 ms, but the supplied clock
+        // delta is 200 ms. A 100 ms discrepancy exceeds the 50 ms base tolerance.
+        assertNull(
+            mapper.mapFrameStartTimestampNs(
+                AudioTimestampAnchor(3_200L, 1_200_000_000L),
+                firstFramePosition = 1_600L,
+                sampleCount = 1_600,
+                readCompletedAtElapsedRealtimeNs = 1_400_000_000L,
+            ),
+        )
+    }
+
+    @Test
+    fun rejectsRecorderBufferBudgetsOutsideTheGlobalBound() {
+        val zeroBudget = runCatching { AudioTimestampMapper(0) }.exceptionOrNull()
+        val overBudget = runCatching {
+            AudioTimestampMapper(AudioCapturePolicy.MAX_RECORDER_BUFFER_BYTES + 1)
+        }.exceptionOrNull()
+
+        assertTrue(zeroBudget is IllegalArgumentException)
+        assertTrue(overBudget is IllegalArgumentException)
     }
 
     @Test

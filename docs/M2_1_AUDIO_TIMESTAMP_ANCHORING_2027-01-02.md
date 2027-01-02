@@ -18,7 +18,7 @@ The mapper is created per AudioRecord session. Android resets the stream frame c
 
 - Reject negative frame positions/times, invalid sample counts, frame-position arithmetic overflow, negative mapped times, future timestamps, and capture times older than the configured recorder-buffer budget.
 - Reject non-increasing frame-position or clock anchors.
-- Compare successive anchor deltas against the expected 16 kHz stream interval. Accepted drift is bounded by 250 ms or 1% of the anchor interval, whichever is larger.
+- Compare successive anchor deltas against the expected 16 kHz stream interval. Accepted drift is bounded by 50 ms or 1% of the anchor interval, whichever is larger.
 - Bound anchor distance and capture age from the actual AudioRecord buffer size, plus one 100 ms read block and a 250 ms margin. The existing recorder allocation remains capped at 1 MiB.
 - If the API returns `ERROR_INVALID_OPERATION`, use the existing read-completion-minus-duration estimate and label it `READ_COMPLETION_ESTIMATE`.
 - If the API reports success but its timestamp is invalid or inconsistent, fail the capture flow. Do not silently relabel invalid AudioRecord data as an estimate.

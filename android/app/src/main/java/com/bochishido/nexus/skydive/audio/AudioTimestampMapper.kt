@@ -139,7 +139,7 @@ internal class AudioTimestampMapper(
         private const val NANOSECONDS_PER_SECOND = 1_000_000_000L
         private const val MAX_ANCHOR_INTERVAL_MS = 60_000L
         private const val ANCHOR_DRIFT_RATIO_DENOMINATOR = 100L
-        private const val MAX_BASE_ANCHOR_DRIFT_NS = 250_000_000L
+        private const val MAX_BASE_ANCHOR_DRIFT_NS = 50_000_000L
         private const val MAX_FUTURE_SKEW_NS = 100_000_000L
         private const val MAX_CAPTURE_AGE_MARGIN_NS = 250_000_000L
     }

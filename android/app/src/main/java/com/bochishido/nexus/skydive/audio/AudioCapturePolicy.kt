@@ -1,10 +1,5 @@
 package com.bochishido.nexus.skydive.audio
 
-/**
- * Deterministic bounds for the foreground microphone capture path.
- * Model availability is deliberately not required: capture and inference are
- * separate permissions/capabilities.
- */
 /** Clock source used to establish an audio frame or chunk's first-sample time. */
 enum class AudioTimestampProvenance {
     /** AudioRecord frame-position mapping using AudioTimestamp.TIMEBASE_BOOTTIME. */
@@ -13,6 +8,11 @@ enum class AudioTimestampProvenance {
     READ_COMPLETION_ESTIMATE,
 }
 
+/**
+ * Deterministic bounds for the foreground microphone capture path.
+ * Model availability is deliberately not required: capture and inference are
+ * separate permissions/capabilities.
+ */
 object AudioCapturePolicy {
     const val SAMPLE_RATE_HZ = 16_000
     const val CHANNEL_COUNT = 1
