@@ -17,6 +17,7 @@ on:
     paths:
       - "android/**"
       - "core/**"
+      - "skydive/**"
       - "scripts/**"
       - "package.json"
       - "package-lock.json"
