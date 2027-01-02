@@ -16,7 +16,6 @@ import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
-import androidx.test.uiautomator.uiAutomator
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -24,66 +23,104 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class EmergencyStopInstrumentedTest {
     @Test
-    fun emergencyStopRevokesPendingApprovalBeforeAnyDispatch() = uiAutomator {
+    fun emergencyStopRevokesPendingApprovalBeforeAnyDispatch() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val configurator = Configurator.getInstance()
         val originalUiAutomationFlags = configurator.getUiAutomationFlags()
+        val testUiAutomationFlags = originalUiAutomationFlags or
+            UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+
+        configurator.setUiAutomationFlags(testUiAutomationFlags)
+
+        var previousEnabledServices: String? = null
+        var previousAccessibilityEnabled = "0"
+        var previousSettingsCaptured = false
+
         try {
-            // UiAutomation suppresses AccessibilityServices by default. This test must keep
-            // the application service running while UI Automator controls the emulator.
-            val testUiAutomationFlags = originalUiAutomationFlags or
-                UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
-            configurator.setUiAutomationFlags(testUiAutomationFlags)
+            // Do not use uiAutomator { } here: UiAutomatorTestScope eagerly acquires a
+            // default UiAutomation before the lambda runs. Configure the connection first.
             checkNotNull(instrumentation.getUiAutomation(testUiAutomationFlags)) {
                 "UiAutomation could not connect with AccessibilityServices unsuppressed."
             }
-            val appPackage = instrumentation.targetContext.packageName
+
             val device = UiDevice.getInstance(instrumentation)
             val component = ComponentName(
                 instrumentation.targetContext,
                 SkydiveAccessibilityService::class.java,
             ).flattenToString()
-            val oldEnabledServices = shell(
+            val manager = instrumentation.targetContext.getSystemService(AccessibilityManager::class.java)
+            val installedServiceIds = manager.getInstalledAccessibilityServiceList().map { it.id }
+
+            check(component in installedServiceIds) {
+                "The test AccessibilityService is not installed. " +
+                    "component=$component installedServices=$installedServiceIds"
+            }
+
+            previousEnabledServices = shell(
                 instrumentation,
                 "settings get secure enabled_accessibility_services",
             ).trim().takeUnless { it == "null" }
-            val oldAccessibilityEnabled = shell(
+            previousAccessibilityEnabled = shell(
                 instrumentation,
                 "settings get secure accessibility_enabled",
-            ).trim().takeUnless { it == "null" } ?: "0"
+            ).trim().takeUnless { it == "null" }.orEmpty().ifBlank { "0" }
+            previousSettingsCaptured = true
 
-            try {
-                SkydiveTestAppLauncher.launch(instrumentation.targetContext, device)
-                shell(instrumentation, "settings put secure enabled_accessibility_services '$component'")
-                shell(instrumentation, "settings put secure accessibility_enabled 1")
+            SkydiveTestAppLauncher.launch(instrumentation.targetContext, device)
 
-                val manager = instrumentation.targetContext.getSystemService(AccessibilityManager::class.java)
-                val connected = waitUntil(30_000L) {
-                    manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-                        .any { it.id == component } &&
-                        SkydiveAccessibilityService.instance != null &&
-                        ExecutionGate.snapshot().serviceConnected
-                }
-                if (!connected) {
-                    val managerServices = manager.getEnabledAccessibilityServiceList(
-                        AccessibilityServiceInfo.FEEDBACK_ALL_MASK,
-                    ).map { it.id }
-                    val enabledServices = shell(
-                        instrumentation,
-                        "settings get secure enabled_accessibility_services",
-                    )
-                    error(
-                        "The emulator AccessibilityService did not connect. component=$component " +
-                            "enabledServices=$enabledServices managerServices=$managerServices"
-                    )
-                }
-                ExecutionGate.updateAccessibilityEnabled(true)
-                check(ExecutionGate.armSession()) {
-                    "ExecutionGate could not arm after the emulator AccessibilityService connected."
-                }
-                check(ExecutionGate.snapshot().canDispatch) {
-                    "The emulator device-action session did not become dispatchable."
-                }
+            // Preserve any services already enabled on the emulator while adding NEXUS.
+            val mergedServices = (previousEnabledServices.orEmpty().split(':') + component)
+                .filter { it.isNotBlank() }
+                .distinct()
+                .joinToString(":")
+            shell(
+                instrumentation,
+                "settings put secure enabled_accessibility_services '$mergedServices'",
+            )
+            shell(instrumentation, "settings put secure accessibility_enabled 1")
+
+            val persistedServices = shell(
+                instrumentation,
+                "settings get secure enabled_accessibility_services",
+            ).split(':').filter { it.isNotBlank() }
+            val persistedAccessibilityEnabled = shell(
+                instrumentation,
+                "settings get secure accessibility_enabled",
+            ).trim()
+            check(component in persistedServices && persistedAccessibilityEnabled == "1") {
+                "Accessibility settings did not persist. component=$component " +
+                    "persistedServices=$persistedServices " +
+                    "accessibilityEnabled=$persistedAccessibilityEnabled"
+            }
+
+            val connected = waitUntil(30_000L) {
+                manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+                    .any { it.id == component } &&
+                    SkydiveAccessibilityService.instance != null &&
+                    ExecutionGate.snapshot().serviceConnected
+            }
+            if (!connected) {
+                val managerServices = manager.getEnabledAccessibilityServiceList(
+                    AccessibilityServiceInfo.FEEDBACK_ALL_MASK,
+                ).map { it.id }
+                error(
+                    "The emulator AccessibilityService did not connect. " +
+                        "component=$component installedServices=$installedServiceIds " +
+                        "persistedServices=$persistedServices " +
+                        "accessibilityEnabled=$persistedAccessibilityEnabled " +
+                        "managerServices=$managerServices " +
+                        "automationFlags=$testUiAutomationFlags"
+                )
+            }
+
+            ExecutionGate.updateAccessibilityEnabled(true)
+            check(ExecutionGate.armSession()) {
+                "ExecutionGate could not arm after the emulator AccessibilityService connected."
+            }
+            check(ExecutionGate.snapshot().canDispatch) {
+                "The emulator device-action session did not become dispatchable."
+            }
+
             clickVisibleText(device, "Tasks")
             waitForVisibleText(device, "Task proposals")
             // A prior test may have left this remember-saveable scroll page mid-list.
@@ -126,15 +163,11 @@ class EmergencyStopInstrumentedTest {
             scrollUntilVisible(device, "Accept this local task")
             clickVisibleText(device, "Accept this local task", 15_000)
             // Acceptance is confirmed by the next actionable state, not a transient status sentence.
-            // This remains stable if the status text is off-screen or replaced by a later operation.
             scrollUntilVisibleStartingWith(device, "Request approval for:")
             clickVisibleTextStartingWith(device, "Request approval for:", 15_000)
-            // The pending-approval card is the durable UI signal and opens the canonical Safety page.
             scrollToTop(device)
             scrollUntilVisible(device, "Review pending approval")
             clickVisibleText(device, "Review pending approval", 15_000)
-            // "Approvals" is an internal destination enum, not displayed UI text.
-            // The actual page uses the "Control stays yours" heading beneath SAFETY.
             waitForVisibleText(device, "Control stays yours")
             scrollUntilVisible(device, "WAITING FOR YOUR DECISION", attempts = 16)
             waitForVisibleText(device, "WAITING FOR YOUR DECISION")
@@ -153,25 +186,29 @@ class EmergencyStopInstrumentedTest {
                 "Emergency stop did not revoke the pending approval from the Approvals UI."
             }
             captureEvidence(device, instrumentation, "11-emergency-stop-revoked-approval.jpg")
-            } finally {
-                ExecutionGate.emergencyStop()
-                try {
-                    if (oldEnabledServices == null) {
+        } finally {
+            ExecutionGate.emergencyStop()
+            try {
+                if (previousSettingsCaptured) {
+                    if (previousEnabledServices == null) {
                         shell(instrumentation, "settings delete secure enabled_accessibility_services")
                     } else {
                         shell(
                             instrumentation,
-                            "settings put secure enabled_accessibility_services '$oldEnabledServices'",
+                            "settings put secure enabled_accessibility_services '$previousEnabledServices'",
                         )
                     }
-                } finally {
-                    shell(instrumentation, "settings put secure accessibility_enabled $oldAccessibilityEnabled")
+                    shell(
+                        instrumentation,
+                        "settings put secure accessibility_enabled $previousAccessibilityEnabled",
+                    )
                 }
-            }
-        } finally {
-            configurator.setUiAutomationFlags(originalUiAutomationFlags)
-            checkNotNull(instrumentation.getUiAutomation(originalUiAutomationFlags)) {
-                "UiAutomation could not restore its original flags."
+            } finally {
+                // Restore the test runner's original UiAutomation connection mode.
+                configurator.setUiAutomationFlags(originalUiAutomationFlags)
+                checkNotNull(instrumentation.getUiAutomation(originalUiAutomationFlags)) {
+                    "UiAutomation could not restore its original flags."
+                }
             }
         }
     }
