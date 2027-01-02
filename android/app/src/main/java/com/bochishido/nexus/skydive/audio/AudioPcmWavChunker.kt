@@ -168,4 +168,9 @@ data class AudioPcmWavChunk(
     val durationMs: Long,
     val wavPcm16Mono: ByteArray,
     val timestampProvenance: AudioTimestampProvenance = AudioTimestampProvenance.READ_COMPLETION_ESTIMATE,
-)
+) {
+    /** Clears this chunk's sensitive PCM buffer; safe to call more than once. */
+    fun wipePcm() {
+        wavPcm16Mono.fill(0)
+    }
+}
