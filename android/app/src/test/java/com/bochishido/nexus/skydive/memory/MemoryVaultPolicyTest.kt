@@ -112,7 +112,7 @@ class MemoryVaultPolicyTest {
     fun searchRanksTitleMatchesAndExcludesArchivedOrUnreviewedRecords() {
         val values = listOf(
             record("1", "Phone preference", "HONOR X50"),
-            record("2", "General note", "I use an HONOR X50", updatedAt = 200L),
+            record("2", "General note", "My phone is an HONOR X50", updatedAt = 200L),
             record("3", "Archived phone preference", state = MemoryRecordState.ARCHIVED),
             record("4", "Unreviewed phone preference", verification = MemoryVerification.NEEDS_REVIEW),
         )
