@@ -12,7 +12,7 @@ on:
       - ".github/workflows/**"
       - ".gitleaks*"
   pull_request:
-    branches: [main, "feature/**", "audit/**"]
+    branches: [main, "feature/**", "audit/**", "android/**"]
     paths:
       - "android/**"
       - "core/**"

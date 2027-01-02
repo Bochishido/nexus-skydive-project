@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
+import android.media.AudioTimestamp
 import android.media.MediaRecorder
 import android.os.SystemClock
 import java.io.IOException
@@ -59,7 +60,24 @@ class AndroidMicrophoneCapture(private val context: Context) {
             recorder.release()
             throw IOException("Android AudioRecord did not initialize.")
         }
+        if (recorder.sampleRate != AudioCapturePolicy.SAMPLE_RATE_HZ ||
+            recorder.channelCount != AudioCapturePolicy.CHANNEL_COUNT
+        ) {
+            val actualSampleRate = recorder.sampleRate
+            val actualChannelCount = recorder.channelCount
+            recorder.release()
+            throw IOException(
+                "Android AudioRecord format mismatch. " +
+                    "Expected ${AudioCapturePolicy.SAMPLE_RATE_HZ} Hz mono; " +
+                    "received ${actualSampleRate} Hz, ${actualChannelCount} channels.",
+            )
+        }
 
+        val samples = ShortArray(AudioCapturePolicy.SAMPLES_PER_FRAME)
+        val audioTimestamp = AudioTimestamp()
+        val timestampMapper = AudioTimestampMapper(sampleRateHz = recorder.sampleRate)
+        var framesRead = 0L
+        var sequence = 0L
         var started = false
         try {
             recorder.startRecording()
@@ -68,32 +86,63 @@ class AndroidMicrophoneCapture(private val context: Context) {
                 throw IOException("Android AudioRecord did not enter the recording state.")
             }
 
-            val samples = ShortArray(AudioCapturePolicy.SAMPLES_PER_FRAME)
-            var sequence = 0L
             while (currentCoroutineContext().isActive) {
                 val count = recorder.read(samples, 0, samples.size, AudioRecord.READ_BLOCKING)
                 when {
                     count > 0 -> {
+                        // Validate timestamp quality before creating the additional PCM byte copy.
+                        val completedAtNs = SystemClock.elapsedRealtimeNanos()
+                        val nextFramesRead = try {
+                            Math.addExact(framesRead, count.toLong())
+                        } catch (failure: ArithmeticException) {
+                            throw IOException("AudioRecord frame counter overflowed.", failure)
+                        }
+                        val anchor = try {
+                            if (recorder.getTimestamp(audioTimestamp, AudioTimestamp.TIMEBASE_BOOTTIME) ==
+                                AudioRecord.SUCCESS
+                            ) {
+                                AudioTimestampAnchor(
+                                    framePosition = audioTimestamp.framePosition,
+                                    timestampNs = audioTimestamp.nanoTime,
+                                )
+                            } else {
+                                null
+                            }
+                        } catch (_: IllegalStateException) {
+                            // Timestamp support can be temporarily unavailable even while reads work.
+                            null
+                        }
+                        val timing = timestampMapper.mapBlock(
+                            anchor = anchor,
+                            framesReadBeforeBlock = framesRead,
+                            sampleCount = count,
+                            readCompletedAtNs = completedAtNs,
+                        ) ?: throw IOException("AudioRecord returned an invalid frame timestamp.")
+                        framesRead = nextFramesRead
                         val bytes = ByteBuffer.allocate(count * AudioCapturePolicy.BYTES_PER_SAMPLE)
                             .order(ByteOrder.LITTLE_ENDIAN)
                             .apply {
                                 for (index in 0 until count) putShort(samples[index])
                             }
                             .array()
-                        val completedAtNs = SystemClock.elapsedRealtimeNanos()
-                        val startedAtNs = AudioCapturePolicy.frameStartTimestampNs(completedAtNs, count)
-                            ?: throw IOException("AudioRecord returned an invalid frame timestamp.")
-                        emit(
-                            AudioPcmFrame(
-                                sequenceNumber = sequence++,
-                                frameStartedAtElapsedRealtimeNs = startedAtNs,
-                                sampleRateHz = AudioCapturePolicy.SAMPLE_RATE_HZ,
-                                sampleCount = count,
-                                durationMs = count.toLong() * 1_000L / AudioCapturePolicy.SAMPLE_RATE_HZ,
-                                normalizedRms = normalizedRms(samples, count),
-                                pcm16le = bytes,
-                            ),
-                        )
+                        try {
+                            emit(
+                                AudioPcmFrame(
+                                    sequenceNumber = sequence++,
+                                    frameStartedAtElapsedRealtimeNs = timing.startedAtElapsedRealtimeNs,
+                                    sampleRateHz = AudioCapturePolicy.SAMPLE_RATE_HZ,
+                                    sampleCount = count,
+                                    durationMs = count.toLong() * 1_000L / AudioCapturePolicy.SAMPLE_RATE_HZ,
+                                    normalizedRms = normalizedRms(samples, count),
+                                    pcm16le = bytes,
+                                    timestampProvenance = timing.provenance,
+                                ),
+                            )
+                        } finally {
+                            // The synchronous collector copies the PCM into its bounded chunker.
+                            // Wipe the transport array even when the collector cancels or fails.
+                            bytes.fill(0)
+                        }
                     }
                     count == 0 -> Thread.yield()
                     count == AudioRecord.ERROR_DEAD_OBJECT ->
@@ -106,6 +155,7 @@ class AndroidMicrophoneCapture(private val context: Context) {
                 }
             }
         } finally {
+            samples.fill(0)
             if (started && recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                 runCatching { recorder.stop() }
             }
@@ -133,4 +183,5 @@ data class AudioPcmFrame(
     val durationMs: Long,
     val normalizedRms: Float,
     val pcm16le: ByteArray,
+    val timestampProvenance: AudioTimestampProvenance = AudioTimestampProvenance.READ_COMPLETION_ESTIMATE,
 )

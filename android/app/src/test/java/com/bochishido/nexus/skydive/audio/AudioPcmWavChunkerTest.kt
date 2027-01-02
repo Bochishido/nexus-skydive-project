@@ -23,6 +23,7 @@ class AudioPcmWavChunkerTest {
         val chunk = assertNotNullAndReturn(result)
         assertEquals(0L, chunk.chunkIndex)
         assertEquals(10_000L, chunk.durationMs)
+        assertEquals(AudioTimestampProvenance.READ_COMPLETION_ESTIMATE, chunk.timestampProvenance)
         assertEquals(160_000, chunk.sampleCount)
         assertEquals(320_044, chunk.wavPcm16Mono.size)
         assertEquals("RIFF", String(chunk.wavPcm16Mono, 0, 4, Charsets.US_ASCII))
@@ -142,7 +143,64 @@ class AudioPcmWavChunkerTest {
         assertNull(chunker.append(frame(0L, 0L)))
     }
 
-    private fun frame(sequence: Long, timestampNs: Long): AudioPcmFrame {
+    @Test
+    fun chunkerOwnsPcmBeforeCaptureCanWipeTheTransportFrame() {
+        val chunker = AudioPcmWavChunker(chunkDurationMs = 1_000)
+        val originalSample = 12_345.toShort()
+        val transportPcm = ByteBuffer.allocate(1_600 * 2)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .apply { repeat(1_600) { putShort(originalSample) } }
+            .array()
+
+        assertNull(
+            chunker.append(
+                frame(0L, 0L).copy(pcm16le = transportPcm),
+            ),
+        )
+        // AndroidMicrophoneCapture wipes this transport array after Flow.emit returns.
+        transportPcm.fill(0)
+
+        var completed: AudioPcmWavChunk? = null
+        repeat(9) { index ->
+            completed = chunker.append(
+                frame(
+                    sequence = index.toLong() + 1L,
+                    timestampNs = (index.toLong() + 1L) * 100_000_000L,
+                ),
+            )
+        }
+
+        val output = assertNotNullAndReturn(completed)
+        val firstOutputSample = ByteBuffer.wrap(output.wavPcm16Mono)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .getShort(AudioPcmWavChunker.WAV_HEADER_BYTES)
+            .toInt()
+        assertEquals(originalSample.toInt(), firstOutputSample)
+    }
+
+    @Test
+    fun marksChunkMixedWhenTimestampProvenanceChangesWithinItsAudioWindow() {
+        val chunker = AudioPcmWavChunker()
+        var completed: AudioPcmWavChunk? = null
+
+        repeat(100) { index ->
+            val provenance = if (index == 0) {
+                AudioTimestampProvenance.READ_COMPLETION_ESTIMATE
+            } else {
+                AudioTimestampProvenance.HARDWARE_BOOTTIME
+            }
+            val chunk = chunker.append(frame(index.toLong(), index * 100_000_000L, provenance))
+            if (chunk != null) completed = chunk
+        }
+
+        assertEquals(AudioTimestampProvenance.MIXED, assertNotNullAndReturn(completed).timestampProvenance)
+    }
+
+    private fun frame(
+        sequence: Long,
+        timestampNs: Long,
+        provenance: AudioTimestampProvenance = AudioTimestampProvenance.READ_COMPLETION_ESTIMATE,
+    ): AudioPcmFrame {
         val samples = ShortArray(1_600) { index -> ((index % 100) * 100).toShort() }
         val bytes = ByteBuffer.allocate(samples.size * 2).order(ByteOrder.LITTLE_ENDIAN)
             .apply { samples.forEach(::putShort) }
@@ -155,6 +213,7 @@ class AudioPcmWavChunkerTest {
             durationMs = 100,
             normalizedRms = 0.1f,
             pcm16le = bytes,
+            timestampProvenance = provenance,
         )
     }
 
