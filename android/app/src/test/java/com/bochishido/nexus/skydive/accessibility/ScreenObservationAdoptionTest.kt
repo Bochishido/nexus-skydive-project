@@ -158,6 +158,104 @@ class ScreenObservationStoreTest {
         assertEquals("com.example.browser", appClaim?.packageName)
     }
 
+    @Test fun imeWindowTransitionReleasesClaimForTheIntendedApp() {
+        assertTrue(ScreenObservationStore.requestOneShot(10L))
+        val own = "com.bochishido.nexus.skydive"
+        val selectedApp = "com.example.browser"
+        val inputMethod = "com.example.keyboard"
+
+        val firstClaim = ScreenObservationStore.claimForExternalWindow(
+            selectedApp,
+            own,
+            nowElapsedRealtimeMs = 11L,
+            windowGeneration = 1L,
+        )
+        assertNotNull(firstClaim)
+
+        assertTrue(
+            ScreenObservationStore.releaseClaimForExcludedWindow(
+                firstClaim!!,
+                nowElapsedRealtimeMs = 12L,
+            ),
+        )
+
+        val secondClaim = ScreenObservationStore.claimForExternalWindow(
+            selectedApp,
+            own,
+            nowElapsedRealtimeMs = 13L,
+            windowGeneration = 2L,
+            excludedPackageNames = setOf(inputMethod),
+        )
+        assertNotNull(secondClaim)
+        assertEquals(selectedApp, secondClaim?.packageName)
+        assertEquals(2L, secondClaim?.windowGeneration)
+
+        // A delayed callback carrying the first claim cannot revoke the newer claim.
+        assertFalse(
+            ScreenObservationStore.releaseClaimForExcludedWindow(
+                firstClaim,
+                nowElapsedRealtimeMs = 14L,
+            ),
+        )
+        assertTrue(ScreenObservationStore.isClaimActive(secondClaim!!, 14L))
+    }
+
+    @Test fun releasingImeInterruptedClaimDoesNotExtendOriginalRequestExpiry() {
+        assertTrue(ScreenObservationStore.requestOneShot(10L))
+        val own = "com.bochishido.nexus.skydive"
+        val claim = ScreenObservationStore.claimForExternalWindow(
+            "com.example.browser",
+            own,
+            nowElapsedRealtimeMs = 59_900L,
+            windowGeneration = 1L,
+        )
+        assertNotNull(claim)
+
+        assertTrue(
+            ScreenObservationStore.releaseClaimForExcludedWindow(
+                claim!!,
+                nowElapsedRealtimeMs = 60_009L,
+            ),
+        )
+        assertNull(
+            ScreenObservationStore.claimForExternalWindow(
+                "com.example.browser",
+                own,
+                nowElapsedRealtimeMs = 60_010L,
+                windowGeneration = 2L,
+            ),
+        )
+    }
+
+    @Test fun staleClaimCannotRestoreAnObsoleteOneShotOverANewerRequest() {
+        assertTrue(ScreenObservationStore.requestOneShot(10L))
+        val own = "com.bochishido.nexus.skydive"
+        val oldClaim = ScreenObservationStore.claimForExternalWindow(
+            "com.example.browser",
+            own,
+            nowElapsedRealtimeMs = 11L,
+            windowGeneration = 1L,
+        )
+        assertNotNull(oldClaim)
+
+        assertTrue(ScreenObservationStore.requestOneShot(12L))
+        assertFalse(
+            ScreenObservationStore.releaseClaimForExcludedWindow(
+                oldClaim!!,
+                nowElapsedRealtimeMs = 13L,
+            ),
+        )
+
+        val newClaim = ScreenObservationStore.claimForExternalWindow(
+            "com.example.mail",
+            own,
+            nowElapsedRealtimeMs = 14L,
+            windowGeneration = 2L,
+        )
+        assertNotNull(newClaim)
+        assertEquals("com.example.mail", newClaim?.packageName)
+    }
+
     @Test fun ignoresLauncherAndSystemUiWithoutConsumingRequest() {
         assertTrue(ScreenObservationStore.requestOneShot(10))
         val own = "com.bochishido.nexus.skydive"
