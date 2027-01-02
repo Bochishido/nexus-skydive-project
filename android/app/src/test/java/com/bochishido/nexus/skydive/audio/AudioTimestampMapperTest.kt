@@ -81,6 +81,28 @@ class AudioTimestampMapperTest {
     }
 
     @Test
+    fun anchorDriftAtTheConfiguredBoundaryIsAccepted() {
+        val mapper = AudioTimestampMapper()
+        val first = mapper.mapBlock(
+            AudioTimestampAnchor(3_200L, 1_200_000_000L),
+            1_600L,
+            1_600,
+            1_400_000_000L,
+        )
+        // Frame delta = 100 ms; timestamp delta = 150 ms. The 50 ms
+        // boundary is accepted, but anything above it is rejected.
+        val second = mapper.mapBlock(
+            AudioTimestampAnchor(4_800L, 1_350_000_000L),
+            3_200L,
+            1_600,
+            1_500_000_000L,
+        )
+
+        assertEquals(AudioTimestampProvenance.HARDWARE_BOOTTIME, first?.provenance)
+        assertEquals(AudioTimestampProvenance.HARDWARE_BOOTTIME, second?.provenance)
+    }
+
+    @Test
     fun fallbackContinuityFloorPreservesAudioDurationWhenBufferedReadsReturnQuickly() {
         val mapper = AudioTimestampMapper()
         val first = mapper.mapBlock(null, 0L, 1_600, 1_000_000_000L)
@@ -130,11 +152,13 @@ class AudioTimestampMapperTest {
     fun implausibleAnchorClockDriftFallsBack() {
         val mapper = AudioTimestampMapper()
         mapper.mapBlock(AudioTimestampAnchor(3_200L, 1_200_000_000L), 1_600L, 1_600, 1_400_000_000L)
+        // The frame delta represents 100 ms, but the time delta is 151 ms.
+        // Its 51 ms error exceeds the tightened 50 ms base tolerance.
         val timing = mapper.mapBlock(
-            AudioTimestampAnchor(4_800L, 1_900_000_000L),
+            AudioTimestampAnchor(4_800L, 1_351_000_000L),
             3_200L,
             1_600,
-            2_000_000_000L,
+            1_500_000_000L,
         )
 
         assertEquals(AudioTimestampProvenance.READ_COMPLETION_ESTIMATE, timing?.provenance)

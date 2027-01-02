@@ -11,6 +11,7 @@
 - Map the AudioTimestamp frame position to the first sample in the delivered PCM block.
 - Verify the initialized recorder is actually 16 kHz mono before mapping timestamps or emitting PCM. Count frames from zero for each AudioRecord instance. Create a new mapper for each recording session.
 - Use the read-completion-minus-block-duration estimate only when hardware timestamps are unavailable or rejected.
+- Avoid a second PCM copy until timestamp validation succeeds. Wipe each transport byte array after the synchronous consumer copies it, and wipe the reusable sample array when capture exits.
 - Label each PCM block as `HARDWARE_BOOTTIME` or `READ_COMPLETION_ESTIMATE`.
 - Propagate provenance into WAV chunks. A chunk spanning both sources is marked `MIXED`.
 - Keep the clock source stable for one AudioRecord session. If the first usable block requires fallback, the mapper remains in fallback mode until reset. Fallback starts from read-completion time minus block duration; if a later estimate overlaps the previous block, the mapper advances it to the previous block end. That continuity adjustment preserves sample duration but is not a capture-time measurement and is not suitable for tight audiovisual synchronization.
@@ -20,8 +21,8 @@
 ## Bounds and assumptions
 
 - Capture format remains 16 kHz, mono, PCM16.
-- The mapper accepts anchors no more than two seconds from the current block and allows at most 250 ms disagreement between successive frame/time deltas.
-- These are rejection bounds, not a claim that the device's actual alignment error is below 250 ms.
+- The mapper accepts anchors no more than two seconds from the current block and allows at most 50 ms disagreement between successive frame/time deltas.
+- These are rejection bounds, not a claim that the device's actual alignment error is below 50 ms.
 - Android documents BOOTTIME as sharing the timebase and units of `SystemClock.elapsedRealtimeNanos()`.
 - Android describes AudioTimestamp as a best-effort estimate. Unknown hardware and driver pipeline delay remains possible.
 - The selected model is not enabled for fused audio/video inference by this change. No cloud fallback is introduced.

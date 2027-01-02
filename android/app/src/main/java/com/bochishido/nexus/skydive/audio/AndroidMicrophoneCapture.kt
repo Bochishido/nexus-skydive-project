@@ -73,6 +73,11 @@ class AndroidMicrophoneCapture(private val context: Context) {
             )
         }
 
+        val samples = ShortArray(AudioCapturePolicy.SAMPLES_PER_FRAME)
+        val audioTimestamp = AudioTimestamp()
+        val timestampMapper = AudioTimestampMapper(sampleRateHz = recorder.sampleRate)
+        var framesRead = 0L
+        var sequence = 0L
         var started = false
         try {
             recorder.startRecording()
@@ -81,21 +86,11 @@ class AndroidMicrophoneCapture(private val context: Context) {
                 throw IOException("Android AudioRecord did not enter the recording state.")
             }
 
-            val samples = ShortArray(AudioCapturePolicy.SAMPLES_PER_FRAME)
-            val audioTimestamp = AudioTimestamp()
-            val timestampMapper = AudioTimestampMapper(sampleRateHz = recorder.sampleRate)
-            var framesRead = 0L
-            var sequence = 0L
             while (currentCoroutineContext().isActive) {
                 val count = recorder.read(samples, 0, samples.size, AudioRecord.READ_BLOCKING)
                 when {
                     count > 0 -> {
-                        val bytes = ByteBuffer.allocate(count * AudioCapturePolicy.BYTES_PER_SAMPLE)
-                            .order(ByteOrder.LITTLE_ENDIAN)
-                            .apply {
-                                for (index in 0 until count) putShort(samples[index])
-                            }
-                            .array()
+                        // Validate timestamp quality before creating the additional PCM byte copy.
                         val completedAtNs = SystemClock.elapsedRealtimeNanos()
                         val nextFramesRead = try {
                             Math.addExact(framesRead, count.toLong())
@@ -124,18 +119,30 @@ class AndroidMicrophoneCapture(private val context: Context) {
                             readCompletedAtNs = completedAtNs,
                         ) ?: throw IOException("AudioRecord returned an invalid frame timestamp.")
                         framesRead = nextFramesRead
-                        emit(
-                            AudioPcmFrame(
-                                sequenceNumber = sequence++,
-                                frameStartedAtElapsedRealtimeNs = timing.startedAtElapsedRealtimeNs,
-                                sampleRateHz = AudioCapturePolicy.SAMPLE_RATE_HZ,
-                                sampleCount = count,
-                                durationMs = count.toLong() * 1_000L / AudioCapturePolicy.SAMPLE_RATE_HZ,
-                                normalizedRms = normalizedRms(samples, count),
-                                pcm16le = bytes,
-                                timestampProvenance = timing.provenance,
-                            ),
-                        )
+                        val bytes = ByteBuffer.allocate(count * AudioCapturePolicy.BYTES_PER_SAMPLE)
+                            .order(ByteOrder.LITTLE_ENDIAN)
+                            .apply {
+                                for (index in 0 until count) putShort(samples[index])
+                            }
+                            .array()
+                        try {
+                            emit(
+                                AudioPcmFrame(
+                                    sequenceNumber = sequence++,
+                                    frameStartedAtElapsedRealtimeNs = timing.startedAtElapsedRealtimeNs,
+                                    sampleRateHz = AudioCapturePolicy.SAMPLE_RATE_HZ,
+                                    sampleCount = count,
+                                    durationMs = count.toLong() * 1_000L / AudioCapturePolicy.SAMPLE_RATE_HZ,
+                                    normalizedRms = normalizedRms(samples, count),
+                                    pcm16le = bytes,
+                                    timestampProvenance = timing.provenance,
+                                ),
+                            )
+                        } finally {
+                            // The synchronous collector copies the PCM into its bounded chunker.
+                            // Wipe the transport array even when the collector cancels or fails.
+                            bytes.fill(0)
+                        }
                     }
                     count == 0 -> Thread.yield()
                     count == AudioRecord.ERROR_DEAD_OBJECT ->
@@ -148,6 +155,7 @@ class AndroidMicrophoneCapture(private val context: Context) {
                 }
             }
         } finally {
+            samples.fill(0)
             if (started && recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                 runCatching { recorder.stop() }
             }

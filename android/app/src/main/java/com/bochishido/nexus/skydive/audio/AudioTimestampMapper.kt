@@ -182,7 +182,7 @@ class AudioTimestampMapper(
 
     companion object {
         const val DEFAULT_MAX_ANCHOR_DISTANCE_MS = 2_000L
-        const val DEFAULT_MAX_ANCHOR_DRIFT_MS = 250L
+        const val DEFAULT_MAX_ANCHOR_DRIFT_MS = 50L
         private const val NANOS_PER_SECOND = 1_000_000_000L
         private const val NANOS_PER_MILLISECOND = 1_000_000L
     }
