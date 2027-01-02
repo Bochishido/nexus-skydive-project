@@ -81,7 +81,7 @@ class SkydiveRuntimeViewModel : ViewModel() {
                 } else {
                     "NEXUS"
                 }
-                append(speaker).append(": ").append(message.text).append('\\n')
+                append(speaker).append(": ").append(message.text).append('\n')
             }
         }
         val boundedContext = ChatHistoryPolicy.boundedTailText(context, MAX_CONTEXT_CHARACTERS)
