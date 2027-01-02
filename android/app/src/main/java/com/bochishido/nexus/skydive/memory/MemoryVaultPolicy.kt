@@ -181,10 +181,12 @@ object MemoryVaultPolicy {
         title = draft.title.trim(),
         content = draft.content.trim(),
         category = draft.category.trim().lowercase(Locale.ROOT),
-        source = draft.source?.copy(
-            title = draft.source.title.trim(),
-            url = draft.source.url?.trim()?.takeIf { it.isNotEmpty() },
-        )?.takeIf { it.title.isNotBlank() || !it.url.isNullOrBlank() },
+        source = draft.source?.let { source ->
+            source.copy(
+                title = source.title.trim(),
+                url = source.url?.trim()?.takeIf { it.isNotEmpty() },
+            ).takeIf { it.title.isNotBlank() || !it.url.isNullOrBlank() }
+        },
     )
 
     private fun containsUnsafeControls(value: String): Boolean =
