@@ -192,18 +192,34 @@ class AccessibilityClickInstrumentedTest {
             // Settings is a separate system package. Launch it through the
             // emulator shell instead of Instrumentation.startActivitySync(), which
             // rejects activities that resolve outside the target application.
-            val settingsLaunch = shell(instrumentation, "am start -a android.settings.SETTINGS")
+            val settingsLaunch = shell(instrumentation, "am start -W -a android.settings.SETTINGS")
             assertTrue(
                 "Android Settings launch failed: $settingsLaunch",
-                settingsLaunch.contains("Starting: Intent") ||
+                settingsLaunch.contains("Status: ok") ||
+                    settingsLaunch.contains("Starting: Intent") ||
                     settingsLaunch.contains("Warning: Activity not started"),
             )
-
+            val settingsForeground = device.wait(
+                Until.hasObject(By.pkg("com.android.settings")),
+                12_000L,
+            ) == true
             assertTrue(
-                "Android Settings did not produce a bounded screen observation.",
-                waitUntil(8_000L) {
-                    ScreenObservationStore.latest(SystemClock.elapsedRealtime()) != null
-                },
+                "Android Settings did not become foreground. " +
+                    "currentPackage=${device.currentPackageName}; launch=$settingsLaunch; " +
+                    "serviceConnected=${SkydiveAccessibilityService.instance != null}",
+                settingsForeground,
+            )
+            val observationReady = waitUntil(8_000L) {
+                ScreenObservationStore.latest(SystemClock.elapsedRealtime()) != null
+            }
+            assertTrue(
+                "Android Settings did not produce a bounded screen observation. " +
+                    "currentPackage=${device.currentPackageName}; " +
+                    "storeStatus=${ScreenObservationStore.status(SystemClock.elapsedRealtime())}; " +
+                    "serviceConnected=${SkydiveAccessibilityService.instance != null}; " +
+                    "enabledServices=${context.getSystemService(AccessibilityManager::class.java) " +
+                        ".getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK).map { it.id }}",
+                observationReady,
             )
             val observation = ScreenObservationStore.latest(SystemClock.elapsedRealtime())
             assertNotNull(observation)
