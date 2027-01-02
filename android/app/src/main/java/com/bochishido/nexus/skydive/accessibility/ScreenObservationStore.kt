@@ -6,6 +6,7 @@ internal data class ScreenObservationClaim(
     val packageName: String,
     val windowGeneration: Long,
     val claimedAtElapsedRealtimeMs: Long,
+    val requestExpiresAtElapsedRealtimeMs: Long,
     val contentRevision: Long = 0L,
 )
 
@@ -55,12 +56,40 @@ object ScreenObservationStore {
             packageName = candidate,
             windowGeneration = windowGeneration,
             claimedAtElapsedRealtimeMs = nowElapsedRealtimeMs,
+            requestExpiresAtElapsedRealtimeMs = request.expiresAtElapsedRealtimeMs,
             contentRevision = contentRevision,
         )
         pending = null
         activeClaim = claim
         currentStatus = "One external window selected. Reading a bounded text snapshot..."
         return claim
+    }
+
+    /**
+     * Returns an in-flight one-shot request to pending state when an excluded window
+     * (such as the selected IME) interrupts its debounce. The original expiry is kept.
+     * A revoked or replaced claim cannot resurrect an older request.
+     */
+    @Synchronized
+    internal fun releaseClaimForExcludedWindow(
+        claim: ScreenObservationClaim,
+        nowElapsedRealtimeMs: Long,
+    ): Boolean {
+        if (activeClaim != claim || pending != null) return false
+        if (nowElapsedRealtimeMs < claim.claimedAtElapsedRealtimeMs) {
+            activeClaim = null
+            currentStatus = "The screen observation clock regressed. Capture again."
+            return false
+        }
+        activeClaim = null
+        if (nowElapsedRealtimeMs >= claim.requestExpiresAtElapsedRealtimeMs) {
+            currentStatus = "Screen observation request expired without capturing an eligible app."
+            return false
+        }
+        pending = PendingRequest(claim.requestId, claim.requestExpiresAtElapsedRealtimeMs)
+        currentStatus =
+            "The selected input method was ignored. Return to an external app within the original request window."
+        return true
     }
 
     /** Refreshes a still-pending debounce claim after same-window content changes. */
