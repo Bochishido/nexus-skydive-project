@@ -644,5 +644,8 @@ class ScreenCaptureService : Service() {
 
         fun stopIntent(context: Context): Intent =
             Intent(context, ScreenCaptureService::class.java).setAction(ACTION_STOP)
+
+        fun stopMicrophoneIntent(context: Context): Intent =
+            Intent(context, ScreenCaptureService::class.java).setAction(ACTION_STOP_MICROPHONE)
     }
 }
