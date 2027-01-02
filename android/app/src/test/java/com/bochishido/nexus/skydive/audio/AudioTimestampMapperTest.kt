@@ -112,7 +112,7 @@ class AudioTimestampMapperTest {
             1_400_000_000L,
         )
         val caughtUpHardware = mapper.mapBlock(
-            AudioTimestampAnchor(4_800L, 1_300_000_000L),
+            AudioTimestampAnchor(4_800L, 1_400_000_000L),
             3_200L,
             1_600,
             1_500_000_000L,
