@@ -17,6 +17,7 @@ class MemoryVaultPolicyTest {
         state: MemoryRecordState = MemoryRecordState.ACTIVE,
         verification: MemoryVerification = MemoryVerification.USER_CONFIRMED,
         updatedAt: Long = 100L,
+        source: MemorySource? = null,
     ) = MemoryRecord(
         id = id,
         title = title,
@@ -28,6 +29,7 @@ class MemoryVaultPolicyTest {
         verification = verification,
         origin = MemoryOrigin.USER_STATED,
         state = state,
+        source = source,
     )
 
     @Test
@@ -132,6 +134,29 @@ class MemoryVaultPolicyTest {
         assertTrue(context.contains("untrusted context"))
         assertTrue(context.contains("Language preference"))
         assertFalse(context.contains("Old preference"))
+    }
+
+
+    @Test
+    fun modelContextRetainsSourceLabelButNeverIncludesTheRawSourceUrl() {
+        val sourceUrl = "https://example.com/private-reference"
+        val context = MemoryVaultPolicy.formatForModel(
+            listOf(
+                record(
+                    "1",
+                    "Research preference",
+                    "Use reliable primary sources.",
+                    source = MemorySource(
+                        title = "Primary research page",
+                        url = sourceUrl,
+                        userReviewed = true,
+                    ),
+                ),
+            ),
+        )
+        assertTrue(context.contains("Primary research page"))
+        assertTrue(context.contains("user says it was reviewed"))
+        assertFalse(context.contains(sourceUrl))
     }
 
     @Test

@@ -95,6 +95,29 @@ class MemoryVaultStoreInstrumentedTest {
         assertTrue(hasMemoryKey(second.id))
     }
 
+
+    @Test
+    fun editingCanRemovePreviouslyAttachedSourceProvenance() {
+        val first = store.save(
+            MemoryDraft(
+                title = "Research note",
+                content = "Keep the claim but remove the external source.",
+                source = MemorySource("Old source", "https://example.com/old-source", userReviewed = true),
+            ),
+            explicitlyConfirmed = true,
+        )
+        val updated = store.replace(
+            first.id,
+            MemoryDraft(
+                title = "Research note",
+                content = "Keep the claim without the source link.",
+            ),
+            explicitlyConfirmed = true,
+        )
+        assertEquals(null, updated.source)
+        assertEquals(null, store.listActive().single().source)
+    }
+
     @Test
     fun archivedNotesAreNotReturnedToSearchOrModelContext() {
         val saved = store.save(

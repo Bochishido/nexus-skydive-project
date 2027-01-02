@@ -184,6 +184,7 @@ run_instrumentation_suite() {
 }
 
 run_instrumentation_suite navigation "com.bochishido.nexus.skydive.SkydiveNavigationInstrumentedTest" "00-home.jpg,01-overview.jpg,02-tasks.jpg,03-activity.jpg,04-settings.jpg,20-new-local-task-section-below-fixed-header.jpg,21-local-task-records-above-navigation.jpg,05-device-self-test-report-preview.jpg,06-device-self-test-sharesheet.jpg,07-device-self-test.jpg,09-approvals.jpg"
+run_instrumentation_suite memory-vault "com.bochishido.nexus.skydive.memory.MemoryVaultStoreInstrumentedTest"
 run_instrumentation_suite accessibility-semantic-click "com.bochishido.nexus.skydive.accessibility.AccessibilityClickInstrumentedTest"
 run_instrumentation_suite permission-denied "com.bochishido.nexus.skydive.PermissionDeniedInstrumentedTest" "15-microphone-permission-denied.jpg,16-camera-permission-denied.jpg,17-self-test-records-denied-permissions.jpg"
 run_instrumentation_suite yuv-jpeg-encoding "com.bochishido.nexus.skydive.camera.Yuv420888JpegEncoderInstrumentedTest"

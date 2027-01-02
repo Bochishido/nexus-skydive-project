@@ -112,9 +112,7 @@ class EncryptedMemoryVaultStore(
         val previous = all.singleOrNull { it.id == id } ?: fail("MEMORY_NOT_FOUND")
         if (previous.state != MemoryRecordState.ACTIVE) fail("MEMORY_NOT_ACTIVE")
         if (all.size >= MemoryVaultPolicy.MAX_RECORDS) fail("MEMORY_CAPACITY_EXCEEDED")
-        val normalized = MemoryVaultPolicy.normalizeDraft(
-            if (draft.source == null) draft.copy(source = previous.source) else draft,
-        )
+        val normalized = MemoryVaultPolicy.normalizeDraft(draft)
         val record = MemoryRecord(
             id = java.util.UUID.randomUUID().toString(),
             title = normalized.title,
@@ -156,8 +154,9 @@ class EncryptedMemoryVaultStore(
 
     /**
      * Forget removes the complete edit/supersession chain in one SQLite transaction.
-     * The only undo copy is process-local and expires after ten minutes; deleted text
-     * is never retained in the database or written to logs.
+     * The only undo copy belongs to this store instance and expires after ten minutes.
+     * Closing/recreating the store discards it; deleted text is never retained in the
+     * database or written to logs.
      */
     fun forget(id: String): Boolean = synchronized(lock) {
         val db = helper.writableDatabase
@@ -189,7 +188,7 @@ class EncryptedMemoryVaultStore(
         true
     }
 
-    /** Undo is single-use, in-process only, and never restores after its deadline. */
+    /** Undo is single-use, store-instance-only, and never restores after its deadline. */
     fun undoForget(): Boolean = synchronized(lock) {
         val records = pendingUndo ?: return false
         if (SystemClock.elapsedRealtime() >= pendingUndoUntilElapsedMs) {
@@ -324,12 +323,12 @@ class EncryptedMemoryVaultStore(
     }
 
     private fun insertRecord(db: SQLiteDatabase, record: MemoryRecord) {
-        val values = ContentValues().apply {
-            put(COLUMN_ID, record.id)
-            put(COLUMN_CREATED_AT, record.createdAtEpochMs)
-            put(COLUMN_PAYLOAD, encrypt(encodeRecord(record), record.id))
-        }
         try {
+            val values = ContentValues().apply {
+                put(COLUMN_ID, record.id)
+                put(COLUMN_CREATED_AT, record.createdAtEpochMs)
+                put(COLUMN_PAYLOAD, encrypt(encodeRecord(record), record.id))
+            }
             db.insertOrThrow(TABLE_RECORDS, null, values)
         } catch (failure: MemoryVaultException) {
             runCatching { deleteRecordKey(record.id) }
@@ -431,17 +430,15 @@ class EncryptedMemoryVaultStore(
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(recordId))
             cipher.updateAAD(recordId.toByteArray(StandardCharsets.UTF_8))
             val iv = cipher.iv
-            val encrypted = try {
-                cipher.doFinal(clearText)
-            } finally {
-                clearText.fill(0)
-            }
             if (iv.isEmpty() || iv.size > 255) fail("MEMORY_CIPHER_IV_INVALID")
+            val encrypted = cipher.doFinal(clearText)
             return byteArrayOf(ENVELOPE_VERSION.toByte(), iv.size.toByte()) + iv + encrypted
         } catch (failure: MemoryVaultException) {
             throw failure
         } catch (failure: Exception) {
             throw MemoryVaultException("MEMORY_ENCRYPTION_FAILED", failure)
+        } finally {
+            clearText.fill(0)
         }
     }
 

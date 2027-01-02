@@ -3628,7 +3628,7 @@ class MainActivity : ComponentActivity() {
                     canUndoForget = canUndo,
                     isBusy = false,
                     status = if (deleted) {
-                        "Memory and its superseded versions were deleted. Undo is available for ten minutes in this process only."
+                        "Memory and its superseded versions were deleted. Undo is available for ten minutes while this Memory Vault instance remains open; closing/recreating the screen clears it."
                     } else {
                         "That memory was already absent."
                     },

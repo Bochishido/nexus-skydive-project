@@ -15,7 +15,7 @@ Add a small native memory layer to Skydive without importing another assistant's
 - The first implementation has no vector database, embedding model, background distillation, account sync or network call. Search is bounded local keyword ranking over at most 300 notes.
 - Only active, explicitly user-confirmed records are eligible for model context. Context is bounded and labelled untrusted; note content cannot grant tool permission or authorize an Android action.
 - Editing creates a new active version and retains the older version as superseded. Forgetting any version deletes its full supersession chain in one SQLite transaction.
-- Forget undo is intentionally in-memory only, single-use and limited to ten minutes. Process death discards the undo copy; deleted content is not retained in the database as a tombstone.
+- Forget undo is intentionally store-instance-only, single-use and limited to ten minutes. Closing/recreating the Memory Vault screen or process death discards the undo copy; deleted content is not retained in the database as a tombstone.
 
 ## Storage protection
 
@@ -26,7 +26,7 @@ A missing key with existing ciphertext is a hard error. The app must not silentl
 ## Acceptance gates
 
 1. JVM policy tests pass for explicit consent, field bounds, HTTPS source validation, search ranking, archived-record exclusion and model-context bounds.
-2. Android 15 instrumentation verifies Keystore encryption, repository recreation, edit/supersession, archive, transactional forget and process-local undo behavior.
+2. Android 15 instrumentation verifies Keystore encryption, repository recreation, source-provenance removal, edit/supersession, archive, transactional forget, per-record key deletion and store-instance-scoped undo behavior.
 3. Exact-head Gradle unit tests, lint, ARM64 APK verification, Android 15 emulator tests, Node CI, CodeQL/security and guardrails pass.
 4. HONOR X50 validation remains separate: app-private data survives process/device restart; Keystore key access is stable; create/search/edit/archive/forget/undo behave correctly; RAM, latency, storage and thermal overhead are measured.
 5. No memory content, source URL, source title, chat, prompt, transcript, embedding or decrypted payload is added to public diagnostics.
