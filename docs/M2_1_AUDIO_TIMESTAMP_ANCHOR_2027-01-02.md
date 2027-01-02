@@ -9,7 +9,7 @@
 
 - Poll `AudioRecord.getTimestamp(AudioTimestamp, AudioTimestamp.TIMEBASE_BOOTTIME)` after each successful PCM read.
 - Map the AudioTimestamp frame position to the first sample in the delivered PCM block.
-- Count frames from zero for each AudioRecord instance. Create a new mapper for each recording session.
+- Verify the initialized recorder is actually 16 kHz mono before mapping timestamps or emitting PCM. Count frames from zero for each AudioRecord instance. Create a new mapper for each recording session.
 - Use the read-completion-minus-block-duration estimate only when hardware timestamps are unavailable or rejected.
 - Label each PCM block as `HARDWARE_BOOTTIME` or `READ_COMPLETION_ESTIMATE`.
 - Propagate provenance into WAV chunks. A chunk spanning both sources is marked `MIXED`.
