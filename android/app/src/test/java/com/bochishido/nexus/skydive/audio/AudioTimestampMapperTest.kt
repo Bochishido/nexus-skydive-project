@@ -81,6 +81,19 @@ class AudioTimestampMapperTest {
     }
 
     @Test
+    fun fallbackContinuityFloorPreservesAudioDurationWhenBufferedReadsReturnQuickly() {
+        val mapper = AudioTimestampMapper()
+        val first = mapper.mapBlock(null, 0L, 1_600, 1_000_000_000L)
+        val second = mapper.mapBlock(null, 1_600L, 1_600, 1_010_000_000L)
+        val third = mapper.mapBlock(null, 3_200L, 1_600, 1_020_000_000L)
+
+        assertEquals(900_000_000L, first?.startedAtElapsedRealtimeNs)
+        assertEquals(1_000_000_000L, second?.startedAtElapsedRealtimeNs)
+        assertEquals(1_100_000_000L, third?.startedAtElapsedRealtimeNs)
+        assertEquals(AudioTimestampProvenance.READ_COMPLETION_ESTIMATE, third?.provenance)
+    }
+
+    @Test
     fun invalidAndNegativeAnchorsFallBackWithoutThrowing() {
         val invalidAnchors = listOf(
             AudioTimestampAnchor(-1L, 1_200_000_000L),
