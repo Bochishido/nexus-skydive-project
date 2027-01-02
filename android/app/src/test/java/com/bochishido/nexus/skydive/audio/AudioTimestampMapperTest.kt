@@ -70,7 +70,7 @@ class AudioTimestampMapperTest {
     @Test
     fun futureHardwareTimestampFallsBackInsteadOfBeingAccepted() {
         val timing = AudioTimestampMapper().mapBlock(
-            anchor = AudioTimestampAnchor(framePosition = 3_200L, timestampNs = 1_500_000_000L),
+            anchor = AudioTimestampAnchor(framePosition = 3_200L, timestampNs = 1_600_000_000L),
             framesReadBeforeBlock = 1_600L,
             sampleCount = 1_600,
             readCompletedAtNs = 1_400_000_000L,
