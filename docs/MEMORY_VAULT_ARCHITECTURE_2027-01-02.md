@@ -19,7 +19,7 @@ Add a small native memory layer to Skydive without importing another assistant's
 
 ## Storage protection
 
-SQLite stores a random record ID, a creation timestamp and a versioned AES-GCM envelope. The full note, provenance, confidence, state and source metadata are encrypted with a separate non-exportable Android Keystore AES-256 key for each record. The record UUID is also authenticated as AES-GCM associated data. Forget deletes each record key after the database transaction; process-local undo can restore the note by generating a new key and ciphertext. No plaintext search index is stored. Search decrypts only the bounded local record set into memory and does not transmit it.
+SQLite stores a random record ID, a creation timestamp and a versioned AES-GCM envelope. The full note, provenance, confidence, state and source metadata are encrypted with a separate non-exportable Android Keystore AES-256 key for each record. The record UUID is also authenticated as AES-GCM associated data. Forget deletes each record key after the database transaction; store-instance-scoped undo can restore the note by generating a new key and ciphertext. No plaintext search index is stored. Search decrypts only the bounded local record set into memory and does not transmit it.
 
 A missing key with existing ciphertext is a hard error. The app must not silently create a replacement key and overwrite or discard unreadable records. The implementation does not claim that every OEM provides hardware-backed keys; the device self-test and physical HONOR qualification must record the actual outcome.
 

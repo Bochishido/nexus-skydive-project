@@ -265,7 +265,7 @@ suite = ET.Element("testsuite", {
     "errors": "0",
     "skipped": "0",
 })
-for name in ("navigation", "accessibility-semantic-click", "permission-denied", "yuv-jpeg-encoding", "live-video-model-bridge", "emergency-stop", "process-recovery-prepare", "process-recovery-verify", "github-report-credentials"):
+for name in ("navigation", "memory-vault", "accessibility-semantic-click", "permission-denied", "yuv-jpeg-encoding", "live-video-model-bridge", "emergency-stop", "process-recovery-prepare", "process-recovery-verify", "github-report-credentials"):
     path = root_dir / f"instrumentation-{name}-results.xml"
     if not path.is_file():
         continue

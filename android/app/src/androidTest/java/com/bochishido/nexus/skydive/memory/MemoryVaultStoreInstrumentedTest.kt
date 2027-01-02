@@ -134,6 +134,36 @@ class MemoryVaultStoreInstrumentedTest {
         java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
             .containsAlias(keyAlias + recordId)
 
+    private fun deleteMemoryKey(recordId: String) {
+        java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            .deleteEntry(keyAlias + recordId)
+    }
+
+
+    @Test
+    fun missingPerRecordKeyFailsClosedWithoutRecreatingOrDeletingCiphertext() {
+        val saved = store.save(
+            MemoryDraft("Protected note", "This content must remain unreadable without its key."),
+            explicitlyConfirmed = true,
+        )
+        assertTrue(hasMemoryKey(saved.id))
+        deleteMemoryKey(saved.id)
+
+        val failure = runCatching { store.listActive() }.exceptionOrNull()
+        assertTrue(failure is MemoryVaultException)
+        assertEquals("MEMORY_KEY_MISSING", (failure as MemoryVaultException).code)
+        assertFalse(hasMemoryKey(saved.id))
+
+        val db = context.openOrCreateDatabase(databaseName, Context.MODE_PRIVATE, null)
+        try {
+            db.rawQuery("SELECT id FROM memory_records WHERE id = ?", arrayOf(saved.id)).use { cursor ->
+                assertTrue("Ciphertext row should remain for explicit recovery/diagnostics.", cursor.moveToFirst())
+            }
+        } finally {
+            db.close()
+        }
+    }
+
     @Test
     fun forgetUndoIsNotRestoredAfterRepositoryRecreation() {
         val saved = store.save(
