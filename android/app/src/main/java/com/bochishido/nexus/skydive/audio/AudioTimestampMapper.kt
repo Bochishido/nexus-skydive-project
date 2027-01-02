@@ -41,8 +41,8 @@ class AudioTimestampMapper(
 
     init {
         require(sampleRateHz > 0)
-        require(maxAnchorDistanceMs > 0L)
-        require(maxAnchorDriftMs >= 0L)
+        require(maxAnchorDistanceMs in 1L..60_000L)
+        require(maxAnchorDriftMs in 0L..60_000L)
     }
 
     /**
@@ -117,9 +117,13 @@ class AudioTimestampMapper(
         }
 
         val maxDistanceFrames = maxAnchorDistanceFrames()
+        val distanceFromBlock = when {
+            anchor.framePosition < blockStartFrame -> blockStartFrame - anchor.framePosition
+            anchor.framePosition > blockEndFrame -> anchor.framePosition - blockEndFrame
+            else -> 0L
+        }
+        if (distanceFromBlock > maxDistanceFrames) return null
         val frameOffset = blockStartFrame - anchor.framePosition
-        if (frameOffset < -maxDistanceFrames || frameOffset > maxDistanceFrames) return null
-
         val offsetNs = framesToNs(frameOffset) ?: return null
         val mapped = try {
             Math.addExact(anchor.timestampNs, offsetNs)
