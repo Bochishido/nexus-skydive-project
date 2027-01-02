@@ -66,7 +66,9 @@ class EmergencyStopInstrumentedTest {
         scrollToTop(device)
         scrollUntilVisible(device, "Review pending approval")
         clickVisibleText(device, "Review pending approval", 15_000)
-        waitForVisibleText(device, "Approvals")
+        // "Approvals" is an internal destination enum, not displayed UI text.
+        // The actual page uses the "Control stays yours" heading beneath SAFETY.
+        waitForVisibleText(device, "Control stays yours")
         scrollUntilVisible(device, "WAITING FOR YOUR DECISION", attempts = 16)
         waitForVisibleText(device, "WAITING FOR YOUR DECISION")
         captureEvidence(device, instrumentation, "10-pending-approval-before-emergency-stop.jpg")
