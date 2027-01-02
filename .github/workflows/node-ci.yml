@@ -5,7 +5,7 @@ on:
     # Feature branch validation runs on the pull_request event; avoid duplicate push CI.
     branches: [main]
   pull_request:
-    branches: [main, "feature/**"]
+    branches: [main, "feature/**", "audit/**", "android/**"]
   workflow_dispatch:
 
 permissions:
@@ -32,3 +32,5 @@ jobs:
         run: npm --prefix core/integrations/agent-workflow-0.16.1 run check
       - name: Core–Skydive API integration suite
         run: npm run check:integration:api
+      - name: Validate Android task-evaluation catalog
+        run: npm run check:android-task-catalog
